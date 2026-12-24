@@ -31,7 +31,8 @@ References that shaped it (style only, nothing copied): a threat-monitoring "dea
 
 - **Departure Mono** (pixel, OFL) for everything that is a reading off the instrument: eyebrows, table heads, tags, pills, legends, counters and hero numbers. Sizes are multiples of 11px (11, 22, 33, 44) so the pixels stay crisp.
 - **Inter** for sentences and titles. Page title 30px/600, tracking -0.03em.
-- Panel titles are JetBrains Mono 12px/600 caps with a `///` prefix: `/// PROBLEM MATRIX`.
+- Panel titles are Inter 15px/600 in sentence case ("All problems", "Real data"); no code-like caps or `///` prefixes, so a marketer reads them as plainly as an engineer.
+- Every page answers its question first (verdict sentence, what to fix first, one primary action); detail is collapsed (`More detail`, `Edit the files`). Rule ids appear only as a small grey code under the plain title.
 - **JetBrains Mono** 12px for data: ids, URLs, event names, timestamps, YAML.
 - Eyebrows can be bracketed: `[ TRACKING QA · SELF-HOSTED ]`.
 

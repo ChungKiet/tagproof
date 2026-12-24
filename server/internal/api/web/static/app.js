@@ -59,6 +59,26 @@
     sync(false);
   }
 
+  // New project: where the journeys and plan come from.
+  const files = document.querySelector('#files');
+  $$('input[data-src]').forEach((r) => r.addEventListener('change', () => {
+    if (!r.checked || !files) return;
+    const editors = [['#journeys-yaml', 'tpl-journeys'], ['#plan-yaml', 'tpl-plan']];
+    if (r.value === 'template') {
+      editors.forEach(([sel, tpl]) => {
+        const ta = document.querySelector(sel);
+        const t = document.getElementById(tpl);
+        if (ta && t && !ta.value.trim()) ta.value = t.content.textContent;
+      });
+      return;
+    }
+    files.open = true;
+    if (r.value === 'paste') {
+      editors.forEach(([sel]) => { const ta = document.querySelector(sel); if (ta) ta.value = ''; });
+      document.querySelector('#journeys-yaml')?.focus();
+    }
+  }));
+
   // Findings: severity chips + text search; counts per card.
   const list = document.querySelector('[data-findings]');
   if (list) {

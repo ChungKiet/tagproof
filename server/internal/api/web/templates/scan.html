@@ -2,20 +2,15 @@
 {{$s := .Scan}}{{$p := .Project}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / scan #{{$s.ID}}{{if $s.Done}} · {{$s.Runs}} journey {{plural $s.Runs "run" "runs"}} · {{$s.Hits}} hits{{end}}</div>
+    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / scan #{{$s.ID}}</div>
     <h1>Scan #{{$s.ID}}</h1>
     <div class="sub">
       <span>{{trigger $s}}</span>
       {{if $s.FinishedAt}}<span>finished {{clock $s.FinishedAt}}</span><span>took {{dur $s.StartedAt $s.FinishedAt}}</span>{{else if $s.StartedAt}}<span>started {{clock $s.StartedAt}}</span>{{else}}<span>queued {{clock (ptr $s.QueuedAt)}}</span>{{end}}
-      {{with .ComparedTo}}<span>vs baseline <a href="/scans/{{.}}">#{{.}}</a></span>{{end}}
+      {{if $s.Done}}<span>{{$s.Runs}} journey {{plural $s.Runs "run" "runs"}} · {{$s.Hits}} hits captured</span>{{end}}
     </div>
   </div>
   <div class="head-side">
-    <div class="verdict">
-      {{template "gatepill" .Gate}}
-      {{if .Diff}}<div class="hero"><div class="n {{if .Diff.New}}t-red{{else}}t-green{{end}}">Δ {{if .Diff.New}}+{{len .Diff.New}}{{else}}0{{end}}</div><div class="cap">new since #{{.ComparedTo}}</div></div>
-      {{else if $s.Done}}<div class="hero"><div class="n {{if $s.Errors}}t-red{{else}}t-green{{end}}">{{$s.Errors}}</div><div class="cap">{{plural $s.Errors "error" "errors"}}</div></div>{{end}}
-    </div>
     <div class="actions">
       {{if .HasReport}}<a class="btn" href="/scans/{{$s.ID}}/files/report.html" target="_blank" rel="noopener">{{template "icon" "external"}}Full report</a>{{end}}
       <form method="post" action="/projects/{{$p.ID}}/scan"><button class="btn btn-ink" type="submit"{{if .Running}} disabled{{end}}>{{template "icon" "play"}}Run again</button></form>
@@ -24,22 +19,7 @@
 </header>
 
 <div class="content">
-<div class="cols-3">
-  <!-- left: history of this project -->
-  <div class="stack side-l">
-    <section class="panel">
-      <div class="panel-h"><h2>Scan runs</h2><span class="meta"><a href="/projects/{{$p.ID}}#history">all</a></span></div>
-      <ul class="list">{{range .Runs}}<li><a class="item{{if .Current}} on{{end}}" href="/scans/{{.ID}}"{{if .Current}} aria-current="page"{{end}}>
-        <span><span class="t num">#{{.ID}}</span> <span class="muted">{{trigger .Scan}}</span><div class="s">{{clock (ptr .QueuedAt)}}{{if .Done}} · {{.Errors}} err{{end}}</div></span>
-        <span class="tag {{.TagClass}}">{{.Tag}}</span></a></li>{{end}}</ul>
-    </section>
-    <section class="panel">
-      <div class="panel-h"><h2>Change log</h2><span class="meta">append-only</span></div>
-      <ul class="list log">{{range .Log}}<li class="{{.Kind}}"><span class="w">{{clock .At}}</span> · <a href="/scans/{{.ScanID}}">{{.Head}}</a><br><span class="k">{{.Tail}}</span>{{with .Delta}} · <span class="k">{{.}}</span>{{end}}</li>{{end}}</ul>
-    </section>
-  </div>
-
-  <!-- center: what is wrong -->
+<div class="cols-2">
   <div class="stack">
   {{if .Running}}
     <section class="panel">
@@ -50,28 +30,76 @@
   {{else if eq $s.Status "error"}}
     <div class="banner banner-amber"><p><b>The scan could not run.</b> {{$s.Message}}</p>{{if .Files}}<a class="btn btn-sm" href="/scans/{{$s.ID}}/files/scan.log" target="_blank" rel="noopener">scan.log</a>{{end}}</div>
   {{else}}
-    {{with .Matrix}}
-    <section class="panel tick">
-      <div class="panel-h"><h2>Problem matrix</h2>{{if gt .Unit 1}}<span class="meta">▪ = {{.Unit}} findings</span>{{end}}{{if .Errors}}<span class="outline-pill">blocking · {{.Journeys}} {{plural .Journeys "journey" "journeys"}} · {{.Vendors}} {{plural .Vendors "tool" "tools"}} · {{.Errors}} {{plural .Errors "error" "errors"}}</span>{{else}}<span class="outline-pill g">no blocking problems</span>{{end}}</div>
+    <!-- the answer first: can we release, and what to fix -->
+    <section class="panel verdict-card">
+      <div class="panel-b">
+        {{template "gatepill" .Gate}}
+        <p class="vc-say">{{if $s.Errors}}{{$s.Errors}} {{plural $s.Errors "problem" "problems"}} block this release{{with .Kinds}}, of {{.}} {{plural . "kind" "kinds"}}{{end}}.{{else if $s.Warnings}}No blocking problem. {{$s.Warnings}} {{plural $s.Warnings "warning" "warnings"}} to review.{{else}}Every journey sent what the tracking plan expects.{{end}}</p>
+        {{with .Diff}}<p class="vc-diff">
+          <a href="?tab=new#problems" class="{{if .New}}bad{{end}}"><b>{{len .New}}</b> new</a>
+          <a href="?tab=open#problems"><b>{{len .Persisting}}</b> still open</a>
+          <a href="?tab=fixed#problems" class="{{if .Resolved}}ok{{end}}"><b>{{len .Resolved}}</b> fixed</a>
+          <span class="muted">since scan <a href="/scans/{{$.ComparedTo}}">#{{$.ComparedTo}}</a></span>
+        </p>{{end}}
+        {{with .FixFirst}}
+        <div class="fixfirst">
+          <div class="label">Fix first</div>
+          <ol>{{range .}}<li><a href="#rule-{{.Rule}}"><b>{{.Label}}</b></a><span class="ff-n">{{len .Findings}} {{plural (len .Findings) "problem" "problems"}} · {{.Vendors}}</span>{{with .Hint}}<p>{{.}}</p>{{end}}</li>{{end}}</ol>
+        </div>
+        {{end}}
+      </div>
+    </section>
+
+    {{with .GateChecks}}
+    <ul class="gchecks" aria-label="Release checks">{{range .}}<li class="{{.Class}}"><span>{{.Label}}</span><b>{{if eq .Class "ok"}}✓{{else if eq .Class "bad"}}✗ {{.Errors}}{{else}}⚠ {{.Warnings}}{{end}}</b></li>{{end}}</ul>
+    {{end}}
+
+    <section class="panel" id="problems">
+      <div class="panel-h"><h2>{{if eq .Tab "new"}}New problems{{else if eq .Tab "open"}}Still open{{else if eq .Tab "fixed"}}Fixed since the last scan{{else}}All problems{{end}}</h2>{{if gt (len .Tabs) 1}}<nav class="tabs" aria-label="Problems">{{range .Tabs}}<a href="?tab={{.Key}}#problems" class="{{if eq $.Tab .Key}}on{{end}}">{{.Label}} {{.Count}}</a>{{end}}</nav>{{end}}</div>
+      {{if .Groups}}
+      <div class="toolbar">
+        <label class="search">{{template "icon" "search"}}<input id="finding-search" type="search" placeholder="Search problems…" aria-label="Search problems"></label>
+        <label class="chip"><input type="checkbox" data-sev="error" checked><span class="sq e"></span>Errors</label>
+        <label class="chip"><input type="checkbox" data-sev="warning" checked><span class="sq w"></span>Warnings</label>
+        <span class="end"><button class="btn-text" type="button" id="expand-all">Expand all</button><button class="btn-text" type="button" id="collapse-all">Collapse</button></span>
+      </div>
+      <div class="probs-list{{if eq .Tab "fixed"}} fixed{{end}}" data-findings>
+        {{range .Groups}}
+        <details class="fcard {{.Severity}}" id="rule-{{.Rule}}" data-rule="{{.Rule}}">
+          <summary>
+            <span class="dot" aria-hidden="true"></span>
+            <span class="pt">{{.Label}}<small>{{.Rule}}</small></span>
+            <span class="pv">{{.Vendors}}</span>
+            <span class="pn" data-n>{{len .Findings}}</span>
+            <span class="chev" aria-hidden="true"></span>
+          </summary>
+          <div class="pbody">
+            <ul>{{range .Findings}}<li data-sev="{{.Severity}}"><span>{{.Message}}</span><span class="where">{{.Journey}} · {{.Device}}</span></li>{{end}}</ul>
+            {{with .Hint}}<div class="howto"><b>How to fix</b><p>{{.}}</p></div>{{end}}
+          </div>
+        </details>
+        {{end}}
+        <p class="muted" id="no-results" hidden>No problem matches the search.</p>
+      </div>
+      {{else}}
+      <div class="empty"><h3>{{.EmptyTitle}}</h3><p>{{.EmptyText}}</p></div>
+      {{end}}
+    </section>
+
+    {{if or .Matrix .Register}}
+    <details class="panel more">
+      <summary class="panel-h"><h2>More detail</h2><span class="meta">problems per journey and tool{{if .Register}} · change per check since #{{.ComparedTo}}{{end}}</span></summary>
+      {{with .Matrix}}
       <div class="matrix"><div class="mx c{{len .Cols}}">
         <div class="mh rl">Journey</div>{{range .Cols}}<div class="mh">{{vendor .}}</div>{{end}}
         {{range .Rows}}<div class="rl">{{.Journey}}{{with .Note}}<small>{{.}}</small>{{end}}</div>
           {{range .Cells}}<div class="cell{{if .Hot}} hot {{.Edges}}{{end}}" title="{{.Errors}} errors · {{.Warnings}} warnings"><span class="blk">{{range .Sq}}<i class="{{.}}"></i>{{end}}</span><span class="lbl{{if not .Errors}}{{if .Warnings}} w{{else}} g{{end}}{{end}}">{{if .Errors}}{{.Errors}} err{{if .Warnings}} · {{.Warnings}} w{{end}}{{else if .Warnings}}{{.Warnings}} warn{{else}}pass{{end}}</span></div>{{end}}
         {{end}}
       </div></div>
-    </section>
-    {{end}}
-
-    {{with .Register}}{{$df := $.Diff}}
-    <section class="panel register">
-      <div class="panel-h"><h2>Register</h2><span class="meta">baseline #{{$.ComparedTo}} → this scan #{{$s.ID}}</span></div>
-      <div class="reg-kpis">
-        <a href="?tab=new" class="{{if $df.New}}bad{{end}}"><b>{{len $df.New}}</b><span>new</span></a>
-        <a href="?tab=open"><b>{{len $df.Persisting}}</b><span>still open</span></a>
-        <a href="?tab=fixed" class="{{if $df.Resolved}}ok{{end}}"><b>{{len $df.Resolved}}</b><span>fixed</span></a>
-      </div>
+      {{end}}
+      {{with .Register}}
       <div class="table-wrap"><table class="reg">
-        <thead><tr><th>Check</th><th class="r">#{{$.ComparedTo}}</th><th class="r">#{{$s.ID}}</th><th>Evidence</th></tr></thead>
+        <thead><tr><th>Check</th><th class="r">#{{$.ComparedTo}}</th><th class="r">#{{$s.ID}}</th><th>Change</th></tr></thead>
         <tbody>{{range .}}<tr>
           <td><span class="rl">{{.Label}}</span><small class="{{if eq .Severity "error"}}t-red{{else}}t-amber{{end}}">{{.Rule}}</small></td>
           <td class="r n faint">{{if .Base}}{{.Base}}{{else}}—{{end}}</td>
@@ -79,81 +107,45 @@
           <td class="ev {{.Class}}">{{.Evidence}}</td>
         </tr>{{end}}</tbody>
       </table></div>
-    </section>
-    {{end}}
-
-    <section class="panel">
-      <div class="panel-h"><h2>Findings</h2><nav class="tabs" aria-label="Findings">{{range .Tabs}}<a href="?tab={{.Key}}" class="{{if eq $.Tab .Key}}on{{end}}">{{.Label}} {{.Count}}</a>{{end}}</nav></div>
-      {{if .Groups}}
-      <div class="toolbar">
-        <label class="search">{{template "icon" "search"}}<input id="finding-search" type="search" placeholder="filter findings…" aria-label="Filter findings"></label>
-        <label class="chip"><input type="checkbox" data-sev="error" checked><span class="sq e"></span>Errors</label>
-        <label class="chip"><input type="checkbox" data-sev="warning" checked><span class="sq w"></span>Warnings</label>
-        <span class="end"><button class="btn-text" type="button" id="expand-all">Expand all</button><button class="btn-text" type="button" id="collapse-all">Collapse</button></span>
-      </div>
-      <div class="cards{{if eq .Tab "fixed"}} fixed{{end}}" data-findings>
-        {{range $i, $g := .Groups}}
-        <details class="fcard {{$g.Severity}}" data-rule="{{$g.Rule}}"{{if lt $i 1}} open{{end}}>
-          <summary>
-            <div class="eb"><span>{{upper $g.Rule}} × {{upper $g.Vendors}} · <span data-n>{{len $g.Findings}}</span></span><span class="tog"><span class="more">show ↓</span><span class="less">hide ↑</span></span></div>
-            <div class="lead">{{$g.Label}}</div>
-            <div class="hint">{{$g.Journeys}} {{plural $g.Journeys "journey" "journeys"}} · {{$g.Devices}} {{plural $g.Devices "device" "devices"}}</div>
-          </summary>
-          <ul>{{range $g.Findings}}<li data-sev="{{.Severity}}"><span>{{.Message}}</span><span class="where">{{.Journey}} · {{.Device}}</span></li>{{end}}</ul>
-        </details>
-        {{end}}
-        <p class="muted" id="no-results" hidden>No finding matches the filter.</p>
-      </div>
-      {{else}}
-      <div class="empty"><h3>{{.EmptyTitle}}</h3><p>{{.EmptyText}}</p></div>
       {{end}}
-    </section>
+    </details>
+    {{end}}
   {{end}}
   </div>
 
-  <!-- right: the verdict -->
   <aside class="stack">
-    {{with .GateChecks}}
-    <section class="panel tick">
-      <div class="panel-h"><h2>Tracking gate</h2><span class="meta">{{$p.Name}}</span></div>
-      {{with $.Score}}<div class="score {{.Class}}">
-        <svg viewBox="0 0 72 72" aria-hidden="true"><circle class="trk" cx="36" cy="36" r="30"/>{{if .Pass}}<circle class="val" cx="36" cy="36" r="30" stroke-dasharray="{{.Dash}}" transform="rotate(-90 36 36)"/>{{end}}</svg>
-        <div><div class="sn">{{.Pass}}<small>/{{.Total}}</small></div><div class="sc">checks pass</div></div>
-        <span class="gate-pill gate-{{if eq .Class "bad"}}blocked{{else if eq .Class "warn"}}error{{else}}passing{{end}}">{{if eq .Class "bad"}}release blocked{{else if eq .Class "warn"}}pass with warnings{{else}}clear to ship{{end}}</span>
-      </div>{{end}}
-      <ul class="gate">{{range .}}<li class="{{.Class}}"><div class="gl"><span>{{.Label}}</span><span class="v">{{if eq .Class "ok"}}pass{{else if eq .Class "bad"}}{{.Errors}} fail{{else}}{{.Warnings}} warn{{end}}</span></div>{{template "squares" .Sq}}</li>{{end}}</ul>
-    </section>
-    {{end}}
-    {{if .HitsSpark}}
+    {{with .JourneyErrors}}
     <section class="panel">
-      <div class="panel-h"><h2>Hits captured</h2><span class="chipdark">#{{$s.ID}} · {{$s.Hits}} hits</span></div>
-      <div class="panel-b">
-        <svg class="spark" viewBox="0 0 280 44" aria-label="Hits per completed scan"><line x1="0" x2="280" y1="43" y2="43"/><polyline points="{{.HitsSpark}}"/><circle class="last{{if eq $s.Status "passed"}} ok{{end}}" cx="{{index .HitsLast 0}}" cy="{{index .HitsLast 1}}" r="3.5"/></svg>
-        {{with .HitsByVendor}}<p class="help">{{.}}</p>{{end}}
-      </div>
+      <div class="panel-h"><h2>Journeys</h2></div>
+      <ul class="list">{{range .}}<li class="row"><span>{{.Name}}</span><span class="mono small {{if .Errors}}t-red{{else if .Warnings}}t-amber{{else}}t-green{{end}}">{{if .Errors}}{{.Errors}} {{plural .Errors "error" "errors"}}{{else if .Warnings}}{{.Warnings}} {{plural .Warnings "warning" "warnings"}}{{else}}clean{{end}}</span></li>{{end}}</ul>
     </section>
     {{end}}
     {{with .ServerEvents}}
     <section class="panel">
-      <div class="panel-h"><h2>Server-side events</h2><span class="chipdark">{{.Total}} received</span></div>
+      <div class="panel-h"><h2>Server-side events</h2><span class="meta">{{.Total}} received</span></div>
       <div class="panel-b">
-        {{if .Total}}<p class="mono small">{{.PerAPI}}</p><p class="help">paired with the pixel hits of the same journey step · see “Server events deduplicate” in the gate</p>
+        {{if .Total}}<p class="mono small">{{.PerAPI}}</p><p class="help">paired with the pixel hits of the same journey step</p>
         {{else}}<p class="mono small bad-t">the backend sent nothing during this scan</p><p class="help">check that staging uses the ingest URL from the project settings</p>{{end}}
         {{if .Unknown}}<ul class="seen">{{range .Unknown}}<li class="mono small bad-t">{{.}} · unknown endpoint</li>{{end}}</ul>{{end}}
       </div>
     </section>
     {{end}}
     <section class="panel">
+      <div class="panel-h"><h2>Other scans</h2><span class="meta"><a href="/projects/{{$p.ID}}#history">all</a></span></div>
+      <ul class="list">{{range .Runs}}<li><a class="item{{if .Current}} on{{end}}" href="/scans/{{.ID}}"{{if .Current}} aria-current="page"{{end}}>
+        <span><span class="t num">#{{.ID}}</span> <span class="muted">{{trigger .Scan}}</span><div class="s">{{clock (ptr .QueuedAt)}}{{if .Done}} · {{.Errors}} {{plural .Errors "error" "errors"}}{{end}}</div></span>
+        <span class="tag {{.TagClass}}">{{.Tag}}</span></a></li>{{end}}</ul>
+    </section>
+    <section class="panel">
       <div class="panel-h"><h2>Details</h2></div>
       <dl class="kv">
         <div><dt>Site</dt><dd>{{if $p.BaseURL}}{{host $p.BaseURL}}{{else}}from journeys.yaml{{end}}</dd></div>
         <div><dt>Devices</dt><dd>{{if $p.Devices}}{{join $p.Devices ", "}}{{else}}from journeys.yaml{{end}}</dd></div>
-        <div><dt>Queued</dt><dd>{{clock (ptr $s.QueuedAt)}}</dd></div>
+        {{if .HitsByVendor}}<div><dt>Hits</dt><dd>{{.HitsByVendor}}</dd></div>{{end}}
         {{if .Files}}<div><dt>Files</dt><dd>{{range $i, $f := .Files}}{{if $i}}, {{end}}<a href="/scans/{{$s.ID}}/files/{{$f}}" target="_blank" rel="noopener">{{$f}}</a>{{end}}</dd></div>{{end}}
       </dl>
     </section>
-    {{if .HasReport}}<a class="btn btn-ink btn-block" href="/scans/{{$s.ID}}/files/report.html" target="_blank" rel="noopener">{{template "icon" "external"}}Open the full HTML report</a>
-    <p class="help" style="margin-top:-12px;text-align:center">timeline, requests and screenshots per step</p>{{end}}
+    {{if .HasReport}}<p class="help">The <a href="/scans/{{$s.ID}}/files/report.html" target="_blank" rel="noopener">full report</a> has the timeline, every request and a screenshot per step.</p>{{end}}
   </aside>
 </div>
 </div>

@@ -18,7 +18,7 @@ import (
 
 type findingGroup struct {
 	Rule, Label, Severity string
-	Vendors               string
+	Vendors, Hint         string
 	Journeys, Devices     int
 	Findings              []diff.Finding
 }
@@ -30,7 +30,7 @@ func groupFindings(fs []diff.Finding) []findingGroup {
 	for _, f := range fs {
 		g := by[f.Rule]
 		if g == nil {
-			g = &findingGroup{Rule: f.Rule, Label: ruleLabel(f.Rule), Severity: "warning"}
+			g = &findingGroup{Rule: f.Rule, Label: ruleLabel(f.Rule), Hint: ruleHint(f.Rule), Severity: "warning"}
 			by[f.Rule] = g
 			order = append(order, f.Rule)
 			journeys[f.Rule], devices[f.Rule] = map[string]bool{}, map[string]bool{}
@@ -55,7 +55,7 @@ func groupFindings(fs []diff.Finding) []findingGroup {
 		for i, v := range vs {
 			labels[i] = vendorLabel(v)
 		}
-		g.Vendors, g.Journeys, g.Devices = strings.Join(labels, " + "), len(journeys[k]), len(devices[k])
+		g.Vendors, g.Journeys, g.Devices = strings.Join(labels, " · "), len(journeys[k]), len(devices[k])
 		slices.SortStableFunc(g.Findings, func(a, b diff.Finding) int {
 			return cmp.Or(cmp.Compare(sevRank(a.Severity), sevRank(b.Severity)), cmp.Compare(a.Journey, b.Journey), cmp.Compare(a.Device, b.Device))
 		})
@@ -516,6 +516,15 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		d["Tabs"] = []tab{{"all", "All", len(det.Findings)}}
 	}
 	d["Tab"], d["Groups"] = tabKey, groupFindings(shown)
+	all := groupFindings(det.Findings)
+	var first []findingGroup
+	for _, g := range all {
+		if g.Severity == "error" && len(first) < 3 {
+			first = append(first, g)
+		}
+	}
+	d["FixFirst"], d["Kinds"] = first, len(all)
+	d["JourneyErrors"] = journeyErrors(journeys, det.Findings)
 	empty := map[string][2]string{
 		"new":   {"Nothing new", "No problem appeared since the previous scan."},
 		"open":  {"Nothing carried over", "No problem from the previous scan is still open."},
@@ -576,4 +585,38 @@ func serverPanel(rep *report.Report) serverEventsView {
 		v.Unknown = append(v.Unknown, u.Method+" "+u.URL)
 	}
 	return v
+}
+
+// journeyCount is one row of the "Journeys" card: errors and warnings per journey.
+type journeyCount struct {
+	Name             string
+	Errors, Warnings int
+}
+
+func journeyErrors(names []string, fs []diff.Finding) []journeyCount {
+	idx := map[string]int{}
+	var out []journeyCount
+	at := func(n string) *journeyCount {
+		i, ok := idx[n]
+		if !ok {
+			i = len(out)
+			idx[n] = i
+			out = append(out, journeyCount{Name: n})
+		}
+		return &out[i]
+	}
+	for _, n := range names {
+		at(n)
+	}
+	for _, f := range fs {
+		if f.Journey == "" {
+			continue
+		}
+		if f.Severity == "error" {
+			at(f.Journey).Errors++
+		} else {
+			at(f.Journey).Warnings++
+		}
+	}
+	return out
 }

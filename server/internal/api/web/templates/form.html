@@ -16,9 +16,10 @@
       <ul class="list checks">{{range .Checks}}<li class="{{.Class}}"><a href="#{{.Anchor}}">{{.Text}}</a><span class="ic">{{if eq .Class "bad"}}✗{{else if eq .Class "ok"}}✓{{else}}·{{end}}</span></li>{{end}}</ul>
     </section>
     {{if and .Error (not .PlanError) (not .JourneyError)}}<div class="err-line" role="alert">{{.Error}}</div>{{end}}
-    <button class="btn btn-ink btn-block" type="submit" form="project-form">{{if .Editing}}Save changes{{else}}Create project{{end}}</button>
+    {{if .Editing}}<button class="btn btn-ink btn-block" type="submit" form="project-form">Save changes</button>{{else}}<button class="btn btn-ink btn-block" type="submit" form="project-form" name="and_scan" value="1">Create and run first scan</button>
+    <button class="btn btn-block" type="submit" form="project-form">Create only</button>{{end}}
     <a class="btn btn-block" href="{{.Cancel}}">Cancel</a>
-    <p class="help" style="text-align:center">both YAML files are validated on save</p>
+    <p class="help" style="text-align:center">the files are checked when you save</p>
   </aside>
 
   <div class="stack">
@@ -39,35 +40,45 @@
       </section>
 
       <section class="panel section" id="journeys">
-        <div class="panel-h"><h2>2 · Journeys</h2><span class="st">{{len .JourneyNames}} {{plural (len .JourneyNames) "journey" "journeys"}} detected</span></div>
+        <div class="panel-h"><h2>2 · What to test</h2><span class="st {{if or .PlanError .JourneyError}}t-red{{end}}">{{if or .PlanError .JourneyError}}1 error in the files{{else}}{{len .JourneyNames}} {{plural (len .JourneyNames) "journey" "journeys"}} · {{.PlanEvents}} planned events{{end}}</span></div>
         <div class="fields">
-          <div class="editor">
-            <div class="editor-bar"><span class="file">journeys.yaml</span>
-              <button class="btn btn-sm" type="button" data-template="tpl-journeys" data-target="#journeys-yaml">Insert starter</button>
-              <label class="btn btn-sm">{{template "icon" "upload"}}Upload<input type="file" accept=".yaml,.yml,text/yaml" data-load="#journeys-yaml"></label></div>
-            <textarea class="code" id="journeys-yaml" name="journeys" spellcheck="false" required rows="16" aria-label="journeys.yaml">{{$f.Journeys}}</textarea>
+          {{if not .Editing}}
+          <div class="choices" role="radiogroup" aria-label="Where the journeys and plan come from">
+            <label class="choice"><input type="radio" name="src" value="template" data-src checked><b>Start from the shop template</b><span>Home page, product page and add to cart checked on GA4 after the visitor accepts cookies. Change the selectors and add events for your site later.</span></label>
+            <label class="choice"><input type="radio" name="src" value="upload" data-src><b>Upload my files</b><span><code>journeys.yaml</code> and <code>tracking-plan.yaml</code> from the CLI or a previous project.</span></label>
+            <label class="choice"><input type="radio" name="src" value="paste" data-src><b>Paste YAML</b><span>Write or paste both files in the editors.</span></label>
           </div>
-          {{if .JourneyError}}<div class="err-line" role="alert">{{.Error}}</div>{{end}}
-          <p class="help">steps: <code>goto</code>, <code>click</code>, <code>fill</code>, <code>select</code>, <code>reload</code>, with <code>expect</code> / <code>expect_none</code> lists of plan event ids{{with .JourneyNames}} · {{join . " · "}}{{end}}</p>
-        </div>
-      </section>
-
-      <section class="panel section" id="plan">
-        <div class="panel-h"><h2>3 · Tracking plan</h2><span class="st {{if .PlanError}}t-red{{end}}">{{if .PlanError}}1 schema error{{else}}{{.PlanEvents}} events{{end}}</span></div>
-        <div class="fields">
-          <div class="editor">
-            <div class="editor-bar"><span class="file">tracking-plan.yaml</span>
-              <button class="btn btn-sm" type="button" data-template="tpl-plan" data-target="#plan-yaml">Insert starter</button>
-              <label class="btn btn-sm">{{template "icon" "upload"}}Upload<input type="file" accept=".yaml,.yml,text/yaml" data-load="#plan-yaml"></label></div>
-            <textarea class="code" id="plan-yaml" name="plan" spellcheck="false" required rows="16" aria-label="tracking-plan.yaml">{{$f.Plan}}</textarea>
+          {{end}}
+          <div class="preview-box">
+            <p><b>Journeys</b> {{with .JourneyNames}}{{join . " · "}}{{else}}<span class="muted">none yet</span>{{end}}</p>
+            <p><b>Plan</b> {{.PlanEvents}} {{plural .PlanEvents "event" "events"}} the tools must receive</p>
           </div>
-          {{if .PlanError}}<div class="err-line" role="alert">{{.Error}}</div>{{end}}
-          <p class="help">per event: <code>destination</code> (ga4, meta, tiktok, gads, datalayer), <code>params</code> with type / required / pattern, <code>items</code>, consent rules</p>
+          <details class="files" id="files"{{if or .Editing .PlanError .JourneyError}} open{{end}}>
+            <summary>Edit the files</summary>
+            <div class="stack" style="margin-top:12px">
+              <div class="editor">
+                <div class="editor-bar"><span class="file">journeys.yaml</span>
+                  <button class="btn btn-sm" type="button" data-template="tpl-journeys" data-target="#journeys-yaml">Insert starter</button>
+                  <label class="btn btn-sm">{{template "icon" "upload"}}Upload<input type="file" accept=".yaml,.yml,text/yaml" data-load="#journeys-yaml"></label></div>
+                <textarea class="code" id="journeys-yaml" name="journeys" spellcheck="false" rows="14" aria-label="journeys.yaml">{{$f.Journeys}}</textarea>
+              </div>
+              {{if .JourneyError}}<div class="err-line" role="alert">{{.Error}}</div>{{end}}
+              <p class="help">steps: <code>goto</code>, <code>click</code>, <code>fill</code>, <code>select</code>, <code>reload</code>, with <code>expect</code> / <code>expect_none</code> lists of plan event ids</p>
+              <div class="editor" id="plan">
+                <div class="editor-bar"><span class="file">tracking-plan.yaml</span>
+                  <button class="btn btn-sm" type="button" data-template="tpl-plan" data-target="#plan-yaml">Insert starter</button>
+                  <label class="btn btn-sm">{{template "icon" "upload"}}Upload<input type="file" accept=".yaml,.yml,text/yaml" data-load="#plan-yaml"></label></div>
+                <textarea class="code" id="plan-yaml" name="plan" spellcheck="false" rows="14" aria-label="tracking-plan.yaml">{{$f.Plan}}</textarea>
+              </div>
+              {{if .PlanError}}<div class="err-line" role="alert">{{.Error}}</div>{{end}}
+              <p class="help">per event: <code>destination</code> (ga4, meta, tiktok, gads, datalayer), <code>params</code> with type / required / pattern, <code>items</code>, consent rules</p>
+            </div>
+          </details>
         </div>
       </section>
 
       <section class="panel section" id="schedule">
-        <div class="panel-h"><h2>4 · Schedule &amp; alerts</h2><span class="st">when to check, where to report</span></div>
+        <div class="panel-h"><h2>3 · Schedule &amp; alerts</h2><span class="st">when to check, where to report</span></div>
         <div class="fields">
           <div>
             <span class="label">Run automatically</span>
@@ -85,7 +96,7 @@
       </section>
 
       <section class="panel section" id="server">
-        <div class="panel-h"><h2>5 · Server-side events</h2><span class="st">conversions api · measurement protocol · events api</span></div>
+        <div class="panel-h"><h2>4 · Server-side events <span class="opt">(optional)</span></h2><span class="st">conversions api · measurement protocol · events api</span></div>
         <div class="fields">
           <div>
             <label class="toggle"><input type="checkbox" name="server_events" value="on"{{if .ServerEvents}} checked{{end}}>check browser vs server deduplication</label>

@@ -406,6 +406,23 @@ type reconDestRow struct {
 	Class       string
 }
 
+func reconDestRows(ds []store.ReconDest) []reconDestRow {
+	var out []reconDestRow
+	for _, x := range ds {
+		row := reconDestRow{ReconDest: x, Pct: fmt.Sprintf("%.1f", x.Received*100), Lo: fmt.Sprintf("%.1f", x.Low*100), Hi: fmt.Sprintf("%.1f", x.High*100), Width: int(x.Received*100 + 0.5)}
+		switch {
+		case x.Received >= 0.95:
+			row.Class = "ok"
+		case x.Received >= 0.85:
+			row.Class = "warn"
+		default:
+			row.Class = "bad"
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
 func (s *Server) uiRecon(w http.ResponseWriter, r *http.Request) {
 	p := s.projectFor(w, r)
 	if p == nil {
@@ -510,19 +527,7 @@ func (s *Server) renderRecon(w http.ResponseWriter, r *http.Request, p *store.Pr
 		slices.SortStableFunc(findings, func(a, b reconIssueRow) int { return reconSevRank(a.Severity) - reconSevRank(b.Severity) })
 		slices.Reverse(incidents) // newest first
 		d["Findings"], d["Incidents"] = findings, incidents
-		var dests []reconDestRow
-		for _, x := range last.Summary.Destinations {
-			row := reconDestRow{ReconDest: x, Pct: fmt.Sprintf("%.1f", x.Received*100), Lo: fmt.Sprintf("%.1f", x.Low*100), Hi: fmt.Sprintf("%.1f", x.High*100), Width: int(x.Received*100 + 0.5)}
-			switch {
-			case x.Received >= 0.95:
-				row.Class = "ok"
-			case x.Received >= 0.85:
-				row.Class = "warn"
-			default:
-				row.Class = "bad"
-			}
-			dests = append(dests, row)
-		}
+		dests := reconDestRows(last.Summary.Destinations)
 		d["Dests"] = dests
 		break
 	}

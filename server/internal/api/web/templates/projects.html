@@ -6,7 +6,7 @@
     <div class="sub">{{if .LastScan}}<span>last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>next scheduled {{clock .NextRun}}</span>{{end}}{{if not .Rows}}<span>no projects yet</span>{{end}}</div>
   </div>
   <div class="head-side">
-    {{if .Blocked}}<span class="gate-pill gate-blocked">{{.Blocked}} gate{{if gt .Blocked 1}}s{{end}} blocked</span>{{else if .Rows}}<span class="gate-pill gate-passing">All gates passing</span>{{end}}
+    {{if .Blocked}}<span class="gate-pill gate-blocked">{{.Blocked}} {{if gt .Blocked 1}}projects{{else}}project{{end}} blocked</span>{{else if .Rows}}<span class="gate-pill gate-passing">All projects passing</span>{{end}}
     <a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a>
   </div>
 </header>
@@ -29,7 +29,7 @@
 {{else}}
 <section class="kpis">
   <div class="kpi"><span class="k">Projects</span><span class="n">{{len .Rows}}</span><span class="s">{{if .NextRun}}next scan {{clock .NextRun}}{{else}}no schedule{{end}}</span></div>
-  <div class="kpi{{if .Blocked}} bad{{end}}"><span class="k">Gates blocked</span><span class="n">{{.Blocked}}</span><span class="s">{{if .Blocked}}release at risk{{else}}all gates passing{{end}}</span></div>
+  <div class="kpi{{if .Blocked}} bad{{end}}"><span class="k">Releases blocked</span><span class="n">{{.Blocked}}</span><span class="s">{{if .Blocked}}release at risk{{else}}all gates passing{{end}}</span></div>
   <div class="kpi{{if .OpenErrors}} bad{{end}}"><span class="k">Open errors</span><span class="n">{{.OpenErrors}}</span><span class="s">in the latest scans</span></div>
   <div class="kpi"><span class="k">Scans · 7 days</span><span class="n">{{.Week.Scans}}</span><span class="s"><span class="t-red">{{.Week.Blocked}} blocked</span> · <span class="t-green">{{.Week.Passed}} passed</span></span></div>
 </section>
@@ -37,7 +37,7 @@
   <div class="stack">
     <section class="panel">
       <div class="table-wrap"><table class="t">
-        <thead><tr><th>Gate</th><th>Project</th><th>Site</th><th>Last scan</th><th class="r">Errors</th><th class="r">Warn</th><th class="r">Δ prev</th><th>History</th><th>Schedule</th></tr></thead>
+        <thead><tr><th>Status</th><th>Project</th><th>Site</th><th>Last scan</th><th class="r">Errors</th><th class="r">Warn</th><th class="r">vs previous</th><th>History</th><th>Schedule</th></tr></thead>
         <tbody>
         {{range .Rows}}<tr>
           <td>{{template "gatepill" .Gate}}</td>
@@ -68,7 +68,7 @@
 
   <aside class="stack">
     <section class="panel">
-      <div class="panel-h"><h2>Recent activity</h2><span class="meta">append-only</span></div>
+      <div class="panel-h"><h2>Recent activity</h2></div>
       {{if .Activity}}<ul class="list log">{{range .Activity}}<li class="{{.Kind}}"><span class="w">{{clock .At}}</span> · <a href="/projects/{{.ProjectID}}">{{.Project}}</a><br><a href="/scans/{{.ScanID}}">{{.Head}}</a> · <span class="k">{{.Tail}}</span>{{with .Delta}} · <span class="k">{{.}}</span>{{end}}</li>{{end}}</ul>
       {{else}}<div class="panel-b muted">No scans yet.</div>{{end}}
     </section>

@@ -197,6 +197,24 @@ func TestUICreateProjectViaForm(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(body, "Shop · prod") {
 		t.Fatalf("project page: %d", resp.StatusCode)
 	}
+
+	// "Create and run first scan" queues a scan and opens it.
+	v := projectForm("Shop · staging")
+	v.Set("and_scan", "1")
+	resp, _ = e.form("/projects/new", v, "same-origin")
+	if loc := resp.Header.Get("Location"); resp.StatusCode != 303 || !strings.HasPrefix(loc, "/scans/") {
+		t.Fatalf("create and scan: %d %q", resp.StatusCode, loc)
+	}
+}
+
+func TestUINewFormStartsFromTemplate(t *testing.T) {
+	e := newEnv(t)
+	_, body := e.page("/projects/new")
+	for _, want := range []string{"Start from the shop template", "Create and run first scan", "ga4.add_to_cart", "Edit the files"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("new project form lacks %q", want)
+		}
+	}
 }
 
 func TestUIFormValidationKeepsInput(t *testing.T) {

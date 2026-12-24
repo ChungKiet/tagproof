@@ -125,9 +125,9 @@ type gateInfo struct{ Class, Label, Short string }
 func gateOf(status string) gateInfo {
 	switch status {
 	case store.StatusPassed:
-		return gateInfo{"passing", "Gate · passing", "passing"}
+		return gateInfo{"passing", "Ready to release", "passing"}
 	case store.StatusFailed:
-		return gateInfo{"blocked", "Gate · blocked", "blocked"}
+		return gateInfo{"blocked", "Release blocked", "blocked"}
 	case store.StatusQueued:
 		return gateInfo{"running", "Queued", "queued"}
 	case store.StatusRunning:
@@ -718,6 +718,14 @@ func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
 			js = append(js, journeyStat{Name: n})
 		}
 		d["JourneyStats"] = js
+	}
+	if runs, err := s.Store.ListReconRuns(ctx, p.ID, 20); err == nil {
+		for _, rr := range runs {
+			if rr.Status == "done" {
+				d["Recon"], d["ReconDests"] = rr, reconDestRows(rr.Summary.Destinations)
+				break
+			}
+		}
 	}
 	if vols, err := s.Store.EventVolumes(ctx, p.ID, 12); err == nil && len(vols) > 0 {
 		d["Vendors"] = vendorSeriesFor(vols)

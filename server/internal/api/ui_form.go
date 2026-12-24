@@ -193,7 +193,7 @@ func readForm(r *http.Request) (projectInput, error) {
 }
 
 func (s *Server) uiNewProject(w http.ResponseWriter, r *http.Request) {
-	s.renderForm(w, r, 200, projectInput{Devices: []string{"desktop-chrome", "iphone"}, Schedule: "0 6 * * *"}, nil, nil)
+	s.renderForm(w, r, 200, projectInput{Devices: []string{"desktop-chrome", "iphone"}, Schedule: "0 6 * * *", Journeys: starterJourneys, Plan: starterPlan}, nil, nil)
 }
 
 func (s *Server) uiCreateProject(w http.ResponseWriter, r *http.Request) {
@@ -218,6 +218,12 @@ func (s *Server) uiCreateProject(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Error(w, "internal error", 500)
 		return
+	}
+	if r.PostFormValue("and_scan") == "1" {
+		if sc, _, err := s.Store.Enqueue(r.Context(), p.ID, "manual", ""); err == nil {
+			http.Redirect(w, r, fmt.Sprintf("/scans/%d", sc.ID), http.StatusSeeOther)
+			return
+		}
 	}
 	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=created", p.ID), http.StatusSeeOther)
 }

@@ -2,20 +2,17 @@
 {{$p := .Project}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / {{$p.Name}}{{if $p.BaseURL}} · {{host $p.BaseURL}}{{end}} · {{scheduleFor $p.Schedule}}</div>
-    <h1>{{$p.Name}}{{range $p.Devices}} <span class="tag tag-soft">{{.}}</span>{{end}}</h1>
+    <div class="eyebrow"><a href="/">Projects</a> / {{$p.Name}}</div>
+    <h1>{{$p.Name}}</h1>
     <div class="sub">
-      {{if $p.NextRunAt}}<span>next scan {{clock $p.NextRunAt}}</span>{{else}}<span>runs on demand and on deploy</span>{{end}}
+      <span>{{if $p.BaseURL}}{{host $p.BaseURL}}{{else}}site from journeys.yaml{{end}}</span>
+      {{if $p.Devices}}<span>{{join $p.Devices ", "}}</span>{{end}}
+      <span>{{if $p.NextRunAt}}next scan {{clock $p.NextRunAt}}{{else}}on demand and on deploy{{end}}</span>
       <span>alerts {{if $p.WebhookURL}}→ {{host $p.WebhookURL}}{{else}}off{{end}}</span>
-      <span>{{.JourneyCount}} {{plural .JourneyCount "journey" "journeys"}} · {{.PlanEvents}} planned events</span>
     </div>
   </div>
   <div class="head-side">
-    <div class="verdict">
-      {{template "gatepill" .Gate}}
-    </div>
     <div class="actions">
-      <a class="btn" href="/projects/{{$p.ID}}/settings">{{template "icon" "gear"}}Settings</a>
       <form method="post" action="/projects/{{$p.ID}}/scan"><button class="btn btn-ink" type="submit"{{if .Busy}} disabled title="A scan is already queued or running"{{end}}>{{template "icon" "play"}}Run scan now</button></form>
     </div>
   </div>
@@ -23,8 +20,7 @@
 <nav class="tabsbar">
   <a class="on" href="/projects/{{$p.ID}}">Overview</a>
   <a href="#history">Scans<span class="c">{{len .Scans}}</span></a>
-  {{with .Latest}}<a href="/scans/{{.ID}}">Latest scan<span class="c">#{{.ID}}</span></a>{{end}}
-  <a href="/projects/{{$p.ID}}/recon">Reconciliation</a>
+  <a href="/projects/{{$p.ID}}/recon">Real data</a>
   <a href="/projects/{{$p.ID}}/settings">Settings</a>
 </nav>
 
@@ -33,32 +29,50 @@
   <div class="stack">
     {{with .Busy}}<div class="banner"><p><b>Scan #{{.ID}} is {{.Status}}.</b> This page refreshes on its own.</p><a class="btn btn-sm" href="/scans/{{.ID}}">Watch scan #{{.ID}}</a></div>{{end}}
     {{if .LastDone}}{{$l := .LastDone}}{{$bad := eq $l.Status "failed"}}
-    <section class="readout night tick">
-      <div class="ro-top">
-        <div class="ro-hero">
-          <div class="ro-k">/// errors · scan #{{$l.ID}}</div>
-          <div class="ro-n {{if $bad}}t-red{{else}}t-green{{end}}">{{$l.Errors}}</div>
-          <div class="ro-s"><span class="gate-dot {{if $bad}}bad{{else}}ok{{end}}"></span>{{if $bad}}blocked{{else}}passing{{end}}{{with $.Since}} since #{{.ID}} · {{clock .FinishedAt}}{{end}}</div>
+    <section class="panel status-card">
+      <div class="sc-top">
+        <div>
+          {{template "gatepill" $.Gate}}
+          <p class="vc-say">{{if $bad}}Scan #{{$l.ID}} found {{$l.Errors}} {{plural $l.Errors "problem" "problems"}}{{if $.Affected}} in {{$.Affected}} of {{len $.JourneyStats}} {{plural (len $.JourneyStats) "journey" "journeys"}}{{end}}.{{else}}Scan #{{$l.ID}} passed{{if $l.Warnings}} with {{$l.Warnings}} {{plural $l.Warnings "warning" "warnings"}}{{end}}.{{end}}</p>
+          <p class="muted">{{ago $l.FinishedAt}}{{with $.Since}}{{if ne .ID $l.ID}} · {{if $bad}}blocked{{else}}passing{{end}} since scan #{{.ID}} ({{$.Streak}} scans){{end}}{{end}}</p>
         </div>
-        <dl class="ro-stats">
-          <div><dt>hits</dt><dd>{{$l.Hits}}{{with $.HitsDelta}} <small class="{{if lt . 0}}t-red{{else}}t-green{{end}}">{{signed .}}</small>{{end}}</dd></div>
-          <div><dt>warnings</dt><dd class="{{if $l.Warnings}}t-amber{{end}}">{{$l.Warnings}}</dd></div>
-          <div><dt>journeys hit</dt><dd class="{{if $.Affected}}t-red{{end}}">{{or $.Affected 0}}<small>/{{len $.JourneyStats}}</small></dd></div>
-          <div><dt>{{if $bad}}blocked{{else}}passing{{end}} streak</dt><dd>{{$.Streak}}<small> {{plural $.Streak "scan" "scans"}}</small></dd></div>
-        </dl>
-        <div class="ro-act">
-          {{if $bad}}{{with $.Since}}{{if ne .ID $l.ID}}<a class="btn btn-sm btn-ghost" href="/scans/{{.ID}}?tab=new">What broke in #{{.ID}}</a>{{end}}{{end}}{{end}}
-          <a class="btn btn-sm btn-ghost" href="/scans/{{$l.ID}}">Open scan #{{$l.ID}} →</a>
+        <div class="sc-act">
+          {{if $bad}}{{with $.Since}}{{if ne .ID $l.ID}}<a class="btn" href="/scans/{{.ID}}?tab=new">What broke in #{{.ID}}</a>{{end}}{{end}}{{end}}
+          <a class="btn{{if $bad}} btn-ink{{end}}" href="/scans/{{$l.ID}}">{{if $bad}}See what to fix{{else}}Open scan #{{$l.ID}}{{end}}</a>
         </div>
       </div>
-      {{with $.Deadband}}<div class="ro-chart">
-        <div class="ro-legend"><span class="ro-k">/// signal per scan</span><div class="legend"><span><i class="lg-h"></i>hits</span><span><i class="lg-e"></i>errors</span><span><i class="lg-w"></i>warnings</span><span><i class="lg-c"></i>events</span></div></div>
-        <div class="chart">{{template "deadband" .}}</div>
-      </div>{{end}}
+      <dl class="sc-nums">
+        <div><dt>hits captured</dt><dd>{{$l.Hits}}{{with $.HitsDelta}} <small class="{{if lt . 0}}t-red{{else}}t-green{{end}}">{{signed .}}</small>{{end}}</dd></div>
+        <div><dt>{{plural $l.Warnings "warning" "warnings"}}</dt><dd class="{{if $l.Warnings}}t-amber{{end}}">{{$l.Warnings}}</dd></div>
+        <div><dt>journeys with errors</dt><dd class="{{if $.Affected}}t-red{{end}}">{{or $.Affected 0}} <small>of {{len $.JourneyStats}}</small></dd></div>
+      </dl>
     </section>
+    {{with $.Deadband}}
+    <details class="panel more">
+      <summary class="panel-h"><h2>Over time</h2><span class="meta">hits above the line, problems below, per scan</span></summary>
+      <div class="readout"><div class="chart">{{template "deadband" .}}</div></div>
+    </details>
+    {{end}}
     {{else if not .Busy}}
       <section class="panel"><div class="empty"><h3>No scans yet</h3><p>Run the first scan to see what each tool receives on your journeys.</p>
         <form method="post" action="/projects/{{$p.ID}}/scan"><button class="btn btn-ink" type="submit">{{template "icon" "play"}}Run the first scan</button></form></div></section>
+    {{end}}
+
+    {{with .Recon}}
+    <section class="panel">
+      <div class="panel-h"><h2>Real data</h2><span class="meta"><a href="/projects/{{$p.ID}}/recon">open reconciliation</a></span></div>
+      <div class="panel-b">
+        <p class="muted small">run #{{.ID}} · {{.Orders}} real orders{{with .Summary.Period}} · {{index . 0}} → {{index . 1}}{{end}}</p>
+      </div>
+      <ul class="recv">{{range $.ReconDests}}<li class="{{.Class}}">
+        <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{.Pct}}%</span></div>
+        <div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received"><span style="width:{{.Width}}%"></span></div>
+      </li>{{end}}</ul>
+    </section>
+    {{else}}
+    <section class="panel">
+      <div class="panel-b spread"><div><b>How much do the tools miss on real orders?</b><p class="muted small">Upload your orders export and each tool's purchases to measure it.</p></div><a class="btn" href="/projects/{{$p.ID}}/recon">Set up</a></div>
+    </section>
     {{end}}
 
     {{with .Vendors}}
@@ -76,7 +90,7 @@
     <section class="panel" id="history">
       <div class="panel-h"><h2>Scan history</h2><span class="meta">{{len .Scans}} {{plural (len .Scans) "scan" "scans"}}{{if .Completed}} · {{.PassRate}}% passed{{end}}</span></div>
       {{if .Scans}}<div class="table-wrap"><table class="t">
-        <thead><tr><th>Scan</th><th>Gate</th><th>Trigger</th><th class="r">Errors</th><th class="r">Warn</th><th class="r">Hits</th><th>Started</th><th class="r">Duration</th></tr></thead>
+        <thead><tr><th>Scan</th><th>Result</th><th>Trigger</th><th class="r">Errors</th><th class="r">Warn</th><th class="r">Hits</th><th>Started</th><th class="r">Duration</th></tr></thead>
         <tbody>{{range .Scans}}<tr>
           <td class="num"><a href="/scans/{{.ID}}"><b>#{{.ID}}</b></a></td>
           <td>{{$g := gate .Status}}<span class="tag {{if eq $g.Class "blocked"}}tag-red{{else if eq $g.Class "passing"}}tag-green{{else if eq $g.Class "error"}}tag-amber{{end}}">{{$g.Short}}</span></td>
