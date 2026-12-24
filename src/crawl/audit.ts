@@ -148,13 +148,17 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
       add({ rule: 'ga4_id_drift', severity: 'error', key: id, page: p,
         text: (scope) => `GA4 hits go to ${id} ${scope}, while the rest of the site sends to ${baseline.ga4Ids.join(', ')}. That traffic lands in another property (often a test one) and is missing from reports.` });
     }
-    const pv = vendorHits(p, 0).filter((h) => h.destination === 'ga4' && h.event === 'page_view');
     if (siteSendsPageView && hasTracking && !vendorHits(p).some((h) => h.destination === 'ga4' && h.event === 'page_view')) {
       add({ rule: 'no_page_view', severity: 'warning', key: '', page: p,
         text: (scope) => `GA4 receives no page_view ${scope}, although other pages send one. These pages are missing from page and landing-page reports.` });
     }
     const pvById = new Map<string, number>();
-    for (const h of pv) pvById.set(h.trackingId ?? '', (pvById.get(h.trackingId ?? '') ?? 0) + 1);
+    // Per phase: a site may send its first page_view only once the visitor accepts.
+    for (const phase of [0, 1]) {
+      const n = new Map<string, number>();
+      for (const h of vendorHits(p, phase)) if (h.destination === 'ga4' && h.event === 'page_view') n.set(h.trackingId ?? '', (n.get(h.trackingId ?? '') ?? 0) + 1);
+      for (const [id, c] of n) pvById.set(id, Math.max(c, pvById.get(id) ?? 0));
+    }
     for (const [id, n] of pvById) {
       if (n < 2) continue;
       add({ rule: 'duplicate_page_view', severity: 'error', key: `ga4|${id}`, page: p, details: { count: n },

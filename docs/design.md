@@ -26,7 +26,7 @@ plan.yaml ─────┘     │  route(): GA4 /g/collect, facebook.com/tr
 
 **Attribution.** One context per journey × device. Hits are tagged with the step that is running. After each action the runner waits for `load` plus `settle_ms`, so late beacons land on the step that caused them. A step marked `consent:` updates the user's choice *before* its action, because the click on the banner is the choice.
 
-**Vendor isolation.** Tracking requests are answered locally (204) by default, so test runs never pollute production analytics. `--passthrough` disables this.
+**Vendor isolation.** Tracking requests are answered locally (204) by default, so test runs never pollute production analytics. `--passthrough` disables this. The vendors' libraries themselves do load: without gtm.js no tag managed in GTM would ever fire. `vendor_scripts: stub` (or `--stub-libraries`) answers them with an empty file, for sites that send hits without them.
 
 **Rules.**
 
@@ -128,7 +128,7 @@ The demo shop has a GTM mode (`--gtm broken|fixed`) in which the page only pushe
 
 - *Discovery*: robots.txt `Sitemap:` lines, otherwise `/sitemap.xml`. Sitemap indexes are followed (bounded). Then breadth-first links from visited pages, same origin only. URLs are normalised before de-duplication: no fragment, campaign and click-id parameters dropped, query sorted, file links ignored.
 - *Templates*: a URL's template replaces id-like path segments (numbers, hex, long mixed tokens) with `:id`, a final multi-word slug with `:slug`, and query values with `*`. The frontier hands out at most `--per-template` URLs per template and counts the rest as "not visited", so findings can say "3 of 3 visited pages of /blog/:slug (120 more not visited)". This is what makes large sites tractable: tracking is a property of templates, not of individual pages.
-- *Visit*: one fresh browser context per page, so every page is a first visit. Vendor scripts (gtag.js, fbevents.js, TikTok events.js) and hits are answered locally. Libraries are detected from requests (including server-side GTM on a first-party domain, by path) and from `<script src>` elements, because a library included twice is usually fetched once and served from cache the second time. With `--consent-click` the banner is accepted and hits after it are recorded as a second phase.
+- *Visit*: one fresh browser context per page, so every page is a first visit. Hits are answered locally; vendor libraries load unless `--stub-libraries` is given. Libraries are detected from requests (including server-side GTM on a first-party domain, by path) and from `<script src>` elements, because a library included twice is usually fetched once and served from cache the second time. With `--consent-click` the banner is accepted and hits after it are recorded as a second phase.
 - *Baseline*: the ids used by at least half of the tracked pages (containers, gtag ids, GA4 properties, pixels). Deviations are findings, so the audit needs no configuration and does not assume a vendor setup.
 - *Merging*: per-page problems are keyed by rule and subject and merged per template; a problem present on at least 80% of tracked templates (and at least three) becomes one site-wide finding, since its cause is shared. Broken links and URL leaks stay per URL. Fingerprints use redacted paths, never raw URLs, so they are stable across runs and contain no personal data.
 
@@ -140,3 +140,13 @@ The demo shop has a GTM mode (`--gtm broken|fixed`) in which the page only pushe
 - The PII check reads URL params, url-encoded bodies and JSON bodies (flattened to dotted paths such as `context.user.email`). Hashed match keys pass because a SHA-256 hash never matches the typed value.
 - Journeys must be able to complete checkout. Production scans need a test payment method or a staging environment.
 - Only scan sites you own or are authorised to test.
+
+## Zero-setup audit (`tagproof audit`)
+
+The audit replaces the two files a scan needs (journeys and plan) with exploration, and turns what it did into those files.
+
+- *Visits.* One visitor refuses cookies on a computer; one accepts them on a computer and one on a phone, each finding its own way with its own selectors, because phone layouts have their own buttons. A scout session looks for a product first, so failed tries never appear in the evidence. A crawl samples the remaining templates in parallel. Every step waits 5.5 s: gtag sends events in batches up to 5 s late, and an event that arrives in the next step would be blamed on the wrong one.
+- *Selectors.* In-page code looks for known platform selectors, then button texts, across open shadow roots, and returns a selector that works again later: a stable id, test id or class; hashed class names are not used.
+- *Consent.* Judged on facts only: requests sent while the banner is open, and requests of pages opened after refusing (not requests already on their way at the click). Google hits count as tracking unless `gcs` says denied. Sites without a banner get a warning, not an error, because the banner may be shown in other countries only.
+- *Never a false "missing".* An event is missing only if its step provably happened. For add-to-cart the proof is the platform's cart count or a checkout button. Pages that seem to lack a tag most pages have are visited a second time, alone and slower.
+- *Private network guard.* An address typed by a stranger must not turn the browser into a window to the server's network. The browser's only way out is a local proxy that resolves each host, refuses non-public addresses and connects to the address it checked, which covers redirects, sub-resources, WebSockets and DNS answers that change between check and use.

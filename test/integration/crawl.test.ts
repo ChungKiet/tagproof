@@ -17,7 +17,7 @@ async function audit(opts: { fixed?: boolean; gtm?: string }): Promise<{ c: Craw
   servers.push(server);
   const c = await crawl({
     url: server.url + '/', maxPages: 40, perTemplate: 3, maxDepth: 4, concurrency: 4, settleMs: 400,
-    device: 'desktop-chrome', consentClick: '#consent-accept', sitemap: true,
+    device: 'desktop-chrome', consentClick: '#consent-accept', sitemap: true, stubLibraries: true,
   });
   return { c, a: auditCrawl(c, { consentRequired: true }) };
 }

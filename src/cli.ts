@@ -2,6 +2,8 @@
 import { Command, Option } from 'commander';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { audit, AuditError } from './audit/audit.js';
+import { writeAudit } from './audit/write.js';
 import { loadJourneys, loadPlan } from './config.js';
 import { auditCrawl, CRAWL_RULE_LABELS, pathOf } from './crawl/audit.js';
 import { crawl } from './crawl/crawler.js';
@@ -46,6 +48,58 @@ function printSummary(report: ScanReport): void {
 
 const program = new Command();
 program.name('tagproof').description('QA for analytics tracking: GA4, Meta Pixel, TikTok Pixel, Google Ads and the dataLayer.').version(VERSION);
+
+program
+  .command('audit')
+  .description('Check the tracking and cookie consent of a website from its address alone. No setup, nothing to install on the site.')
+  .argument('<url>', 'address of the site, e.g. shop.example.com')
+  .option('-o, --out <dir>', 'directory for audit.html, audit.json, audit.md and the monitoring files', 'tagproof-audit')
+  .option('--pdf', 'also write audit.pdf')
+  .option('--brand-name <name>', 'your company name in the report, instead of TagProof')
+  .option('--brand-logo <file>', 'your logo in the report (PNG, JPEG, SVG, WebP; up to 1 MB)')
+  .option('-d, --devices <list>', 'devices for the visit to the checkout', 'desktop-chrome,android')
+  .option('--max-pages <n>', 'pages to sample across the site', '15')
+  .option('--product <url>', 'product page to use, if the audit picks none or the wrong one')
+  .option('--accept <selector>', 'CSS selector of the banner\'s accept button, if it is not found')
+  .option('--reject <selector>', 'CSS selector of the banner\'s reject button, if it is not found')
+  .option('--no-funnel', 'do not put a product in the cart')
+  .option('--allow-private', 'allow localhost and private networks (your own staging site)')
+  .option('--settle <ms>', 'wait after each step; GA4 sends events up to 5 seconds late', '5500')
+  .option('--stub-libraries', 'answer gtm.js, gtag.js, fbevents.js... with an empty file (for sites that send hits without them)')
+  .option('--headed', 'show the browser')
+  .option('--progress-json', 'print progress as JSON lines (used by tagproof-server)')
+  .addOption(new Option('--fail-on <level>', 'exit with code 1 on').choices(['error', 'warning', 'never']).default('error'))
+  .action(async (url, o) => {
+    const num = (v: string, name: string) => { const n = Number(v); if (!Number.isFinite(n) || n < 0) throw new Error(`--${name} must be a number`); return n; };
+    const outDir = path.resolve(o.out);
+    await mkdir(outDir, { recursive: true });
+    if (!o.progressJson) console.log(bold(`tagproof ${VERSION}`) + dim(` · audit ${url}`));
+    let last = 0;
+    const { report, files } = await audit({
+      url, outDir, devices: String(o.devices).split(',').map((s: string) => s.trim()).filter(Boolean), maxPages: num(o.maxPages, 'max-pages'), funnel: o.funnel,
+      accept: o.accept, reject: o.reject, product: o.product, allowPrivate: o.allowPrivate, settleMs: num(o.settle, 'settle'), stubLibraries: o.stubLibraries, headed: o.headed,
+      onProgress: (p, message) => {
+        last = Math.max(last, p); // parallel work reports out of order
+        if (o.progressJson) console.log(JSON.stringify({ progress: last, message }));
+        else console.log(dim(`  ${String(last).padStart(3)}% ${message}`));
+      },
+    });
+    const written = await writeAudit(report, files, { dir: outDir, brandName: o.brandName, brandLogo: o.brandLogo, pdf: o.pdf });
+    if (!o.progressJson) {
+      console.log('');
+      for (const f of report.findings) {
+        console.log(`${f.severity === 'error' ? red('FIX    ') : yellow('IMPROVE')} ${bold(f.title)}`);
+        console.log(dim(`        ${f.fix}`));
+      }
+      const { errors, warnings } = report.summary;
+      console.log('');
+      console.log((errors ? red(`${errors} to fix, ${warnings} to improve`) : green(`Nothing to fix · ${warnings} to improve`)) + dim(` · ${report.pages.visited} pages`));
+      console.log(dim(`Report: ${path.join(outDir, 'audit.html')}`));
+      if (written.includes('journeys.yaml')) console.log(dim(`Repeat these checks any time: tagproof run -j ${path.join(o.out, 'journeys.yaml')} -p ${path.join(o.out, 'tracking-plan.yaml')}`));
+    }
+    const fail = o.failOn === 'never' ? false : o.failOn === 'warning' ? report.findings.length > 0 : !report.summary.passed;
+    process.exitCode = fail ? 1 : 0;
+  });
 
 program
   .command('run')
@@ -174,7 +228,8 @@ program
   .option('--no-sitemap', 'do not read robots.txt / sitemap.xml, follow links only')
   .option('--include <regex>', 'only visit paths matching this regex')
   .option('--exclude <regex>', 'skip paths matching this regex (e.g. "^/(cart|account)")')
-  .option('--passthrough', 'let vendor scripts and hits reach the vendors (default: answered locally)')
+  .option('--passthrough', 'let tracking hits reach the vendors (default: answered locally)')
+  .option('--stub-libraries', 'answer gtm.js, gtag.js, fbevents.js... with an empty file (for sites that send hits without them)')
   .option('--headed', 'show the browser')
   .addOption(new Option('--fail-on <level>', 'exit with code 1 on').choices(['error', 'warning', 'never']).default('error'))
   .action(async (o) => {
@@ -183,7 +238,7 @@ program
     const result = await crawl({
       url: o.url, maxPages: num(o.maxPages, 'max-pages'), perTemplate: Math.max(1, num(o.perTemplate, 'per-template')),
       maxDepth: num(o.maxDepth, 'max-depth'), concurrency: Math.max(1, num(o.concurrency, 'concurrency')), settleMs: num(o.settle, 'settle'),
-      device: o.device, consentClick: o.consentClick, sitemap: o.sitemap, passthrough: o.passthrough, headed: o.headed,
+      device: o.device, consentClick: o.consentClick, sitemap: o.sitemap, passthrough: o.passthrough, stubLibraries: o.stubLibraries, headed: o.headed,
       include: o.include ? new RegExp(o.include) : undefined, exclude: o.exclude ? new RegExp(o.exclude) : undefined,
       onPage: (p, n) => console.log(dim(`  ${String(n).padStart(3)} ${p.error ? 'ERR' : p.status ?? '---'} ${pathOf(p.url)}`)),
     });
@@ -204,6 +259,10 @@ program
   });
 
 program.parseAsync().catch((err) => {
-  console.error(red(err instanceof Error ? err.message : String(err)));
+  const text = err instanceof Error ? err.message : String(err);
+  // A fresh install has the Playwright package but not its browser.
+  if (!(err instanceof AuditError) && /Executable doesn't exist|playwright install/.test(text)) {
+    console.error(red('The test browser is not installed yet. Run this once:') + '\n\n  npx playwright install chromium\n');
+  } else console.error(red(text));
   process.exitCode = 2;
 });

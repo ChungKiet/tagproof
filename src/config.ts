@@ -131,6 +131,14 @@ export const JourneyFileSchema = z.object({
   settle_ms: z.number().default(800),
   /** Answer tracking requests locally instead of sending them to Google / Meta. */
   block_vendor_requests: z.boolean().default(true),
+  /**
+   * Vendor libraries (gtm.js, gtag.js, fbevents.js, events.js). `load`: fetched from the vendor, as on the live
+   * site; without gtm.js no GTM tag can fire. `stub`: answered with an empty file, for sites that send hits
+   * themselves (offline tests). Hits are controlled separately by `block_vendor_requests`.
+   */
+  vendor_scripts: z.enum(['load', 'stub']).default('load'),
+  /** When a popup covers an element, click it anyway through the DOM instead of failing the step. */
+  click_through_overlays: z.boolean().default(false),
   screenshots: z.boolean().default(false),
   journeys: z.array(Journey).min(1),
 });

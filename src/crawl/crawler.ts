@@ -26,9 +26,17 @@ export interface CrawlOptions {
   sitemap: boolean;
   include?: RegExp;
   exclude?: RegExp;
-  /** Let vendor scripts and hits reach the vendors (default: answered locally). */
+  /** Let tracking hits reach the vendors (default: answered locally). */
   passthrough?: boolean;
+  /** Answer vendor libraries (gtm.js, fbevents.js, ...) with an empty file. Off by default: without gtm.js no GTM tag fires. */
+  stubLibraries?: boolean;
+  /** Browser traffic and sitemap requests go through this guard (audits of URLs typed by strangers). */
+  proxy?: string;
+  fetchText?: (url: string) => Promise<string | null>;
+  userAgentSuffix?: string;
   headed?: boolean;
+  /** Visit pages that look untracked a second time, alone and slower, before believing it. */
+  recheck?: boolean;
   onPage?: (p: PageVisit, done: number) => void;
 }
 
@@ -61,7 +69,7 @@ export interface CrawlResult {
   sitemapUrls: number;
   startedAt: string;
   durationMs: number;
-  options: Omit<CrawlOptions, 'onPage' | 'include' | 'exclude'> & { include?: string; exclude?: string };
+  options: Omit<CrawlOptions, 'onPage' | 'include' | 'exclude' | 'fetchText' | 'proxy'> & { include?: string; exclude?: string };
 }
 
 async function fetchText(url: string): Promise<string | null> {
@@ -75,7 +83,10 @@ async function fetchText(url: string): Promise<string | null> {
 
 async function visit(browser: Browser, url: string, o: CrawlOptions): Promise<Omit<PageVisit, 'template' | 'depth' | 'source'> & { found: string[] }> {
   const profile = resolveDevice(o.device);
-  const context = await browser.newContext({ ...profile.options, ignoreHTTPSErrors: true });
+  const context = await browser.newContext({
+    ...profile.options, ignoreHTTPSErrors: true,
+    ...(o.userAgentSuffix ? { userAgent: `${profile.options.userAgent} ${o.userAgentSuffix}` } : {}),
+  });
   const t0 = Date.now();
   const hits: Hit[] = [];
   const loaders: Loader[] = [];
@@ -94,7 +105,7 @@ async function visit(browser: Browser, url: string, o: CrawlOptions): Promise<Om
     }
     if (o.passthrough) await route.continue(); else await route.fulfill({ status: 204, body: '' });
   });
-  if (!o.passthrough) {
+  if (o.stubLibraries) {
     await context.route((u) => isVendorScript(u.toString()), (route) =>
       route.fulfill({ status: 200, contentType: 'text/javascript', body: '/* answered locally by tagproof crawl */' }));
   }
@@ -120,7 +131,8 @@ async function visit(browser: Browser, url: string, o: CrawlOptions): Promise<Om
   let found: string[] = [];
   let consentClicked = false;
   try {
-    const res = await page.goto(url, { waitUntil: 'load', timeout: 30_000 });
+    const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
     status = res?.status() ?? null;
     await page.waitForTimeout(o.settleMs);
     title = await page.title().catch(() => '');
@@ -151,6 +163,26 @@ async function visit(browser: Browser, url: string, o: CrawlOptions): Promise<Om
   return { url, finalUrl, status, title, error, loaders, hits, pageErrors, consentClicked, links: found.length, durationMs: Date.now() - t0, found };
 }
 
+/** Tag libraries and hits a page showed, as one comparable set. */
+const signature = (p: Pick<PageVisit, 'loaders' | 'hits'>) =>
+  new Set([...p.loaders.map((l) => `${l.kind}:${l.id}`), ...p.hits.filter((h) => h.destination !== 'datalayer').map((h) => h.destination)]);
+
+/**
+ * A slow page can end its visit before its tags load, which looks exactly like a page without tags. Pages that
+ * lack something most others have are visited again on their own; what either visit saw counts as present.
+ */
+async function recheck(browser: Browser, pages: PageVisit[], o: CrawlOptions): Promise<void> {
+  const good = pages.filter((p) => (p.status ?? 200) < 400 && !p.error);
+  const counts = new Map<string, number>();
+  for (const p of good) for (const k of signature(p)) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const usual = [...counts].filter(([, n]) => n * 2 >= good.length).map(([k]) => k);
+  const lacks = (p: Pick<PageVisit, 'loaders' | 'hits'>) => usual.filter((k) => !signature(p).has(k)).length;
+  for (const p of pages.filter((x) => x.error || (good.includes(x) && lacks(x) > 0)).slice(0, 10)) {
+    const { found: _found, ...again } = await visit(browser, p.url, { ...o, settleMs: Math.max(o.settleMs * 1.5, 1000) });
+    if (!again.error && (p.error || lacks(again) < lacks(p))) Object.assign(p, again, { error: undefined });
+  }
+}
+
 export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
   const started = Date.now();
   const start = normalizeUrl(o.url, o.url);
@@ -160,12 +192,15 @@ export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
   frontier.offer([start], 0, 'start');
   let sitemapUrls = 0;
   if (o.sitemap) {
-    const urls = await readSitemaps(origin, fetchText);
+    const urls = await readSitemaps(origin, o.fetchText ?? fetchText);
     sitemapUrls = urls.length;
     frontier.offer(urls, 1, 'sitemap');
   }
 
-  const browser = await chromium.launch({ headless: !o.headed });
+  const browser = await chromium.launch({
+    headless: !o.headed,
+    ...(o.proxy ? { proxy: { server: o.proxy, bypass: '<-loopback>' }, args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] } : {}),
+  });
   const pages: PageVisit[] = [];
   let active = 0;
   try {
@@ -189,10 +224,11 @@ export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
       };
       pump();
     });
+    if (o.recheck) await recheck(browser, pages, o);
   } finally {
     await browser.close();
   }
-  const { onPage: _o, include, exclude, ...rest } = o;
+  const { onPage: _o, fetchText: _f, proxy: _p, include, exclude, ...rest } = o;
   return {
     origin, startUrl: start, pages: pages.sort((a, b) => a.depth - b.depth || a.url.localeCompare(b.url)),
     skipped: Object.fromEntries(frontier.skipped), sitemapUrls, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started,

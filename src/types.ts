@@ -113,6 +113,16 @@ export interface StepResult {
   /** Numbers read from the page for `expect_value` checks. */
   domValues?: Record<string, number | null>;
   screenshot?: string;
+  /** Names of known tracking cookies present after the step (recorded by audits only). */
+  trackingCookies?: string[];
+}
+
+/** A request to a marketing tool TagProof recognises but does not parse (Clarity, Pinterest, LinkedIn, ...). */
+export interface TrackerHit {
+  key: string;
+  url: string;
+  stepIndex: number;
+  userConsent: ConsentState;
 }
 
 /**
@@ -134,6 +144,8 @@ export interface RunResult {
   sensitiveValues: string[];
   /** Page lifecycle and dataLayer pushes in order (main frame only). */
   timeline?: TimelineEntry[];
+  /** Hits of other marketing tools (audits only). */
+  trackers?: TrackerHit[];
   /** Events the site's backend sent to vendor server APIs during this run (`--server-sink`). */
   serverHits?: ServerHit[];
   startedAt: string;

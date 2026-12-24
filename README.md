@@ -2,6 +2,14 @@
 
 **Test your analytics tracking like you test your software.**
 
+Give it a web address and it checks the site's tracking and cookie consent. Nothing to install on the site, nothing to configure:
+
+```bash
+npx tagproof audit shop.example.com
+```
+
+It opens the site as a new visitor, refuses and accepts the cookie banner, puts a product in the cart on a computer and on a phone, opens the checkout, and samples the other pages. You get a report in plain words: what is wrong, why it matters, how to fix it, and the requests that prove it. See [Audit a site from its address](#audit-a-site-from-its-address).
+
 TagProof runs real user journeys in real browsers (Chrome, Safari/WebKit, mobile), captures everything your site sends to **GA4**, the **Meta Pixel**, the **TikTok Pixel**, **Google Ads** conversion tags and the **GTM dataLayer**, and checks it against a tracking plan. It finds the bugs that make marketing data untrustworthy:
 
 - a purchase counted twice, or again when the customer reloads the confirmation page
@@ -13,6 +21,7 @@ TagProof runs real user journeys in real browsers (Chrome, Safari/WebKit, mobile
 
 Each scan writes an HTML report for people, JSON for tools, Markdown for pull requests and JUnit XML for CI. Use it these ways:
 
+- **Audit** (`tagproof audit <url>`): a full check from the address alone, with a report you can hand to a client.
 - **CLI**: one scan on your machine or a staging site.
 - **GTM audit** (`tagproof gtm`): static analysis of a Google Tag Manager container export, before anything reaches the site.
 - **GitHub Action**: fail a pull request when a change breaks tracking, with the findings as a PR comment.
@@ -26,6 +35,32 @@ Each scan writes an HTML report for people, JSON for tools, Markdown for pull re
 Most tracking QA is still done by hand: open Tag Assistant, click through the checkout, eyeball the network tab. Nobody re-checks after every deploy, and tracking breaks quietly. A redesigned button or a new consent banner is enough. Teams find out weeks later when numbers in GA4, Meta and the order database stop agreeing.
 
 TagProof turns that manual check into an automated, repeatable test.
+
+## Audit a site from its address
+
+```bash
+npx tagproof audit shop.example.com --pdf --brand-name "Your Agency" --brand-logo logo.png
+```
+
+| It checks | For example |
+|---|---|
+| Cookie consent | tags that run before the visitor answers the banner, or after they refuse; tracking cookies stored without a choice; accepting that never reaches Google Consent Mode; no reject button |
+| Shop events | product view, add to cart and checkout, in GA4, Meta Pixel and TikTok Pixel, on a computer and on a phone |
+| Data quality | the same event sent twice, a value without a currency, no product in the event, tools that receive different amounts |
+| Every page | page types without tracking, with another GA4 property, or with a missing container |
+| Personal data | email addresses in page addresses or requests |
+
+It writes `audit.html`, `audit.pdf` (with `--pdf`), `audit.md`, `audit.json`, and two files, `journeys.yaml` and `tracking-plan.yaml`, that repeat the same visits with `tagproof run` whenever you want.
+
+**What it never does.** It never fills in or sends a form, places an order or clicks a pay button. Tracking requests are recorded and not delivered, so nothing appears in the site's reports. It does not get around bot protection: if a site turns it away, it says so. Its user agent contains `TagProof`, so site owners can allow or block it.
+
+**What it cannot see.** Purchases (it never buys), forms, and how the banner behaves in other countries. Each report lists what was not checked. A step it could not reach is reported as "not checked", never as a tracking bug.
+
+**How it finds its way.** The banner is recognised by the markup of 20 consent tools (OneTrust, Cookiebot, CookieYes, Didomi, Usercentrics, Complianz and others) and otherwise by what its buttons say, in 15 languages, also inside iframes and shadow DOM. Products come from the public catalogue of Shopify, Haravan and WooCommerce shops, and from links and structured data elsewhere. If it picks the wrong thing, `--product`, `--accept` and `--reject` tell it.
+
+**How it is tested.** [Eight storefronts with known bugs](test/fixtures/stores.ts) plus the demo shop, broken and fixed. The tests compare the complete list of findings, so a false alarm fails them just like a missed bug.
+
+For a site on your own machine or network add `--allow-private`. Without it, private addresses are refused, also when a public page or redirect points to one.
 
 ## What it checks
 
@@ -193,7 +228,7 @@ The site's own majority is the baseline, so no setup is needed: if 40 pages load
 | Privacy | email addresses in page URLs (with the vendors that received them via the page URL), personal data in hits |
 | Health | broken internal links and stale sitemap entries (with the page that links to them), JavaScript errors that stop tags from running |
 
-A problem on every template is reported once as site-wide. Others are reported per template, with how many pages were visited and how many were not. Reports never repeat a leaked email address: URLs are masked in the HTML, Markdown and JSON. Vendor scripts and hits are answered locally unless `--passthrough` is given. Try it with `npm run demo:crawl`: the broken demo shop has five template bugs (a page without the snippet, a hard-coded snippet on blog articles, a help centre on the test property, an editor's confirmation link with their email, links to removed pages). The fixed shop comes out clean.
+A problem on every template is reported once as site-wide. Others are reported per template, with how many pages were visited and how many were not. Reports never repeat a leaked email address: URLs are masked in the HTML, Markdown and JSON. Hits are answered locally unless `--passthrough` is given; vendor libraries load as on the live site, because without them no Google Tag Manager tag would fire (`--stub-libraries` answers them locally too). Try it with `npm run demo:crawl`: the broken demo shop has five template bugs (a page without the snippet, a hard-coded snippet on blog articles, a help centre on the test property, an editor's confirmation link with their email, links to removed pages). The fixed shop comes out clean.
 
 ## Browser vs server: CAPI / Measurement Protocol deduplication
 

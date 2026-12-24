@@ -1,0 +1,132 @@
+/** The audit as something to hand over: one self-contained HTML file (also printed to PDF) and a short Markdown text. */
+import { EVENTS, STAGES } from './events.js';
+import { trackerName } from './trackers.js';
+import { AREAS, type AreaResult, type AuditFinding, type AuditReport } from './types.js';
+import { VENDOR_NAME } from '../vendors.js';
+
+export interface Branding {
+  /** Shown instead of TagProof at the top. */
+  name?: string;
+  /** Data URI of the logo. */
+  logo?: string;
+  /** Images of the steps, by the path in the report, as data URIs. */
+  screenshots?: Map<string, string>;
+}
+
+const esc = (v: unknown) =>
+  String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const hostOf = (r: AuditReport) => new URL(r.url).hostname.replace(/^www\./, '');
+const toolName = (key: string) => (VENDOR_NAME as Record<string, string>)[key] ?? trackerName(key);
+
+export function verdict(r: AuditReport): { tone: 'bad' | 'warn' | 'good'; title: string; text: string } {
+  const { errors, warnings } = r.summary;
+  if (errors) return { tone: 'bad', title: `${plural(errors, 'problem')} to fix`, text: `${warnings ? `And ${plural(warnings, 'thing')} to improve. ` : ''}Start with number 1: the list is in order of importance.` };
+  if (warnings) return { tone: 'warn', title: 'No serious problem found', text: `${plural(warnings, 'thing')} could be better.` };
+  return { tone: 'good', title: 'No problem found', text: 'Everything that was checked works as it should.' };
+}
+
+const STATUS: Record<AreaResult['status'], [string, string]> = { pass: ['OK', 'good'], warning: ['Improve', 'warn'], fail: ['Fix', 'bad'], skipped: ['Not checked', 'none'] };
+
+function finding(f: AuditFinding, n: number): string {
+  return `<article class="finding ${f.severity}">
+    <div class="n">${n}</div>
+    <div>
+      <div class="kicker"><span class="tag ${f.severity === 'error' ? 'bad' : 'warn'}">${f.severity === 'error' ? 'Fix' : 'Improve'}</span> ${esc(AREAS[f.area].name)}</div>
+      <h3>${esc(f.title)}</h3>
+      <p>${esc(f.what)}</p>
+      <dl><dt>Why it matters</dt><dd>${esc(f.impact)}</dd><dt>How to fix it</dt><dd>${esc(f.fix)}</dd></dl>
+      ${f.evidence.length ? `<details><summary>Evidence (${f.evidence.length})</summary><ul>${f.evidence.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></details>` : ''}
+    </div>
+  </article>`;
+}
+
+function matrix(r: AuditReport): string {
+  const vendors = [...new Set(r.matrix.map((c) => c.vendor))];
+  if (!r.isShop || !vendors.length || !r.matrix.some((c) => c.stage !== 'page' && c.count !== null)) return '';
+  const cell = (v: string, s: string, d: string) => {
+    const c = r.matrix.find((x) => x.vendor === v && x.stage === s && x.device === d);
+    if (!c || c.count === null) return '<td class="none">not checked</td>';
+    return c.count ? '<td class="good">✓ sent</td>' : '<td class="bad">✗ not sent</td>';
+  };
+  return `<section><h2>From product to checkout</h2>
+    <p class="muted">What each tool was told while the audit put a product in the cart and opened the checkout.</p>
+    <div class="scroll"><table><thead><tr><th>Step</th>${vendors.map((v) => `<th colspan="${r.devices.length}">${esc(VENDOR_NAME[v])}</th>`).join('')}</tr>
+    <tr><th></th>${vendors.map(() => r.devices.map((d) => `<th class="sub">${esc(d)}</th>`).join('')).join('')}</tr></thead>
+    <tbody>${STAGES.map((s) => `<tr><td><strong>${esc(s.label)}</strong><div class="muted mono">${vendors.map((v) => esc(EVENTS[v][s.stage])).filter((x, i, a) => a.indexOf(x) === i).join(' · ')}</div></td>${vendors.map((v) => r.devices.map((d) => cell(v, s.stage, d)).join('')).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+}
+
+function visits(r: AuditReport, shots?: Map<string, string>): string {
+  return `<section class="visits"><h2>What the audit did</h2>${r.visits.map((v) => `<details class="visit"><summary><strong>${esc(v.name)}</strong> <span class="muted">· ${esc(v.device)} · ${plural(v.steps.length, 'step')}</span></summary>
+    <ol>${v.steps.map((s) => {
+      const counts = new Map<string, number>();
+      for (const h of s.hits) counts.set(`${toolName(h.destination)}: ${h.event}`, (counts.get(`${toolName(h.destination)}: ${h.event}`) ?? 0) + 1);
+      for (const t of s.trackers) counts.set(toolName(t), 1);
+      const img = s.screenshot ? shots?.get(s.screenshot) : undefined;
+      return `<li><div class="step">${img ? `<img src="${img}" alt="" loading="lazy">` : ''}<div><strong>${esc(s.name)}</strong>${s.ok ? '' : ` <span class="tag warn">did not work</span>`}
+        <div class="mono muted url">${esc(s.url)}</div>
+        <div class="sent">${counts.size ? [...counts].map(([k, n]) => `<span>${esc(k)}${n > 1 ? ` ×${n}` : ''}</span>`).join('') : '<em>nothing sent</em>'}</div></div></div></li>`;
+    }).join('')}</ol>${v.stopped ? `<p class="muted">Stopped here: ${esc(v.stopped)}.</p>` : ''}</details>`).join('')}</section>`;
+}
+
+export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
+  const v = verdict(r);
+  const date = new Date(r.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Tracking audit of ${esc(hostOf(r))}</title>
+<style>
+  :root { --bg:#f4f3ee; --card:#fff; --ink:#0c0c0d; --muted:#5d5d63; --line:#d9d6cc; --bad:#c92f16; --bad-bg:#fdece7; --warn:#8f5600; --warn-bg:#fcf2e1; --good:#0f7441; --good-bg:#e4f3ea; }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow-wrap:break-word; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  main { max-width:900px; margin:0 auto; padding:32px 20px 64px; } h1,h2,h3,p,dl,dd,ul,ol { margin:0; }
+  .muted { color:var(--muted); } .mono { font:12px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:600; } .brand img { max-height:36px; max-width:200px; }
+  header { margin-bottom:28px; } h1 { font-size:32px; line-height:1.15; letter-spacing:-.03em; margin:28px 0 6px; overflow-wrap:anywhere; }
+  h2 { font-size:20px; letter-spacing:-.02em; margin:40px 0 12px; } h3 { font-size:17px; line-height:1.35; margin:4px 0 6px; overflow-wrap:anywhere; }
+  .verdict { background:var(--card); border:1px solid var(--ink); border-left-width:8px; padding:20px 24px; } .verdict.bad { border-left-color:var(--bad); } .verdict.warn { border-left-color:var(--warn); } .verdict.good { border-left-color:var(--good); }
+  .verdict strong { display:block; font-size:24px; letter-spacing:-.02em; }
+  .areas { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); margin-top:16px; }
+  .areas > div { background:var(--card); padding:14px 16px; } .areas h3 { font-size:14px; margin:8px 0 2px; } .areas p { font-size:13px; line-height:1.4; }
+  .tag { display:inline-block; font-size:12px; line-height:18px; font-weight:600; padding:1px 8px; } .tag.bad { background:var(--bad-bg); color:var(--bad); } .tag.warn { background:var(--warn-bg); color:var(--warn); } .tag.good { background:var(--good-bg); color:var(--good); } .tag.none { background:var(--bg); color:var(--muted); }
+  .finding { display:grid; grid-template-columns:36px minmax(0,1fr); gap:12px; background:var(--card); border:1px solid var(--line); padding:20px 24px 20px 16px; margin-bottom:10px; break-inside:avoid; }
+  .finding .n { width:30px; height:30px; display:grid; place-items:center; font-weight:700; color:#fff; background:var(--bad); } .finding.warning .n { background:var(--warn); }
+  .kicker { font-size:13px; color:var(--muted); } dl { display:grid; grid-template-columns:120px minmax(0,1fr); gap:6px 16px; margin:12px 0 10px; } dt { font-weight:600; font-size:13px; padding-top:1px; }
+  details summary { cursor:pointer; font-size:13px; font-weight:600; } .finding ul { padding-left:18px; margin-top:6px; font:12px/1.6 "JetBrains Mono",ui-monospace,Consolas,monospace; color:var(--muted); overflow-wrap:anywhere; }
+  .scroll { overflow-x:auto; margin-top:12px; } table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); font-size:14px; } th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; } th { font-size:13px; } th.sub { font-weight:400; color:var(--muted); } td.good { color:var(--good); } td.bad { color:var(--bad); font-weight:600; background:var(--bad-bg); } td.none { color:var(--muted); font-size:13px; }
+  .limits { padding-left:20px; } .limits li { margin-bottom:6px; }
+  .visit { background:var(--card); border:1px solid var(--line); padding:12px 16px; margin-bottom:8px; } .visit summary { font-size:15px; font-weight:400; } .visit ol { list-style:none; padding:0; margin-top:12px; } .visit li { padding:10px 0; border-top:1px solid var(--line); break-inside:avoid; }
+  .step { display:flex; gap:14px; } .step > div { min-width:0; } .step img { width:120px; max-height:150px; object-fit:cover; object-position:top; border:1px solid var(--line); flex:none; } .url { overflow-wrap:anywhere; }
+  .sent { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; } .sent span { font:12px/18px "JetBrains Mono",ui-monospace,Consolas,monospace; background:var(--bg); padding:1px 6px; } .sent em { color:var(--muted); font-size:13px; }
+  footer { margin-top:48px; padding-top:16px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); } a { color:inherit; }
+  @media (max-width:760px) { .areas { grid-template-columns:1fr; } }
+  @media (max-width:560px) { h1 { font-size:26px; } dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } .finding { padding:16px 14px; } }
+  @media print { body { background:#fff; } main { max-width:none; padding:0; } h2 { break-after:avoid; } }
+  @page { size:A4; margin:16mm 14mm; }
+</style></head><body><main>
+<header>
+  <div class="brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name ?? '')}">` : ''}${!b.logo || b.name ? `<span>${esc(b.name ?? 'TagProof')}</span>` : ''}</div>
+  <h1>Tracking audit of ${esc(hostOf(r))}</h1>
+  <p class="muted">${esc(date)} · ${plural(r.pages.visited, 'page')} checked${r.platform ? ` · ${esc(r.platform)}` : ''} · seen on a ${r.devices.map(esc).join(' and a ')}</p>
+</header>
+<div class="verdict ${v.tone}"><strong>${esc(v.title)}</strong>${esc(v.text)}</div>
+<div class="areas">${r.areas.map((a) => `<div><span class="tag ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span><h3>${esc(AREAS[a.area].name)}</h3><p class="muted">${esc(a.note)}</p></div>`).join('')}</div>
+${r.findings.length ? `<section><h2>What to do, in order</h2>${r.findings.map((f, i) => finding(f, i + 1)).join('')}</section>` : ''}
+${matrix(r)}
+<section><h2>Tools on this site</h2>${r.tools.length ? `<div class="scroll"><table><thead><tr><th>Tool</th><th>Account</th></tr></thead><tbody>${r.tools.map((t) => `<tr><td>${esc(t.name)}</td><td class="mono">${t.ids.length ? esc(t.ids.join(', ')) : '<span class="muted">not shown in its requests</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No analytics or advertising tool was seen.</p>'}
+<p class="muted" style="margin-top:10px">${r.banner.found ? `Cookie banner: ${esc(r.banner.cmp ?? 'found, tool not recognised')}${r.banner.reject ? '' : ', without a reject button'}.` : 'Cookie banner: none seen.'}</p></section>
+<section><h2>What was not checked</h2><ul class="limits">${r.limits.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>
+${visits(r, b.screenshots)}
+<footer>The audit only reads: tracking requests were recorded and not delivered, so it leaves nothing in your reports. No form was sent and no order placed. It is a technical check, not legal advice.${b.name ? '' : ` Made with <a href="https://github.com/ChungKiet/tagproof">TagProof</a> ${esc(r.tool.version)}.`}</footer>
+</main></body></html>`;
+}
+
+const md = (s: string) => s.replace(/([\\`*_[\]<>|])/g, '\\$1').replace(/\n/g, ' ');
+
+export function renderAuditMarkdown(r: AuditReport): string {
+  const v = verdict(r);
+  const out = [`# Tracking audit of ${hostOf(r)}`, '', `**${v.title}.** ${v.text}`, '', '| Area | Result | |', '|---|---|---|',
+    ...r.areas.map((a) => `| ${AREAS[a.area].name} | ${STATUS[a.status][0]} | ${md(a.note)} |`), ''];
+  r.findings.forEach((f, i) => out.push(`## ${i + 1}. ${md(f.title)}`, '', `*${f.severity === 'error' ? 'Fix' : 'Improve'} · ${AREAS[f.area].name}*`, '', md(f.what), '', `**Why it matters:** ${md(f.impact)}`, '', `**How to fix it:** ${md(f.fix)}`, '', ...f.evidence.map((e) => `- ${md(e)}`), ''));
+  out.push('## What was not checked', '', ...r.limits.map((l) => `- ${md(l)}`), '');
+  return out.join('\n');
+}

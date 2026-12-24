@@ -40,7 +40,7 @@ for (const r of [{ name: 'crawl-broken', fixed: false }, { name: 'crawl-fixed', 
   const server = await startServer({ port: 0, fixed: r.fixed });
   console.log(`\n=== Crawl audit: ${r.fixed ? 'FIXED' : 'BROKEN'} demo shop (${server.url}) ===`);
   const status = await new Promise((resolve) => spawn(process.execPath, [
-    'dist/cli.js', 'crawl', '--url', `${server.url}/`, '--consent-click', '#consent-accept', '--out', `reports/${r.name}`,
+    'dist/cli.js', 'crawl', '--url', `${server.url}/`, '--consent-click', '#consent-accept', '--stub-libraries', '--out', `reports/${r.name}`,
   ], { stdio: 'inherit' }).on('exit', resolve));
   await server.close();
   if ((status === 0) === !r.fixed) failedUnexpectedly = true;

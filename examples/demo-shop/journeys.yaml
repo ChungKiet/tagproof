@@ -2,6 +2,7 @@
 base_url: http://127.0.0.1:4173
 devices: [desktop-chrome, iphone]
 settle_ms: 600
+vendor_scripts: stub # the demo shop sends its hits itself; real sites need the default (load)
 
 journeys:
   - name: Purchase with cookies accepted

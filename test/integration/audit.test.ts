@@ -1,0 +1,121 @@
+/**
+ * The zero-setup audit against storefronts with known bugs. For each one the expected findings are the whole
+ * truth: anything missing is a missed bug, anything extra is a false alarm.
+ */
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { audit, AuditError, type AuditOptions } from '../../src/audit/audit.js';
+import type { AuditReport } from '../../src/audit/types.js';
+import { writeAudit } from '../../src/audit/write.js';
+import { loadJourneys, loadPlan } from '../../src/config.js';
+import { scan } from '../../src/scan.js';
+import { botWall, cartRefuses, germanIframe, leadGen, noTags, shopify, soldOut, wooVi, type Store } from '../fixtures/stores.js';
+// @ts-expect-error plain JS module
+import { startServer } from '../../demo-shop/server.mjs';
+
+const open: { close: () => Promise<void> }[] = [];
+afterAll(async () => { await Promise.all(open.map((s) => s.close())); });
+
+async function run(start: Promise<Store>, o: Partial<AuditOptions> = {}) {
+  const store = await start;
+  open.push(store);
+  const out = await audit({ url: store.url, allowPrivate: true, stubLibraries: true, settleMs: 350, bannerWaitMs: 1000, maxPages: 8, ...o });
+  return { ...out, store };
+}
+const ids = (r: AuditReport) => r.findings.map((f) => f.id).sort();
+const area = (r: AuditReport, a: string) => r.areas.find((x) => x.area === a)!.status;
+const roles = (r: AuditReport, device: string) => r.visits.find((v) => v.device === device)!.steps.map((s) => s.role);
+
+describe('audit from an address alone', () => {
+  it('walks a Shopify shop to the checkout and reports nothing when all is well', async () => {
+    const { report, store } = await run(shopify());
+    expect(ids(report)).toEqual([]);
+    expect(report.platform).toBe('Shopify');
+    expect(report.banner.cmp).toBe('OneTrust');
+    expect(roles(report, 'phone')).toEqual(['home', 'accept', 'product', 'option', 'add_to_cart', 'cart', 'checkout']);
+    expect(report.matrix.every((c) => c.count)).toBe(true);
+    expect(report.areas.map((a) => a.status)).toEqual(['pass', 'pass', 'pass', 'pass', 'pass']);
+    expect(store.danger).toEqual([]);
+  }, 60_000);
+
+  it('finds tags that ignore the banner, double events and a missing currency', async () => {
+    const { report } = await run(shopify({ ignoreConsent: true, noCurrency: true, double: ['add_to_cart'] }));
+    expect(ids(report)).toEqual(['consent-after-reject', 'consent-before', 'duplicate-ga4-add_to_cart', 'params-ga4-error']);
+    expect(report.findings.find((f) => f.id === 'params-ga4-error')!.evidence).toHaveLength(3);
+  }, 60_000);
+
+  it('reads a Vietnamese shop and tells a phone-only gap from an event missing everywhere', async () => {
+    const { report, store } = await run(wooVi());
+    expect(ids(report)).toEqual(['shop-missing-ga4-add_to_cart', 'shop-missing-ga4-checkout', 'shop-missing-meta-add_to_cart', 'shop-missing-meta-checkout']);
+    expect(report.findings.find((f) => f.id === 'shop-missing-ga4-add_to_cart')!.title).toContain('on the phone');
+    expect(report.findings.find((f) => f.id === 'shop-missing-ga4-checkout')!.what).toContain('data layer');
+    expect(report.banner.acceptText).toBe('Đồng ý tất cả');
+    expect(area(report, 'consent')).toBe('pass');
+    expect(store.danger).toEqual([]);
+  }, 60_000);
+
+  it('handles a German shop with its banner in an iframe', async () => {
+    const { report, store } = await run(germanIframe());
+    expect(report.banner).toMatchObject({ cmp: 'Sourcepoint', rejectText: 'Alle ablehnen' });
+    expect(ids(report)).toEqual(['consent-after-reject', 'consent-before', 'shop-none-ga4', 'shop-none-meta']);
+    expect(report.findings.find((f) => f.id === 'shop-none-ga4')!.severity).toBe('error');
+    expect(roles(report, 'computer')).toContain('checkout');
+    expect(store.danger).toEqual([]);
+  }, 60_000);
+
+  it('checks consent on a site that is not a shop', async () => {
+    const { report } = await run(leadGen());
+    expect(report.isShop).toBe(false);
+    expect(ids(report)).toEqual(['consent-not-updated', 'no-reject']);
+    expect(area(report, 'shop')).toBe('skipped');
+  }, 60_000);
+
+  it('does not call an event missing when the product never reached the cart', async () => {
+    const { report } = await run(cartRefuses());
+    expect(ids(report)).toEqual(['no-banner']);
+    expect(report.limits.join(' ')).toContain('was not added to the cart');
+  }, 60_000);
+
+  it('says so when nothing can be bought, or there is nothing to check', async () => {
+    const [sold, bare] = await Promise.all([run(soldOut()), run(noTags())]);
+    expect(ids(sold.report)).toEqual(['no-banner']);
+    expect(sold.report.limits.join(' ')).toContain('No product page');
+    expect(ids(bare.report)).toEqual(['no-tracking']);
+  }, 60_000);
+
+  it('refuses politely: bot protection, private addresses, nonsense', async () => {
+    await expect(run(botWall())).rejects.toThrow(/automated visitors/);
+    const store = await shopify();
+    open.push(store);
+    await expect(audit({ url: store.url })).rejects.toThrow(/private or local/);
+    await expect(audit({ url: 'ftp://example.com' })).rejects.toThrow(AuditError);
+    await expect(audit({ url: 'not a site' })).rejects.toThrow(/not a web address/);
+  }, 60_000);
+
+  it('finds the seeded bugs of the demo shop and passes the fixed one', async () => {
+    const [broken, fixed] = await Promise.all([run(startServer({ port: 0 }), { maxPages: 15 }), run(startServer({ port: 0, fixed: true }), { maxPages: 15 })]);
+    expect(ids(broken.report)).toEqual(expect.arrayContaining(['consent-before', 'consent-after-reject', 'shop-missing-ga4-add_to_cart', 'shop-missing-meta-add_to_cart', 'params-ga4-warning', 'crawl-pii_in_url', 'crawl-http_error']));
+    expect(broken.report.findings.map((f) => f.title)).toEqual(expect.arrayContaining(['Page views are counted more than once', 'Some pages have no tracking at all', 'Some pages send to another GA4 property']));
+    expect(fixed.report.summary.errors).toBe(0);
+    expect(ids(fixed.report)).toEqual(['silent-tool']); // the demo's TikTok pixel reports purchases only
+  }, 90_000);
+
+  it('writes a report and monitoring files that run', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'tagproof-audit-'));
+    try {
+      const { report, files } = await run(wooVi(), { outDir: dir });
+      const written = await writeAudit(report, files, { dir, brandName: 'Acme <Agency>' });
+      expect(written).toEqual(['audit.json', 'audit.html', 'audit.md', 'journeys.yaml', 'tracking-plan.yaml']);
+      const html = await readFile(path.join(dir, 'audit.html'), 'utf8');
+      expect(html).toContain('Acme &lt;Agency&gt;');
+      expect(html).toContain('data:image/jpeg;base64,');
+      const plan = await loadPlan(path.join(dir, 'tracking-plan.yaml'));
+      const journeys = await loadJourneys(path.join(dir, 'journeys.yaml'), plan);
+      const again = await scan(plan, { ...journeys, vendor_scripts: 'stub' });
+      // The same gap on the phone comes back as a failure; steps still work and the computer visit passes.
+      expect(again.issues.map((i) => `${i.rule} ${i.planEvent} ${i.device}`)).toEqual(['missing_event ga4.add_to_cart android', 'missing_event meta.AddToCart android']);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  }, 90_000);
+});

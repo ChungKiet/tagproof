@@ -1,11 +1,12 @@
-import { chromium, devices as pwDevices, firefox, webkit, type Browser, type BrowserContextOptions, type BrowserType } from 'playwright';
+import { chromium, devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import type { JourneyDef, JourneyFile } from './config.js';
+import { cookieOwner, trackerOf } from './audit/trackers.js';
+import type { JourneyDef, JourneyFile, StepDef } from './config.js';
 import { stepLabel } from './config.js';
 import { isVendorScript } from './crawl/loaders.js';
 import { isTrackingUrl, parseRequest } from './parsers/index.js';
-import type { ConsentState, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem } from './types.js';
+import type { ConsentState, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
 import { parseMoney } from './util.js';
 
 type BrowserName = 'chromium' | 'webkit' | 'firefox';
@@ -116,15 +117,27 @@ export interface RunOptions {
   onStep?: (journey: string, device: string, step: StepResult) => void;
 }
 
+export interface LaunchSettings {
+  /** Send all browser traffic through this proxy (the audit's private-network guard). */
+  proxy?: string;
+}
+
 export class BrowserPool {
   private browsers = new Map<BrowserName, Promise<Browser>>();
-  constructor(private headed = false) {}
+  constructor(private headed = false, private launch: LaunchSettings = {}) {}
 
   get(name: BrowserName): Promise<Browser> {
     let b = this.browsers.get(name);
     if (!b) {
       const type: BrowserType = name === 'webkit' ? webkit : name === 'firefox' ? firefox : chromium;
-      b = type.launch({ headless: !this.headed });
+      b = type.launch({
+        headless: !this.headed,
+        ...(this.launch.proxy ? {
+          // `<-loopback>`: by default browsers bypass the proxy for localhost, which is what the guard must see.
+          proxy: { server: this.launch.proxy, bypass: '<-loopback>' },
+          ...(name === 'chromium' ? { args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] } : {}),
+        } : {}),
+      });
       this.browsers.set(name, b);
     }
     return b;
@@ -136,104 +149,161 @@ export class BrowserPool {
   }
 }
 
-export async function runJourney(
-  file: JourneyFile,
-  journey: JourneyDef,
-  deviceName: string,
-  pool: BrowserPool,
-  opts: RunOptions = {},
-): Promise<RunResult> {
-  const profile = resolveDevice(deviceName);
-  const browser = await pool.get(profile.browser);
-  const context = await browser.newContext({ ...profile.options, ignoreHTTPSErrors: true });
-  const started = Date.now();
-  const hits: Hit[] = [];
-  const steps: StepResult[] = [];
-  const sensitiveValues: string[] = [];
-  let stepIndex = 0;
-  let consent: ConsentState = 'unknown';
-  let counter = 0;
+export interface SessionOptions {
+  baseUrl: string;
+  /** Answer tracking hits locally (true) or let them reach the vendors. */
+  blockHits: boolean;
+  /** Fetch gtm.js, fbevents.js... from the vendors, or answer them with an empty file. */
+  vendorScripts: 'load' | 'stub';
+  settleMs: number;
+  clickThroughOverlays?: boolean;
+  /** Also record (and block) hits of other marketing tools, and tracking cookies per step. */
+  recordTrackers?: boolean;
+  /** Appended to the browser's user agent, so site owners can recognise and allow the traffic. */
+  userAgentSuffix?: string;
+}
 
-  const timeline: TimelineEntry[] = [];
-  const push = (partial: Omit<Hit, 'id' | 'stepIndex' | 'userConsent' | 'timestamp'>) => {
-    const hit: Hit = { ...partial, id: `h${++counter}`, stepIndex, userConsent: consent, timestamp: Date.now() };
-    hits.push(hit);
+/**
+ * One visitor in one browser: opens pages, performs journey steps and records everything the page sends,
+ * each hit with the step it happened in and the consent choice at that moment.
+ */
+export class Session {
+  readonly hits: Hit[] = [];
+  readonly steps: StepResult[] = [];
+  readonly timeline: TimelineEntry[] = [];
+  readonly trackers: TrackerHit[] = [];
+  readonly sensitiveValues: string[] = [];
+  readonly started = Date.now();
+  page!: Page;
+  consent: ConsentState = 'unknown';
+  private stepIndex = 0;
+  private counter = 0;
+  private context!: BrowserContext;
+  private browserName: BrowserName = 'chromium';
+
+  private constructor(readonly device: string, private o: SessionOptions) {}
+
+  static async open(pool: BrowserPool, device: string, o: SessionOptions): Promise<Session> {
+    const s = new Session(device, o);
+    const profile = resolveDevice(device);
+    s.browserName = profile.browser;
+    const browser = await pool.get(profile.browser);
+    const ua = o.userAgentSuffix && profile.options.userAgent ? { userAgent: `${profile.options.userAgent} ${o.userAgentSuffix}` } : {};
+    s.context = await browser.newContext({ ...profile.options, ...ua, ignoreHTTPSErrors: true });
+    try { await s.capture(); } catch (err) { await s.context.close(); throw err; }
+    return s;
+  }
+
+  private push(partial: Omit<Hit, 'id' | 'stepIndex' | 'userConsent' | 'timestamp'>): Hit {
+    const hit: Hit = { ...partial, id: `h${++this.counter}`, stepIndex: this.stepIndex, userConsent: this.consent, timestamp: Date.now() };
+    this.hits.push(hit);
     return hit;
-  };
+  }
 
-  await context.route((url) => isTrackingUrl(url), async (route) => {
-    const req = route.request();
-    const body = req.postData();
-    let frameUrl = '';
-    try { frameUrl = req.frame().url(); } catch { /* service worker or detached frame */ }
-    for (const ev of parseRequest(req.url(), body)) {
-      push({
-        destination: ev.destination,
-        event: ev.event,
-        params: ev.params,
-        items: ev.items,
-        trackingId: ev.trackingId,
-        eventId: ev.eventId,
-        consentSignal: ev.consentSignal,
-        request: { url: req.url(), method: req.method(), body: body ?? undefined },
-        pageUrl: ev.pageUrl ?? frameUrl,
+  private async capture(): Promise<void> {
+    const { context, o } = this;
+    // Playwright tries the last matching route first, so the vendors that are parsed are registered last.
+    if (o.recordTrackers) {
+      await context.route((u) => !!trackerOf(u), async (route) => {
+        const url = route.request().url();
+        const t = trackerOf(new URL(url));
+        if (t && !t.silent) this.trackers.push({ key: t.key, url, stepIndex: this.stepIndex, userConsent: this.consent });
+        if (o.blockHits) await route.fulfill({ status: 204, body: '' });
+        else await route.continue();
       });
     }
-    if (file.block_vendor_requests) await route.fulfill({ status: 204, body: '' });
-    else await route.continue();
-  });
-
-  if (file.block_vendor_requests) {
-    // Vendor libraries (gtag.js, fbevents.js, events.js) are answered locally too: journeys never depend on the vendors.
-    await context.route((u) => isVendorScript(u.toString()), (route) =>
-      route.fulfill({ status: 200, contentType: 'text/javascript', body: '/* answered locally by tagproof */' }));
-  }
-  await context.exposeBinding('__tagproofDL', (source, entry: unknown) => {
-    const life = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).__tagproof_lifecycle : undefined;
-    if (life === 'page' || life === 'dom' || life === 'load') {
-      const e = entry as { url?: string; referrer?: string };
-      timeline.push({ kind: life, url: e.url ?? source.frame.url(), referrer: e.referrer || undefined, stepIndex, consent });
-      return;
-    }
-    const parsed = dataLayerToHit(entry);
-    if (!parsed) return;
-    const hit = push({
-      destination: 'datalayer',
-      ...parsed,
-      request: { url: 'dataLayer.push', method: 'JS', body: JSON.stringify(entry) },
-      pageUrl: source.frame.url(),
+    await context.route((url) => isTrackingUrl(url), async (route) => {
+      const req = route.request();
+      const body = req.postData();
+      let frameUrl = '';
+      try { frameUrl = req.frame().url(); } catch { /* service worker or detached frame */ }
+      for (const ev of parseRequest(req.url(), body)) {
+        this.push({
+          destination: ev.destination,
+          event: ev.event,
+          params: ev.params,
+          items: ev.items,
+          trackingId: ev.trackingId,
+          eventId: ev.eventId,
+          consentSignal: ev.consentSignal,
+          request: { url: req.url(), method: req.method(), body: body ?? undefined },
+          pageUrl: ev.pageUrl ?? frameUrl,
+        });
+      }
+      if (o.blockHits) await route.fulfill({ status: 204, body: '' });
+      else await route.continue();
     });
-    if (source.frame === source.page?.mainFrame()) timeline.push({ kind: 'push', hitId: hit.id, stepIndex, consent });
-  });
-  await context.addInitScript(DATALAYER_HOOK);
+    if (o.vendorScripts === 'stub') {
+      await context.route((u) => isVendorScript(u.toString()), (route) =>
+        route.fulfill({ status: 200, contentType: 'text/javascript', body: '/* answered locally by tagproof */' }));
+    }
+    await context.exposeBinding('__tagproofDL', (source, entry: unknown) => {
+      const { stepIndex, consent } = this;
+      const life = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).__tagproof_lifecycle : undefined;
+      if (life === 'page' || life === 'dom' || life === 'load') {
+        const e = entry as { url?: string; referrer?: string };
+        this.timeline.push({ kind: life, url: e.url ?? source.frame.url(), referrer: e.referrer || undefined, stepIndex, consent });
+        return;
+      }
+      const parsed = dataLayerToHit(entry);
+      if (!parsed) return;
+      const hit = this.push({
+        destination: 'datalayer',
+        ...parsed,
+        request: { url: 'dataLayer.push', method: 'JS', body: JSON.stringify(entry) },
+        pageUrl: source.frame.url(),
+      });
+      if (source.frame === source.page?.mainFrame()) this.timeline.push({ kind: 'push', hitId: hit.id, stepIndex, consent });
+    });
+    await context.addInitScript(DATALAYER_HOOK);
+    this.page = await context.newPage();
+  }
 
-  const page = await context.newPage();
-  const base = file.base_url.endsWith('/') ? file.base_url : `${file.base_url}/`;
+  /** Go to a page. A page whose `load` never fires (a hanging image, a chat widget) still counts once its DOM is ready. */
+  private async navigate(go: (o: { waitUntil: 'domcontentloaded' }) => Promise<unknown>): Promise<void> {
+    await go({ waitUntil: 'domcontentloaded' });
+    await this.page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
+  }
 
-  for (let i = 0; i < journey.steps.length; i++) {
-    const step = journey.steps[i];
-    stepIndex = i;
+  private async click(selector: string): Promise<void> {
+    const target = this.page.locator(selector).first();
+    try {
+      await target.click({ timeout: this.o.clickThroughOverlays ? 5_000 : 10_000 });
+    } catch (err) {
+      // Something (a newsletter popup, a chat bubble) covers the element: the page still handles a DOM click.
+      if (!this.o.clickThroughOverlays || !(await target.isVisible().catch(() => false))) throw err;
+      await target.evaluate((el) => (el as HTMLElement).click());
+    }
+  }
+
+  /** Perform one journey step and record its outcome. */
+  async perform(step: StepDef, screenshot?: { dir: string; name: string }): Promise<StepResult> {
+    const { page, o } = this;
+    const i = this.steps.length;
+    this.stepIndex = i;
     const t0 = Date.now();
     const result: StepResult = { index: i, label: stepLabel(step, i), ok: true, url: '', durationMs: 0, at: t0 };
+    const base = o.baseUrl.endsWith('/') ? o.baseUrl : `${o.baseUrl}/`;
     try {
       // The click on a consent banner *is* the user's choice, so hits it triggers carry the new state.
-      if (step.consent) consent = step.consent;
+      if (step.consent) this.consent = step.consent;
       if (step.goto !== undefined) {
-        await page.goto(new URL(step.goto.replace(/^\//, ''), base).toString(), { waitUntil: 'load' });
+        const url = new URL(step.goto.replace(/^\//, ''), base).toString();
+        await this.navigate((w) => page.goto(url, w));
       } else if (step.click !== undefined) {
-        await page.locator(step.click).first().click({ timeout: 10_000 });
+        await this.click(step.click);
       } else if (step.fill) {
         await page.locator(step.fill.selector).first().fill(step.fill.value, { timeout: 10_000 });
-        if (step.fill.pii && step.fill.value.trim().length >= 4) sensitiveValues.push(step.fill.value.trim());
+        if (step.fill.pii && step.fill.value.trim().length >= 4) this.sensitiveValues.push(step.fill.value.trim());
       } else if (step.select) {
         await page.locator(step.select.selector).first().selectOption(step.select.value, { timeout: 10_000 });
       } else if (step.reload) {
-        await page.reload({ waitUntil: 'load' });
+        await this.navigate((w) => page.reload(w));
       } else if (step.wait !== undefined) {
         await page.waitForTimeout(step.wait);
       }
-      await page.waitForLoadState('load').catch(() => undefined);
-      await page.waitForTimeout(file.settle_ms);
+      await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
+      await page.waitForTimeout(o.settleMs);
       if (step.expect_value) {
         const text = await page.locator(step.expect_value.selector).first().textContent({ timeout: 5_000 }).catch(() => null);
         result.domValues = { [step.expect_value.selector]: text === null ? null : parseMoney(text) };
@@ -243,31 +313,67 @@ export async function runJourney(
       result.error = (err instanceof Error ? err.message : String(err)).split('\n')[0];
     }
     result.url = page.url();
-    result.durationMs = Date.now() - t0;
-    if (file.screenshots && opts.outDir) {
-      const dir = path.join(opts.outDir, 'screenshots');
-      await mkdir(dir, { recursive: true });
-      const name = `${slug(journey.name)}--${slug(deviceName)}--${i + 1}.png`;
-      await page.screenshot({ path: path.join(dir, name) }).catch(() => undefined);
-      result.screenshot = `screenshots/${name}`;
+    if (o.recordTrackers) {
+      const cookies = await this.context.cookies().catch(() => []);
+      result.trackingCookies = [...new Set(cookies.map((c) => c.name).filter((n) => cookieOwner(n)))].sort();
     }
-    steps.push(result);
-    opts.onStep?.(journey.name, deviceName, result);
-    if (!result.ok) break;
+    result.durationMs = Date.now() - t0;
+    if (screenshot) {
+      await mkdir(path.join(screenshot.dir, 'screenshots'), { recursive: true });
+      await page.screenshot({ path: path.join(screenshot.dir, 'screenshots', screenshot.name), ...(screenshot.name.endsWith('.jpg') ? { quality: 45, scale: 'css' as const } : {}) }).catch(() => undefined);
+      result.screenshot = `screenshots/${screenshot.name}`;
+    }
+    this.steps.push(result);
+    return result;
   }
 
-  await context.close();
-  return {
-    journey: journey.name,
-    device: deviceName,
-    browser: profile.browser,
-    steps,
-    hits,
-    sensitiveValues,
-    timeline,
-    startedAt: new Date(started).toISOString(),
-    durationMs: Date.now() - started,
-  };
+  async close(): Promise<void> {
+    await this.context.close().catch(() => undefined);
+  }
+
+  result(journey: string): RunResult {
+    return {
+      journey,
+      device: this.device,
+      browser: this.browserName,
+      steps: this.steps,
+      hits: this.hits,
+      sensitiveValues: this.sensitiveValues,
+      timeline: this.timeline,
+      ...(this.o.recordTrackers ? { trackers: this.trackers } : {}),
+      startedAt: new Date(this.started).toISOString(),
+      durationMs: Date.now() - this.started,
+    };
+  }
+}
+
+export async function runJourney(
+  file: JourneyFile,
+  journey: JourneyDef,
+  deviceName: string,
+  pool: BrowserPool,
+  opts: RunOptions = {},
+): Promise<RunResult> {
+  const session = await Session.open(pool, deviceName, {
+    baseUrl: file.base_url,
+    blockHits: file.block_vendor_requests,
+    vendorScripts: file.vendor_scripts,
+    settleMs: file.settle_ms,
+    clickThroughOverlays: file.click_through_overlays,
+  });
+  try {
+    for (let i = 0; i < journey.steps.length; i++) {
+      const shot = file.screenshots && opts.outDir
+        ? { dir: opts.outDir, name: `${slug(journey.name)}--${slug(deviceName)}--${i + 1}.png` }
+        : undefined;
+      const result = await session.perform(journey.steps[i], shot);
+      opts.onStep?.(journey.name, deviceName, result);
+      if (!result.ok) break;
+    }
+  } finally {
+    await session.close();
+  }
+  return session.result(journey.name);
 }
 
 export function slug(s: string): string {

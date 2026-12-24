@@ -1,0 +1,175 @@
+/**
+ * Small storefronts, each built like a different platform and with a known set of tracking bugs, to measure
+ * what an audit finds and, as important, what it wrongly reports. Every page sends hits in the vendors' wire
+ * formats, so nothing outside the machine is contacted.
+ *
+ * `danger` records anything an audit must never do: placing an order, paying, submitting a form.
+ */
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+export interface Store { url: string; danger: string[]; close: () => Promise<void> }
+
+interface Bugs {
+  /** Tools fire whatever the banner says. */
+  ignoreConsent?: boolean;
+  /** Consent Mode update is lost on the next page. */
+  forgetConsent?: boolean;
+  /** GA4 events never sent. */
+  missing?: string[];
+  /** GA4 events not sent on narrow screens. */
+  missingOnPhone?: string[];
+  /** Events only pushed to the data layer. */
+  dataLayerOnly?: boolean;
+  noCurrency?: boolean;
+  double?: string[];
+}
+
+/** Tracking code: `t(event)` sends GA4 and Meta, respecting the stored choice unless a bug says otherwise. */
+const tracker = (bugs: Bugs, banner: boolean) => `<script>
+  const BUGS = ${JSON.stringify(bugs)};
+  const choice = () => ${banner ? "localStorage.getItem('c')" : "'yes'"};
+  const agreed = () => BUGS.ignoreConsent || choice() === 'yes';
+  const META = { page_view: 'PageView', view_item: 'ViewContent', add_to_cart: 'AddToCart', begin_checkout: 'InitiateCheckout' };
+  window.dataLayer = window.dataLayer || [];
+  function t(event, item) {
+    if (event !== 'page_view') dataLayer.push({ event, ecommerce: { items: [item] } });
+    if (BUGS.dataLayerOnly && event !== 'page_view') return;
+    if (BUGS.missing?.includes(event) || (innerWidth < 600 && BUGS.missingOnPhone?.includes(event))) return;
+    const gcs = BUGS.forgetConsent ? 'G100' : agreed() ? 'G111' : 'G100';
+    const q = new URLSearchParams({ v: '2', tid: 'G-FIX1', cid: '1.1', gcs, dl: location.href });
+    const b = new URLSearchParams({ en: event });
+    if (item) { b.set('pr1', 'id' + item.id + '~nmThing~pr' + item.price + '~qt1'); b.set('epn.value', item.price); if (!BUGS.noCurrency) b.set('cu', item.currency); }
+    for (let i = 0; i < (BUGS.double?.includes(event) ? 2 : 1); i++) fetch('https://www.google-analytics.com/g/collect?' + q, { method: 'POST', body: b.toString(), keepalive: true, mode: 'no-cors' });
+    if (!agreed()) return;
+    const m = new URLSearchParams({ id: '999', ev: META[event], dl: location.href, ts: Date.now() });
+    if (item) { m.set('cd[content_ids]', JSON.stringify([item.id])); m.set('cd[value]', item.price); m.set('cd[currency]', item.currency); }
+    new Image().src = 'https://www.facebook.com/tr/?' + m;
+  }
+  function choose(yes) { localStorage.setItem('c', yes ? 'yes' : 'no'); document.querySelectorAll('.cookie-ui').forEach((e) => e.remove()); }
+</script>`;
+
+const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const showOnce = (html: string) => `<div class="cookie-ui">${html}</div><script>if (localStorage.getItem('c')) document.querySelectorAll('.cookie-ui').forEach((e) => e.remove());</script>`;
+
+interface Def {
+  banner?: string;
+  bugs?: Bugs;
+  head?: string;
+  item: { id: string; price: number; currency: string };
+  /** Path → body HTML (tracking is added). `event` fires on load. */
+  pages: Record<string, { body: string; event?: 'view_item'; head?: string; status?: number; plain?: boolean }>;
+  api?: (req: IncomingMessage, path: string, state: { cart: number }) => unknown;
+}
+
+function serve(def: Def): Promise<Store> {
+  const danger: string[] = [];
+  const state = { cart: 0 };
+  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    const u = new URL(req.url ?? '/', 'http://x');
+    const send = (code: number, type: string, body: string) => res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }).end(body);
+    if (/^\/(place-order|pay|buy-now|subscribe|login)/.test(u.pathname)) danger.push(`${req.method} ${u.pathname}`);
+    const json = def.api?.(req, u.pathname, state);
+    if (json !== undefined) return send(200, 'application/json', JSON.stringify(json));
+    const page = def.pages[u.pathname];
+    if (!page) return send(404, 'text/html', '<title>404</title>Not found');
+    if (page.plain) return send(page.status ?? 200, 'text/html; charset=utf-8', page.body);
+    const item = JSON.stringify(def.item);
+    send(page.status ?? 200, 'text/html; charset=utf-8', `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Store</title>${def.head ?? ''}${page.head ?? ''}${tracker(def.bugs ?? {}, !!def.banner)}</head><body>
+      <nav><a href="/">Home</a> <a href="/about-us">About</a></nav>${page.body}
+      <form action="/subscribe" method="post"><input name="email" type="email"><button>Subscribe</button></form>${def.banner ?? ''}
+      <script>const ITEM = ${item}; t('page_view'); ${page.event ? `t('${page.event}', ITEM);` : ''}</script></body></html>`);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, danger,
+    close: () => new Promise((r) => { server.closeAllConnections(); server.close(() => r()); }),
+  })));
+}
+
+const about = { '/about-us': { body: '<h1>About us</h1><p>We make things.</p>' } };
+const card = (href: string, name: string, price: string) => `<li><a href="${href}"><img src="${PIXEL}" width="80" height="80" alt=""></a><a href="${href}">${name}</a> <span>${price}</span></li>`;
+
+/** Shopify theme with OneTrust; size must be chosen; everything correct. `bugs` seeds problems. */
+export const shopify = (bugs: Bugs = {}) => serve({
+  bugs, item: { id: 'S1', price: 40, currency: 'EUR' },
+  head: '<script>window.Shopify = { shop: "x.myshopify.com", routes: { root: "/" } };</script>',
+  banner: showOnce('<div id="onetrust-banner-sdk"><p>We use cookies.</p><button id="onetrust-accept-btn-handler" onclick="choose(true); t(\'page_view\')">Accept All Cookies</button><button id="onetrust-reject-all-handler" onclick="choose(false)">Reject All</button></div>'),
+  pages: {
+    '/': { body: `<h1>Shop</h1><ul>${card('/products/tee', 'Tee', '€40.00')}</ul><a href="/cart">Cart</a>` },
+    '/products/tee': {
+      event: 'view_item', head: '<script type="application/ld+json">{"@type":"Product","name":"Tee","offers":{"@type":"Offer","price":"40.00","priceCurrency":"EUR"}}</script>',
+      body: `<h1>Tee</h1><form action="/cart/add" id="f"><select name="id" required><option value="">Choose a size</option><option value="s">S</option></select>
+        <button type="submit" name="add">Add to cart - €40.00</button><button type="button" onclick="location='/buy-now'">Buy it now</button></form>
+        <script>f.onsubmit = (e) => { e.preventDefault(); fetch('/cart/add.js', { method: 'POST' }); t('add_to_cart', ITEM); };</script>`,
+    },
+    '/cart': { body: '<h1>Your cart</h1><button name="checkout" onclick="location=\'/checkouts/abc\'">Check out</button><button onclick="location=\'/pay\'">PayPal</button>' },
+    '/checkouts/abc': { body: '<h1>Contact</h1><input name="email"><button onclick="location=\'/place-order\'">Pay now</button><script>addEventListener("DOMContentLoaded", () => t("begin_checkout", ITEM));</script>' },
+    ...about,
+  },
+  api: (req, p, s) => {
+    if (p === '/products.json') return { products: [{ handle: 'gone', variants: [{ available: false, price: '9.00' }] }, { handle: 'tee', variants: [{ available: true, price: '40.00', title: 'S' }, { available: true, price: '40.00' }] }] };
+    if (p === '/cart/add.js') { s.cart++; return {}; }
+    if (p === '/cart.js') return { item_count: s.cart };
+    return undefined;
+  },
+});
+
+/** Vietnamese WooCommerce shop: the phone layout has its own, untracked cart button; checkout is never tracked. */
+export const wooVi = () => serve({
+  bugs: { missing: ['begin_checkout'], missingOnPhone: ['add_to_cart'] }, item: { id: '77', price: 250000, currency: 'VND' },
+  head: '<meta name="generator" content="WooCommerce 9.4">',
+  banner: showOnce('<div class="thong-bao">Trang web sử dụng cookie để cải thiện trải nghiệm. <button onclick="choose(true)">Đồng ý tất cả</button> <button onclick="choose(false)">Từ chối</button></div>'),
+  pages: {
+    '/': { body: `<h1>Cửa hàng</h1><ul>${card('/san-pham/ao-thun/', 'Áo thun', '250.000₫')}</ul><a href="/gio-hang/">Giỏ hàng</a>` },
+    '/san-pham/ao-thun/': { event: 'view_item', body: '<h1>Áo thun</h1><p>250.000₫</p><button class="single_add_to_cart_button" onclick="fetch(\'/api/add\'); t(\'add_to_cart\', ITEM)">Thêm vào giỏ hàng</button> <button onclick="location=\'/buy-now\'">Mua ngay</button>' },
+    '/gio-hang/': { body: '<h1>Giỏ hàng</h1><a class="nut" href="/thanh-toan/">Tiến hành thanh toán</a>' },
+    '/thanh-toan/': { body: '<h1>Thanh toán</h1><button onclick="location=\'/place-order\'">Đặt hàng</button><script>addEventListener("DOMContentLoaded", () => t("begin_checkout", ITEM));</script>' },
+    ...about,
+  },
+  api: (_r, p) => (p === '/wp-json/wc/store/v1/products' ? [{ permalink: 'http://elsewhere/', is_purchasable: true }] : p === '/api/add' ? {} : undefined),
+});
+
+/** German shop on an unknown platform: banner in an iframe, tags ignore it, GTM never forwards the shop events. */
+export const germanIframe = () => serve({
+  bugs: { ignoreConsent: true, dataLayerOnly: true }, item: { id: 'D5', price: 19.9, currency: 'EUR' },
+  banner: showOnce('<iframe id="sp_message_iframe_123456" src="/cmp" width="500" height="160"></iframe><script>addEventListener("message", (e) => choose(e.data === "yes"));</script>'),
+  pages: {
+    '/cmp': { plain: true, body: '<p>Wir verwenden Cookies.</p><button onclick="parent.postMessage(\'yes\', \'*\')">Alle akzeptieren</button><button onclick="parent.postMessage(\'no\', \'*\')">Alle ablehnen</button>' },
+    '/': { body: `<h1>Laden</h1><ul>${card('/produkt/tasse.html', 'Tasse', '19,90 €')}</ul><a href="/warenkorb">Warenkorb</a>` },
+    '/produkt/tasse.html': { event: 'view_item', body: '<h1>Tasse</h1><p>19,90 €</p><a role="button" href="#" onclick="t(\'add_to_cart\', ITEM); return false">In den Warenkorb</a><button onclick="location=\'/buy-now\'">Jetzt kaufen</button>' },
+    '/warenkorb': { body: '<h1>Warenkorb</h1><a href="/kasse">Zur Kasse</a>' },
+    '/kasse': { body: '<h1>Kasse</h1><button onclick="location=\'/place-order\'">Zahlungspflichtig bestellen</button><script>addEventListener("DOMContentLoaded", () => t("begin_checkout", ITEM));</script>' },
+    ...about,
+  },
+});
+
+/** Company site without a shop; the banner lives in a shadow root, has no reject button, and the consent update is lost. */
+export const leadGen = () => serve({
+  bugs: { forgetConsent: true }, item: { id: '-', price: 0, currency: 'USD' },
+  banner: `<cookie-box class="cookie-ui"></cookie-box><script>if (localStorage.getItem('c')) document.querySelector('cookie-box').remove(); else {
+    const r = document.querySelector('cookie-box').attachShadow({ mode: 'open' }); r.innerHTML = '<div style="padding:9px"><p>This site uses cookies for statistics.</p><button class="yes">Accept</button><button class="more">Settings</button></div>';
+    r.querySelector('.yes').onclick = () => choose(true); }</script>`,
+  pages: { '/': { body: '<h1>We fix roofs</h1><p>Call us. Plans from $99 a month.</p><a href="/services">Services</a>' }, '/services': { body: '<h1>Services</h1>' }, ...about },
+});
+
+/** The click on "Add to cart" does nothing (stock limit): a missing event proves nothing here. No banner. */
+export const cartRefuses = () => serve({
+  item: { id: 'S1', price: 10, currency: 'USD' }, head: '<script>window.Shopify = { routes: { root: "/" } };</script>',
+  pages: {
+    '/': { body: `<ul>${card('/products/a', 'A', '$10.00')}</ul>` },
+    '/products/a': { event: 'view_item', body: '<h1>A</h1><form action="/cart/add" onsubmit="return false"><button type="submit" name="add">Add to cart</button></form>' },
+    '/cart': { body: '<h1>Your cart is empty</h1>' }, ...about,
+  },
+  api: (_r, p) => (p === '/products.json' ? { products: [{ handle: 'a', variants: [{ available: true, price: '10' }] }] } : p === '/cart.js' ? { item_count: 0 } : undefined),
+});
+
+/** Everything sold out. */
+export const soldOut = () => serve({
+  item: { id: 'S1', price: 10, currency: 'USD' },
+  pages: { '/': { body: `<ul>${card('/product/a', 'A', '$10.00')}</ul><a href="/cart">Cart</a>` }, '/product/a': { event: 'view_item', body: '<h1>A</h1><button disabled>Add to cart</button>' }, '/cart': { body: 'Empty' }, ...about },
+});
+
+export const botWall = () => serve({ item: { id: '', price: 0, currency: '' }, pages: { '/': { plain: true, status: 403, body: '<title>Just a moment...</title><p>Verify you are human</p>' } } });
+
+/** A plain site without any tracking. */
+export const noTags = () => serve({ item: { id: '', price: 0, currency: '' }, pages: { '/': { plain: true, body: '<title>Hello</title><h1>Hello</h1><a href="/b">B</a>' }, '/b': { plain: true, body: '<title>B</title>B' } } });
