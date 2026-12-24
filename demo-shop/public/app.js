@@ -1,4 +1,7 @@
 (function () {
+  // A page whose template lacks the tag snippet still works; it just tracks nothing.
+  window.track = window.track || { ga4() {}, meta() {}, tiktok() {}, gads() {}, sha256: async () => '', consentState: () => ({}),
+    FIXED: !!window.__DEMO_FIXED__, GTM: false, consent: () => localStorage.getItem('consent') };
   const { FIXED, GTM, consent } = window.track;
   // In GTM mode the page sends nothing itself: it pushes ecommerce events and the container does the rest.
   const ga4 = GTM ? () => {} : window.track.ga4;
@@ -33,6 +36,22 @@
     $('#header').innerHTML = `<a href="/" class="logo">TagProof&nbsp;Demo&nbsp;Shop</a><a href="/cart.html" data-testid="cart-link">Cart (${count})</a>`;
   }
 
+  function footer() {
+    const el = document.createElement('footer');
+    el.className = 'site-footer';
+    el.innerHTML = `<a href="/about">About</a><a href="/blog">Journal</a><a href="/help">Help</a>` +
+      // BUG (crawl): the footer still links to the returns page that was merged into Help.
+      (FIXED ? '' : '<a href="/returns.html">Returns</a>');
+    document.body.appendChild(el);
+  }
+
+  const POSTS = {
+    'how-we-glaze-our-mugs': 'How we glaze our mugs',
+    'caring-for-linen-bags': 'Caring for linen bags',
+    'behind-the-scenes-at-the-studio': 'Behind the scenes at the studio',
+    'a-guide-to-gift-wrapping': 'A guide to gift wrapping',
+  };
+
   function banner() {
     if (consent()) return;
     const el = document.createElement('div');
@@ -55,6 +74,26 @@
   }
 
   const pages = {
+    about() {
+      $('#main').innerHTML = '<h1>About us</h1><p>Two potters and a sewing machine, since 2019.</p>';
+    },
+    help() {
+      $('#main').innerHTML = '<h1>Help centre</h1><h2>Returns</h2><p>Send items back within 30 days.</p><h2>Shipping</h2><p>Flat $5, 2–4 days.</p>';
+    },
+    newsletter() {
+      $('#main').innerHTML = '<h1>Newsletter</h1><p>Your subscription is confirmed.</p>';
+    },
+    blog() {
+      $('#main').innerHTML = `<h1>Journal</h1><ul class="posts">${Object.entries(POSTS).map(([slug, title]) => `<li><a href="/blog/${slug}">${title}</a></li>`).join('')}</ul>`;
+    },
+    post() {
+      const slug = location.pathname.split('/').pop();
+      document.title = (POSTS[slug] || 'Journal') + ' · TagProof Demo Shop';
+      $('#main').innerHTML = `<article><h1>${POSTS[slug] || 'Journal'}</h1><p>Notes from the studio.</p>` +
+        // BUG (crawl): an editor pasted the confirmation link from their own inbox, email address included.
+        (slug === 'how-we-glaze-our-mugs' ? `<p><a href="/newsletter${FIXED ? '' : '?email=jane.doe%40example.com&status=confirmed'}">Get new posts by email</a></p>` : '') +
+        '<p><a href="/blog">All posts</a></p></article>';
+    },
     home() {
       $('#main').innerHTML = `<h1>Handmade goods</h1><div class="grid">${Object.values(PRODUCTS).map((p) => `
         <a class="card" href="/product.html?id=${p.id}" data-testid="product-${p.id}">
@@ -165,6 +204,7 @@
 
   window.dataLayer = window.dataLayer || [];
   header();
+  footer();
   banner();
   pageView();
   pages[document.body.dataset.page]();

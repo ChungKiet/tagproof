@@ -3,6 +3,9 @@ import { Command, Option } from 'commander';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadJourneys, loadPlan } from './config.js';
+import { auditCrawl, CRAWL_RULE_LABELS, pathOf } from './crawl/audit.js';
+import { crawl } from './crawl/crawler.js';
+import { crawlToJson, renderCrawlHtml, renderCrawlMarkdown } from './crawl/report.js';
 import { loadContainer } from './gtm/container.js';
 import { analyzeContainer, GTM_RULE_LABELS } from './gtm/lint.js';
 import { counts, gtmToJson, renderGtmHtml, renderGtmMarkdown } from './gtm/report.js';
@@ -135,6 +138,51 @@ program
     console.log(n.error ? red(`${n.error} error(s), ${n.warning} warning(s), ${n.info} note(s)`) : green(`No errors · ${n.warning} warning(s), ${n.info} note(s)`));
     console.log(dim(`Report: ${path.join(outDir, 'gtm-report.html')}`));
     const fail = o.failOn === 'never' ? false : o.failOn === 'warning' ? n.error + n.warning > 0 : n.error > 0;
+    process.exitCode = fail ? 1 : 0;
+  });
+
+program
+  .command('crawl')
+  .description('Crawl a site like a first-time visitor and audit tracking on every page template.')
+  .requiredOption('-u, --url <url>', 'start URL; the crawl stays on its origin')
+  .option('-o, --out <dir>', 'directory for crawl-report.html, crawl-report.json and crawl-report.md', 'tagproof-report')
+  .option('--max-pages <n>', 'page budget', '100')
+  .option('--per-template <n>', 'pages to visit per page template (product, article, ...)', '3')
+  .option('--max-depth <n>', 'link depth from the start page', '4')
+  .option('--concurrency <n>', 'pages loaded in parallel', '4')
+  .option('--settle <ms>', 'wait after load for late tags', '800')
+  .option('-d, --device <name>', 'device profile', 'desktop-chrome')
+  .option('--consent-click <selector>', 'CSS selector of the banner\'s accept button: also records what each page sends after consent')
+  .option('--no-consent-required', 'do not require ad tags to wait for the cookie banner')
+  .option('--no-sitemap', 'do not read robots.txt / sitemap.xml, follow links only')
+  .option('--include <regex>', 'only visit paths matching this regex')
+  .option('--exclude <regex>', 'skip paths matching this regex (e.g. "^/(cart|account)")')
+  .option('--passthrough', 'let vendor scripts and hits reach the vendors (default: answered locally)')
+  .option('--headed', 'show the browser')
+  .addOption(new Option('--fail-on <level>', 'exit with code 1 on').choices(['error', 'warning', 'never']).default('error'))
+  .action(async (o) => {
+    const num = (v: string, name: string) => { const n = Number(v); if (!Number.isFinite(n) || n < 0) throw new Error(`--${name} must be a number`); return n; };
+    console.log(bold(`tagproof ${VERSION}`) + dim(` · crawl ${o.url}`));
+    const result = await crawl({
+      url: o.url, maxPages: num(o.maxPages, 'max-pages'), perTemplate: Math.max(1, num(o.perTemplate, 'per-template')),
+      maxDepth: num(o.maxDepth, 'max-depth'), concurrency: Math.max(1, num(o.concurrency, 'concurrency')), settleMs: num(o.settle, 'settle'),
+      device: o.device, consentClick: o.consentClick, sitemap: o.sitemap, passthrough: o.passthrough, headed: o.headed,
+      include: o.include ? new RegExp(o.include) : undefined, exclude: o.exclude ? new RegExp(o.exclude) : undefined,
+      onPage: (p, n) => console.log(dim(`  ${String(n).padStart(3)} ${p.error ? 'ERR' : p.status ?? '---'} ${pathOf(p.url)}`)),
+    });
+    const audit = auditCrawl(result, { consentRequired: o.consentRequired });
+    const outDir = path.resolve(o.out);
+    await mkdir(outDir, { recursive: true });
+    await writeFile(path.join(outDir, 'crawl-report.json'), JSON.stringify(crawlToJson(result, audit), null, 2));
+    await writeFile(path.join(outDir, 'crawl-report.html'), renderCrawlHtml(result, audit));
+    await writeFile(path.join(outDir, 'crawl-report.md'), renderCrawlMarkdown(result, audit));
+    console.log('');
+    for (const f of audit.findings) console.log(`${f.severity === 'error' ? red('ERROR') : yellow('WARN ')} ${bold(CRAWL_RULE_LABELS[f.rule] ?? f.rule)}: ${f.message}`);
+    const s = audit.summary;
+    console.log('');
+    console.log((s.errors ? red(`${s.errors} error(s), ${s.warnings} warning(s)`) : green(`No errors · ${s.warnings} warning(s)`)) + dim(` · ${s.pages} pages, ${s.templates} templates`));
+    console.log(dim(`Report: ${path.join(outDir, 'crawl-report.html')}`));
+    const fail = o.failOn === 'never' ? false : o.failOn === 'warning' ? s.errors + s.warnings > 0 : s.errors > 0;
     process.exitCode = fail ? 1 : 0;
   });
 

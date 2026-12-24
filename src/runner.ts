@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { JourneyDef, JourneyFile } from './config.js';
 import { stepLabel } from './config.js';
+import { isVendorScript } from './crawl/loaders.js';
 import { isTrackingUrl, parseRequest } from './parsers/index.js';
 import type { ConsentState, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem } from './types.js';
 import { parseMoney } from './util.js';
@@ -36,7 +37,7 @@ export function resolveDevice(name: string): DeviceProfile {
 }
 
 /** Injected before any page script: reports every dataLayer.push, even if the page replaces window.dataLayer. */
-const DATALAYER_HOOK = `(() => {
+export const DATALAYER_HOOK = `(() => {
   if (window.__tagproofHooked) return;
   window.__tagproofHooked = true;
   const seen = new WeakSet();
@@ -89,7 +90,7 @@ function flatten(obj: Record<string, unknown>, prefix = '', out: Record<string, 
   return out;
 }
 
-function dataLayerToHit(entry: unknown): Pick<Hit, 'event' | 'params' | 'items'> | null {
+export function dataLayerToHit(entry: unknown): Pick<Hit, 'event' | 'params' | 'items'> | null {
   if (!entry || typeof entry !== 'object') return null;
   const e = entry as Record<string, unknown>;
   if (Array.isArray(e.__gtag)) {
@@ -182,6 +183,11 @@ export async function runJourney(
     else await route.continue();
   });
 
+  if (file.block_vendor_requests) {
+    // Vendor libraries (gtag.js, fbevents.js, events.js) are answered locally too: journeys never depend on the vendors.
+    await context.route((u) => isVendorScript(u.toString()), (route) =>
+      route.fulfill({ status: 200, contentType: 'text/javascript', body: '/* answered locally by tagproof */' }));
+  }
   await context.exposeBinding('__tagproofDL', (source, entry: unknown) => {
     const life = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).__tagproof_lifecycle : undefined;
     if (life === 'page' || life === 'dom' || life === 'load') {

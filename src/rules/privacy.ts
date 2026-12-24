@@ -16,7 +16,7 @@ function flattenJson(value: unknown, prefix: string, out: [string, string][]): v
 }
 
 /** All key/value pairs a vendor hit carries (URL, url-encoded body lines, or a JSON body). */
-function fields(hit: Hit): [string, string][] {
+export function hitFields(hit: Hit): [string, string][] {
   const out: [string, string][] = [];
   try {
     new URL(hit.request.url).searchParams.forEach((v, k) => out.push([k, v]));
@@ -39,7 +39,7 @@ export function checkPii(ctx: RuleContext): void {
   const typed = ctx.run.sensitiveValues.map((v) => v.toLowerCase());
   for (const hit of ctx.run.hits) {
     if (hit.destination === 'datalayer') continue;
-    for (const [key, raw] of fields(hit)) {
+    for (const [key, raw] of hitFields(hit)) {
       const value = safeDecode(raw);
       const lower = value.toLowerCase();
       const leaked = typed.find((t) => lower.includes(t)) ?? value.match(EMAIL_RE)?.[0];

@@ -35,9 +35,20 @@ for (const r of [{ name: 'gtm-broken', file: 'gtm-container.json', fixed: false 
   ], { stdio: 'inherit' }).on('exit', resolve));
   if ((status === 0) === !r.fixed) failedUnexpectedly = true;
 }
+// Site-wide crawl audit: every page template, as a first-time visitor, then after accepting cookies.
+for (const r of [{ name: 'crawl-broken', fixed: false }, { name: 'crawl-fixed', fixed: true }]) {
+  const server = await startServer({ port: 0, fixed: r.fixed });
+  console.log(`\n=== Crawl audit: ${r.fixed ? 'FIXED' : 'BROKEN'} demo shop (${server.url}) ===`);
+  const status = await new Promise((resolve) => spawn(process.execPath, [
+    'dist/cli.js', 'crawl', '--url', `${server.url}/`, '--consent-click', '#consent-accept', '--out', `reports/${r.name}`,
+  ], { stdio: 'inherit' }).on('exit', resolve));
+  await server.close();
+  if ((status === 0) === !r.fixed) failedUnexpectedly = true;
+}
 if (failedUnexpectedly) {
   console.error('\nUnexpected result: the broken shop / container should fail and the fixed ones should pass.');
   process.exit(1);
 }
 console.log('\nOpen reports/broken/report.html and reports/gtm-broken/gtm-report.html to see every planted bug,');
-console.log('and reports/gtm-mode-broken/report.html for the same shop run by the broken container, with root causes.');
+console.log('reports/gtm-mode-broken/report.html for the same shop run by the broken container, with root causes,');
+console.log('and reports/crawl-broken/crawl-report.html for the site-wide template audit.');

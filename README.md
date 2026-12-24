@@ -171,6 +171,29 @@ npx tagproof run --journeys journeys.yaml --plan tracking-plan.yaml --gtm gtm-co
 
 Try it on the demo: `npm run demo:gtm-mode` serves the shop with its tracking run entirely by the broken container (`--gtm fixed` for the fixed one), and `npm run demo:report` writes `reports/gtm-mode-broken/report.html`.
 
+## Audit the whole site: crawl
+
+Journeys cover the funnel; tracking also breaks on pages nobody tests. `tagproof crawl` visits the site like a first-time visitor: robots.txt and the sitemap, then links, on one origin. Each page gets a fresh browser, so no cookies and no stored consent. Pages are grouped into templates (`/product/123` and `/product/456` are both `/product/:id`) and only a few pages of each template are visited, so a 50,000-page shop is audited in minutes.
+
+```bash
+npx tagproof crawl --url https://shop.example/ --consent-click "#accept-cookies" --max-pages 200 --per-template 3
+```
+
+![Site crawl audit](docs/images/crawl-audit.png)
+
+The site's own majority is the baseline, so no setup is needed: if 40 pages load GTM-ABC and send to G-123, the two that don't are the bug.
+
+| Check | Finds |
+|---|---|
+| Coverage | templates with no tag snippet at all, the site's container missing on some templates, an old or test container left in one |
+| Double counting | a container or gtag.js loaded twice (also caught when the second copy comes from cache), GA4 page_view / Meta PageView sent twice per load |
+| Properties | a template sending to another GA4 property (often a test one) |
+| Consent | ad pixels firing on a first visit before the banner is answered, Google tags without a Consent Mode signal or reporting storage as granted, templates where the banner never shows |
+| Privacy | email addresses in page URLs (with the vendors that received them via the page URL), personal data in hits |
+| Health | broken internal links and stale sitemap entries (with the page that links to them), JavaScript errors that stop tags from running |
+
+A problem on every template is reported once as site-wide. Others are reported per template, with how many pages were visited and how many were not. Reports never repeat a leaked email address: URLs are masked in the HTML, Markdown and JSON. Vendor scripts and hits are answered locally unless `--passthrough` is given. Try it with `npm run demo:crawl`: the broken demo shop has five template bugs (a page without the snippet, a hard-coded snippet on blog articles, a help centre on the test property, an editor's confirmation link with their email, links to removed pages). The fixed shop comes out clean.
+
 ## In CI: GitHub Action
 
 ```yaml
@@ -291,6 +314,7 @@ src/runner.ts  Playwright journeys, request capture, dataLayer hook
 src/rules/     journey, schema, privacy/consent and consistency checks
 src/report/    HTML, Markdown and JUnit output
 src/gtm/       GTM container model, tag classifier, static analysis, data model + trigger simulator, root cause
+src/crawl/     site crawl: sitemap + link discovery, template sampling, tag library detection, site-wide checks
 server/        Go: tagproof-server (API, queue, workers, scheduler, diff, alerts, web UI, SQLite)
                and tagproof-recon (orders vs tracking reconciliation, anomaly detection, demo data)
 action.yml     GitHub Action
@@ -303,7 +327,7 @@ docs/          design notes and roadmap
 
 ## Roadmap
 
-See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Next: a site-wide crawl audit, server-side (CAPI / Measurement Protocol) dedup verification, reconciliation and incidents inside the service (scheduled imports, alerts on new incidents), the GA4 Data API as a source, and more vendors (LinkedIn Insight, Pinterest, Snap).
+See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Next: server-side (CAPI / Measurement Protocol) dedup verification, reconciliation and incidents inside the service (scheduled imports, alerts on new incidents), the GA4 Data API as a source, and more vendors (LinkedIn Insight, Pinterest, Snap).
 
 ## License
 

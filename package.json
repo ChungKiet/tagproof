@@ -26,6 +26,7 @@
     "demo": "node demo-shop/server.mjs",
     "demo:fixed": "node demo-shop/server.mjs --fixed",
     "demo:gtm-mode": "node demo-shop/server.mjs --gtm broken",
+    "demo:crawl": "npm run build && node scripts/demo-crawl.mjs",
     "demo:report": "npm run build && node scripts/demo-report.mjs",
     "demo:gtm": "node scripts/make-demo-gtm.mjs"
   },

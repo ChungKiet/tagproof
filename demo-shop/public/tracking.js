@@ -5,7 +5,8 @@
   // GTM mode: the page only pushes to the dataLayer and a container (minigtm.js) decides what is sent and when,
   // so these senders do not check the banner themselves; the container's consent settings do.
   const GTM = !!window.__DEMO_GTM__;
-  const GA4_ID = 'G-DEMO12345';
+  // A template can override the property (data-ga4 on the script tag), as CMS themes often do.
+  const GA4_ID = (document.currentScript && document.currentScript.dataset.ga4) || 'G-DEMO12345';
   const PIXEL_ID = '1234567890';
   const TIKTOK_ID = 'CDEMO0TIKTOK0PIXEL0';
   const ADS_ID = '987654321';
@@ -15,6 +16,21 @@
   sessionStorage.setItem('sid', sid);
 
   const consent = () => localStorage.getItem('consent'); // 'granted' | 'denied' | null
+
+  // The vendor libraries, as a real install loads them (the scanner answers these requests locally).
+  // In GTM mode the container loads instead.
+  if (!GTM) {
+    for (const src of [
+      'https://www.googletagmanager.com/gtag/js?id=' + GA4_ID,
+      'https://connect.facebook.net/en_US/fbevents.js',
+      'https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=' + TIKTOK_ID,
+    ]) {
+      const s = document.createElement('script');
+      s.async = true;
+      s.src = src;
+      document.head.appendChild(s);
+    }
+  }
 
   function itemString(it) {
     const parts = ['id' + it.item_id, 'nm' + it.item_name];

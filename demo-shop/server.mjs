@@ -1,6 +1,7 @@
 // Tiny static server for the demo shop. `--fixed` serves correct tracking; default serves the broken one.
 // `--gtm broken|fixed` serves the correct site with its tracking run by a GTM container
-// (examples/demo-shop/gtm-container.json or gtm-container.fixed.json) through demo-shop/public/minigtm.js.
+// (examples/demo-shop/gtm-container.json or gtm-container.fixed.json), loaded from /gtm.js?id=GTM-DEMO123
+// like a real container and executed by demo-shop/public/minigtm.js.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -10,32 +11,65 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
 const CONTAINERS = { broken: 'gtm-container.json', fixed: 'gtm-container.fixed.json' };
+export const BLOG_POSTS = ['how-we-glaze-our-mugs', 'caring-for-linen-bags', 'behind-the-scenes-at-the-studio', 'a-guide-to-gift-wrapping'];
+
+// Clean URLs → files.
+const ROUTES = { '/': 'index.html', '/about': 'about.html', '/blog': 'blog.html', '/help': 'help.html', '/newsletter': 'newsletter.html' };
+const route = (p) => ROUTES[p] ?? (/^\/blog\/[a-z0-9-]+$/.test(p) && BLOG_POSTS.includes(p.slice(6)) ? 'blog-post.html' : p.slice(1));
+
+// Site-wide template bugs of the broken shop, found by `tagproof crawl` (journeys never visit these pages).
+const TEMPLATE_BUGS = {
+  // BUG (crawl): the About page template was built separately and never got the tag snippet.
+  'about.html': (html) => html.replace('<script src="/tracking.js"></script>', ''),
+  // BUG (crawl): the blog CMS template has a hard-coded gtag snippet on top of the site's tags:
+  // gtag.js loads twice and every article sends page_view twice.
+  'blog-post.html': (html) => html.replace('</head>',
+    '<script async src="https://www.googletagmanager.com/gtag/js?id=G-DEMO12345"></script>' +
+    "<script>/* pasted from an old gtag install */ window.addEventListener('DOMContentLoaded', function () { window.track.ga4('page_view'); });</script></head>"),
+  // BUG (crawl): the help centre still sends to the GA4 test property.
+  'help.html': (html) => html.replace('<script src="/tracking.js"></script>', '<script src="/tracking.js" data-ga4="G-TEST99999"></script>'),
+};
 
 export async function startServer({ port = 4173, fixed = false, host = '127.0.0.1', gtm } = {}) {
-  let gtmScript = '';
+  let gtmJs = '';
   if (gtm) {
     if (!CONTAINERS[gtm]) throw new Error(`gtm must be one of: ${Object.keys(CONTAINERS).join(', ')}`);
-    const file = path.join(root, '..', '..', 'examples', 'demo-shop', CONTAINERS[gtm]);
-    // Inline, like the container gtm.js carries; </ is escaped so the JSON cannot close the script.
-    const json = (await readFile(file, 'utf8')).replace(/<\//g, '<\\/');
-    gtmScript = `<script>window.__DEMO_GTM__ = ${json};</script><script src="/minigtm.js"></script>`;
+    const container = await readFile(path.join(root, '..', '..', 'examples', 'demo-shop', CONTAINERS[gtm]), 'utf8');
+    gtmJs = `window.__DEMO_GTM__ = ${container};\n${await readFile(path.join(root, 'minigtm.js'), 'utf8')}`;
     fixed = true; // the site itself is correct; only the container differs
   }
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    let file = path.normalize(path.join(root, url.pathname === '/' ? 'index.html' : url.pathname));
-    if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
+    const origin = `http://${req.headers.host ?? `${host}:${port}`}`;
+    const send = (status, type, body) => res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' }).end(body);
+
+    if (url.pathname === '/robots.txt') return send(200, 'text/plain', `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
+    if (url.pathname === '/sitemap.xml') {
+      const paths = ['/', '/product.html?id=p1', '/product.html?id=p2', '/cart.html', '/about', '/blog', ...BLOG_POSTS.map((s) => `/blog/${s}`), '/help',
+        ...(fixed ? [] : ['/spring-sale'])]; // BUG (crawl): a campaign page removed months ago is still in the sitemap
+      return send(200, 'application/xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${origin}${p.replace(/&/g, '&amp;')}</loc></url>`).join('\n')}\n</urlset>\n`);
+    }
+    if (url.pathname === '/gtm.js' && gtm) {
+      return url.searchParams.get('id') === 'GTM-DEMO123' ? send(200, TYPES['.js'], gtmJs) : send(404, 'text/plain', 'unknown container');
+    }
+
+    const name = route(url.pathname);
+    const file = path.normalize(path.join(root, name));
+    if (!file.startsWith(root)) return send(403, 'text/plain', 'forbidden');
     try {
       let body = await readFile(file);
       const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
       if (type.startsWith('text/html')) {
-        body = Buffer.from(body.toString('utf8')
+        let html = body.toString('utf8');
+        if (!fixed && TEMPLATE_BUGS[name]) html = TEMPLATE_BUGS[name](html);
+        html = html
           .replace('<!--MODE-->', `<script>window.__DEMO_FIXED__ = ${fixed};</script>${gtm ? '<script>window.__DEMO_GTM__ = true;</script>' : ''}`)
-          .replace('<script src="/tracking.js"></script>', `<script src="/tracking.js"></script>${gtmScript}`));
+          .replace('<script src="/tracking.js"></script>', `<script src="/tracking.js"></script>${gtm ? '<script src="/gtm.js?id=GTM-DEMO123"></script>' : ''}`);
+        body = Buffer.from(html);
       }
-      res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body);
+      send(200, type, body);
     } catch {
-      res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
+      send(404, 'text/html; charset=utf-8', '<!DOCTYPE html><title>Not found</title><h1>Page not found</h1>');
     }
   });
   return new Promise((resolve) => {
