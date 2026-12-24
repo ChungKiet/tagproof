@@ -1,9 +1,9 @@
 // Tests the WordPress plugin in a real WordPress (WordPress Playground: PHP compiled to WebAssembly, no Docker)
 // against a stand-in TagProof server. Usage: node scripts/test-wordpress.mjs [php] [wordpress]
-// Uses npx to get @wp-playground/cli, or PLAYGROUND_CLI=<path to its wp-playground.js>.
+// Installs @wp-playground/cli into a temporary folder, or uses PLAYGROUND_CLI=<path to its wp-playground.js>.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execSync, spawn } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -39,7 +39,8 @@ const server = `http://127.0.0.1:${api.address().port}`;
 // ---- WordPress ----
 const dir = await mkdtemp(path.join(tmpdir(), 'tagproof-wp-'));
 // Lets the test look at the schedule and the stored option.
-await writeFile(path.join(dir, 'tagproof-test.php'), `<?php
+await mkdir(path.join(dir, 'mu'));
+await writeFile(path.join(dir, 'mu', 'tagproof-test.php'), `<?php
 add_action( 'admin_init', function () {
 	if ( ! isset( $_GET['tagproof_test'] ) ) { return; }
 	if ( 'run' === $_GET['tagproof_test'] ) { do_action( 'tagproof_check_after_change' ); }
@@ -47,9 +48,13 @@ add_action( 'admin_init', function () {
 } );`);
 const port = 9400 + Math.floor(Math.random() * 500);
 const args = ['server', `--port=${port}`, `--php=${php}`, `--wp=${wp}`, '--login', '--define-bool', 'WP_DEBUG', 'true', '--define-bool', 'WP_DEBUG_DISPLAY', 'true',
-  '--mount-dir', path.join(root, 'wordpress', 'tagproof'), '/wordpress/wp-content/plugins/tagproof', '--mount-dir', dir, '/wordpress/wp-content/mu-plugins'];
-const cli = process.env.PLAYGROUND_CLI;
-const proc = cli ? spawn(process.execPath, [cli, ...args]) : spawn('npx', ['--yes', '@wp-playground/cli@1', ...args], { shell: process.platform === 'win32', detached: process.platform !== 'win32' });
+  '--mount-dir', path.join(root, 'wordpress', 'tagproof'), '/wordpress/wp-content/plugins/tagproof', '--mount-dir', path.join(dir, 'mu'), '/wordpress/wp-content/mu-plugins'];
+let cli = process.env.PLAYGROUND_CLI;
+if (!cli) {
+  execSync('npm init -y && npm install --no-audit --no-fund @wp-playground/cli@1.0.0', { cwd: dir, stdio: 'ignore' });
+  cli = path.join(dir, 'node_modules', '@wp-playground', 'cli', 'wp-playground.js');
+}
+const proc = spawn(process.execPath, [cli, ...args]);
 let log = '';
 proc.stdout.on('data', (d) => { log += d; }); proc.stderr.on('data', (d) => { log += d; });
 const site = `http://127.0.0.1:${port}`;
@@ -127,11 +132,12 @@ try {
   console.log(`WordPress plugin: all checks passed (PHP ${php}, WordPress ${wp})`);
 } catch (e) {
   console.error(log.slice(-2000));
+  if (process.env.GITHUB_ACTIONS) console.log(`::error::${`${e.message}\n--- WordPress\n${log.slice(-1500)}`.replace(/%/g, '%25').replace(/\r?\n/g, '%0A')}`);
   console.error('calls:', calls.slice(-5));
   throw e;
 } finally {
   await browser?.close();
-  if (cli || process.platform === 'win32') proc.kill(); else { try { process.kill(-proc.pid); } catch { /* gone */ } }
+  proc.kill();
   api.close();
   await rm(dir, { recursive: true, force: true }).catch(() => undefined);
 }
