@@ -13,7 +13,6 @@
   <div class="head-side">
     <div class="verdict">
       {{template "gatepill" .Gate}}
-      {{with .LastDone}}<div class="hero"><div class="n {{if gt .Errors 0}}t-red{{else}}t-green{{end}}">{{.Errors}}</div><div class="cap">errors in scan #{{.ID}}</div></div>{{end}}
     </div>
     <div class="actions">
       <a class="btn" href="/projects/{{$p.ID}}/settings">{{template "icon" "gear"}}Settings</a>
@@ -32,23 +31,33 @@
 <div class="cols-2">
   <div class="stack">
     {{with .Busy}}<div class="banner"><p><b>Scan #{{.ID}} is {{.Status}}.</b> This page refreshes on its own.</p><a class="btn btn-sm" href="/scans/{{.ID}}">Watch scan #{{.ID}}</a></div>{{end}}
-    {{if .LastDone}}{{$l := .LastDone}}
-      {{if eq $l.Status "failed"}}
-      <div class="banner banner-red"><p><b>Blocked{{with $.Since}} since scan #{{.ID}} · {{clock .FinishedAt}}{{end}}</b> — {{$l.Errors}} {{plural $l.Errors "error" "errors"}} in the last scan{{with $.Affected}}, {{.}} {{plural . "journey" "journeys"}} affected{{end}}.</p>
-        {{with $.Since}}{{if ne .ID $l.ID}}<a class="btn btn-sm" href="/scans/{{.ID}}?tab=new">What broke in #{{.ID}}</a>{{end}}{{end}}<a class="btn btn-sm" href="/scans/{{$l.ID}}">Open scan #{{$l.ID}}</a></div>
-      {{else}}
-      <div class="banner banner-green"><p><b>Passing{{with $.Since}} since scan #{{.ID}} · {{clock .FinishedAt}}{{end}}</b> — every journey sent what the tracking plan expects.</p><a class="btn btn-sm" href="/scans/{{$l.ID}}">Open scan #{{$l.ID}}</a></div>
-      {{end}}
+    {{if .LastDone}}{{$l := .LastDone}}{{$bad := eq $l.Status "failed"}}
+    <section class="readout night tick">
+      <div class="ro-top">
+        <div class="ro-hero">
+          <div class="ro-k">/// errors · scan #{{$l.ID}}</div>
+          <div class="ro-n {{if $bad}}t-red{{else}}t-green{{end}}">{{$l.Errors}}</div>
+          <div class="ro-s"><span class="gate-dot {{if $bad}}bad{{else}}ok{{end}}"></span>{{if $bad}}blocked{{else}}passing{{end}}{{with $.Since}} since #{{.ID}} · {{clock .FinishedAt}}{{end}}</div>
+        </div>
+        <dl class="ro-stats">
+          <div><dt>hits</dt><dd>{{$l.Hits}}{{with $.HitsDelta}} <small class="{{if lt . 0}}t-red{{else}}t-green{{end}}">{{signed .}}</small>{{end}}</dd></div>
+          <div><dt>warnings</dt><dd class="{{if $l.Warnings}}t-amber{{end}}">{{$l.Warnings}}</dd></div>
+          <div><dt>journeys hit</dt><dd class="{{if $.Affected}}t-red{{end}}">{{or $.Affected 0}}<small>/{{len $.JourneyStats}}</small></dd></div>
+          <div><dt>{{if $bad}}blocked{{else}}passing{{end}} streak</dt><dd>{{$.Streak}}<small> {{plural $.Streak "scan" "scans"}}</small></dd></div>
+        </dl>
+        <div class="ro-act">
+          {{if $bad}}{{with $.Since}}{{if ne .ID $l.ID}}<a class="btn btn-sm btn-ghost" href="/scans/{{.ID}}?tab=new">What broke in #{{.ID}}</a>{{end}}{{end}}{{end}}
+          <a class="btn btn-sm btn-ghost" href="/scans/{{$l.ID}}">Open scan #{{$l.ID}} →</a>
+        </div>
+      </div>
+      {{with $.Deadband}}<div class="ro-chart">
+        <div class="ro-legend"><span class="ro-k">/// signal per scan</span><div class="legend"><span><i class="lg-h"></i>hits</span><span><i class="lg-e"></i>errors</span><span><i class="lg-w"></i>warnings</span><span><i class="lg-c"></i>events</span></div></div>
+        <div class="chart">{{template "deadband" .}}</div>
+      </div>{{end}}
+    </section>
     {{else if not .Busy}}
       <section class="panel"><div class="empty"><h3>No scans yet</h3><p>Run the first scan to see what each tool receives on your journeys.</p>
         <form method="post" action="/projects/{{$p.ID}}/scan"><button class="btn btn-ink" type="submit">{{template "icon" "play"}}Run the first scan</button></form></div></section>
-    {{end}}
-
-    {{with .Deadband}}
-    <section class="panel tick">
-      <div class="panel-h"><h2>Signal per scan</h2><div class="legend"><span><i class="lg-h"></i>hits captured</span><span><i class="lg-e"></i>errors</span><span><i class="lg-w"></i>warnings</span><span><i class="lg-d"></i>deploy</span></div></div>
-      <div class="chart">{{template "deadband" .}}</div>
-    </section>
     {{end}}
 
     {{with .Vendors}}

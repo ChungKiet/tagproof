@@ -50,20 +50,35 @@
   {{else if eq $s.Status "error"}}
     <div class="banner banner-amber"><p><b>The scan could not run.</b> {{$s.Message}}</p>{{if .Files}}<a class="btn btn-sm" href="/scans/{{$s.ID}}/files/scan.log" target="_blank" rel="noopener">scan.log</a>{{end}}</div>
   {{else}}
-    {{with .Diff}}
-      {{if .New}}<div class="banner banner-red"><p><b>{{len .New}} new {{plural (len .New) "problem" "problems"}} since scan #{{$.ComparedTo}}</b> — something changed on the site or in the tag manager between the two scans.{{if .Resolved}} {{len .Resolved}} fixed.{{end}}</p><a class="btn btn-sm" href="?tab=new">Show new</a></div>
-      {{else if .Resolved}}<div class="banner banner-green"><p><b>{{len .Resolved}} {{plural (len .Resolved) "problem" "problems"}} fixed since scan #{{$.ComparedTo}}</b>{{if .Persisting}} · {{len .Persisting}} still open{{end}}.</p><a class="btn btn-sm" href="?tab=fixed">Show fixed</a></div>{{end}}
-    {{end}}
-
     {{with .Matrix}}
     <section class="panel tick">
-      <div class="panel-h"><h2>Problem matrix</h2>{{if .Errors}}<span class="outline-pill">blocking · {{.Journeys}} {{plural .Journeys "journey" "journeys"}} · {{.Vendors}} {{plural .Vendors "tool" "tools"}} · {{.Errors}} {{plural .Errors "error" "errors"}}</span>{{else}}<span class="outline-pill g">no blocking problems</span>{{end}}</div>
+      <div class="panel-h"><h2>Problem matrix</h2>{{if gt .Unit 1}}<span class="meta">▪ = {{.Unit}} findings</span>{{end}}{{if .Errors}}<span class="outline-pill">blocking · {{.Journeys}} {{plural .Journeys "journey" "journeys"}} · {{.Vendors}} {{plural .Vendors "tool" "tools"}} · {{.Errors}} {{plural .Errors "error" "errors"}}</span>{{else}}<span class="outline-pill g">no blocking problems</span>{{end}}</div>
       <div class="matrix"><div class="mx c{{len .Cols}}">
         <div class="mh rl">Journey</div>{{range .Cols}}<div class="mh">{{vendor .}}</div>{{end}}
         {{range .Rows}}<div class="rl">{{.Journey}}{{with .Note}}<small>{{.}}</small>{{end}}</div>
-          {{range .Cells}}<div class="cell{{if .Hot}} hot {{.Edges}}{{end}}">{{if .Errors}}<span class="px f" title="{{.Errors}} errors">{{range seq .Errors 16}}<i></i>{{end}}</span><span class="lbl">Δ {{.Errors}}</span>{{else if .Warnings}}<span class="px w" title="{{.Warnings}} warnings">{{range seq .Warnings 16}}<i></i>{{end}}</span><span class="lbl w">{{.Warnings}} warn</span>{{else}}<span class="px o"><i></i></span>{{end}}</div>{{end}}
+          {{range .Cells}}<div class="cell{{if .Hot}} hot {{.Edges}}{{end}}" title="{{.Errors}} errors · {{.Warnings}} warnings"><span class="blk">{{range .Sq}}<i class="{{.}}"></i>{{end}}</span><span class="lbl{{if not .Errors}}{{if .Warnings}} w{{else}} g{{end}}{{end}}">{{if .Errors}}{{.Errors}} err{{if .Warnings}} · {{.Warnings}} w{{end}}{{else if .Warnings}}{{.Warnings}} warn{{else}}pass{{end}}</span></div>{{end}}
         {{end}}
       </div></div>
+    </section>
+    {{end}}
+
+    {{with .Register}}{{$df := $.Diff}}
+    <section class="panel register">
+      <div class="panel-h"><h2>Register</h2><span class="meta">baseline #{{$.ComparedTo}} → this scan #{{$s.ID}}</span></div>
+      <div class="reg-kpis">
+        <a href="?tab=new" class="{{if $df.New}}bad{{end}}"><b>{{len $df.New}}</b><span>new</span></a>
+        <a href="?tab=open"><b>{{len $df.Persisting}}</b><span>still open</span></a>
+        <a href="?tab=fixed" class="{{if $df.Resolved}}ok{{end}}"><b>{{len $df.Resolved}}</b><span>fixed</span></a>
+      </div>
+      <div class="table-wrap"><table class="reg">
+        <thead><tr><th>Check</th><th class="r">#{{$.ComparedTo}}</th><th class="r">#{{$s.ID}}</th><th>Evidence</th></tr></thead>
+        <tbody>{{range .}}<tr>
+          <td><span class="rl">{{.Label}}</span><small class="{{if eq .Severity "error"}}t-red{{else}}t-amber{{end}}">{{.Rule}}</small></td>
+          <td class="r n faint">{{if .Base}}{{.Base}}{{else}}—{{end}}</td>
+          <td class="r n">{{if .Cur}}{{.Cur}}{{else}}—{{end}}</td>
+          <td class="ev {{.Class}}">{{.Evidence}}</td>
+        </tr>{{end}}</tbody>
+      </table></div>
     </section>
     {{end}}
 
@@ -101,7 +116,12 @@
     {{with .GateChecks}}
     <section class="panel tick">
       <div class="panel-h"><h2>Tracking gate</h2><span class="meta">{{$p.Name}}</span></div>
-      <ul class="gate">{{range .}}<li class="{{.Class}}"><div class="gl"><span>{{.Label}}</span><span class="v">{{if eq .Class "ok"}}PASS{{else if eq .Class "bad"}}{{.Errors}} FAIL{{else}}{{.Warnings}} WARN{{end}}</span></div>{{template "squares" .Sq}}</li>{{end}}</ul>
+      {{with $.Score}}<div class="score {{.Class}}">
+        <svg viewBox="0 0 72 72" aria-hidden="true"><circle class="trk" cx="36" cy="36" r="30"/>{{if .Pass}}<circle class="val" cx="36" cy="36" r="30" stroke-dasharray="{{.Dash}}" transform="rotate(-90 36 36)"/>{{end}}</svg>
+        <div><div class="sn">{{.Pass}}<small>/{{.Total}}</small></div><div class="sc">checks pass</div></div>
+        <span class="gate-pill gate-{{if eq .Class "bad"}}blocked{{else if eq .Class "warn"}}error{{else}}passing{{end}}">{{if eq .Class "bad"}}release blocked{{else if eq .Class "warn"}}pass with warnings{{else}}clear to ship{{end}}</span>
+      </div>{{end}}
+      <ul class="gate">{{range .}}<li class="{{.Class}}"><div class="gl"><span>{{.Label}}</span><span class="v">{{if eq .Class "ok"}}pass{{else if eq .Class "bad"}}{{.Errors}} fail{{else}}{{.Warnings}} warn{{end}}</span></div>{{template "squares" .Sq}}</li>{{end}}</ul>
     </section>
     {{end}}
     {{if .HitsSpark}}

@@ -78,7 +78,10 @@ type mxCell struct {
 	Errors, Warnings int
 	Hot              bool
 	Edges            string
+	Sq               []string // mxSlots squares: e, w, then n (rest of a problem cell) or g (clean)
 }
+
+const mxSlots = 24
 
 type mxRow struct {
 	Journey string
@@ -91,6 +94,7 @@ type problemMatrix struct {
 	Rows                      []mxRow
 	Journeys, Vendors, Errors int
 	Warnings                  int
+	Unit                      int // findings per square
 }
 
 func buildMatrix(journeys, planDest []string, fs []diff.Finding) *problemMatrix {
@@ -173,6 +177,35 @@ func buildMatrix(journeys, planDest []string, fs []diff.Finding) *problemMatrix 
 		}
 	}
 	m.Vendors = len(hotCols)
+	// Every cell is a block of squares; the busiest cell fills its block.
+	busiest := 1
+	for _, row := range m.Rows {
+		for _, c := range row.Cells {
+			busiest = max(busiest, c.Errors+c.Warnings)
+		}
+	}
+	m.Unit = ceilDiv(busiest, mxSlots)
+	for ri := range m.Rows {
+		for ci := range m.Rows[ri].Cells {
+			c := &m.Rows[ri].Cells[ci]
+			e, w := ceilDiv(c.Errors, m.Unit), ceilDiv(c.Warnings, m.Unit)
+			rest := "g"
+			if e+w > 0 {
+				rest = "n"
+			}
+			c.Sq = make([]string, mxSlots)
+			for k := range c.Sq {
+				switch {
+				case k < e:
+					c.Sq[k] = "e"
+				case k < e+w:
+					c.Sq[k] = "w"
+				default:
+					c.Sq[k] = rest
+				}
+			}
+		}
+	}
 	isHot := func(ri, ci int) bool {
 		return ri >= 0 && ri < len(m.Rows) && ci >= 0 && ci < len(cols) && m.Rows[ri].Cells[ci].Hot
 	}
@@ -257,6 +290,94 @@ func buildGate(fs []diff.Finding) []gateCheck {
 			c.Class, c.Value = "ok", "✓"
 		}
 	}
+	return out
+}
+
+// gateScore is the ring on top of the gate: how many checks pass.
+type gateScore struct {
+	Pass, Total int
+	Dash        string // stroke-dasharray for the ring
+	Class       string
+}
+
+const ringC = 2 * 3.14159265 * 30 // circumference of the r=30 ring
+
+func scoreOf(cs []gateCheck) gateScore {
+	g := gateScore{Total: len(cs)}
+	bad := false
+	for _, c := range cs {
+		switch c.Class {
+		case "ok":
+			g.Pass++
+		case "bad":
+			bad = true
+		}
+	}
+	if g.Total > 0 {
+		g.Dash = fmt.Sprintf("%.1f %.1f", ringC*float64(g.Pass)/float64(g.Total), ringC)
+	}
+	g.Class = "ok"
+	if bad {
+		g.Class = "bad"
+	} else if g.Pass < g.Total {
+		g.Class = "warn"
+	}
+	return g
+}
+
+// ---------- register: each rule, baseline count against this scan ----------
+
+type regRow struct {
+	Rule, Label, Severity string
+	Base, Cur             int
+	Evidence, Class       string
+	order                 int
+}
+
+func buildRegister(r *diff.Result) []regRow {
+	by := map[string]*regRow{}
+	get := func(f diff.Finding) *regRow {
+		x := by[f.Rule]
+		if x == nil {
+			x = &regRow{Rule: f.Rule, Label: ruleLabel(f.Rule), Severity: "warning"}
+			by[f.Rule] = x
+		}
+		if f.Severity == "error" {
+			x.Severity = "error"
+		}
+		return x
+	}
+	for _, f := range r.New {
+		get(f).Cur++
+	}
+	for _, f := range r.Persisting {
+		x := get(f)
+		x.Cur++
+		x.Base++
+	}
+	for _, f := range r.Resolved {
+		get(f).Base++
+	}
+	out := make([]regRow, 0, len(by))
+	for _, x := range by {
+		switch {
+		case x.Base == 0:
+			x.Evidence, x.Class, x.order = "new", "bad", 0
+		case x.Cur == 0:
+			x.Evidence, x.Class, x.order = "fixed", "ok", 4
+		case x.Cur > x.Base:
+			x.Evidence, x.Class, x.order = fmt.Sprintf("worse · +%d", x.Cur-x.Base), "bad", 1
+		case x.Cur < x.Base:
+			x.Evidence, x.Class, x.order = fmt.Sprintf("better · −%d", x.Base-x.Cur), "ok", 3
+		default:
+			x.Evidence, x.Class, x.order = "unchanged", "", 2
+		}
+		out = append(out, *x)
+	}
+	slices.SortFunc(out, func(a, b regRow) int {
+		return cmp.Or(cmp.Compare(a.order, b.order), cmp.Compare(sevRank(a.Severity), sevRank(b.Severity)),
+			cmp.Compare(b.Cur+b.Base, a.Cur+a.Base), cmp.Compare(a.Rule, b.Rule))
+	})
 	return out
 }
 
@@ -354,12 +475,14 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 
 	journeys := journeyNames(p.Journeys)
 	d["Matrix"] = buildMatrix(journeys, planVendors(p.Plan), det.Findings)
-	d["GateChecks"] = buildGate(det.Findings)
+	checks := buildGate(det.Findings)
+	d["GateChecks"], d["Score"] = checks, scoreOf(checks)
 
 	tabKey := r.URL.Query().Get("tab")
 	var shown []diff.Finding
 	if det.Diff != nil {
 		d["Diff"], d["ComparedTo"] = det.Diff, *det.ComparedTo
+		d["Register"] = buildRegister(det.Diff)
 		d["Tabs"] = []tab{{"new", "New", len(det.Diff.New)}, {"open", "Still open", len(det.Diff.Persisting)}, {"fixed", "Fixed", len(det.Diff.Resolved)}, {"all", "All", len(det.Findings)}}
 		if tabKey == "" {
 			tabKey = "all"

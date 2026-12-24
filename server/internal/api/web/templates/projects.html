@@ -41,7 +41,7 @@
         <tbody>
         {{range .Rows}}<tr>
           <td>{{template "gatepill" .Gate}}</td>
-          <td><div class="name"><a href="/projects/{{.ID}}">{{.Name}}</a></div><div class="s">{{.Journeys}} {{plural .Journeys "journey" "journeys"}}{{with .Devices}} · {{join . ", "}}{{end}}</div></td>
+          <td class="pcell"><div class="name"><a href="/projects/{{.ID}}">{{.Name}}</a></div><div class="s">{{.Journeys}} {{plural .Journeys "journey" "journeys"}}{{with .Devices}} · {{join . ", "}}{{end}}</div></td>
           <td class="mono muted">{{if .BaseURL}}{{host .BaseURL}}{{else}}–{{end}}</td>
           <td class="mono">{{with .Latest}}<a href="/scans/{{.ID}}">#{{.ID}}</a> <span class="faint">· {{ago (ptr .QueuedAt)}}</span>{{else}}<span class="faint">never</span>{{end}}</td>
           <td class="r num {{if and .Latest (gt .Latest.Errors 0)}}t-red{{end}}">{{with .Latest}}{{if .Done}}{{.Errors}}{{else}}–{{end}}{{else}}–{{end}}</td>

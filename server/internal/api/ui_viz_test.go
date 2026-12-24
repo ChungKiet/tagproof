@@ -1,8 +1,11 @@
 package api
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
+	"tagproof/server/internal/diff"
 	"tagproof/server/internal/store"
 )
 
@@ -53,5 +56,66 @@ func TestSquares(t *testing.T) {
 	s := squaresFor(28, 5, 30)
 	if len(s.Cells) != 30 || s.More != 3 || s.Cells[27] != "e" || s.Cells[29] != "w" {
 		t.Fatalf("capped: %+v", s)
+	}
+}
+
+func TestDeadbandMarksFlipsAndDeploys(t *testing.T) {
+	mk := func(id int64, st, trig, ref string) store.Scan {
+		return store.Scan{ID: id, Status: st, Trigger: trig, TriggerRef: ref, Hits: 10}
+	}
+	// newest first, like ListScans
+	scans := []store.Scan{
+		mk(5, store.StatusPassed, "manual", ""),
+		mk(4, store.StatusPassed, "deploy", "v1.4.2"),
+		mk(3, store.StatusFailed, "schedule", ""),
+		mk(2, store.StatusPassed, "schedule", ""),
+		mk(1, store.StatusPassed, "schedule", ""),
+	}
+	d := buildDeadband(scans, 30, 960)
+	var got []string
+	for _, c := range d.Cols {
+		if c.Mark != nil {
+			got = append(got, c.Mark.Class+":"+c.Mark.Text)
+		}
+	}
+	want := []string{"bad:broke #3", "dep:deploy v1.4.2"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("marks = %v, want %v", got, want)
+	}
+	if d.Cols[0].Top <= dbTopPad-6 {
+		t.Fatalf("chips need room above the columns, top=%d", d.Cols[0].Top)
+	}
+}
+
+func TestRegisterComparesRules(t *testing.T) {
+	f := func(rule, sev string) diff.Finding { return diff.Finding{Rule: rule, Severity: sev} }
+	r := &diff.Result{
+		New:        []diff.Finding{f("pii_leak", "error"), f("missing_param", "error")},
+		Persisting: []diff.Finding{f("missing_param", "error"), f("duplicate_event", "warning")},
+		Resolved:   []diff.Finding{f("consent_violation", "error"), f("duplicate_event", "warning")},
+	}
+	var got []string
+	for _, x := range buildRegister(r) {
+		got = append(got, fmt.Sprintf("%s %d→%d %s", x.Rule, x.Base, x.Cur, x.Evidence))
+	}
+	want := []string{"pii_leak 0→1 new", "missing_param 1→2 worse · +1", "duplicate_event 2→1 better · −1", "consent_violation 1→0 fixed"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("register:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestScoreAndMatrixBlocks(t *testing.T) {
+	g := scoreOf([]gateCheck{{Class: "ok"}, {Class: "warn"}, {Class: "ok"}, {Class: "ok"}})
+	if g.Pass != 3 || g.Total != 4 || g.Class != "warn" || g.Dash == "" {
+		t.Fatalf("score = %+v", g)
+	}
+	fs := []diff.Finding{{Rule: "pii_leak", Severity: "error", Journey: "a", Fingerprint: "pii_leak|a|desktop|ga4.page_view"}}
+	m := buildMatrix([]string{"a", "b"}, []string{"ga4"}, fs)
+	if m == nil || len(m.Rows) != 2 {
+		t.Fatalf("matrix = %+v", m)
+	}
+	hot, clean := m.Rows[0].Cells[0].Sq, m.Rows[1].Cells[0].Sq
+	if len(hot) != mxSlots || hot[0] != "e" || hot[1] != "n" || clean[0] != "g" {
+		t.Fatalf("blocks hot=%v clean=%v", hot, clean)
 	}
 }

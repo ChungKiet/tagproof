@@ -44,8 +44,9 @@
   <line class="db-base" x1="{{.Left}}" x2="{{.W}}" y1="{{.Base}}" y2="{{.Base}}"/>
   {{range $c := .Cols}}{{if $.Link}}<a href="/scans/{{.ID}}">{{else}}<g>{{end}}<title>Scan #{{.ID}}{{with .When}} · {{.}}{{end}} · {{.Hits}} hits · {{.Errors}} errors · {{.Warnings}} warnings{{with .Deploy}} · deploy {{.}}{{end}}</title>
     <rect class="db-col" x="{{.X}}" y="{{.Top}}" width="{{.Slot}}" height="{{.Height}}"/>
-    {{if .Deploy}}<line class="db-dep" x1="{{.X}}" x2="{{.X}}" y1="{{.Top}}" y2="{{add .Top .Height}}"/><text class="db-dt" x="{{add .X 4}}" y="{{add .Top 9}}">{{.Deploy}}</text>{{end}}
+    {{with .Mark}}<line class="db-ml {{.Class}}" x1="{{.X}}" x2="{{.X}}" y1="{{.LineY}}" y2="{{add $c.Top $c.Height}}"/>{{end}}
     {{range .Dots}}<rect class="{{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{$.Dot}}" height="{{$.Dot}}"/>{{end}}
+    {{with .Mark}}<rect class="db-chip {{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="16"/><text class="db-ct {{.Class}}" x="{{add .X 7}}" y="{{add .Y 12}}">{{.Text}}</text>{{end}}
     {{with .Label}}<text class="db-l" x="{{$c.Mid}}" y="{{sub $.H 6}}" text-anchor="middle">{{.}}</text>{{end}}
   {{if $.Link}}</a>{{else}}</g>{{end}}{{end}}
 </svg>{{end}}

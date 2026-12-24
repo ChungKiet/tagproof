@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"tagproof/server/internal/store"
 )
@@ -26,6 +27,13 @@ type dbCol struct {
 	Hits, Errors, Warnings    int
 	When, Deploy, Label       string
 	Dots                      []dbDot
+	Mark                      *dbMark
+}
+
+// dbMark is a chip pinned above a column: a deploy, or the scan where the gate flipped.
+type dbMark struct {
+	Text, Class    string // Class: dep, bad, ok
+	X, Y, W, LineY int
 }
 
 type deadband struct {
@@ -45,7 +53,12 @@ const (
 	dbBand    = 14 // empty band around the baseline
 	dbTopPad  = 14
 	dbLabelsH = 24
+	dbChipH   = 16
+	dbChipRow = 20
 )
+
+// chipWidth estimates the width of a chip's pixel-font text.
+func chipWidth(text string) int { return len([]rune(text))*7 + 14 }
 
 func ceilDiv(a, b int) int {
 	if b <= 0 {
@@ -78,16 +91,53 @@ func buildDeadband(scans []store.Scan, n, width int) *deadband {
 	perCol := max(1, min(5, (slot-8)/dbPitch)) // dots side by side in one column
 	// the busiest scan fills its side of the chart
 	d.HitUnit, d.ProblemUnit = ceilDiv(maxHits, dbUp*perCol), ceilDiv(maxProblems, dbDown*perCol)
-	d.Base = dbTopPad + dbUp*dbPitch + dbBand/2
+
+	// Chips first: they decide how much room the top needs. A chip that would
+	// overlap its left neighbour drops to a second row.
+	marks := make([]*dbMark, len(done))
+	rows, lastEnd := 0, []int{-1 << 30, -1 << 30}
+	for i, s := range done {
+		var m *dbMark
+		switch {
+		case s.Trigger == "deploy":
+			m = &dbMark{Text: "deploy " + cmp.Or(s.TriggerRef, ""), Class: "dep"}
+		case i > 0 && s.Status != done[i-1].Status && s.Status == store.StatusFailed:
+			m = &dbMark{Text: "broke #" + strconv.FormatInt(s.ID, 10), Class: "bad"}
+		case i > 0 && s.Status != done[i-1].Status && s.Status == store.StatusPassed:
+			m = &dbMark{Text: "fixed #" + strconv.FormatInt(s.ID, 10), Class: "ok"}
+		}
+		if m == nil {
+			continue
+		}
+		m.Text = strings.TrimSpace(m.Text)
+		m.X, m.W = d.Left+i*slot+2, chipWidth(m.Text)
+		row := 0
+		if m.X < lastEnd[0]+6 {
+			row = 1
+		}
+		if row == 1 && m.X < lastEnd[1]+6 {
+			row = 0 // both rows busy: let it overlap the older chip on top
+		}
+		m.Y = 4 + row*dbChipRow
+		lastEnd[row] = m.X + m.W
+		rows = max(rows, row+1)
+		marks[i] = m
+	}
+	top := dbTopPad + rows*dbChipRow
+	d.Base = top + dbUp*dbPitch + dbBand/2
 	d.H = d.Base + dbBand/2 + dbDown*dbPitch + dbLabelsH
 	d.UpLabelY, d.DownLabelY = d.Base-dbBand/2-dbPitch*dbUp/2, d.Base+dbBand/2+dbPitch*dbDown/2
 	every := max(len(done)/10, 1)
 	for i, s := range done {
 		x0 := d.Left + i*slot + (slot-perCol*dbPitch)/2
-		c := dbCol{ID: s.ID, X: d.Left + i*slot, Slot: slot, Top: dbTopPad - 6, Height: d.H - dbLabelsH - dbTopPad + 12,
+		c := dbCol{ID: s.ID, X: d.Left + i*slot, Slot: slot, Top: top - 6, Height: d.H - dbLabelsH - top + 12,
 			Hits: s.Hits, Errors: s.Errors, Warnings: s.Warnings, When: clock(s.FinishedAt), Mid: d.Left + i*slot + slot/2}
 		if s.Trigger == "deploy" {
 			c.Deploy = cmp.Or(s.TriggerRef, "deploy")
+		}
+		if m := marks[i]; m != nil {
+			m.LineY = m.Y + dbChipH
+			c.Mark = m
 		}
 		if i%every == 0 || i == len(done)-1 {
 			c.Label = "#" + strconv.FormatInt(s.ID, 10)
@@ -155,9 +205,6 @@ func squaresFor(errs, warns, limit int) squares {
 	}
 	return s
 }
-
-// seq returns n items for template loops (pixel clusters in the matrix).
-func seq(n, limit int) []int { return make([]int, min(max(n, 0), limit)) }
 
 func unitText(n int, one, many string) string {
 	if n == 1 {

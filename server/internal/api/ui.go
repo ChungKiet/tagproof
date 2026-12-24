@@ -219,7 +219,6 @@ var funcs = template.FuncMap{
 	"ruleLabel":   ruleLabel,
 	"plural":      func(n int, one, many string) string { return map[bool]string{true: one, false: many}[n == 1] },
 	"scheduleFor": scheduleLabel,
-	"seq":         seq,
 	"unit":        unitText,
 	"dot": func(n int) string {
 		switch {
@@ -638,6 +637,17 @@ func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
 		}
 		if since != last || len(done) > 1 {
 			d["Since"] = since
+		}
+		streak := 0
+		for _, sc := range done {
+			if sc.Status != last.Status {
+				break
+			}
+			streak++
+		}
+		d["Streak"] = streak
+		if len(done) > 1 {
+			d["HitsDelta"] = last.Hits - done[1].Hits
 		}
 		if fs, err := s.Store.Findings(ctx, last.ID); err == nil {
 			js := journeyStats(journeyNames(p.Journeys), fs)

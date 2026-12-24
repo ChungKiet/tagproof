@@ -14,3 +14,18 @@ Scraped 59 public tag pages (1233 shots), dropped logos, mobile apps and illustr
 | [Deadband: cybersecurity threat monitoring](https://dribbble.com/shots/27839650-Deadband-cybersecurity-threat-monitoring) | deadband dot chart → project and sign-in charts |
 | [LLM GPU Manager](https://dribbble.com/shots/25513811-LLM-GPU-Manager) | pixel type, bracket framing, corner ticks |
 | [Category Card - Status Overview Popover](https://dribbble.com/shots/25278955-Category-Card-Status-Overview-Popover) | one square per control → gate checklist |
+
+## Second pass (signed-in search)
+
+With a signed-in browser session, Dribbble search works: 38 queries (monitoring, observability, QA testing, test results, audit log, status page, pixel ui, brutalist dashboard, …) × 3 pages gave 3,772 shots. After dropping mobile, logos, illustrations and landing pages by title, 1,781 were reviewed on 37 contact sheets, 199 kept for a second look, about 70 for a third, and 37 opened in full. These shaped the readout, the register, the gate score and the paper light theme:
+
+| Shot | Taken from it |
+|---|---|
+| [Quern — Checkout API Latency, Error Budget & Slow Endpoints](https://dribbble.com/shots/28005040-Quern-Checkout-API-Latency-Error-Budget-Slow-Endpoints) | one huge reading over a dense pixel chart → readout |
+| [Gantry: an API key that shows what it's doing](https://dribbble.com/shots/27934696-Gantry-an-API-key-that-shows-what-it-s-doing) | "Deploy at 1:57 PM" chip pinned on the chart → event chips |
+| [KERNL — Infrastructure Operations Dashboard](https://dribbble.com/shots/27797422-KERNL-Infrastructure-Operations-Dashboard) | paper background, mono labels, black rules → light theme |
+| [Filecoin - System Test Matrix](https://dribbble.com/shots/20807147-Filecoin-System-Test-Matrix) | test matrix filled with pass/fail tiles → matrix blocks |
+| [Personalized Activation Register](https://dribbble.com/shots/27963543-Personalized-Activation-Register) | editorial table with an evidence column → register |
+| [Prepublish QA: plugin interface design](https://dribbble.com/shots/27942403-Prepublish-QA-plugin-interface-design) | score ring over a pass/warn checklist → gate score |
+| [Obsidian: Agentic Brutalist Dashboard](https://dribbble.com/shots/27083731-Obsidian-Agentic-Brutalist-Dashboard) | framed mono panels |
+| [Signal Room · Andromeda Design System](https://dribbble.com/shots/27601485-Signal-Room-Andromeda-Design-System) | `///` section labels |
