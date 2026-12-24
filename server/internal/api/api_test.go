@@ -23,13 +23,14 @@ import (
 const token = "s3cret"
 
 type env struct {
-	t   *testing.T
-	srv *httptest.Server
-	st  *store.Store
-	sc  *testutil.Scanner
-	w   *worker.Worker
-	hub *ingest.Hub
-	raw string // body of the last response
+	t    *testing.T
+	srv  *httptest.Server
+	st   *store.Store
+	sc   *testutil.Scanner
+	w    *worker.Worker
+	hub  *ingest.Hub
+	data string // data directory (uploaded recon files)
+	raw  string // body of the last response
 }
 
 func newEnv(t *testing.T) *env {
@@ -37,11 +38,12 @@ func newEnv(t *testing.T) *env {
 	sc := &testutil.Scanner{Results: []*report.Report{testutil.Report(testutil.Issue("a", "missing_event", "error"))}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	hub := ingest.NewHub()
-	h := (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: "https://tp.example.com", Log: log, Ingest: hub}).Handler()
+	data := t.TempDir()
+	h := (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: "https://tp.example.com", Log: log, Ingest: hub, DataDir: data}).Handler()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	w := &worker.Worker{Name: "w", Store: st, Scanner: sc, DataDir: t.TempDir(), Log: log, Ingest: hub, PublicURL: "https://tp.example.com"}
-	return &env{t: t, srv: srv, st: st, sc: sc, w: w, hub: hub}
+	return &env{t: t, srv: srv, st: st, sc: sc, w: w, hub: hub, data: data}
 }
 
 func (e *env) do(method, path, body string, auth bool) (*http.Response, map[string]any) {

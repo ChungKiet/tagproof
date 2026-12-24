@@ -307,8 +307,11 @@ What the service does:
 | `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff |
 | `GET /api/projects/{id}/trend` | errors, warnings, hits and event volumes per scan |
 | `POST /hooks/deploy/{token}` | deploy webhook (per-project secret) |
+| `GET/PUT /api/projects/{id}/recon` | reconciliation sources (file or URL per slot), exclusions, ratios, window and schedule |
+| `PUT /api/projects/{id}/recon/files/{slot}[?filename=…&run=1]` | upload a source file (`orders`, `daily`, `tracked-<tool>`) and optionally queue a run |
+| `POST /api/projects/{id}/recon/runs`, `GET /api/projects/{id}/recon/runs`, `GET /api/recon-runs/{id}` | queue a reconciliation, history, one run with its findings and incidents |
 
-Settings: `-addr` (default `127.0.0.1:8080`), `-data`, `-cli`, `-workers`, `-scan-timeout`, `-public-url` (for links in alerts), and `TAGPROOF_API_TOKEN` (Bearer for the API, the sign-in token for the UI). The server refuses to listen on a non-local address without a token. Storage is a single SQLite file.
+Settings: `-addr` (default `127.0.0.1:8080`), `-data`, `-cli`, `-workers`, `-scan-timeout`, `-public-url` (for links in alerts), `-recon-allow-private` (let reconciliation fetch source URLs on private addresses), and `TAGPROOF_API_TOKEN` (Bearer for the API, the sign-in token for the UI). The server refuses to listen on a non-local address without a token. Storage is a single SQLite file.
 
 ## How much data does tracking lose? Reconciliation
 
@@ -340,6 +343,14 @@ What it reports, per tool:
 ![Incident](docs/images/recon-incident.png)
 
 Column names are matched loosely (`Name`/`order_id`/`id`, `Total`/`revenue`/`value`, `Created at`/`date`...). Shopify's one-row-per-line-item exports, `#1001` vs `1001` ids, `1.234,50` amounts and BigQuery's string-encoded integers are handled. The demo generator plants known problems: Safari loss, a three-day mobile outage, shipping missing for email orders, 3% double counting, test purchases and a bot spike. Tests require every one of them to be found, and, across 40 generated shops, no more than 3 false alarms in ~10,000 judged days.
+
+**Inside the service.** Each project has a *Reconciliation* tab: upload the orders export and one file per tool, or give URLs the service fetches on each run (a signed BigQuery export link, a shop API endpoint; only http(s), redirects limited, private and loopback addresses refused unless `-recon-allow-private`, query strings hidden in logs and errors). Runs are scheduled like scans (or queued from the page, the API, or a pipeline after the nightly export) and keep the full HTML/JSON report. The page shows the share of orders each tool received with its confidence interval, and the problems in the real data, marked *new* against the previous run. Every finding and unusual period has a fingerprint, so the webhook fires only for what is new: an incident that is still recent, or a serious finding that appears or gets worse. A failing source alerts once, not on every run.
+
+```bash
+# after the nightly export: replace the orders file and queue a run
+curl -X PUT "localhost:8080/api/projects/1/recon/files/orders?filename=orders.csv&run=1" \
+  -H "Authorization: Bearer change-me" --data-binary @orders.csv
+```
 
 ## How it works
 
@@ -373,7 +384,7 @@ docs/          design notes and roadmap
 
 ## Roadmap
 
-See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, browser vs server (CAPI / Measurement Protocol / Events API) deduplication in the CLI and the service, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Next: reconciliation and incidents inside the service (scheduled imports, alerts on new incidents), the GA4 Data API as a source, and more vendors (LinkedIn Insight, Pinterest, Snap).
+See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, browser vs server (CAPI / Measurement Protocol / Events API) deduplication in the CLI and the service, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Done too: reconciliation and incidents inside the service (uploads or URL sources, schedules, alerts on new problems). Next: the GA4 Data API and shop APIs as native sources, coverage per segment over time, and more vendors (LinkedIn Insight, Pinterest, Snap).
 
 ## License
 

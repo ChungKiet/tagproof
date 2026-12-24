@@ -113,7 +113,9 @@ type Finding struct {
 	Severity    string `json:"severity"` // critical | serious | warning
 	Destination string `json:"destination"`
 	Kind        string `json:"kind"`
-	Text        string `json:"text"`
+	// Subject tells findings of one kind apart (a segment: "browser=Safari"); stable across runs.
+	Subject string `json:"subject,omitempty"`
+	Text    string `json:"text"`
 }
 
 type Result struct {
@@ -428,8 +430,9 @@ func findings(d Destination, cur string, opt Options) []Finding {
 	money := func(v float64) string { return strings.TrimSpace(money(v) + " " + cur) }
 	signedMoney := func(v float64) string { return strings.TrimSpace(signedMoney(v) + " " + cur) }
 	name := DisplayName(d.Name)
+	subject := ""
 	add := func(sev, kind, format string, a ...any) {
-		out = append(out, Finding{Severity: sev, Destination: d.Name, Kind: kind, Text: fmt.Sprintf(format, a...)})
+		out = append(out, Finding{Severity: sev, Destination: d.Name, Kind: kind, Subject: subject, Text: fmt.Sprintf(format, a...)})
 	}
 	if d.Orders == 0 {
 		return nil
@@ -445,6 +448,7 @@ func findings(d Destination, cur string, opt Options) []Finding {
 		add(sev, "missing", "%s never received %d of %d orders (%s), worth %s in revenue.", name, d.Missing, d.Orders, pct(miss), money(d.MissingRevenue))
 	}
 	for _, s := range d.Segments {
+		subject = s.Dimension + "=" + s.Value
 		for _, f := range s.Flags {
 			switch f {
 			case "low_match":
@@ -462,6 +466,7 @@ func findings(d Destination, cur string, opt Options) []Finding {
 			}
 		}
 	}
+	subject = ""
 	if d.Duplicated > 0 {
 		s := "warning"
 		if ratio(d.Duplicated, d.Matched) >= 0.02 {

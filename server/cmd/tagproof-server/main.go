@@ -21,6 +21,7 @@ import (
 	"tagproof/server/internal/alert"
 	"tagproof/server/internal/api"
 	"tagproof/server/internal/ingest"
+	"tagproof/server/internal/reconsvc"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/schedule"
 	"tagproof/server/internal/store"
@@ -44,17 +45,18 @@ func main() {
 	node := flag.String("node", env("TAGPROOF_NODE", "node"), "node binary")
 	workers := flag.Int("workers", 1, "scans to run in parallel (each opens real browsers)")
 	timeout := flag.Duration("scan-timeout", 15*time.Minute, "maximum duration of one scan")
+	reconPrivate := flag.Bool("recon-allow-private", false, "let reconciliation sources be downloaded from private / loopback addresses (an internal export server)")
 	publicURL := flag.String("public-url", env("TAGPROOF_PUBLIC_URL", ""), "external URL of this server, used in alert links and deploy URLs")
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(log, *addr, *dataDir, *cli, *node, *workers, *timeout, strings.TrimRight(*publicURL, "/")); err != nil {
+	if err := run(log, *addr, *dataDir, *cli, *node, *workers, *timeout, strings.TrimRight(*publicURL, "/"), *reconPrivate); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout time.Duration, publicURL string) error {
+func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout time.Duration, publicURL string, reconPrivate bool) error {
 	token := os.Getenv("TAGPROOF_API_TOKEN")
 	if host, _, err := net.SplitHostPort(addr); err == nil && token == "" {
 		if ip := net.ParseIP(host); host == "" || (ip != nil && !ip.IsLoopback()) {
@@ -84,6 +86,11 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	} else if n > 0 {
 		log.Warn("marked interrupted scans as error", "count", n)
 	}
+	if n, err := st.RecoverInterruptedRecon(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		log.Warn("marked interrupted reconciliations as error", "count", n)
+	}
 
 	sc := &scanner.CLI{Node: node, Script: cli, Timeout: timeout}
 	hub := ingest.NewHub()
@@ -92,12 +99,14 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		w := &worker.Worker{Name: fmt.Sprintf("w%d", i+1), Store: st, Scanner: sc, Notifier: alert.Sender{}, DataDir: dataDir, PublicURL: publicURL, Log: log, Ingest: hub}
 		wg.Go(func() { w.Loop(ctx) })
 	}
+	rr := &reconsvc.Runner{Store: st, DataDir: dataDir, PublicURL: publicURL, Notifier: alert.Sender{}, Fetcher: &reconsvc.Fetcher{AllowPrivate: reconPrivate}, Log: log}
+	wg.Go(func() { rr.Loop(ctx) })
 	sched := &schedule.Scheduler{Store: st, Log: log}
 	wg.Go(func() { sched.Loop(ctx) })
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub}).Handler(),
+		Handler:           (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)

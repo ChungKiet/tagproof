@@ -76,6 +76,31 @@ func (s *Scheduler) RunOnce(ctx context.Context) (queued int, err error) {
 	return queued, nil
 }
 
+// RunRecon queues a reconciliation for every project whose recon schedule is due.
+func (s *Scheduler) RunRecon(ctx context.Context) (queued int, err error) {
+	now := s.now()
+	due, err := s.Store.DueRecon(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+	for _, c := range due {
+		if _, created, err := s.Store.EnqueueRecon(ctx, c.ProjectID, "schedule"); err != nil {
+			return queued, err
+		} else if created {
+			queued++
+		}
+		next, err := Next(c.Schedule, now)
+		if err != nil {
+			s.Log.Warn("disabling invalid recon schedule", "project", c.ProjectID, "err", err)
+			next = nil
+		}
+		if err := s.Store.SetReconNextRun(ctx, c.ProjectID, next); err != nil {
+			return queued, err
+		}
+	}
+	return queued, nil
+}
+
 func (s *Scheduler) Loop(ctx context.Context) {
 	tick := s.Tick
 	if tick == 0 {
@@ -88,6 +113,11 @@ func (s *Scheduler) Loop(ctx context.Context) {
 			s.Log.Error("scheduler", "err", err)
 		} else if n > 0 {
 			s.Log.Info("scheduled scans queued", "count", n)
+		}
+		if n, err := s.RunRecon(ctx); err != nil {
+			s.Log.Error("scheduler (recon)", "err", err)
+		} else if n > 0 {
+			s.Log.Info("scheduled reconciliations queued", "count", n)
 		}
 		select {
 		case <-ctx.Done():

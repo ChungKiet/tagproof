@@ -82,7 +82,14 @@ The thresholds were set by measurement, not taste: across 100 generated shops, a
 
 **Report.** One self-contained HTML file (inline SVG, hover tooltips, data tables, light and dark palettes validated for colour-vision deficiency) plus JSON. Findings are written as sentences with the numbers a client needs.
 
-**Next.** Run reconciliation inside the service (scheduled imports from BigQuery / the GA4 Data API / shop APIs), alert on new incidents, and track coverage per segment over time.
+**In the service (done).** `internal/reconrun` holds the build step shared by the CLI and the service; `internal/reconsvc` runs it per project.
+
+- *Sources.* Per slot (orders, daily, `tracked-<tool>`) either an uploaded file (stored under `data/recon/<project>/files`, written to a temp file then renamed, 200 MB cap) or a URL fetched on each run. The fetcher only speaks http(s), follows at most 5 redirects, and refuses loopback, private, link-local, CGNAT and multicast addresses at dial time (so a DNS name that resolves inside the network is refused too); `-recon-allow-private` lifts that for self-hosted setups. URLs are shown and logged with user info and query values masked, since signed links carry credentials there.
+- *Runs.* `recon_runs` is a small queue like scans (queued runs coalesce, interrupted runs are failed on start). Each run keeps its report folder, a summary (coverage with Wilson bounds per tool, duplicates, mismatches) and its issues.
+- *Fingerprints.* Findings: `finding|tool|kind|subject` where subject is `dimension=value` for segment findings (without it, every low segment of a tool collided on one fingerprint). Incidents: `incident|series|direction|start`.
+- *Alerts.* A new incident alerts only if it ends within the last 3 days of data (an old outage found by a first import is history, not news). Findings alert only from the second run on, only when serious, and only when new or more severe than before, so the first import does not page anyone with ten known problems. A run that fails alerts once per failure streak.
+
+**Next.** The GA4 Data API and shop APIs as native sources (no export step), and coverage per segment over time.
 
 ## Phase 4: audit platform (done)
 
@@ -93,7 +100,7 @@ Goal: go from "does this journey send the right hits" to a full tracking audit t
 3. **Site-wide crawl audit** (`tagproof crawl`, done). Crawl every page (sitemap + links, bounded), check that the right container and IDs load once per page, consent before and after the banner, PII in URLs, and tags missing from templates nobody tested.
 4. **Server-side verification** (`tagproof run --server-sink`, done). A local sink speaks the Meta Conversions API, GA4 Measurement Protocol and TikTok Events API; the site's backend (staging) points its vendor base URL at it. Every server event is attached to the journey run and step it happened in, then paired with the browser hits of that run to check deduplication: shared event ids, same names, same values, the browser ids the server forwards, timestamps, hashing and consent.
 
-Then: reconciliation inside the service (scheduled imports, incident alerts), and an audit report that merges all modules into one deliverable for a client.
+Then: an audit report that merges all modules into one deliverable for a client.
 
 **GTM analysis design notes.** The export is a typed parameter tree; `src/gtm/container.ts` flattens it and extracts `{{Variable}}` references from every string. `classify.ts` maps each tag to *what it does* (vendor, kind, events, ids, parameters, event id, consent defaults) regardless of implementation: built-in types (`googtag`, `gaawe`, `awct`, ...), community templates (recognised from the template's gallery reference and code) and Custom HTML (balanced-brace parsing of `fbq` / `ttq` / `gtag` call arguments; `{{...}}` masked so variables inside objects don't confuse it). Rules then work on that model, so "the same purchase sent twice" is found whether the two tags are a template and a Custom HTML snippet or two built-in tags. Ids are compared after resolving Constant variables; a tag with no readable id (Custom HTML relying on an already loaded gtag) is compatible with any id. Findings are fingerprinted by rule and names, never by tag ids, which change on re-import. False-positive guard: the fixed demo container must produce zero findings, including notes.
 

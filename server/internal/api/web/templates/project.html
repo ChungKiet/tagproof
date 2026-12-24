@@ -24,6 +24,7 @@
   <a class="on" href="/projects/{{$p.ID}}">Overview</a>
   <a href="#history">Scans<span class="c">{{len .Scans}}</span></a>
   {{with .Latest}}<a href="/scans/{{.ID}}">Latest scan<span class="c">#{{.ID}}</span></a>{{end}}
+  <a href="/projects/{{$p.ID}}/recon">Reconciliation</a>
   <a href="/projects/{{$p.ID}}/settings">Settings</a>
 </nav>
 

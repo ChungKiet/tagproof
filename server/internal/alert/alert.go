@@ -16,17 +16,19 @@ import (
 
 // Event is the structured payload. `text` makes it readable in Slack-compatible chats as is.
 type Event struct {
-	Text      string         `json:"text"`
-	Kind      string         `json:"kind"` // new_errors | recovered | scan_error
-	Project   string         `json:"project"`
-	ScanID    int64          `json:"scan_id"`
-	Status    string         `json:"status"`
-	Errors    int            `json:"errors"`
-	Warnings  int            `json:"warnings"`
-	ReportURL string         `json:"report_url,omitempty"`
-	New       []diff.Finding `json:"new,omitempty"`
-	Resolved  []diff.Finding `json:"resolved,omitempty"`
-	Message   string         `json:"message,omitempty"`
+	Text    string `json:"text"`
+	Kind    string `json:"kind"` // new_errors | recovered | scan_error | recon_new | recon_error
+	Project string `json:"project"`
+	ScanID  int64  `json:"scan_id,omitempty"`
+	// ReconRunID is set on reconciliation alerts.
+	ReconRunID int64          `json:"recon_run_id,omitempty"`
+	Status     string         `json:"status"`
+	Errors     int            `json:"errors"`
+	Warnings   int            `json:"warnings"`
+	ReportURL  string         `json:"report_url,omitempty"`
+	New        []diff.Finding `json:"new,omitempty"`
+	Resolved   []diff.Finding `json:"resolved,omitempty"`
+	Message    string         `json:"message,omitempty"`
 }
 
 // Outcome is what the worker knows after a scan.

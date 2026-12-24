@@ -32,6 +32,7 @@ type Server struct {
 	Version   string
 	Log       *slog.Logger
 	Ingest    *ingest.Hub // server-side events from the sites' backends; nil turns /ingest off
+	DataDir   string      // uploaded reconciliation files live under it
 
 	attempts limiter // failed UI sign-ins per client address
 }
@@ -50,6 +51,12 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/projects/{id}/scans", s.listScans)
 	api.HandleFunc("GET /api/projects/{id}/trend", s.trend)
 	api.HandleFunc("GET /api/scans/{id}", s.getScan)
+	api.HandleFunc("GET /api/projects/{id}/recon", s.apiRecon)
+	api.HandleFunc("PUT /api/projects/{id}/recon", s.apiSaveRecon)
+	api.HandleFunc("PUT /api/projects/{id}/recon/files/{slot}", s.apiUploadRecon)
+	api.HandleFunc("POST /api/projects/{id}/recon/runs", s.apiStartRecon)
+	api.HandleFunc("GET /api/projects/{id}/recon/runs", s.apiListRecon)
+	api.HandleFunc("GET /api/recon-runs/{id}", s.apiReconRun)
 	mux.Handle("/api/", s.bearer(api))
 
 	// Deploy webhook: authenticated by the project's own secret token, so CI never needs the admin token.
@@ -76,6 +83,10 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("POST /projects/{id}/scan", s.uiStartScan)
 	ui.HandleFunc("GET /scans/{id}", s.uiScan)
 	ui.HandleFunc("GET /scans/{id}/files/{file...}", s.reportFile)
+	ui.HandleFunc("GET /projects/{id}/recon", s.uiRecon)
+	ui.HandleFunc("POST /projects/{id}/recon", s.uiSaveRecon)
+	ui.HandleFunc("POST /projects/{id}/recon/run", s.uiStartRecon)
+	ui.HandleFunc("GET /recon-runs/{id}/files/{file}", s.reconFile)
 	mux.Handle("/", s.ui(ui))
 	return securityHeaders(mux)
 }

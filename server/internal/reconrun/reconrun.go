@@ -1,0 +1,163 @@
+// Package reconrun builds a reconciliation report from files: orders, the purchases each tool
+// recorded, and daily event counts. Shared by the tagproof-recon CLI and the service.
+package reconrun
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"tagproof/server/internal/anomaly"
+	"tagproof/server/internal/recon"
+	"tagproof/server/internal/reconreport"
+)
+
+// Tracked is one tool's purchases: name (ga4, meta, ...) and file.
+type Tracked struct{ Name, File string }
+
+type Inputs struct {
+	Orders  string    // orders CSV
+	Tracked []Tracked // .jsonl/.json/.ndjson = GA4 BigQuery export, otherwise CSV
+	Daily   string    // daily event counts CSV; default: derived from a GA4 export
+	Exclude string    // order statuses to leave out, comma separated
+	From    time.Time // only orders on or after (zero: no limit)
+	To      time.Time // only orders before (zero: no limit)
+	// WindowDays keeps only the last N days of orders, counted back from the newest order (0: all).
+	WindowDays int
+	Title      string
+	Ratios     string // funnel ratios to watch: "purchase/begin_checkout,..."
+}
+
+const (
+	DefaultExclude = "cancelled,canceled,voided,refunded,test"
+	DefaultRatios  = "purchase/begin_checkout,begin_checkout/add_to_cart,add_to_cart/view_item"
+)
+
+// IsGA4Export says whether a tracked file is read as a GA4 BigQuery export.
+func IsGA4Export(file string) bool {
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".jsonl", ".json", ".ndjson":
+		return true
+	}
+	return false
+}
+
+func Build(in Inputs) (reconreport.Report, error) {
+	rep := reconreport.Report{Title: in.Title, Generated: time.Now()}
+	if in.Orders == "" && in.Daily == "" && len(in.Tracked) == 0 {
+		return rep, errors.New("give orders with tracked purchases, and/or daily event counts")
+	}
+	hits := map[string][]recon.Hit{}
+	var names []string
+	var daily recon.DailyCounts
+	for _, t := range in.Tracked {
+		if t.Name == "" || t.File == "" {
+			return rep, fmt.Errorf("tracked source needs a name and a file, got %q=%q", t.Name, t.File)
+		}
+		f, err := os.Open(t.File)
+		if err != nil {
+			return rep, err
+		}
+		var hs []recon.Hit
+		if IsGA4Export(t.File) {
+			var d recon.DailyCounts
+			hs, d, err = recon.LoadGA4Export(f)
+			if daily == nil {
+				daily = d
+			}
+		} else {
+			hs, err = recon.LoadHitsCSV(f, t.Name)
+		}
+		f.Close()
+		if err != nil {
+			return rep, fmt.Errorf("%s: %w", filepath.Base(t.File), err)
+		}
+		for i := range hs {
+			hs[i].Destination = t.Name
+		}
+		hits[t.Name] = hs
+		names = append(names, t.Name)
+	}
+	if in.Orders != "" {
+		if len(names) == 0 {
+			return rep, errors.New("orders need at least one tracked source to compare with")
+		}
+		f, err := os.Open(in.Orders)
+		if err != nil {
+			return rep, err
+		}
+		orders, err := recon.LoadOrders(f)
+		f.Close()
+		if err != nil {
+			return rep, fmt.Errorf("%s: %w", filepath.Base(in.Orders), err)
+		}
+		opt := recon.DefaultOptions()
+		opt.ExcludeStatuses = strings.Split(cmpOr(in.Exclude, DefaultExclude), ",")
+		opt.From, opt.To = in.From, in.To
+		if in.WindowDays > 0 && opt.From.IsZero() && len(orders) > 0 {
+			newest := orders[0].Created
+			for _, o := range orders {
+				if o.Created.After(newest) {
+					newest = o.Created
+				}
+			}
+			y, m, d := newest.Date()
+			opt.From = time.Date(y, m, d, 0, 0, 0, 0, newest.Location()).AddDate(0, 0, 1-in.WindowDays)
+		}
+		res := recon.Reconcile(orders, hits, names, opt)
+		rep.Recon = &res
+	}
+	if in.Daily != "" {
+		f, err := os.Open(in.Daily)
+		if err != nil {
+			return rep, err
+		}
+		daily, err = recon.LoadDailyCSV(f)
+		f.Close()
+		if err != nil {
+			return rep, fmt.Errorf("%s: %w", filepath.Base(in.Daily), err)
+		}
+	}
+	if daily != nil {
+		var ratios [][2]string
+		for _, r := range strings.Split(cmpOr(in.Ratios, DefaultRatios), ",") {
+			if a, b, ok := strings.Cut(strings.TrimSpace(r), "/"); ok {
+				ratios = append(ratios, [2]string{strings.TrimSpace(a), strings.TrimSpace(b)})
+			}
+		}
+		res := anomaly.Detect(daily, ratios, anomaly.DefaultOptions())
+		rep.Anomaly = &res
+	}
+	return rep, nil
+}
+
+func cmpOr(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
+}
+
+// Write saves report.html and report.json in out.
+func Write(rep reconreport.Report, out string) error {
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	h, err := os.Create(filepath.Join(out, "report.html"))
+	if err != nil {
+		return err
+	}
+	if err := reconreport.Render(h, rep); err != nil {
+		h.Close()
+		return err
+	}
+	if err := h.Close(); err != nil {
+		return err
+	}
+	j, _ := json.MarshalIndent(rep, "", "  ")
+	return os.WriteFile(filepath.Join(out, "report.json"), j, 0o644)
+}

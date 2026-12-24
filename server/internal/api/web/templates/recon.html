@@ -1,0 +1,121 @@
+{{define "recon"}}{{template "top" .}}
+{{$p := .Project}}{{$c := .Config}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / reconciliation</div>
+    <h1>Real data vs tracking</h1>
+    <div class="sub">
+      <span>orders joined with what each tool recorded · unusual days in event volumes</span>
+      <span>{{if $c.NextRunAt}}next run {{clock $c.NextRunAt}}{{else}}runs on demand{{end}}</span>
+      <span>alerts {{if $p.WebhookURL}}→ {{host $p.WebhookURL}}{{else}}off{{end}}</span>
+    </div>
+  </div>
+  <div class="head-side">
+    <div class="actions">
+      {{with .Last}}<a class="btn" href="/recon-runs/{{.ID}}/files/report.html">{{template "icon" "external"}}Full report #{{.ID}}</a>{{end}}
+      <form method="post" action="/projects/{{$p.ID}}/recon/run"><button class="btn btn-ink" type="submit"{{if or .Busy (not .Ready)}} disabled{{end}}{{if .Busy}} title="A reconciliation is already queued or running"{{else if not .Ready}} title="Add data sources first"{{end}}>{{template "icon" "play"}}Run now</button></form>
+    </div>
+  </div>
+</header>
+<nav class="tabsbar">
+  <a href="/projects/{{$p.ID}}">Overview</a>
+  <a class="on" href="/projects/{{$p.ID}}/recon">Reconciliation{{with .Last}}<span class="c">#{{.ID}}</span>{{end}}</a>
+  <a href="/projects/{{$p.ID}}/settings">Settings</a>
+</nav>
+
+<div class="content">
+<div class="cols-2">
+  <div class="stack">
+    {{with .Busy}}<div class="banner"><p><b>Reconciliation #{{.ID}} is {{.Status}}.</b> This page refreshes on its own.</p></div>{{end}}
+    {{with .Error}}<div class="banner bad" role="alert"><p>{{.}}</p></div>{{end}}
+
+    {{if .Last}}{{$l := .Last}}
+    <section class="panel">
+      <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">run #{{$l.ID}} · {{$l.Orders}} orders{{with $l.Summary.Period}}{{if index . 0}} · {{index . 0}} → {{index . 1}}{{end}}{{end}}</span></div>
+      {{if .Dests}}<ul class="recv">{{range .Dests}}
+        <li class="{{.Class}}">
+          <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{.Pct}}%</span></div>
+          <div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received, 95% interval {{.Lo}}–{{.Hi}}%"><span style="width:{{.Width}}%"></span></div>
+          <div class="rv-m mono small muted">95% CI {{.Lo}}–{{.Hi}}% · missing revenue {{money .MissingRevenue}}{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} counted twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} wrong value</span>{{end}}</div>
+        </li>{{end}}</ul>
+      {{else}}<div class="panel-b muted">No orders file: only unusual days are checked.</div>{{end}}
+    </section>
+
+    <section class="panel">
+      <div class="panel-h"><h2>Problems in real data</h2><span class="meta">{{len .Findings}} {{plural (len .Findings) "finding" "findings"}} · {{len .Incidents}} unusual {{plural (len .Incidents) "period" "periods"}}{{with .Prev}} · new vs #{{.ID}}{{end}}</span></div>
+      {{if or .Findings .Incidents}}<ul class="list probs">
+        {{range .Incidents}}<li class="item"><span class="tag {{if eq .Severity "serious"}}tag-red{{else}}tag-amber{{end}}">{{if eq .Severity "serious"}}incident{{else}}unusual{{end}}</span><span class="t">{{.Text}}</span>{{if .New}}<span class="tag tag-ink">new</span>{{end}}</li>{{end}}
+        {{range .Findings}}<li class="item"><span class="tag {{if eq .Severity "warning"}}tag-amber{{else}}tag-red{{end}}">{{.Severity}}</span><span class="t">{{.Text}}</span>{{if .New}}<span class="tag tag-ink">new</span>{{end}}</li>{{end}}
+      </ul>{{else}}<div class="panel-b muted">Nothing unusual: every tool receives the orders it should, and volumes are in their usual range.</div>{{end}}
+    </section>
+    {{else}}
+    <section class="panel">
+      <div class="panel-h"><h2>How it works</h2></div>
+      <div class="panel-b">
+        <p>Journeys prove the tags work for one scripted customer. This page measures what real customers lose: Safari with tracking protection, ad blockers, banners, broken deploys.</p>
+        <ol class="steps-mini">
+          <li>Give the <b>orders</b> (Shopify / WooCommerce export, or any CSV with order id, date, total).</li>
+          <li>Give the purchases each <b>tool</b> recorded: the GA4 BigQuery export (.jsonl), or a CSV with transaction id, value, timestamp (Meta, TikTok, Ads).</li>
+          <li>Optionally, <b>daily event counts</b> (date, event, count) to flag unusual days; a GA4 export provides them already.</li>
+        </ol>
+        <p class="help">Upload files here, push them from a pipeline (<code>PUT /api/projects/{{$p.ID}}/recon/files/orders?run=1</code>), or give URLs the service downloads at every run (signed GCS / S3 links, an export endpoint). Alerts go to the project's webhook when a new problem appears.</p>
+      </div>
+    </section>
+    {{end}}
+
+    <section class="panel" id="sources">
+      <div class="panel-h"><h2>Data sources</h2><span class="st">upload a file or give a URL · one per row</span></div>
+      <form class="fields" method="post" action="/projects/{{$p.ID}}/recon" enctype="multipart/form-data">
+        {{template "reconsrc" (srcRow "orders" "Orders" "orders.csv · order id, created at, total, status" .Orders)}}
+        <div>
+          <span class="label">Purchases each tool recorded</span>
+          <div class="src-list">{{range $i, $t := .Tracked}}{{template "reconsrc" (srcRow (printf "tracked%d" $i) "" "" $t)}}{{end}}</div>
+          <p class="help">GA4: the BigQuery export as <code>.jsonl</code> (also gives daily event counts) · others: CSV with transaction id, value, currency, timestamp</p>
+        </div>
+        {{template "reconsrc" (srcRow "daily" "Daily event counts" "optional · date, event, count" .Daily)}}
+        <div class="fields-2">
+          <div><label class="label" for="exclude">Leave out order statuses</label><input id="exclude" name="exclude" class="mono-in" value="{{$c.Exclude}}"></div>
+          <div><label class="label" for="window_days">Window (days of orders)</label><input id="window_days" name="window_days" class="mono-in" inputmode="numeric" value="{{$c.WindowDays}}"><p class="help">counted back from the newest order · 0 = all</p></div>
+        </div>
+        <div><label class="label" for="ratios">Funnel ratios to watch</label><input id="ratios" name="ratios" class="mono-in" value="{{$c.Ratios}}"></div>
+        <div>
+          <span class="label">Run automatically</span>
+          <div class="segmented" role="radiogroup" aria-label="Schedule">{{range .SchedulePresets}}<label><input type="radio" name="preset" value="{{.Value}}" data-preset{{if .Selected}} checked{{end}}>{{.Label}}</label>{{end}}</div>
+          <div id="schedule-custom" style="margin-top:12px"{{if not .CustomSchedule}} hidden{{end}}>
+            <input id="schedule-cron" name="schedule" type="text" class="mono-in" value="{{if .CustomSchedule}}{{$c.Schedule}}{{end}}" placeholder="0 7 * * *" aria-label="Cron expression">
+          </div>
+          <p class="help">daily is enough: exports usually update once a day</p>
+        </div>
+        <div class="form-actions"><button class="btn" type="submit">Save</button><button class="btn btn-ink" type="submit" name="and_run" value="1">Save and run</button></div>
+      </form>
+    </section>
+  </div>
+
+  <aside class="stack">
+    <section class="panel">
+      <div class="panel-h"><h2>Runs</h2><span class="meta">{{len .Runs}}</span></div>
+      {{if .Runs}}<div class="table-wrap"><table class="t">
+        <thead><tr><th>Run</th><th>Status</th><th class="r">Problems</th></tr></thead>
+        <tbody>{{range .Runs}}<tr>
+          <td class="num">{{if eq .Status "done"}}<a href="/recon-runs/{{.ID}}/files/report.html"><b>#{{.ID}}</b></a>{{else}}<b>#{{.ID}}</b>{{end}}</td>
+          <td><span class="tag {{if eq .Status "error"}}tag-red{{else if eq .Status "done"}}tag-green{{else}}tag-amber{{end}}">{{.Status}}</span><div class="mono muted small">{{.Trigger}} · {{clock (ptr .QueuedAt)}}{{if eq .Status "done"}} · {{.Orders}} orders{{end}}</div></td>
+          <td class="r num">{{if eq .Status "done"}}{{add .Summary.Findings .Summary.Incidents}}{{else}}–{{end}}</td>
+        </tr>{{with .Message}}<tr class="msg"><td colspan="3" class="mono small t-red">{{.}}</td></tr>{{end}}{{end}}</tbody>
+      </table></div>{{else}}<div class="panel-b muted">No runs yet.</div>{{end}}
+    </section>
+  </aside>
+</div>
+</div>
+{{template "bottom" .}}{{end}}
+
+{{define "reconsrc"}}{{$s := .Src}}
+<div class="src">
+  {{if .Title}}<span class="label">{{.Title}}</span>{{else}}
+  <input class="mono-in src-name" name="{{.Prefix}}_name" value="{{$s.Name}}" placeholder="tool, e.g. tiktok" aria-label="Tool name"><input type="hidden" name="{{.Prefix}}_old" value="{{if $s.Slot}}{{$s.Name}}{{end}}">{{end}}
+  <div class="src-in">
+    <label class="btn btn-sm">{{template "icon" "upload"}}File<input type="file" name="{{.Prefix}}_file" accept=".csv,.jsonl,.json,.ndjson,text/csv"></label>
+    <input class="mono-in" name="{{.Prefix}}_url" type="url" placeholder="{{if $s.HasURL}}keep {{$s.URL}}{{else}}or https://… (downloaded at every run){{end}}" aria-label="{{or .Title $s.Name "tool"}} URL">
+  </div>
+  <p class="help">{{if $s.File}}uploaded <b class="mono">{{$s.File}}</b>{{with $s.Uploaded}} · {{ago .}}{{end}}{{else if $s.HasURL}}from <span class="mono">{{$s.URL}}</span>{{else}}{{or .Hint "not set"}}{{end}}{{if $s.Slot}} · <label class="inline"><input type="checkbox" name="{{.Prefix}}_remove" value="1"> remove</label>{{end}}</p>
+</div>
+{{end}}

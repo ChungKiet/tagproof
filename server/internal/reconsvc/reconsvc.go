@@ -1,0 +1,323 @@
+// Package reconsvc runs reconciliations inside the service: per project, on a schedule or on demand,
+// from uploaded files or URLs. Each run keeps the HTML/JSON report, a summary, and its findings and
+// unusual periods with fingerprints, so runs can be compared and only new problems raise an alert.
+package reconsvc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"tagproof/server/internal/alert"
+	"tagproof/server/internal/reconreport"
+	"tagproof/server/internal/reconrun"
+	"tagproof/server/internal/store"
+)
+
+type Notifier interface {
+	Send(ctx context.Context, url string, ev *alert.Event) error
+}
+
+type Runner struct {
+	Store     *store.Store
+	DataDir   string
+	PublicURL string
+	Notifier  Notifier
+	Fetcher   *Fetcher
+	Log       *slog.Logger
+	Poll      time.Duration
+}
+
+// UploadDir is where a project's uploaded source files live.
+func UploadDir(dataDir string, projectID int64) string {
+	return filepath.Join(dataDir, "recon", fmt.Sprint(projectID), "files")
+}
+
+// RunDir is where a run's inputs and report live.
+func RunDir(dataDir string, runID int64) string {
+	return filepath.Join(dataDir, "recon", "runs", fmt.Sprint(runID))
+}
+
+// RecentDays: an unusual period alerts only if it reaches into the last days of the data, so the
+// first run on months of history does not send every old incident.
+const RecentDays = 3
+
+func (r *Runner) RunNext(ctx context.Context) (bool, error) {
+	run, err := r.Store.ClaimRecon(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, r.process(ctx, run)
+}
+
+func (r *Runner) Loop(ctx context.Context) {
+	poll := r.Poll
+	if poll == 0 {
+		poll = 3 * time.Second
+	}
+	for ctx.Err() == nil {
+		worked, err := r.RunNext(ctx)
+		if err != nil && ctx.Err() == nil {
+			r.Log.Error("recon runner", "err", err)
+		}
+		if worked && err == nil {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(poll):
+		}
+	}
+}
+
+func (r *Runner) process(ctx context.Context, run *store.ReconRun) error {
+	p, err := r.Store.GetProject(ctx, run.ProjectID)
+	if err != nil {
+		return r.Store.FailRecon(ctx, run.ID, "project not found", "")
+	}
+	log := r.Log.With("recon_run", run.ID, "project", p.Name)
+	dir := RunDir(r.DataDir, run.ID)
+	fail := func(msg string) error {
+		log.Warn("recon run failed", "err", msg)
+		if err := r.Store.FailRecon(ctx, run.ID, msg, dir); err != nil {
+			return err
+		}
+		r.alertError(ctx, p, run, msg)
+		return nil
+	}
+	cfg, err := r.Store.GetReconConfig(ctx, p.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return fail("no data sources configured")
+	} else if err != nil {
+		return err
+	}
+	in, err := r.inputs(ctx, p, cfg, dir)
+	if err != nil {
+		return fail(err.Error())
+	}
+	rep, err := reconrun.Build(in)
+	if err != nil {
+		return fail(err.Error())
+	}
+	if err := reconrun.Write(rep, dir); err != nil {
+		return fail(err.Error())
+	}
+	sum, issues := Digest(rep)
+	orders := 0
+	if rep.Recon != nil {
+		orders = rep.Recon.Orders
+	}
+	if err := r.Store.CompleteRecon(ctx, run.ID, orders, sum, issues, dir); err != nil {
+		return err
+	}
+	log.Info("recon run done", "orders", orders, "findings", sum.Findings, "incidents", sum.Incidents)
+
+	var prev []store.ReconIssue
+	hadPrev := false
+	if pr, err := r.Store.PreviousReconDone(ctx, p.ID, run.ID); err == nil {
+		hadPrev = true
+		prev, _ = r.Store.ReconIssues(ctx, pr.ID)
+	}
+	if ev := Decide(p.Name, run.ID, r.runURL(p.ID), sum, issues, prev, hadPrev); ev != nil && p.WebhookURL != "" && r.Notifier != nil {
+		if err := r.Notifier.Send(ctx, p.WebhookURL, ev); err != nil {
+			log.Warn("recon alert failed", "err", err)
+		}
+	}
+	return nil
+}
+
+func (r *Runner) runURL(projectID int64) string {
+	if r.PublicURL == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s/projects/%d/recon", r.PublicURL, projectID)
+}
+
+func (r *Runner) alertError(ctx context.Context, p *store.Project, run *store.ReconRun, msg string) {
+	if p.WebhookURL == "" || r.Notifier == nil {
+		return
+	}
+	// Once per streak: no alert if the previous run failed too.
+	if runs, err := r.Store.ListReconRuns(ctx, p.ID, 2); err == nil && len(runs) == 2 && runs[1].Status == store.ReconError {
+		return
+	}
+	ev := &alert.Event{Kind: "recon_error", Project: p.Name, ReconRunID: run.ID, Status: "error", Message: msg, ReportURL: r.runURL(p.ID),
+		Text: fmt.Sprintf("⚠️ TagProof could not reconcile *%s* (run #%d): %s", p.Name, run.ID, msg)}
+	if err := r.Notifier.Send(ctx, p.WebhookURL, ev); err != nil {
+		r.Log.Warn("recon alert failed", "err", err)
+	}
+}
+
+// inputs downloads URL sources into the run folder and points uploaded ones at their files.
+func (r *Runner) inputs(ctx context.Context, p *store.Project, cfg *store.ReconConfig, dir string) (reconrun.Inputs, error) {
+	in := reconrun.Inputs{Exclude: cfg.Exclude, Ratios: cfg.Ratios, WindowDays: cfg.WindowDays, Title: "Tracking reconciliation · " + p.Name}
+	inDir := filepath.Join(dir, "inputs")
+	if err := os.MkdirAll(inDir, 0o755); err != nil {
+		return in, err
+	}
+	f := r.Fetcher
+	if f == nil {
+		f = &Fetcher{}
+	}
+	for i, s := range cfg.Sources {
+		var file string
+		switch {
+		case s.URL != "":
+			file = filepath.Join(inDir, fmt.Sprintf("%d-%s%s", i+1, Slot(s), extOf(s.URL)))
+			if err := f.Fetch(ctx, s.URL, file); err != nil {
+				return in, fmt.Errorf("%s: %w", Label(s), err)
+			}
+		case s.File != "":
+			file = filepath.Join(UploadDir(r.DataDir, p.ID), s.File)
+			if _, err := os.Stat(file); err != nil {
+				return in, fmt.Errorf("%s: the uploaded file is missing, upload it again", Label(s))
+			}
+		default:
+			return in, fmt.Errorf("%s: no file uploaded and no URL", Label(s))
+		}
+		switch s.Role {
+		case "orders":
+			in.Orders = file
+		case "daily":
+			in.Daily = file
+		case "tracked":
+			in.Tracked = append(in.Tracked, reconrun.Tracked{Name: s.Name, File: file})
+		}
+	}
+	return in, nil
+}
+
+// extOf keeps the file type a URL names (GA4 exports are read by extension), defaulting to CSV.
+func extOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ".csv"
+	}
+	switch e := strings.ToLower(path.Ext(u.Path)); e {
+	case ".csv", ".jsonl", ".json", ".ndjson":
+		return e
+	}
+	return ".csv"
+}
+
+// Slot is a source's file name stem: orders, daily, tracked-ga4.
+func Slot(s store.ReconSource) string {
+	if s.Role == "tracked" {
+		return "tracked-" + s.Name
+	}
+	return s.Role
+}
+
+func Label(s store.ReconSource) string {
+	switch s.Role {
+	case "orders":
+		return "orders"
+	case "daily":
+		return "daily event counts"
+	}
+	return s.Name + " purchases"
+}
+
+// Digest turns a report into the stored summary and fingerprinted issues.
+func Digest(rep reconreport.Report) (store.ReconSummary, []store.ReconIssue) {
+	var sum store.ReconSummary
+	var issues []store.ReconIssue
+	if rc := rep.Recon; rc != nil {
+		sum.Period = rc.Period
+		for _, d := range rc.Destinations {
+			sum.Destinations = append(sum.Destinations, store.ReconDest{
+				Name: d.Name, Received: round(d.Match.P), Low: round(d.Match.Lo), High: round(d.Match.Hi),
+				MissingRevenue: math.Round(d.MissingRevenue*100) / 100, Duplicated: d.Duplicated, Mismatched: d.Mismatched,
+			})
+		}
+		for _, f := range rc.Findings {
+			issues = append(issues, store.ReconIssue{
+				// Kind + destination, never numbers: the same problem keeps its fingerprint while the numbers move.
+				Fingerprint: strings.TrimSuffix("finding|"+f.Destination+"|"+f.Kind+"|"+f.Subject, "|"), Kind: "finding", Severity: f.Severity, Text: f.Text,
+			})
+		}
+		sum.Findings = len(rc.Findings)
+	}
+	if an := rep.Anomaly; an != nil {
+		for _, s := range an.Series {
+			if n := len(s.Points); n > 0 && s.Points[n-1].Day > sum.LastDay {
+				sum.LastDay = s.Points[n-1].Day
+			}
+		}
+		for _, i := range an.Incidents {
+			sev := "warning"
+			if math.Abs(i.Change) >= 0.3 || i.Days >= 3 {
+				sev = "serious"
+			}
+			when := i.Start
+			if i.End != i.Start {
+				when += " to " + i.End
+			}
+			issues = append(issues, store.ReconIssue{
+				Fingerprint: "incident|" + i.Series + "|" + i.Direction + "|" + i.Start, Kind: "incident", Severity: sev,
+				Text:  fmt.Sprintf("%s: %s of %.0f%% against the usual level, %s.", i.Series, i.Direction, math.Abs(i.Change)*100, when),
+				Start: i.Start, End: i.End,
+			})
+		}
+		sum.Incidents = len(an.Incidents)
+	}
+	return sum, issues
+}
+
+func round(p float64) float64 { return math.Round(p*10000) / 10000 }
+
+// Decide returns the alert for a finished run, or nil. It fires on what is new since the previous
+// run: unusual periods that reach into the last RecentDays days, and serious or critical findings
+// that are new or got worse (findings only once there is a previous run to compare with).
+func Decide(project string, runID int64, link string, sum store.ReconSummary, issues, prev []store.ReconIssue, hadPrev bool) *alert.Event {
+	seen := map[string]string{} // fingerprint → severity in the previous run
+	for _, i := range prev {
+		seen[i.Fingerprint] = i.Severity
+	}
+	rank := map[string]int{"warning": 1, "serious": 2, "critical": 3}
+	recentFrom := ""
+	if t, err := time.Parse(time.DateOnly, sum.LastDay); err == nil {
+		recentFrom = t.AddDate(0, 0, 1-RecentDays).Format(time.DateOnly)
+	}
+	var fresh []store.ReconIssue
+	for _, i := range issues {
+		before, known := seen[i.Fingerprint]
+		switch i.Kind {
+		case "incident":
+			if !known && recentFrom != "" && i.End >= recentFrom {
+				fresh = append(fresh, i)
+			}
+		case "finding":
+			if hadPrev && rank[i.Severity] >= 2 && (!known || rank[i.Severity] > rank[before]) {
+				fresh = append(fresh, i)
+			}
+		}
+	}
+	if len(fresh) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "📉 *%s*: %d new tracking problem(s) in real data (reconciliation #%d)", project, len(fresh), runID)
+	if link != "" {
+		b.WriteString(" · " + link)
+	}
+	for n, i := range fresh {
+		if n == 5 {
+			fmt.Fprintf(&b, "\n• …and %d more", len(fresh)-5)
+			break
+		}
+		fmt.Fprintf(&b, "\n• %s", i.Text)
+	}
+	return &alert.Event{Kind: "recon_new", Project: project, ReconRunID: runID, Status: "done", ReportURL: link, Text: b.String(), Message: fmt.Sprint(len(fresh), " new")}
+}

@@ -184,6 +184,33 @@ func scanTime(sc store.Scan) *time.Time {
 	return cmp.Or(sc.FinishedAt, sc.StartedAt, &sc.QueuedAt)
 }
 
+type srcRowView struct {
+	Prefix, Title, Hint string
+	Src                 reconSourceRow
+}
+
+// money formats an amount as 12,345.67.
+func money(v float64) string {
+	neg := v < 0
+	if neg {
+		v = -v
+	}
+	s := fmt.Sprintf("%.2f", v)
+	whole, frac := s[:len(s)-3], s[len(s)-3:]
+	var b strings.Builder
+	for i, c := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(c)
+	}
+	out := b.String() + frac
+	if neg {
+		out = "−" + out
+	}
+	return out
+}
+
 func host(raw string) string {
 	if u, err := url.Parse(raw); err == nil && u.Host != "" {
 		return u.Host
@@ -225,7 +252,20 @@ var funcs = template.FuncMap{
 	"ruleLabel":   ruleLabel,
 	"plural":      func(n int, one, many string) string { return map[bool]string{true: one, false: many}[n == 1] },
 	"scheduleFor": scheduleLabel,
-	"unit":        unitText,
+	"money":       money,
+	"srcRow": func(prefix, title, hint string, v any) srcRowView {
+		r := srcRowView{Prefix: prefix, Title: title, Hint: hint}
+		switch x := v.(type) {
+		case *reconSourceRow:
+			if x != nil {
+				r.Src = *x
+			}
+		case reconSourceRow:
+			r.Src = x
+		}
+		return r
+	},
+	"unit": unitText,
 	"dot": func(n int) string {
 		switch {
 		case n > 10:
@@ -261,7 +301,7 @@ func (s *Server) render(w http.ResponseWriter, name string, data map[string]any)
 	}
 }
 
-var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in"}
+var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
 
