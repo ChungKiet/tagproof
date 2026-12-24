@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>TagProof — Scan #5 Release Gate</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#C8321F",
+            "background-light": "#f8f6f6",
+            "background-dark": "#201312",
+          },
+          fontFamily: {
+            "display": ["Public Sans"]
+          },
+          borderRadius: {"DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem"},
+        },
+      },
+    }
+  </script>
+<style>
+    :root {
+      --tp-canvas: #F2F1EC;
+      --tp-panel: #FFFFFF;
+      --tp-sunken: #F7F6F2;
+      --tp-ink: #17171A;
+      --tp-ink-secondary: #5E5E66;
+      --tp-ink-tertiary: #8C8C94;
+      --tp-line: #E4E2DC;
+      --tp-dashed: #D9D6CE;
+      --tp-red: #C8321F;
+      --tp-red-tint: #FBEDEA;
+      --tp-amber: #B26A00;
+      --tp-amber-tint: #FDF6E9;
+      --tp-green: #23824F;
+      --tp-green-tint: #ECF7F0;
+      --tp-accent: #2443D6;
+    }
+
+    body {
+      background-color: var(--tp-canvas);
+      color: var(--tp-ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 14px;
+      line-height: 20px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-mono-tp {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .tp-panel {
+      background-color: var(--tp-panel);
+      border: 1px solid var(--tp-line);
+      border-radius: 6px;
+    }
+
+    .tp-sunken {
+      background-color: var(--tp-sunken);
+    }
+
+    .tp-ink { color: var(--tp-ink); }
+    .tp-ink-sec { color: var(--tp-ink-secondary); }
+    .tp-ink-tert { color: var(--tp-ink-tertiary); }
+
+    .tp-border { border-color: var(--tp-line); }
+    .tp-border-dashed { border-color: var(--tp-dashed); }
+
+    .tp-red { color: var(--tp-red); }
+    .tp-bg-red-tint { background-color: var(--tp-red-tint); }
+    .tp-border-red { border-color: var(--tp-red); }
+
+    .tp-amber { color: var(--tp-amber); }
+    .tp-bg-amber-tint { background-color: var(--tp-amber-tint); }
+
+    .tp-green { color: var(--tp-green); }
+    .tp-bg-green-tint { background-color: var(--tp-green-tint); }
+
+    .tp-accent { color: var(--tp-accent); }
+
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      line-height: 1;
+    }
+
+    .tp-dot-pattern {
+      background-image: radial-gradient(rgba(200, 50, 31, 0.14) 1px, transparent 1px);
+      background-size: 8px 8px;
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+<!-- Left Icon Rail (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-16 flex flex-col items-center justify-between py-4 z-40 border-r tp-border" style="background-color: var(--tp-panel);">
+<!-- Top Logo Mark -->
+<a class="flex flex-col items-center gap-1" href="#" title="TagProof Console">
+<div class="w-9 h-9 rounded-md flex items-center justify-center" style="background-color: var(--tp-ink);">
+<svg aria-hidden="true" fill="none" height="20" viewbox="0 0 20 20" width="20">
+<path d="M6 4H4V16H6" stroke="#FFFFFF" stroke-linecap="square" stroke-width="1.6"></path>
+<path d="M14 4H16V16H14" stroke="#FFFFFF" stroke-linecap="square" stroke-width="1.6"></path>
+<path d="M7 10.2L9.2 12.4L13.4 7.8" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"></path>
+</svg>
+</div>
+</a>
+<!-- Middle Pipeline Navigation -->
+<nav aria-label="Primary" class="relative flex flex-col items-center gap-4 my-auto">
+<!-- Vertical pipeline line -->
+<div class="absolute top-3 bottom-3 w-px -z-10" style="background-color: var(--tp-line);"></div>
+<!-- PROJECTS -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full border tp-border flex items-center justify-center bg-white group-hover:border-neutral-400">
+<span class="material-symbols-outlined text-[16px] tp-ink-sec">folder_open</span>
+</div>
+<span class="font-mono-tp text-[9px] tracking-widest tp-ink-tert group-hover:text-neutral-800">PROJECTS</span>
+</a>
+<!-- SCANS (Active) -->
+<a aria-current="page" class="group flex flex-col items-center gap-1 transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full flex items-center justify-center" style="background-color: var(--tp-ink);">
+<span class="material-symbols-outlined text-[16px] text-white">radar</span>
+</div>
+<span class="font-mono-tp text-[9px] tracking-widest font-semibold tp-ink">SCANS</span>
+</a>
+<!-- FINDINGS -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full border tp-border flex items-center justify-center bg-white group-hover:border-neutral-400">
+<span class="material-symbols-outlined text-[16px] tp-ink-sec">bug_report</span>
+</div>
+<span class="font-mono-tp text-[9px] tracking-widest tp-ink-tert group-hover:text-neutral-800">FINDINGS</span>
+</a>
+<!-- CRAWL -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full border tp-border flex items-center justify-center bg-white group-hover:border-neutral-400">
+<span class="material-symbols-outlined text-[16px] tp-ink-sec">travel_explore</span>
+</div>
+<span class="font-mono-tp text-[9px] tracking-widest tp-ink-tert group-hover:text-neutral-800">CRAWL</span>
+</a>
+<!-- GTM -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full border tp-border flex items-center justify-center bg-white group-hover:border-neutral-400">
+<span class="material-symbols-outlined text-[16px] tp-ink-sec">code</span>
+</div>
+<span class="font-mono-tp text-[9px] tracking-widest tp-ink-tert group-hover:text-neutral-800">GTM</span>
+</a>
+<!-- SETTINGS -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full border tp-border flex items-center justify-center bg-white group-hover:border-neutral-400">
+<span class="material-symbols-outlined text-[16px] tp-ink-sec">settings</span>
+</div>
+<span class="font-mono-tp text-[9px] tracking-widest tp-ink-tert group-hover:text-neutral-800">SETTINGS</span>
+</a>
+</nav>
+<!-- Bottom Operator Avatar -->
+<div class="flex flex-col items-center">
+<div class="w-8 h-8 rounded-full border tp-border tp-sunken flex items-center justify-center font-mono-tp text-[11px] font-medium tp-ink" title="Operator">
+        OP
+      </div>
+</div>
+</aside>
+<!-- Main Workspace -->
+<div class="pl-16 min-h-screen flex flex-col">
+<!-- Top Header -->
+<header class="px-6 pt-5 pb-4 border-b tp-border flex items-start justify-between gap-6" style="background-color: var(--tp-canvas);">
+<!-- Left: Eyebrow, Title, Subline -->
+<div class="min-w-0">
+<div class="font-mono-tp text-[11px] uppercase tracking-[0.12em] tp-ink-tert">
+          PROJECTS / DEMO SHOP · PRODUCTION / SCAN #5 · 4 JOURNEYS · 2 DEVICES · 92 HITS
+        </div>
+<div class="mt-1 flex items-baseline gap-3">
+<h1 class="text-[22px] font-semibold tracking-[-0.01em] tp-ink leading-tight">Scan #5</h1>
+</div>
+<div class="mt-1 font-mono-tp text-[12px] tp-ink-sec">
+          manual · finished 09:41 · took 19s · vs baseline scan #4
+        </div>
+</div>
+<!-- Right: Verdict Block -->
+<div class="flex items-center gap-5 shrink-0">
+<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded tp-bg-red-tint border tp-border-red">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+<span class="font-mono-tp text-[11px] font-medium uppercase tracking-[0.1em] tp-red">GATE · BLOCKED</span>
+</div>
+<div class="text-right">
+<div class="font-mono-tp text-[40px] leading-none font-bold tabular-nums tp-red tracking-tight">Δ +68</div>
+<div class="mt-1 font-mono-tp text-[10px] uppercase tracking-[0.12em] tp-ink-tert">NEW PROBLEMS SINCE #4</div>
+</div>
+</div>
+</header>
+<!-- Three-Column Work Area -->
+<main class="px-6 py-5 grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)_320px] gap-5 items-start">
+<!-- LEFT COLUMN (280px) -->
+<section class="flex flex-col gap-5">
+<!-- Panel: Scan runs -->
+<div class="tp-panel overflow-hidden">
+<div class="px-4 py-3 border-b tp-border flex items-baseline justify-between">
+<h2 class="text-[15px] font-semibold tracking-[-0.01em] tp-ink">Scan runs</h2>
+<span class="font-mono-tp text-[11px] tp-ink-tert">6 runs · production</span>
+</div>
+<ul class="divide-y divide-dashed tp-border-dashed">
+<!-- #8 -->
+<li class="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-neutral-50 cursor-pointer transition-colors">
+<div class="min-w-0">
+<div class="font-mono-tp text-[12px] tp-ink">#8 <span class="tp-ink-sec font-sans">scheduled</span></div>
+<div class="font-mono-tp text-[11px] tp-ink-tert">09:58</div>
+</div>
+<span class="font-mono-tp text-[10px] uppercase px-1.5 py-0.5 rounded border tp-border tp-ink-sec">RUNNING</span>
+</li>
+<!-- #5 (Selected) -->
+<li class="relative px-4 py-2.5 flex items-center justify-between gap-2 tp-sunken cursor-pointer">
+<span class="absolute left-0 top-0 bottom-0 w-[3px]" style="background-color: var(--tp-ink);"></span>
+<div class="min-w-0">
+<div class="font-mono-tp text-[12px] font-semibold tp-ink">#5 <span class="font-sans font-medium">manual</span></div>
+<div class="font-mono-tp text-[11px] tp-ink-sec">09:41</div>
+</div>
+<span class="font-mono-tp text-[10px] uppercase px-1.5 py-0.5 rounded border tp-border tp-ink font-medium bg-white">CANDIDATE</span>
+</li>
+<!-- #4 -->
+<li class="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-neutral-50 cursor-pointer transition-colors">
+<div class="min-w-0">
+<div class="font-mono-tp text-[12px] tp-ink">#4 <span class="tp-ink-sec font-sans">deploy v1.4.2</span></div>
+<div class="font-mono-tp text-[11px] tp-ink-tert">09:36</div>
+</div>
+<span class="font-mono-tp text-[10px] uppercase px-1.5 py-0.5 rounded text-white" style="background-color: var(--tp-ink);">BASELINE</span>
+</li>
+<!-- #3 -->
+<li class="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-neutral-50 cursor-pointer transition-colors">
+<div class="min-w-0">
+<div class="font-mono-tp text-[12px] tp-ink">#3 <span class="tp-ink-sec font-sans">manual</span></div>
+<div class="font-mono-tp text-[11px] tp-ink-tert">09:30</div>
+</div>
+<span class="font-mono-tp text-[10px] uppercase px-1.5 py-0.5 rounded border tp-green" style="border-color: var(--tp-green);">PASSED</span>
+</li>
+<!-- #1 -->
+<li class="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-neutral-50 cursor-pointer transition-colors">
+<div class="min-w-0">
+<div class="font-mono-tp text-[12px] tp-ink">#1 <span class="tp-ink-sec font-sans">manual</span></div>
+<div class="font-mono-tp text-[11px] tp-ink-tert">09:20</div>
+</div>
+<span class="font-mono-tp text-[10px] uppercase px-1.5 py-0.5 rounded border tp-red tp-border-red">FAILED</span>
+</li>
+</ul>
+</div>
+<!-- Panel: Change log -->
+<div class="tp-panel overflow-hidden">
+<div class="px-4 py-3 border-b tp-border flex items-baseline justify-between">
+<h2 class="text-[15px] font-semibold tracking-[-0.01em] tp-ink">Change log</h2>
+<span class="font-mono-tp text-[11px] tp-ink-tert">append-only</span>
+</div>
+<ul class="divide-y divide-dashed tp-border-dashed">
+<li class="px-4 py-2.5 tp-bg-red-tint border-l-[3px] tp-border-red">
+<div class="font-mono-tp text-[11px] tp-red font-medium">09:41 · scan #5 · blocked</div>
+<div class="mt-0.5 font-mono-tp text-[11px] tp-ink">68 new problems, consent on iphone + desktop</div>
+</li>
+<li class="px-4 py-2.5">
+<div class="font-mono-tp text-[11px] tp-ink-sec">09:38 · gtm · container v41 published</div>
+<div class="mt-0.5 font-mono-tp text-[11px] tp-ink-tert">tag "Meta – base" now fires on All Pages</div>
+</li>
+<li class="px-4 py-2.5">
+<div class="font-mono-tp text-[11px] tp-ink-sec">09:36 · deploy · v1.4.2</div>
+<div class="mt-0.5 font-mono-tp text-[11px] tp-ink-tert">scan #4 passed</div>
+</li>
+<li class="px-4 py-2.5">
+<div class="font-mono-tp text-[11px] tp-ink-sec">09:30 · scan #3 · passed</div>
+</li>
+</ul>
+</div>
+</section>
+<!-- CENTER COLUMN (Flexible main area) -->
+<section class="flex flex-col gap-5 min-w-0">
+<!-- Panel: Problem matrix -->
+<div class="tp-panel p-5">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+<h2 class="text-[15px] font-semibold tracking-[-0.01em] tp-ink">Problem matrix</h2>
+<span class="font-mono-tp text-[11px] px-2.5 py-0.5 rounded border tp-border-red tp-red">
+              blocking · 3 journeys · 4 vendors · 66 errors
+            </span>
+</div>
+<!-- Matrix Grid -->
+<div class="relative overflow-x-auto">
+<div class="min-w-[540px] relative">
+<!-- Column Headers -->
+<div class="grid grid-cols-[200px_repeat(4,minmax(0,1fr))] border-b border-dashed tp-border-dashed pb-2.5">
+<div class="font-mono-tp text-[11px] uppercase tracking-[0.1em] tp-ink-tert">JOURNEY</div>
+<div class="font-mono-tp text-[11px] uppercase tracking-[0.1em] tp-ink-tert text-center">GA4</div>
+<div class="font-mono-tp text-[11px] uppercase tracking-[0.1em] tp-ink-tert text-center">META PIXEL</div>
+<div class="font-mono-tp text-[11px] uppercase tracking-[0.1em] tp-ink-tert text-center">TIKTOK</div>
+<div class="font-mono-tp text-[11px] uppercase tracking-[0.1em] tp-ink-tert text-center">GOOGLE ADS</div>
+</div>
+<!-- Dashed Red Organic Outline enclosing failing cluster (Rows 1-3, Cols GA4 & META PIXEL) -->
+<div class="relative">
+<div aria-hidden="true" class="pointer-events-none absolute left-[204px] top-[6px] w-[calc(50%-106px)] h-[196px] rounded-[18px] border border-dashed tp-border-red tp-dot-pattern z-0"></div>
+<!-- Row 1: Purchase · cookies accepted -->
+<div class="relative z-10 grid grid-cols-[200px_repeat(4,minmax(0,1fr))] items-center h-[68px] border-b border-dashed tp-border-dashed">
+<div class="pr-3 text-[13px] font-medium tp-ink">Purchase · cookies accepted</div>
+<!-- GA4: Δ 12 -->
+<div class="flex flex-col items-center justify-center gap-1">
+<span class="w-4 h-4 rounded-full bg-primary inline-block"></span>
+<span class="font-mono-tp text-[11px] font-medium tp-red">Δ 12</span>
+</div>
+<!-- META PIXEL: Δ 4 -->
+<div class="flex flex-col items-center justify-center gap-1">
+<span class="w-2.5 h-2.5 rounded-full bg-primary inline-block"></span>
+<span class="font-mono-tp text-[11px] font-medium tp-red">Δ 4</span>
+</div>
+<!-- TIKTOK: empty -->
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+<!-- GOOGLE ADS: empty -->
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+</div>
+<!-- Row 2: Browse · cookies rejected -->
+<div class="relative z-10 grid grid-cols-[200px_repeat(4,minmax(0,1fr))] items-center h-[68px] border-b border-dashed tp-border-dashed">
+<div class="pr-3 text-[13px] font-medium tp-ink">Browse · cookies rejected</div>
+<!-- GA4: Δ 8 -->
+<div class="flex flex-col items-center justify-center gap-1">
+<span class="w-3.5 h-3.5 rounded-full bg-primary inline-block"></span>
+<span class="font-mono-tp text-[11px] font-medium tp-red">Δ 8</span>
+</div>
+<!-- META PIXEL: Δ 8 -->
+<div class="flex flex-col items-center justify-center gap-1">
+<span class="w-3.5 h-3.5 rounded-full bg-primary inline-block"></span>
+<span class="font-mono-tp text-[11px] font-medium tp-red">Δ 8</span>
+</div>
+<!-- TIKTOK: empty -->
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+<!-- GOOGLE ADS: empty -->
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+</div>
+<!-- Row 3: Newsletter sign-up -->
+<div class="relative z-10 grid grid-cols-[200px_repeat(4,minmax(0,1fr))] items-center h-[68px] border-b border-dashed tp-border-dashed">
+<div class="pr-3 text-[13px] font-medium tp-ink">Newsletter sign-up</div>
+<!-- GA4: Δ 2 -->
+<div class="flex flex-col items-center justify-center gap-1">
+<span class="w-2 h-2 rounded-full bg-primary inline-block"></span>
+<span class="font-mono-tp text-[11px] font-medium tp-red">Δ 2</span>
+</div>
+<!-- META PIXEL: empty -->
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+<!-- TIKTOK: empty -->
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+<!-- GOOGLE ADS: empty -->
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+</div>
+<!-- Row 4: Blog reading -->
+<div class="relative z-10 grid grid-cols-[200px_repeat(4,minmax(0,1fr))] items-center h-[56px]">
+<div class="pr-3 text-[13px] tp-ink-sec">Blog reading</div>
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+<div class="flex items-center justify-center">
+<span class="w-1.5 h-1.5 rounded-full inline-block" style="background-color: var(--tp-dashed);"></span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Panel: Findings -->
+<div class="tp-panel p-5">
+<div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b tp-border">
+<div class="flex items-center gap-4">
+<h2 class="text-[15px] font-semibold tracking-[-0.01em] tp-ink">Findings</h2>
+<div class="flex items-center gap-1.5 font-mono-tp text-[12px]" id="finding-tabs">
+<button class="px-2 py-0.5 rounded tp-sunken tp-ink font-medium border tp-border" data-tab="new" type="button">New 68</button>
+<span class="tp-ink-tert">·</span>
+<button class="px-1.5 py-0.5 rounded tp-ink-sec hover:text-neutral-900" data-tab="open" type="button">Still open 0</button>
+<span class="tp-ink-tert">·</span>
+<button class="px-1.5 py-0.5 rounded tp-ink-sec hover:text-neutral-900" data-tab="fixed" type="button">Fixed 0</button>
+<span class="tp-ink-tert">·</span>
+<button class="px-1.5 py-0.5 rounded tp-ink-sec hover:text-neutral-900" data-tab="all" type="button">All 68</button>
+</div>
+</div>
+<div class="relative w-full sm:w-56">
+<input class="w-full font-mono-tp text-[12px] px-3 py-1.5 rounded border tp-border tp-sunken tp-ink placeholder:text-neutral-400 focus:outline-none focus:border-neutral-500" id="finding-search" placeholder="filter findings..." type="text"/>
+</div>
+</div>
+<!-- Finding Cards -->
+<div class="mt-4 flex flex-col gap-3" id="findings-list">
+<!-- Card 1 -->
+<article class="finding-card bg-white border tp-border rounded-[6px] border-l-[3px] tp-border-red p-3.5">
+<div class="font-mono-tp text-[11px] uppercase tracking-[0.06em] tp-red font-medium">
+                CONSENT_VIOLATION × GA4 · IPHONE · 8 FINDINGS
+              </div>
+<p class="mt-1 text-[13px] tp-ink">
+                GA4 sent page_view after the user rejected cookies, without Consent Mode (no gcs signal).
+              </p>
+<div class="mt-1.5 font-mono-tp text-[11px] tp-red">
+                root cause: tag 'GA4 – config' fires on All Pages, no consent check
+              </div>
+</article>
+<!-- Card 2 -->
+<article class="finding-card bg-white border tp-border rounded-[6px] border-l-[3px] tp-border-red p-3.5">
+<div class="font-mono-tp text-[11px] uppercase tracking-[0.06em] tp-red font-medium">
+                MISSING_EVENT × GA4 · DESKTOP-CHROME · 12
+              </div>
+<p class="mt-1 text-[13px] tp-ink">
+                Step 'Pay' expected ga4.purchase, nothing was sent.
+              </p>
+<div class="mt-1.5 font-mono-tp text-[11px] tp-red">
+                trigger 'CE – purchase' waits for event 'purchase', page pushes 'Purchase'
+              </div>
+</article>
+<!-- Card 3 -->
+<article class="finding-card bg-white border tp-border rounded-[6px] border-l-[3px] tp-border-red p-3.5">
+<div class="font-mono-tp text-[11px] uppercase tracking-[0.06em] tp-red font-medium">
+                DUPLICATE_EVENT × META · DESKTOP-CHROME · 4
+              </div>
+<p class="mt-1 text-[13px] tp-ink">
+                Meta Pixel sent Purchase twice in one step, without event_id for deduplication.
+              </p>
+<div class="mt-1.5 font-mono-tp text-[11px] tp-red">
+                two tags send Purchase: template + Custom HTML
+              </div>
+</article>
+<!-- Card 4 (Amber) -->
+<article class="finding-card bg-white border tp-border rounded-[6px] border-l-[3px] p-3.5" style="border-left-color: var(--tp-amber);">
+<div class="font-mono-tp text-[11px] uppercase tracking-[0.06em] tp-amber font-medium">
+                PII_IN_HIT × GA4 · IPHONE · 2
+              </div>
+<p class="mt-1 text-[13px] tp-ink">
+                page_location contains an email address (j***@example.com).
+              </p>
+</article>
+</div>
+</div>
+</section>
+<!-- RIGHT COLUMN (320px) -->
+<section class="flex flex-col gap-5">
+<!-- Panel: Tracking gate -->
+<div class="tp-panel overflow-hidden">
+<div class="px-4 py-3 border-b tp-border">
+<h2 class="text-[15px] font-semibold tracking-[-0.01em] tp-ink">Tracking gate</h2>
+<div class="font-mono-tp text-[11px] tp-ink-tert mt-0.5">plan demo-shop v3 · 09:41</div>
+</div>
+<ul class="divide-y divide-dashed tp-border-dashed text-[13px]">
+<li class="px-4 py-2.5 flex items-center justify-between gap-2 tp-bg-red-tint">
+<span class="tp-ink">Required events sent ≥ 100%</span>
+<span class="font-mono-tp text-[12px] font-medium tp-red">82% ✗</span>
+</li>
+<li class="px-4 py-2.5 flex items-center justify-between gap-2 tp-bg-red-tint">
+<span class="tp-ink">Consent respected</span>
+<span class="font-mono-tp text-[12px] font-medium tp-red">16 violations ✗</span>
+</li>
+<li class="px-4 py-2.5 flex items-center justify-between gap-2">
+<span class="tp-ink">Parameters match plan</span>
+<span class="font-mono-tp text-[12px] font-medium tp-red">9 mismatches ✗</span>
+</li>
+<li class="px-4 py-2.5 flex items-center justify-between gap-2">
+<span class="tp-ink">No duplicate conversions</span>
+<span class="font-mono-tp text-[12px] font-medium tp-red">4 ✗</span>
+</li>
+<li class="px-4 py-2.5 flex items-center justify-between gap-2">
+<span class="tp-ink">No personal data in hits</span>
+<span class="font-mono-tp text-[12px] font-medium tp-amber">2 ⚠</span>
+</li>
+<li class="px-4 py-2.5 flex items-center justify-between gap-2">
+<span class="tp-ink">Containers loaded once</span>
+<span class="font-mono-tp text-[12px] font-medium tp-green">✓</span>
+</li>
+</ul>
+</div>
+<!-- Panel: Hits captured -->
+<div class="tp-panel p-4">
+<div class="flex items-center justify-between mb-2">
+<h2 class="text-[15px] font-semibold tracking-[-0.01em] tp-ink">Hits captured</h2>
+<span class="font-mono-tp text-[10px] px-2 py-0.5 rounded text-white" style="background-color: var(--tp-ink);">
+              scan #5 · 92 hits · 4 vendors
+            </span>
+</div>
+<!-- Sparkline (74, 74, 92, 92) -->
+<div class="mt-3 mb-2">
+<svg aria-label="Hits per scan sparkline" class="w-full h-14 overflow-visible" viewbox="0 0 280 54">
+<line stroke="#D9D6CE" stroke-dasharray="3 3" stroke-width="1" x1="0" x2="280" y1="44" y2="44"></line>
+<polyline fill="none" points="16,32 98,32 182,12 264,12" stroke="#17171A" stroke-width="1.5"></polyline>
+<circle cx="16" cy="32" fill="#8C8C94" r="2.5"></circle>
+<circle cx="98" cy="32" fill="#8C8C94" r="2.5"></circle>
+<circle cx="182" cy="12" fill="#17171A" r="2.5"></circle>
+<circle cx="264" cy="12" fill="#C8321F" r="3.5"></circle>
+</svg>
+</div>
+<div class="font-mono-tp text-[11px] tp-ink-sec">
+            GA4 41 · Meta 29 · TikTok 14 · Ads 8
+          </div>
+</div>
+<!-- Panel: Details -->
+<div class="tp-panel p-4">
+<h2 class="text-[15px] font-semibold tracking-[-0.01em] tp-ink mb-2">Details</h2>
+<dl class="divide-y divide-dashed tp-border-dashed text-[12px]">
+<div class="py-2 flex items-center justify-between gap-2">
+<dt class="tp-ink-tert">Site</dt>
+<dd class="font-mono-tp tp-ink">shop.example.com</dd>
+</div>
+<div class="py-2 flex items-center justify-between gap-2">
+<dt class="tp-ink-tert">Devices</dt>
+<dd class="font-mono-tp tp-ink">desktop-chrome, iphone</dd>
+</div>
+<div class="py-2 flex items-center justify-between gap-2">
+<dt class="tp-ink-tert">Plan</dt>
+<dd class="font-mono-tp tp-ink">tracking-plan.yaml · 18 events</dd>
+</div>
+<div class="py-2 flex items-center justify-between gap-2">
+<dt class="tp-ink-tert">Journeys</dt>
+<dd class="font-mono-tp tp-ink">4</dd>
+</div>
+<div class="pt-2 flex items-center justify-between gap-2">
+<dt class="tp-ink-tert">Report</dt>
+<dd><a class="font-mono-tp tp-accent hover:underline" href="#">open full HTML report ↗</a></dd>
+</div>
+</dl>
+</div>
+<!-- Bottom Action -->
+<div>
+<button class="w-full py-2.5 px-4 rounded-[6px] bg-primary text-white font-medium text-[14px] flex items-center justify-center gap-2 hover:opacity-95 transition-opacity" type="button">
+<span class="material-symbols-outlined text-[18px]">block</span>
+<span>Block release</span>
+</button>
+<div class="mt-1.5 text-center font-mono-tp text-[10px] tp-ink-tert">
+            sends a failing status to CI · deploy hook v1.4.3
+          </div>
+</div>
+</section>
+</main>
+</div>
+<script>
+    (function () {
+      const searchInput = document.getElementById('finding-search');
+      const cards = Array.from(document.querySelectorAll('.finding-card'));
+      if (searchInput) {
+        searchInput.addEventListener('input', function (e) {
+          const q = e.target.value.trim().toLowerCase();
+          cards.forEach(function (card) {
+            const text = card.textContent.toLowerCase();
+            card.style.display = text.includes(q) ? '' : 'none';
+          });
+        });
+      }
+    })();
+  </script>
+</body></html>

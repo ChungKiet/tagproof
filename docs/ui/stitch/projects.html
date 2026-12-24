@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>TagProof — Projects</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Public+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#C8321F",
+            "background-light": "#f8f6f6",
+            "background-dark": "#201312",
+          },
+          fontFamily: {
+            "display": ["Public Sans"],
+            "sans": ["Inter", "sans-serif"],
+            "mono": ["JetBrains Mono", "monospace"]
+          },
+          borderRadius: {"DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem"},
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F6F5F0;
+      color: #17171A;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-mono-data {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+    @keyframes spin-slow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-slow {
+      animation: spin-slow 1.4s linear infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex bg-[#F6F5F0] text-[#17171A] selection:bg-[#FBEDEA] selection:text-[#C8321F]">
+<!-- Left 64px Icon Rail (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-16 flex flex-col items-center justify-between py-4 z-40 bg-white border-r border-[#E4E2DC]">
+<!-- Top Logo Mark -->
+<div class="flex flex-col items-center">
+<div class="w-8 h-8 bg-[#17171A] text-white rounded flex items-center justify-center font-mono-data text-xs font-bold tracking-tighter">
+        TP
+      </div>
+</div>
+<!-- Vertical Pipeline of 6 Stops -->
+<nav aria-label="Primary" class="relative flex flex-col items-center gap-5 my-auto">
+<!-- Connecting vertical pipeline line -->
+<div class="absolute top-3 bottom-3 w-px bg-[#E4E2DC] -z-10"></div>
+<!-- 1. PROJECTS (Active) -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150 text-[#17171A] font-semibold" href="#">
+<span class="w-8 h-8 rounded-full bg-[#17171A] text-white flex items-center justify-center border border-[#17171A]">
+<span class="material-symbols-outlined text-[16px]" data-icon="folder_open">folder_open</span>
+</span>
+<span class="font-mono-data text-[9px] tracking-[0.08em] leading-none bg-white px-0.5">PROJECTS</span>
+</a>
+<!-- 2. SCANS -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150 text-[#5E5E66] hover:text-[#17171A]" href="#">
+<span class="w-8 h-8 rounded-full bg-white text-[#5E5E66] group-hover:text-[#17171A] group-hover:border-[#17171A] flex items-center justify-center border border-[#D9D6CE] transition-colors">
+<span class="material-symbols-outlined text-[16px]" data-icon="radar">radar</span>
+</span>
+<span class="font-mono-data text-[9px] tracking-[0.08em] leading-none bg-white px-0.5">SCANS</span>
+</a>
+<!-- 3. FINDINGS -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150 text-[#5E5E66] hover:text-[#17171A]" href="#">
+<span class="w-8 h-8 rounded-full bg-white text-[#5E5E66] group-hover:text-[#17171A] group-hover:border-[#17171A] flex items-center justify-center border border-[#D9D6CE] transition-colors">
+<span class="material-symbols-outlined text-[16px]" data-icon="bug_report">bug_report</span>
+</span>
+<span class="font-mono-data text-[9px] tracking-[0.08em] leading-none bg-white px-0.5">FINDINGS</span>
+</a>
+<!-- 4. CRAWL -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150 text-[#5E5E66] hover:text-[#17171A]" href="#">
+<span class="w-8 h-8 rounded-full bg-white text-[#5E5E66] group-hover:text-[#17171A] group-hover:border-[#17171A] flex items-center justify-center border border-[#D9D6CE] transition-colors">
+<span class="material-symbols-outlined text-[16px]" data-icon="travel_explore">travel_explore</span>
+</span>
+<span class="font-mono-data text-[9px] tracking-[0.08em] leading-none bg-white px-0.5">CRAWL</span>
+</a>
+<!-- 5. GTM -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150 text-[#5E5E66] hover:text-[#17171A]" href="#">
+<span class="w-8 h-8 rounded-full bg-white text-[#5E5E66] group-hover:text-[#17171A] group-hover:border-[#17171A] flex items-center justify-center border border-[#D9D6CE] transition-colors">
+<span class="material-symbols-outlined text-[16px]" data-icon="code">code</span>
+</span>
+<span class="font-mono-data text-[9px] tracking-[0.08em] leading-none bg-white px-0.5">GTM</span>
+</a>
+<!-- 6. SETTINGS -->
+<a class="group flex flex-col items-center gap-1 transition-colors duration-150 text-[#5E5E66] hover:text-[#17171A]" href="#">
+<span class="w-8 h-8 rounded-full bg-white text-[#5E5E66] group-hover:text-[#17171A] group-hover:border-[#17171A] flex items-center justify-center border border-[#D9D6CE] transition-colors">
+<span class="material-symbols-outlined text-[16px]" data-icon="settings">settings</span>
+</span>
+<span class="font-mono-data text-[9px] tracking-[0.08em] leading-none bg-white px-0.5">SETTINGS</span>
+</a>
+</nav>
+<!-- Bottom Operator Avatar -->
+<div class="flex flex-col items-center">
+<div class="w-8 h-8 rounded-full bg-[#F7F6F2] border border-[#D9D6CE] text-[#17171A] flex items-center justify-center font-mono-data text-[11px] font-semibold" title="Operator avatar">
+        OP
+      </div>
+</div>
+</aside>
+<!-- Main Content Shell -->
+<div class="flex-1 pl-16 flex flex-col min-h-screen">
+<!-- Top Header Bar -->
+<header class="w-full px-8 py-5 bg-[#F6F5F0] border-b border-[#E4E2DC] flex items-center justify-between">
+<!-- Left: Eyebrow, Title, Mono Subline -->
+<div class="flex flex-col gap-1">
+<div class="font-mono-data text-[11px] tracking-[0.12em] text-[#8C8C94]">
+          WORKSPACE / PROJECTS · 3 PROJECTS · 1 BLOCKED
+        </div>
+<h1 class="text-[22px] font-semibold tracking-[-0.01em] text-[#17171A] leading-tight">
+          Projects
+        </h1>
+<div class="font-mono-data text-[12px] text-[#5E5E66]">
+          last scan 09:58 · next scheduled 10:00
+        </div>
+</div>
+<!-- Right: Verdict Block + Primary Action -->
+<div class="flex items-center gap-3">
+<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-[#FBEDEA] border border-[#C8321F] text-[#C8321F] font-mono-data text-[11px] font-semibold tracking-[0.06em]">
+<span class="text-[10px] leading-none">●</span>
+<span>1 GATE BLOCKED</span>
+</div>
+<button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-[#17171A] hover:bg-[#2E2E33] text-white text-[13px] font-medium transition-colors" type="button">
+<span>+ New project</span>
+</button>
+</div>
+</header>
+<!-- Main Workspace: 2-Column Layout -->
+<main class="flex-1 px-8 py-6 flex gap-6 items-start">
+<!-- Left/Center Fluid Main Area -->
+<div class="flex-1 min-w-0 flex flex-col gap-5">
+<!-- 1. Dense Flat White Table Panel -->
+<section class="bg-white border border-[#E4E2DC] rounded-[6px] overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-[#E4E2DC] bg-[#F7F6F2]/60">
+<th class="py-2.5 pl-5 pr-3 font-mono-data text-[11px] font-medium tracking-[0.08em] text-[#8C8C94] whitespace-nowrap">GATE</th>
+<th class="py-2.5 px-3 font-mono-data text-[11px] font-medium tracking-[0.08em] text-[#8C8C94] whitespace-nowrap">PROJECT</th>
+<th class="py-2.5 px-3 font-mono-data text-[11px] font-medium tracking-[0.08em] text-[#8C8C94] whitespace-nowrap">SITE</th>
+<th class="py-2.5 px-3 font-mono-data text-[11px] font-medium tracking-[0.08em] text-[#8C8C94] whitespace-nowrap">LAST SCAN</th>
+<th class="py-2.5 px-3 font-mono-data text-[11px] font-medium tracking-[0.08em] text-[#8C8C94] text-right whitespace-nowrap">ERRORS</th>
+<th class="py-2.5 px-3 font-mono-data text-[11px] font-medium tracking-[0.08em] text-[#8C8C94] text-right whitespace-nowrap">WARN</th>
+<th class="py-2.5 px-3 font-mono-data text-[11px] font-medium tracking-[0.08em] text-[#8C8C94] text-right whitespace-nowrap">Δ VS PREV</th>
+<th class="py-2.5 px-3 font-mono-data text-[11px] font-medium tracking-[0.08em] text-[#8C8C94] whitespace-nowrap">LAST 12 SCANS</th>
+<th class="py-2.5 pl-3 pr-5 font-mono-data text-[11px] font-medium tracking-[0.08em] text-[#8C8C94] text-right whitespace-nowrap">SCHEDULE</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-dashed divide-[#D9D6CE]">
+<!-- Row 1: BLOCKED -->
+<tr class="hover:bg-[#FBEDEA]/35 transition-colors cursor-pointer">
+<td class="py-3.5 pl-5 pr-3 align-middle whitespace-nowrap">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-[#FBEDEA] border border-[#C8321F]/40 text-[#C8321F] font-mono-data text-[11px] font-semibold tracking-[0.04em]">
+                      BLOCKED
+                    </span>
+</td>
+<td class="py-3.5 px-3 align-middle">
+<div class="text-[14px] font-semibold text-[#17171A] leading-snug">Demo shop · production</div>
+<div class="font-mono-data text-[11px] text-[#8C8C94] mt-0.5">4 journeys · desktop-chrome, iphone</div>
+</td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#5E5E66] whitespace-nowrap">
+                    shop.example.com
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#17171A] whitespace-nowrap">
+                    #8 · 2 min ago
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] font-semibold text-[#C8321F] text-right whitespace-nowrap">
+                    66
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#17171A] text-right whitespace-nowrap">
+                    2
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] font-semibold text-[#C8321F] text-right whitespace-nowrap">
+                    +68
+                  </td>
+<td class="py-3.5 px-3 align-middle whitespace-nowrap">
+<div class="flex items-end gap-[3px] h-4" title="Last 12 scans: 9 passing, 3 failing">
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-4 bg-[#C8321F] rounded-[1px]"></span>
+<span class="w-[3px] h-4 bg-[#C8321F] rounded-[1px]"></span>
+<span class="w-[3px] h-4 bg-[#C8321F] rounded-[1px]"></span>
+</div>
+</td>
+<td class="py-3.5 pl-3 pr-5 align-middle font-mono-data text-[12px] text-[#5E5E66] text-right whitespace-nowrap">
+                    every hour
+                  </td>
+</tr>
+<!-- Row 2: PASSING -->
+<tr class="hover:bg-[#F7F6F2]/70 transition-colors cursor-pointer">
+<td class="py-3.5 pl-5 pr-3 align-middle whitespace-nowrap">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-[#EAF5EE] border border-[#23824F]/40 text-[#23824F] font-mono-data text-[11px] font-semibold tracking-[0.04em]">
+                      PASSING
+                    </span>
+</td>
+<td class="py-3.5 px-3 align-middle">
+<div class="text-[14px] font-semibold text-[#17171A] leading-snug">Demo shop · staging</div>
+<div class="font-mono-data text-[11px] text-[#8C8C94] mt-0.5">4 journeys · desktop-chrome</div>
+</td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#5E5E66] whitespace-nowrap">
+                    staging.shop.example.com
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#17171A] whitespace-nowrap">
+                    #7 · 5 min ago
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#17171A] text-right whitespace-nowrap">
+                    0
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#17171A] text-right whitespace-nowrap">
+                    0
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] font-semibold text-[#23824F] text-right whitespace-nowrap">
+                    −3
+                  </td>
+<td class="py-3.5 px-3 align-middle whitespace-nowrap">
+<div class="flex items-end gap-[3px] h-4" title="Last 12 scans: 12 passing">
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+</div>
+</td>
+<td class="py-3.5 pl-3 pr-5 align-middle font-mono-data text-[12px] text-[#5E5E66] text-right whitespace-nowrap">
+                    after each deploy
+                  </td>
+</tr>
+<!-- Row 3: RUNNING -->
+<tr class="hover:bg-[#F7F6F2]/70 transition-colors cursor-pointer">
+<td class="py-3.5 pl-5 pr-3 align-middle whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#F7F6F2] border border-[#D9D6CE] text-[#5E5E66] font-mono-data text-[11px] font-semibold tracking-[0.04em]">
+<span class="w-2.5 h-2.5 rounded-full border-[1.5px] border-[#8C8C94] border-t-[#17171A] animate-spin-slow"></span>
+<span>RUNNING</span>
+</span>
+</td>
+<td class="py-3.5 px-3 align-middle">
+<div class="text-[14px] font-semibold text-[#17171A] leading-snug">Blog · marketing site</div>
+<div class="font-mono-data text-[11px] text-[#8C8C94] mt-0.5">crawl · 40 pages · 9 templates</div>
+</td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#5E5E66] whitespace-nowrap">
+                    blog.example.com
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#17171A] whitespace-nowrap">
+                    #2 · running 00:14
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#8C8C94] text-right whitespace-nowrap">
+                    —
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#8C8C94] text-right whitespace-nowrap">
+                    —
+                  </td>
+<td class="py-3.5 px-3 align-middle font-mono-data text-[12px] text-[#8C8C94] text-right whitespace-nowrap">
+                    —
+                  </td>
+<td class="py-3.5 px-3 align-middle whitespace-nowrap">
+<div class="flex items-end gap-[3px] h-4" title="2 scans recorded">
+<span class="w-[3px] h-2.5 bg-[#23824F] rounded-[1px]"></span>
+<span class="w-[3px] h-2.5 bg-[#D9D6CE] rounded-[1px]"></span>
+</div>
+</td>
+<td class="py-3.5 pl-3 pr-5 align-middle font-mono-data text-[12px] text-[#5E5E66] text-right whitespace-nowrap">
+                    every day 06:00
+                  </td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<!-- 2. Bottom Row of 3 Equal-Width Small White Flat Panels -->
+<section class="grid grid-cols-3 gap-5">
+<!-- Panel 1 -->
+<div class="bg-white border border-[#E4E2DC] rounded-[6px] p-5 flex flex-col justify-between gap-3">
+<div class="text-[13px] font-semibold text-[#17171A]">
+              Across all projects · last 7 days
+            </div>
+<div class="font-mono-data text-[12px] text-[#5E5E66] leading-relaxed">
+              Scans <span class="text-[#17171A] font-semibold">46</span> · Blocked <span class="text-[#C8321F] font-semibold">9</span> · Fixed problems <span class="text-[#23824F] font-semibold">31</span>
+</div>
+</div>
+<!-- Panel 2 -->
+<div class="bg-white border border-[#E4E2DC] rounded-[6px] p-5 flex flex-col justify-between gap-2">
+<div class="text-[13px] font-semibold text-[#17171A]">
+              Most frequent problem
+            </div>
+<div class="font-mono-data text-[11px] font-semibold text-[#C8321F]">
+              CONSENT_VIOLATION · 16 open · 2 projects
+            </div>
+<p class="text-[13px] text-[#5E5E66] leading-snug">
+              GA4 and Meta send hits after the user rejects cookies.
+            </p>
+</div>
+<!-- Panel 3 -->
+<div class="bg-white border border-[#E4E2DC] rounded-[6px] p-5 flex flex-col justify-between gap-3">
+<div class="text-[13px] font-semibold text-[#17171A]">
+              Deploy hooks
+            </div>
+<div class="font-mono-data text-[12px] text-[#5E5E66] leading-relaxed">
+              3 deploys scanned today · last <span class="text-[#17171A] font-medium">v1.4.2</span> at 09:36 · <span class="text-[#23824F] font-semibold">passed</span>
+</div>
+</div>
+</section>
+</div>
+<!-- 3. Right Side Column (320px wide) -->
+<aside class="w-[320px] shrink-0 bg-white border border-[#E4E2DC] rounded-[6px] overflow-hidden">
+<div class="px-5 py-4 border-b border-[#E4E2DC] flex items-center justify-between">
+<h2 class="text-[14px] font-semibold text-[#17171A]">Recent activity</h2>
+<span class="font-mono-data text-[11px] text-[#8C8C94]">append-only</span>
+</div>
+<ul class="divide-y divide-dashed divide-[#D9D6CE]">
+<li class="px-5 py-3 font-mono-data text-[11.5px] leading-relaxed text-[#5E5E66]">
+            09:58 · production · scan #8 started (schedule)
+          </li>
+<li class="px-5 py-3 font-mono-data text-[11.5px] leading-relaxed text-[#5E5E66]">
+            09:53 · staging · scan #7 <span class="text-[#23824F]">passed</span> · −3
+          </li>
+<li class="px-5 py-3 font-mono-data text-[11.5px] leading-relaxed text-[#5E5E66]">
+            09:44 · blog · crawl #2 started (manual)
+          </li>
+<li class="px-5 py-3 font-mono-data text-[11.5px] leading-relaxed bg-[#FBEDEA] border-l-[3px] border-l-[#C8321F] text-[#C8321F] font-medium">
+            09:41 · production · blocked · +68
+          </li>
+<li class="px-5 py-3 font-mono-data text-[11.5px] leading-relaxed text-[#5E5E66]">
+            09:38 · production · gtm container v41 published
+          </li>
+<li class="px-5 py-3 font-mono-data text-[11.5px] leading-relaxed text-[#5E5E66]">
+            09:36 · staging · deploy v1.4.2 · <span class="text-[#23824F]">passed</span>
+</li>
+<li class="px-5 py-3 font-mono-data text-[11.5px] leading-relaxed text-[#5E5E66]">
+            09:30 · production · scan #3 · <span class="text-[#23824F]">passed</span>
+</li>
+</ul>
+</aside>
+</main>
+</div>
+</body></html>

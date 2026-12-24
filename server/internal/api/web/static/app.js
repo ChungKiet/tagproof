@@ -1,4 +1,4 @@
-// Progressive enhancement for the TagProof UI. Every page works without it.
+// Progressive enhancement for the TagProof console. Every page works without it.
 (() => {
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -10,6 +10,15 @@
     const old = btn.textContent;
     btn.textContent = 'Copied';
     setTimeout(() => { btn.textContent = old; }, 1500);
+  }));
+
+  // Show / hide a password field: <button data-reveal="#input-id">
+  $$('[data-reveal]').forEach((btn) => btn.addEventListener('click', () => {
+    const el = document.querySelector(btn.dataset.reveal);
+    if (!el) return;
+    el.type = el.type === 'password' ? 'text' : 'password';
+    btn.setAttribute('aria-label', el.type === 'password' ? 'Show token' : 'Hide token');
+    el.focus();
   }));
 
   // Load a local file into an editor: <input type="file" data-load="#textarea-id">
@@ -29,55 +38,58 @@
     const tpl = document.getElementById(btn.dataset.template);
     const target = document.querySelector(btn.dataset.target);
     if (!tpl || !target) return;
-    if (target.value.trim() && target.value.trim() !== tpl.textContent.trim()) {
+    const text = tpl.content ? tpl.content.textContent : tpl.textContent;
+    if (target.value.trim() && target.value.trim() !== text.trim()) {
       if (!window.confirm('Replace the current content with the starter template?')) return;
     }
-    target.value = tpl.textContent.trim() + '\n';
+    target.value = text.trim() + '\n';
     target.focus();
   }));
 
-  // Schedule presets fill the cron field; "custom" reveals it.
-  const preset = document.querySelector('#schedule-preset');
-  const cron = document.querySelector('#schedule');
-  const cronRow = document.querySelector('#schedule-custom');
-  if (preset && cron && cronRow) {
-    const sync = () => {
-      cronRow.hidden = preset.value !== 'custom';
-      if (preset.value !== 'custom') cron.value = preset.value;
+  // Schedule presets: "Cron" reveals the cron field.
+  const presets = $$('input[data-preset]');
+  const custom = document.querySelector('#schedule-custom');
+  if (presets.length && custom) {
+    const sync = (focus) => {
+      const on = presets.find((p) => p.checked)?.value === 'custom';
+      custom.hidden = !on;
+      if (on && focus) custom.querySelector('input')?.focus();
     };
-    preset.addEventListener('change', () => { sync(); if (preset.value === 'custom') cron.focus(); });
-    sync();
+    presets.forEach((p) => p.addEventListener('change', () => sync(true)));
+    sync(false);
   }
 
-  // Findings: severity chips + text search, counts per group.
+  // Findings: severity chips + text search; counts per card.
   const list = document.querySelector('[data-findings]');
   if (list) {
     const search = document.querySelector('#finding-search');
     const chips = $$('input[data-sev]');
     const empty = document.querySelector('#no-results');
+    const cards = $$('.fcard', list);
     const apply = () => {
       const q = (search?.value || '').trim().toLowerCase();
       const sevs = new Set(chips.filter((c) => c.checked).map((c) => c.dataset.sev));
       let shown = 0;
-      $$('.rule-group', list).forEach((g) => {
+      cards.forEach((card) => {
+        const head = card.querySelector('summary').textContent.toLowerCase();
         let n = 0;
-        $$('.finding', g).forEach((f) => {
-          const ok = sevs.has(f.dataset.sev) && (!q || f.textContent.toLowerCase().includes(q) || g.dataset.rule.includes(q));
-          f.classList.toggle('no-match', !ok);
+        $$('li', card).forEach((li) => {
+          const ok = sevs.has(li.dataset.sev) && (!q || head.includes(q) || li.textContent.toLowerCase().includes(q));
+          li.classList.toggle('no-match', !ok);
           if (ok) n++;
         });
-        g.classList.toggle('no-match', n === 0);
-        const label = g.querySelector('[data-n]');
-        if (label) label.textContent = `${n} finding${n === 1 ? '' : 's'}`;
-        if (q && n) g.open = true;
+        card.classList.toggle('no-match', n === 0);
+        const label = card.querySelector('[data-n]');
+        if (label) label.textContent = String(n);
+        if (q && n) card.open = true;
         shown += n;
       });
       if (empty) empty.hidden = shown > 0;
     };
     search?.addEventListener('input', apply);
     chips.forEach((c) => c.addEventListener('change', apply));
-    document.querySelector('#expand-all')?.addEventListener('click', () => $$('.rule-group', list).forEach((g) => { g.open = true; }));
-    document.querySelector('#collapse-all')?.addEventListener('click', () => $$('.rule-group', list).forEach((g) => { g.open = false; }));
+    document.querySelector('#expand-all')?.addEventListener('click', () => cards.forEach((c) => { c.open = true; }));
+    document.querySelector('#collapse-all')?.addEventListener('click', () => cards.forEach((c) => { c.open = false; }));
   }
 
   // Delete confirmation: enable the button once the project name is typed.

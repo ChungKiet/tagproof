@@ -1,0 +1,37 @@
+Desktop web app screen, 1440x1024: TagProof "Scan #5" release-gate view. Follow the TagProof console design system strictly (paper canvas, white panels, Inter + JetBrains Mono, one signal red, dashed grid lines, no gradients, no shadows on panels).
+
+Left icon rail 64px: logo mark (black rounded square with a white check-in-brackets glyph), then a vertical pipeline of circle stops with tiny mono captions: PROJECTS, SCANS (active, filled ink), FINDINGS, CRAWL, GTM, SETTINGS; at the bottom a small avatar "OP" for the operator.
+
+Header: eyebrow in mono caps "PROJECTS / DEMO SHOP · PRODUCTION / SCAN #5 · 4 JOURNEYS · 2 DEVICES · 92 HITS". Title "Scan #5" with mono subline "manual · finished 09:41 · took 19s · vs baseline scan #4". Right side verdict block: red-tint pill "● GATE · BLOCKED", hero mono number "Δ +68" with caption "NEW PROBLEMS SINCE #4".
+
+Three columns below.
+
+LEFT column (280px) "Scan runs" with mono "6 runs · production": list items
+#8 scheduled · 09:58 — tag RUNNING
+#5 manual · 09:41 — tag CANDIDATE (selected, ink bar on the left)
+#4 deploy v1.4.2 · 09:36 — tag BASELINE (ink filled)
+#3 manual · 09:30 — tag PASSED (green)
+#1 manual · 09:20 — tag FAILED (red)
+Under it panel "Change log" (append-only), mono entries:
+09:41 · scan #5 · blocked — 68 new problems, consent on iphone + desktop (red, highlighted)
+09:38 · gtm · container v41 published — tag "Meta – base" now fires on All Pages
+09:36 · deploy · v1.4.2 — scan #4 passed
+09:30 · scan #3 · passed
+
+CENTER column: panel "Problem matrix" with red outlined pill "blocking · 3 journeys · 4 vendors · 66 errors". A grid: rows = journeys "Purchase · cookies accepted", "Browse · cookies rejected", "Newsletter sign-up", "Blog reading"; columns = GA4, META PIXEL, TIKTOK, GOOGLE ADS (mono caps headers). Empty cells show a small grey dot; failing cells show red dots sized by count with red mono labels under them: Browse·rejected × GA4 "Δ 8", Browse·rejected × META "Δ 8", Purchase × GA4 "Δ 12", Purchase × META "Δ 4", Newsletter × GA4 "Δ 2". The failing cells are enclosed by a dashed red organic outline with a faint red dot pattern inside. Dashed grid lines.
+Below: panel "Findings" with tabs "New 68 · Still open 0 · Fixed 0 · All 68" and a mono search field. Then finding cards (red 3px left rule):
+1) eyebrow red mono "CONSENT_VIOLATION × GA4 · IPHONE · 8 FINDINGS" — "GA4 sent page_view after the user rejected cookies, without Consent Mode (no gcs signal)." — red mono hint "root cause: tag 'GA4 – config' fires on All Pages, no consent check".
+2) "MISSING_EVENT × GA4 · DESKTOP-CHROME · 12" — "Step 'Pay' expected ga4.purchase, nothing was sent." — hint "trigger 'CE – purchase' waits for event 'purchase', page pushes 'Purchase'".
+3) "DUPLICATE_EVENT × META · DESKTOP-CHROME · 4" — "Meta Pixel sent Purchase twice in one step, without event_id for deduplication." — hint "two tags send Purchase: template + Custom HTML".
+4) amber rule: "PII_IN_HIT × GA4 · IPHONE · 2" — "page_location contains an email address (j***@example.com)."
+
+RIGHT column (320px): panel "Tracking gate" with mono caption "plan demo-shop v3 · 09:41", rows with value right aligned in mono:
+Required events sent ≥ 100% — 82% ✗ (red tinted row)
+Consent respected — 16 violations ✗ (red tinted)
+Parameters match plan — 9 mismatches ✗
+No duplicate conversions — 4 ✗
+No personal data in hits — 2 ⚠ (amber)
+Containers loaded once — ✓ (green)
+Panel "Hits captured" with a thin sparkline of hits per scan (74, 74, 92, 92) and a dark tooltip chip "scan #5 · 92 hits · 4 vendors", mono caption "GA4 41 · Meta 29 · TikTok 14 · Ads 8".
+Panel "Details": rows Site "shop.example.com", Devices "desktop-chrome, iphone", Plan "tracking-plan.yaml · 18 events", Journeys "4", Report "open full HTML report ↗".
+Bottom of right column: full-width red button with a stop icon "Block release", tiny mono caption under it "sends a failing status to CI · deploy hook v1.4.3".

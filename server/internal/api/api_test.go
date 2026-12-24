@@ -76,8 +76,8 @@ func TestAuthRequired(t *testing.T) {
 		t.Fatalf("api without token: %d", resp.StatusCode)
 	}
 	req, _ := http.NewRequest("GET", e.srv.URL+"/", nil)
-	if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != 401 || resp.Header.Get("WWW-Authenticate") == "" {
-		t.Fatalf("ui without auth: %d", resp.StatusCode)
+	if resp, _ := e.send(req); resp.StatusCode != 303 || resp.Header.Get("Location") != "/login" {
+		t.Fatalf("ui without auth: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	req.SetBasicAuth("me", token)
 	if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != 200 {

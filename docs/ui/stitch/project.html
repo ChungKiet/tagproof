@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>TagProof — Demo shop · production</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#C8321F",
+            "background-light": "#f8f6f6",
+            "background-dark": "#201312",
+          },
+          fontFamily: {
+            "display": ["Public Sans"]
+          },
+          borderRadius: {"DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem"},
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F6F5F1;
+      color: #17171A;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 18px;
+      line-height: 1;
+    }
+    .dashed-border-b {
+      border-bottom: 1px dashed #D9D6CE;
+    }
+    .dashed-border-t {
+      border-top: 1px dashed #D9D6CE;
+    }
+    .hairline-border {
+      border: 1px solid #E4E2DC;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex bg-[#F6F5F1] text-[#17171A]">
+<!-- Left 64px Icon Rail (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-16 bg-white border-r border-[#E4E2DC] flex flex-col items-center justify-between py-4 z-40">
+<!-- Top Logo Mark -->
+<div class="flex flex-col items-center gap-1">
+<a class="w-9 h-9 rounded-[6px] bg-[#17171A] text-white flex items-center justify-center font-mono-tech font-bold text-sm tracking-tighter" href="#" title="TagProof">
+        TP
+      </a>
+</div>
+<!-- Vertical Pipeline of Circle Stops -->
+<nav aria-label="Primary Navigation" class="relative flex flex-col items-center gap-5 my-auto">
+<!-- Connecting vertical pipeline line -->
+<div class="absolute top-3 bottom-3 w-[1px] bg-[#E4E2DC] -z-10"></div>
+<!-- PROJECTS (Active) -->
+<a class="group flex flex-col items-center gap-1 text-[#17171A] font-semibold transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-[#17171A] text-white flex items-center justify-center border border-[#17171A]">
+<span class="material-symbols-outlined" data-icon="folder_open">folder_open</span>
+</div>
+<span class="font-mono-tech text-[9px] tracking-[0.08em] uppercase text-[#17171A]">PROJECTS</span>
+</a>
+<!-- SCANS -->
+<a class="group flex flex-col items-center gap-1 text-[#8C8C94] hover:text-[#17171A] transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-white border border-[#E4E2DC] group-hover:border-[#17171A] flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="radar">radar</span>
+</div>
+<span class="font-mono-tech text-[9px] tracking-[0.08em] uppercase">SCANS</span>
+</a>
+<!-- FINDINGS -->
+<a class="group flex flex-col items-center gap-1 text-[#8C8C94] hover:text-[#17171A] transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-white border border-[#E4E2DC] group-hover:border-[#17171A] flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="bug_report">bug_report</span>
+</div>
+<span class="font-mono-tech text-[9px] tracking-[0.08em] uppercase">FINDINGS</span>
+</a>
+<!-- CRAWL -->
+<a class="group flex flex-col items-center gap-1 text-[#8C8C94] hover:text-[#17171A] transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-white border border-[#E4E2DC] group-hover:border-[#17171A] flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="travel_explore">travel_explore</span>
+</div>
+<span class="font-mono-tech text-[9px] tracking-[0.08em] uppercase">CRAWL</span>
+</a>
+<!-- GTM -->
+<a class="group flex flex-col items-center gap-1 text-[#8C8C94] hover:text-[#17171A] transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-white border border-[#E4E2DC] group-hover:border-[#17171A] flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="code">code</span>
+</div>
+<span class="font-mono-tech text-[9px] tracking-[0.08em] uppercase">GTM</span>
+</a>
+<!-- SETTINGS -->
+<a class="group flex flex-col items-center gap-1 text-[#8C8C94] hover:text-[#17171A] transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-white border border-[#E4E2DC] group-hover:border-[#17171A] flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</div>
+<span class="font-mono-tech text-[9px] tracking-[0.08em] uppercase">SETTINGS</span>
+</a>
+</nav>
+<!-- Bottom Operator Avatar -->
+<div class="flex flex-col items-center">
+<div class="w-8 h-8 rounded-full bg-[#F2F1EC] border border-[#D9D6CE] flex items-center justify-center font-mono-tech text-[11px] font-semibold text-[#17171A]" title="Operator avatar">
+        OP
+      </div>
+</div>
+</aside>
+<!-- Main Content Canvas -->
+<main class="ml-16 flex-1 min-w-0 flex flex-col">
+<!-- Top Header Inside Content -->
+<header class="bg-white border-b border-[#E4E2DC] px-8 pt-6 pb-0">
+<div class="max-w-[1320px] mx-auto">
+<div class="flex items-start justify-between gap-6 pb-5">
+<!-- Left: Breadcrumb, Title, Tags, Subline -->
+<div class="min-w-0">
+<div class="font-mono-tech text-[11px] uppercase tracking-[0.12em] text-[#8C8C94] mb-1.5">
+              PROJECTS / DEMO SHOP · PRODUCTION · SHOP.EXAMPLE.COM · EVERY HOUR
+            </div>
+<div class="flex flex-wrap items-center gap-2.5 mb-2">
+<h1 class="text-[22px] font-semibold tracking-[-0.01em] text-[#17171A] leading-tight">
+                Demo shop · production
+              </h1>
+<span class="font-mono-tech text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F7F6F2] border border-[#E4E2DC] text-[#5E5E66]">production</span>
+<span class="font-mono-tech text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F7F6F2] border border-[#E4E2DC] text-[#5E5E66]">desktop-chrome</span>
+<span class="font-mono-tech text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F7F6F2] border border-[#E4E2DC] text-[#5E5E66]">iphone</span>
+</div>
+<div class="font-mono-tech text-[12px] text-[#5E5E66]">
+              next scan 10:00 · alerts → #tracking-alerts (Slack) · deploy hook on
+            </div>
+</div>
+<!-- Right: Verdict Block + Action Buttons -->
+<div class="flex items-center gap-6 shrink-0">
+<div class="flex items-center gap-4">
+<div class="flex flex-col items-end">
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#FBEDEA] border border-primary/40 text-primary font-mono-tech text-[11px] font-semibold uppercase tracking-[0.06em]">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+                  GATE · BLOCKED
+                </div>
+<span class="font-mono-tech text-[10px] uppercase tracking-[0.1em] text-[#8C8C94] mt-1.5">
+                  ERRORS IN SCAN #8
+                </span>
+</div>
+<div class="font-mono-tech text-[44px] font-bold leading-none text-primary tracking-tight">
+                66
+              </div>
+</div>
+<div class="h-10 w-[1px] bg-[#E4E2DC]"></div>
+<div class="flex items-center gap-2.5">
+<button class="px-3.5 py-2 rounded-[6px] border border-[#E4E2DC] bg-white hover:bg-[#F7F6F2] text-[13px] font-medium text-[#17171A] transition-colors" type="button">
+                Settings
+              </button>
+<button class="px-3.5 py-2 rounded-[6px] bg-[#17171A] hover:bg-[#2c2c30] text-white text-[13px] font-medium transition-colors" type="button">
+                Run scan now
+              </button>
+</div>
+</div>
+</div>
+<!-- Tabs under header -->
+<nav aria-label="Project Sections" class="flex items-center gap-6 -mb-[1px]">
+<a class="pb-3 text-[13px] font-medium text-[#17171A] border-b-2 border-[#17171A]" href="#">
+            Overview
+          </a>
+<a class="pb-3 text-[13px] font-medium text-[#5E5E66] hover:text-[#17171A] border-b-2 border-transparent flex items-center gap-1.5" href="#">
+            Scans <span class="font-mono-tech text-[11px] text-[#8C8C94]">8</span>
+</a>
+<a class="pb-3 text-[13px] font-medium text-[#5E5E66] hover:text-[#17171A] border-b-2 border-transparent flex items-center gap-1.5" href="#">
+            Journeys <span class="font-mono-tech text-[11px] text-[#8C8C94]">4</span>
+</a>
+<a class="pb-3 text-[13px] font-medium text-[#5E5E66] hover:text-[#17171A] border-b-2 border-transparent flex items-center gap-1.5" href="#">
+            Tracking plan <span class="font-mono-tech text-[11px] text-[#8C8C94]">18 events</span>
+</a>
+<a class="pb-3 text-[13px] font-medium text-[#5E5E66] hover:text-[#17171A] border-b-2 border-transparent" href="#">
+            Settings
+          </a>
+</nav>
+</div>
+</header>
+<!-- Main Two-Column Workspace -->
+<div class="px-8 py-6 flex-1">
+<div class="max-w-[1320px] mx-auto flex items-start gap-6">
+<!-- Left Column (Wide) -->
+<div class="flex-1 min-w-0 flex flex-col gap-5">
+<!-- 1. Red-tinted Alert Banner -->
+<div class="bg-[#FBEDEA] border border-[#E4E2DC] border-l-[3px] border-l-primary rounded-[6px] px-4 py-3 flex items-center justify-between gap-4">
+<div class="text-[13px] text-[#17171A] leading-snug">
+<span class="font-semibold text-primary">Blocked since scan #5 · 09:41</span>
+<span class="text-[#5E5E66]"> — </span>
+<span>68 new problems after GTM container v41 was published. 3 journeys affected.</span>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="px-2.5 py-1 rounded-[4px] bg-white border border-[#E4E2DC] hover:border-[#17171A] font-mono-tech text-[11px] text-[#17171A] transition-colors" type="button">
+                Open scan #5
+              </button>
+<button class="px-2.5 py-1 rounded-[4px] bg-white border border-[#E4E2DC] hover:border-[#17171A] font-mono-tech text-[11px] text-[#17171A] transition-colors" type="button">
+                Compare #4 → #5
+              </button>
+</div>
+</div>
+<!-- 2. Panel: Errors per scan -->
+<section class="bg-white hairline-border rounded-[6px] p-5">
+<div class="flex items-center justify-between mb-4">
+<h2 class="text-[15px] font-semibold text-[#17171A] tracking-[-0.01em]">Errors per scan</h2>
+<div class="flex items-center gap-4 font-mono-tech text-[11px] text-[#5E5E66]">
+<span class="inline-flex items-center gap-1.5">
+<span class="w-2.5 h-2.5 rounded-[2px] bg-primary"></span> Errors
+                </span>
+<span class="inline-flex items-center gap-1.5">
+<span class="w-2.5 h-2.5 rounded-[2px] bg-[#B26A00]"></span> Warnings
+                </span>
+</div>
+</div>
+<!-- Chart Area -->
+<div class="relative h-[190px] pt-6 pb-6 pl-9 pr-3">
+<!-- Y-axis dashed gridlines -->
+<div class="absolute inset-x-9 top-6 bottom-6 flex flex-col justify-between pointer-events-none">
+<div class="relative border-t border-dashed border-[#D9D6CE]">
+<span class="absolute -left-9 -top-2 font-mono-tech text-[11px] text-[#8C8C94]">80</span>
+</div>
+<div class="relative border-t border-dashed border-[#D9D6CE]">
+<span class="absolute -left-9 -top-2 font-mono-tech text-[11px] text-[#8C8C94]">40</span>
+</div>
+<div class="relative border-t border-dashed border-[#D9D6CE]">
+<span class="absolute -left-9 -top-2 font-mono-tech text-[11px] text-[#8C8C94]">0</span>
+</div>
+</div>
+<!-- Dashed vertical marker between #4 and #5 -->
+<div class="absolute top-2 bottom-6 left-[52.5%] border-l border-dashed border-[#8C8C94] pointer-events-none z-10">
+<span class="absolute -top-1 left-2 font-mono-tech text-[10px] text-[#5E5E66] bg-[#F7F6F2] border border-[#E4E2DC] px-1.5 py-0.5 rounded-[4px] whitespace-nowrap">
+                  gtm v41 published
+                </span>
+</div>
+<!-- Bars Grid (#1..#8) -->
+<div class="relative h-full grid grid-cols-8 gap-3 items-end z-0">
+<!-- #1: 66 errors + 2 warn (68/80 = 85%) -->
+<div class="flex flex-col items-center h-full justify-end group">
+<div class="w-6 flex flex-col justify-end" style="height: 85%;">
+<div class="w-full bg-[#B26A00] h-[4px] rounded-t-[2px]"></div>
+<div class="w-full bg-primary flex-1"></div>
+</div>
+<span class="font-mono-tech text-[11px] text-[#8C8C94] mt-2">#1</span>
+</div>
+<!-- #2: 0 -->
+<div class="flex flex-col items-center h-full justify-end">
+<div class="w-6 h-[2px] bg-[#E4E2DC]"></div>
+<span class="font-mono-tech text-[11px] text-[#8C8C94] mt-2">#2</span>
+</div>
+<!-- #3: 0 -->
+<div class="flex flex-col items-center h-full justify-end">
+<div class="w-6 h-[2px] bg-[#E4E2DC]"></div>
+<span class="font-mono-tech text-[11px] text-[#8C8C94] mt-2">#3</span>
+</div>
+<!-- #4: 0 -->
+<div class="flex flex-col items-center h-full justify-end">
+<div class="w-6 h-[2px] bg-[#E4E2DC]"></div>
+<span class="font-mono-tech text-[11px] text-[#8C8C94] mt-2">#4</span>
+</div>
+<!-- #5: 66 errors + 2 warn -->
+<div class="flex flex-col items-center h-full justify-end">
+<div class="w-6 flex flex-col justify-end" style="height: 85%;">
+<div class="w-full bg-[#B26A00] h-[4px] rounded-t-[2px]"></div>
+<div class="w-full bg-primary flex-1"></div>
+</div>
+<span class="font-mono-tech text-[11px] text-[#8C8C94] mt-2">#5</span>
+</div>
+<!-- #6: 66 errors + 2 warn -->
+<div class="flex flex-col items-center h-full justify-end">
+<div class="w-6 flex flex-col justify-end" style="height: 85%;">
+<div class="w-full bg-[#B26A00] h-[4px] rounded-t-[2px]"></div>
+<div class="w-full bg-primary flex-1"></div>
+</div>
+<span class="font-mono-tech text-[11px] text-[#8C8C94] mt-2">#6</span>
+</div>
+<!-- #7: 66 errors + 2 warn -->
+<div class="flex flex-col items-center h-full justify-end">
+<div class="w-6 flex flex-col justify-end" style="height: 85%;">
+<div class="w-full bg-[#B26A00] h-[4px] rounded-t-[2px]"></div>
+<div class="w-full bg-primary flex-1"></div>
+</div>
+<span class="font-mono-tech text-[11px] text-[#8C8C94] mt-2">#7</span>
+</div>
+<!-- #8: 66 errors + 2 warn + Dark Tooltip Chip -->
+<div class="relative flex flex-col items-center h-full justify-end">
+<div class="absolute -top-3 right-0 bg-[#17171A] text-white font-mono-tech text-[10px] px-2 py-1 rounded-[4px] whitespace-nowrap z-20">
+                    scan #8 · 66 errors · 2 warnings
+                  </div>
+<div class="w-6 flex flex-col justify-end" style="height: 85%;">
+<div class="w-full bg-[#B26A00] h-[4px] rounded-t-[2px]"></div>
+<div class="w-full bg-primary flex-1"></div>
+</div>
+<span class="font-mono-tech text-[11px] font-semibold text-[#17171A] mt-2">#8</span>
+</div>
+</div>
+</div>
+</section>
+<!-- 3. Panel: Events received per scan (4 small multiple cards) -->
+<section class="bg-white hairline-border rounded-[6px] p-5">
+<div class="flex items-center justify-between mb-3.5">
+<h2 class="text-[15px] font-semibold text-[#17171A] tracking-[-0.01em]">Events received per scan</h2>
+<span class="font-mono-tech text-[11px] text-[#8C8C94]">LAST 8 SCANS</span>
+</div>
+<div class="grid grid-cols-4 gap-3">
+<!-- GA4 -->
+<div class="bg-[#F7F6F2] hairline-border rounded-[6px] p-3">
+<div class="flex items-center justify-between mb-2">
+<span class="text-[12px] font-medium text-[#5E5E66]">GA4</span>
+<span class="font-mono-tech text-[11px] text-[#23824F]">+6</span>
+</div>
+<div class="flex items-end justify-between gap-2">
+<span class="font-mono-tech text-[20px] font-semibold text-[#17171A] leading-none">41</span>
+<svg class="w-16 h-6 overflow-visible" fill="none" viewbox="0 0 64 24">
+<polyline points="2,18 11,16 20,16 29,16 38,10 47,10 56,10 62,8" stroke="#17171A" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></polyline>
+</svg>
+</div>
+</div>
+<!-- Meta Pixel -->
+<div class="bg-[#F7F6F2] hairline-border rounded-[6px] p-3">
+<div class="flex items-center justify-between mb-2">
+<span class="text-[12px] font-medium text-[#5E5E66]">Meta Pixel</span>
+<span class="font-mono-tech text-[11px] text-primary">+9</span>
+</div>
+<div class="flex items-end justify-between gap-2">
+<span class="font-mono-tech text-[20px] font-semibold text-[#17171A] leading-none">29</span>
+<svg class="w-16 h-6 overflow-visible" fill="none" viewbox="0 0 64 24">
+<polyline points="2,16 11,16 20,16 29,16 38,7 47,7 56,7 62,7" stroke="#C8321F" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></polyline>
+</svg>
+</div>
+</div>
+<!-- TikTok -->
+<div class="bg-[#F7F6F2] hairline-border rounded-[6px] p-3">
+<div class="flex items-center justify-between mb-2">
+<span class="text-[12px] font-medium text-[#5E5E66]">TikTok</span>
+<span class="font-mono-tech text-[11px] text-[#8C8C94]">0</span>
+</div>
+<div class="flex items-end justify-between gap-2">
+<span class="font-mono-tech text-[20px] font-semibold text-[#17171A] leading-none">14</span>
+<svg class="w-16 h-6 overflow-visible" fill="none" viewbox="0 0 64 24">
+<polyline points="2,12 11,12 20,12 29,12 38,12 47,12 56,12 62,12" stroke="#5E5E66" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></polyline>
+</svg>
+</div>
+</div>
+<!-- Google Ads -->
+<div class="bg-[#F7F6F2] hairline-border rounded-[6px] p-3">
+<div class="flex items-center justify-between mb-2">
+<span class="text-[12px] font-medium text-[#5E5E66]">Google Ads</span>
+<span class="font-mono-tech text-[11px] text-[#23824F]">+3</span>
+</div>
+<div class="flex items-end justify-between gap-2">
+<span class="font-mono-tech text-[20px] font-semibold text-[#17171A] leading-none">8</span>
+<svg class="w-16 h-6 overflow-visible" fill="none" viewbox="0 0 64 24">
+<polyline points="2,18 11,18 20,18 29,18 38,10 47,10 56,10 62,10" stroke="#17171A" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></polyline>
+</svg>
+</div>
+</div>
+</div>
+</section>
+<!-- 4. Panel: Scan history -->
+<section class="bg-white hairline-border rounded-[6px] overflow-hidden">
+<div class="px-5 py-4 flex items-center justify-between border-b border-[#E4E2DC]">
+<h2 class="text-[15px] font-semibold text-[#17171A] tracking-[-0.01em]">Scan history</h2>
+<a class="font-mono-tech text-[11px] text-[#2443D6] hover:underline" href="#">View all 8 →</a>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-[#E4E2DC] bg-[#F7F6F2]">
+<th class="py-2.5 pl-5 pr-3 font-mono-tech text-[11px] font-medium uppercase tracking-[0.08em] text-[#8C8C94]">SCAN</th>
+<th class="py-2.5 px-3 font-mono-tech text-[11px] font-medium uppercase tracking-[0.08em] text-[#8C8C94]">GATE</th>
+<th class="py-2.5 px-3 font-mono-tech text-[11px] font-medium uppercase tracking-[0.08em] text-[#8C8C94]">TRIGGER</th>
+<th class="py-2.5 px-3 font-mono-tech text-[11px] font-medium uppercase tracking-[0.08em] text-[#8C8C94] text-right">ERRORS</th>
+<th class="py-2.5 px-3 font-mono-tech text-[11px] font-medium uppercase tracking-[0.08em] text-[#8C8C94] text-right">WARN</th>
+<th class="py-2.5 px-3 font-mono-tech text-[11px] font-medium uppercase tracking-[0.08em] text-[#8C8C94] text-right">HITS</th>
+<th class="py-2.5 px-3 font-mono-tech text-[11px] font-medium uppercase tracking-[0.08em] text-[#8C8C94] text-right">STARTED</th>
+<th class="py-2.5 pl-3 pr-5 font-mono-tech text-[11px] font-medium uppercase tracking-[0.08em] text-[#8C8C94] text-right">DURATION</th>
+</tr>
+</thead>
+<tbody class="font-mono-tech text-[12px]">
+<tr class="dashed-border-b hover:bg-[#F7F6F2] transition-colors">
+<td class="py-2.5 pl-5 pr-3 font-semibold text-[#17171A]">#8</td>
+<td class="py-2.5 px-3">
+<span class="inline-block px-1.5 py-0.5 rounded-[4px] border border-primary/40 bg-[#FBEDEA] text-primary text-[10px] font-semibold uppercase">BLOCKED</span>
+</td>
+<td class="py-2.5 px-3 text-[#5E5E66]">schedule</td>
+<td class="py-2.5 px-3 text-right font-semibold text-primary">66</td>
+<td class="py-2.5 px-3 text-right text-[#B26A00]">2</td>
+<td class="py-2.5 px-3 text-right text-[#17171A]">92</td>
+<td class="py-2.5 px-3 text-right text-[#5E5E66]">09:58</td>
+<td class="py-2.5 pl-3 pr-5 text-right text-[#5E5E66]">20s</td>
+</tr>
+<tr class="dashed-border-b hover:bg-[#F7F6F2] transition-colors">
+<td class="py-2.5 pl-5 pr-3 font-semibold text-[#17171A]">#6</td>
+<td class="py-2.5 px-3">
+<span class="inline-block px-1.5 py-0.5 rounded-[4px] border border-primary/40 bg-[#FBEDEA] text-primary text-[10px] font-semibold uppercase">BLOCKED</span>
+</td>
+<td class="py-2.5 px-3 text-[#5E5E66]">manual</td>
+<td class="py-2.5 px-3 text-right font-semibold text-primary">66</td>
+<td class="py-2.5 px-3 text-right text-[#B26A00]">2</td>
+<td class="py-2.5 px-3 text-right text-[#17171A]">92</td>
+<td class="py-2.5 px-3 text-right text-[#5E5E66]">09:45</td>
+<td class="py-2.5 pl-3 pr-5 text-right text-[#5E5E66]">19s</td>
+</tr>
+<tr class="dashed-border-b hover:bg-[#F7F6F2] transition-colors">
+<td class="py-2.5 pl-5 pr-3 font-semibold text-[#17171A]">#5</td>
+<td class="py-2.5 px-3">
+<span class="inline-block px-1.5 py-0.5 rounded-[4px] border border-primary/40 bg-[#FBEDEA] text-primary text-[10px] font-semibold uppercase">BLOCKED</span>
+</td>
+<td class="py-2.5 px-3 text-[#5E5E66]">manual</td>
+<td class="py-2.5 px-3 text-right font-semibold text-primary">66</td>
+<td class="py-2.5 px-3 text-right text-[#B26A00]">2</td>
+<td class="py-2.5 px-3 text-right text-[#17171A]">92</td>
+<td class="py-2.5 px-3 text-right text-[#5E5E66]">09:41</td>
+<td class="py-2.5 pl-3 pr-5 text-right text-[#5E5E66]">19s</td>
+</tr>
+<tr class="dashed-border-b hover:bg-[#F7F6F2] transition-colors">
+<td class="py-2.5 pl-5 pr-3 font-semibold text-[#17171A]">#4</td>
+<td class="py-2.5 px-3">
+<span class="inline-block px-1.5 py-0.5 rounded-[4px] border border-[#23824F]/40 bg-[#23824F]/10 text-[#23824F] text-[10px] font-semibold uppercase">PASSED</span>
+</td>
+<td class="py-2.5 px-3 text-[#5E5E66]">deploy v1.4.2</td>
+<td class="py-2.5 px-3 text-right text-[#8C8C94]">0</td>
+<td class="py-2.5 px-3 text-right text-[#8C8C94]">0</td>
+<td class="py-2.5 px-3 text-right text-[#17171A]">74</td>
+<td class="py-2.5 px-3 text-right text-[#5E5E66]">09:36</td>
+<td class="py-2.5 pl-3 pr-5 text-right text-[#5E5E66]">19s</td>
+</tr>
+<tr class="hover:bg-[#F7F6F2] transition-colors">
+<td class="py-2.5 pl-5 pr-3 font-semibold text-[#17171A]">#3</td>
+<td class="py-2.5 px-3">
+<span class="inline-block px-1.5 py-0.5 rounded-[4px] border border-[#23824F]/40 bg-[#23824F]/10 text-[#23824F] text-[10px] font-semibold uppercase">PASSED</span>
+</td>
+<td class="py-2.5 px-3 text-[#5E5E66]">manual</td>
+<td class="py-2.5 px-3 text-right text-[#8C8C94]">0</td>
+<td class="py-2.5 px-3 text-right text-[#8C8C94]">0</td>
+<td class="py-2.5 px-3 text-right text-[#17171A]">74</td>
+<td class="py-2.5 px-3 text-right text-[#5E5E66]">09:30</td>
+<td class="py-2.5 pl-3 pr-5 text-right text-[#5E5E66]">18s</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+<!-- Right Column (320px) -->
+<aside class="w-[320px] shrink-0 flex flex-col gap-5">
+<!-- 1. Panel: Journeys -->
+<section class="bg-white hairline-border rounded-[6px] p-5">
+<div class="flex items-center justify-between mb-3">
+<h2 class="text-[15px] font-semibold text-[#17171A] tracking-[-0.01em]">Journeys</h2>
+<span class="font-mono-tech text-[11px] text-[#8C8C94]">4 TOTAL</span>
+</div>
+<div class="flex flex-col">
+<div class="py-2.5 dashed-border-b flex items-center justify-between gap-2">
+<span class="text-[13px] text-[#17171A] truncate">Purchase · cookies accepted</span>
+<span class="font-mono-tech text-[12px] font-semibold text-primary shrink-0">16 errors</span>
+</div>
+<div class="py-2.5 dashed-border-b flex items-center justify-between gap-2">
+<span class="text-[13px] text-[#17171A] truncate">Browse · cookies rejected</span>
+<span class="font-mono-tech text-[12px] font-semibold text-primary shrink-0">16</span>
+</div>
+<div class="py-2.5 dashed-border-b flex items-center justify-between gap-2">
+<span class="text-[13px] text-[#17171A] truncate">Newsletter sign-up</span>
+<span class="font-mono-tech text-[12px] font-semibold text-[#B26A00] shrink-0">2 warn</span>
+</div>
+<div class="pt-2.5 flex items-center justify-between gap-2">
+<span class="text-[13px] text-[#17171A] truncate">Blog reading</span>
+<span class="font-mono-tech text-[12px] font-semibold text-[#23824F] shrink-0">clean</span>
+</div>
+</div>
+</section>
+<!-- 2. Panel: Details -->
+<section class="bg-white hairline-border rounded-[6px] p-5">
+<h2 class="text-[15px] font-semibold text-[#17171A] tracking-[-0.01em] mb-3">Details</h2>
+<dl class="flex flex-col text-[13px]">
+<div class="py-2 dashed-border-b flex items-center justify-between gap-2">
+<dt class="text-[#5E5E66]">Site</dt>
+<dd class="font-mono-tech text-[12px] text-[#17171A]">shop.example.com</dd>
+</div>
+<div class="py-2 dashed-border-b flex items-center justify-between gap-2">
+<dt class="text-[#5E5E66]">Devices</dt>
+<dd class="font-mono-tech text-[12px] text-[#17171A]">desktop-chrome, iphone</dd>
+</div>
+<div class="py-2 dashed-border-b flex items-center justify-between gap-2">
+<dt class="text-[#5E5E66]">Plan</dt>
+<dd class="font-mono-tech text-[12px] text-[#17171A]">tracking-plan.yaml · 18 events</dd>
+</div>
+<div class="py-2 dashed-border-b flex items-center justify-between gap-2">
+<dt class="text-[#5E5E66]">GTM container</dt>
+<dd class="font-mono-tech text-[12px] text-[#17171A]">GTM-DEMO123 · v41</dd>
+</div>
+<div class="pt-2 flex items-center justify-between gap-2">
+<dt class="text-[#5E5E66]">Created</dt>
+<dd class="font-mono-tech text-[12px] text-[#17171A]">Dec 23</dd>
+</div>
+</dl>
+</section>
+<!-- 3. Panel: Deploy hook -->
+<section class="bg-white hairline-border rounded-[6px] p-5">
+<h2 class="text-[15px] font-semibold text-[#17171A] tracking-[-0.01em] mb-3">Deploy hook</h2>
+<div class="flex items-center justify-between gap-2 bg-[#F7F6F2] hairline-border rounded-[6px] px-3 py-2 mb-2">
+<code class="font-mono-tech text-[12px] text-[#17171A] truncate">…/hooks/deploy/7974…a0f8</code>
+<button class="px-2.5 py-1 rounded-[4px] bg-white border border-[#E4E2DC] hover:border-[#17171A] font-mono-tech text-[11px] text-[#17171A] shrink-0 transition-colors" id="copy-hook-btn" onclick="copyHook()" type="button">
+                Copy
+              </button>
+</div>
+<p class="font-mono-tech text-[11px] text-[#8C8C94]">
+              POST from CI after each deploy
+            </p>
+</section>
+</aside>
+</div>
+</div>
+</main>
+<script>
+    function copyHook() {
+      const btn = document.getElementById('copy-hook-btn');
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText('https://api.tagproof.io/hooks/deploy/7974b2c1a0f8').catch(() => {});
+      }
+      btn.textContent = 'Copied';
+      setTimeout(() => {
+        btn.textContent = 'Copy';
+      }, 1500);
+    }
+  </script>
+</body></html>

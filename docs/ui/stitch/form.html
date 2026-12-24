@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>TagProof — New project</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Public+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#C8321F",
+            "background-light": "#f8f6f6",
+            "background-dark": "#201312",
+          },
+          fontFamily: {
+            "display": ["Public Sans"]
+          },
+          borderRadius: {"DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem"},
+        },
+      },
+    }
+  </script>
+<style>
+    :root {
+      --canvas: #F2F1EC;
+      --panel: #FFFFFF;
+      --sunken: #F7F6F2;
+      --ink: #17171A;
+      --ink-secondary: #5E5E66;
+      --ink-tertiary: #8C8C94;
+      --line-solid: #E4E2DC;
+      --line-dashed: #D9D6CE;
+      --signal-red: #C8321F;
+      --signal-red-tint: #FBEDEA;
+      --amber: #B26A00;
+      --green: #23824F;
+      --green-tint: #EAF5EF;
+      --accent-blue: #2443D6;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--canvas);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+
+    .hairline-border {
+      border: 1px solid var(--line-solid);
+    }
+
+    .dashed-sep {
+      border-top: 1px dashed var(--line-dashed);
+    }
+
+    .dashed-sep-r {
+      border-right: 1px dashed var(--line-dashed);
+    }
+
+    .dashed-sep-b {
+      border-bottom: 1px dashed var(--line-dashed);
+    }
+
+    /* Custom subtle scrollbars for code editors */
+    .code-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .code-scroll::-webkit-scrollbar-track {
+      background: var(--sunken);
+    }
+    .code-scroll::-webkit-scrollbar-thumb {
+      background: var(--line-dashed);
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex bg-[var(--canvas)] text-[var(--ink)]">
+<!-- Left 64px Icon Rail (SideNavBar) -->
+<aside class="fixed left-0 top-0 h-screen w-16 flex flex-col items-center justify-between py-4 z-40 bg-white border-r border-[var(--line-solid)]">
+<!-- Top Logo Mark -->
+<a class="flex flex-col items-center gap-1 group" href="#" title="TagProof Console">
+<div class="w-8 h-8 rounded bg-[var(--ink)] flex items-center justify-center text-white font-mono-tech text-xs font-bold tracking-tighter">
+        TP
+      </div>
+</a>
+<!-- Vertical Pipeline of Circle Stops -->
+<nav aria-label="Primary Navigation" class="relative flex flex-col items-center gap-5 my-auto">
+<!-- Vertical connecting pipeline line -->
+<div class="absolute top-3 bottom-3 w-px bg-[var(--line-solid)] -z-10"></div>
+<!-- PROJECTS (Active) -->
+<a class="flex flex-col items-center gap-1 group text-[var(--ink)] font-semibold transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-[var(--ink)] text-white flex items-center justify-center border border-[var(--ink)]">
+<span class="material-symbols-outlined text-[16px]">folder_open</span>
+</div>
+<span class="font-mono-tech text-[9px] uppercase tracking-widest">PROJECTS</span>
+</a>
+<!-- SCANS -->
+<a class="flex flex-col items-center gap-1 group text-[var(--ink-tertiary)] hover:text-[var(--ink)] transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-white text-[var(--ink-secondary)] group-hover:text-[var(--ink)] group-hover:border-[var(--ink)] flex items-center justify-center border border-[var(--line-solid)]">
+<span class="material-symbols-outlined text-[16px]">radar</span>
+</div>
+<span class="font-mono-tech text-[9px] uppercase tracking-widest">SCANS</span>
+</a>
+<!-- FINDINGS -->
+<a class="flex flex-col items-center gap-1 group text-[var(--ink-tertiary)] hover:text-[var(--ink)] transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-white text-[var(--ink-secondary)] group-hover:text-[var(--ink)] group-hover:border-[var(--ink)] flex items-center justify-center border border-[var(--line-solid)]">
+<span class="material-symbols-outlined text-[16px]">bug_report</span>
+</div>
+<span class="font-mono-tech text-[9px] uppercase tracking-widest">FINDINGS</span>
+</a>
+<!-- CRAWL -->
+<a class="flex flex-col items-center gap-1 group text-[var(--ink-tertiary)] hover:text-[var(--ink)] transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-white text-[var(--ink-secondary)] group-hover:text-[var(--ink)] group-hover:border-[var(--ink)] flex items-center justify-center border border-[var(--line-solid)]">
+<span class="material-symbols-outlined text-[16px]">travel_explore</span>
+</div>
+<span class="font-mono-tech text-[9px] uppercase tracking-widest">CRAWL</span>
+</a>
+<!-- GTM -->
+<a class="flex flex-col items-center gap-1 group text-[var(--ink-tertiary)] hover:text-[var(--ink)] transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-white text-[var(--ink-secondary)] group-hover:text-[var(--ink)] group-hover:border-[var(--ink)] flex items-center justify-center border border-[var(--line-solid)]">
+<span class="material-symbols-outlined text-[16px]">code</span>
+</div>
+<span class="font-mono-tech text-[9px] uppercase tracking-widest">GTM</span>
+</a>
+<!-- SETTINGS -->
+<a class="flex flex-col items-center gap-1 group text-[var(--ink-tertiary)] hover:text-[var(--ink)] transition-colors duration-150" href="#">
+<div class="w-8 h-8 rounded-full bg-white text-[var(--ink-secondary)] group-hover:text-[var(--ink)] group-hover:border-[var(--ink)] flex items-center justify-center border border-[var(--line-solid)]">
+<span class="material-symbols-outlined text-[16px]">settings</span>
+</div>
+<span class="font-mono-tech text-[9px] uppercase tracking-widest">SETTINGS</span>
+</a>
+</nav>
+<!-- Operator Avatar -->
+<div class="flex flex-col items-center">
+<div class="w-8 h-8 rounded-full bg-[var(--sunken)] border border-[var(--line-solid)] flex items-center justify-center font-mono-tech text-[11px] font-semibold text-[var(--ink)]" title="Operator avatar">
+        OP
+      </div>
+</div>
+</aside>
+<!-- Main Content Area -->
+<div class="flex-1 pl-16 min-w-0">
+<div class="max-w-[1320px] mx-auto px-8 py-6">
+<!-- Top Header inside content -->
+<header class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 dashed-sep-b">
+<div>
+<div class="font-mono-tech text-[11px] uppercase tracking-[0.12em] text-[var(--ink-tertiary)] mb-1.5">
+            PROJECTS / NEW PROJECT
+          </div>
+<h1 class="text-[22px] font-semibold tracking-[-0.01em] text-[var(--ink)] leading-tight">
+            New project
+          </h1>
+<p class="font-mono-tech text-[12px] text-[var(--ink-secondary)] mt-1">
+            a project = one site + journeys + tracking plan · one per environment
+          </p>
+</div>
+<!-- Right side: Mini Stepper -->
+<div class="flex items-center gap-2 font-mono-tech text-[11px] uppercase tracking-[0.06em] bg-white px-3.5 py-2 rounded-[6px] hairline-border">
+<!-- Step 1: Done -->
+<div class="flex items-center gap-1.5 text-[var(--green)]">
+<span class="w-4 h-4 rounded-full bg-[var(--green-tint)] border border-[var(--green)] flex items-center justify-center text-[10px] font-bold">✓</span>
+<span>1 SITE</span>
+</div>
+<span class="text-[var(--ink-tertiary)]">—</span>
+<!-- Step 2: Active -->
+<div class="flex items-center gap-1.5 text-[var(--ink)] font-semibold">
+<span class="w-4 h-4 rounded-full bg-[var(--ink)] text-white flex items-center justify-center text-[10px]">2</span>
+<span>2 JOURNEYS</span>
+</div>
+<span class="text-[var(--ink-tertiary)]">—</span>
+<!-- Step 3: Pending -->
+<div class="flex items-center gap-1.5 text-[var(--ink-tertiary)]">
+<span class="w-4 h-4 rounded-full border border-[var(--line-solid)] flex items-center justify-center text-[10px]">3</span>
+<span>3 PLAN</span>
+</div>
+<span class="text-[var(--ink-tertiary)]">—</span>
+<!-- Step 4: Pending -->
+<div class="flex items-center gap-1.5 text-[var(--ink-tertiary)]">
+<span class="w-4 h-4 rounded-full border border-[var(--line-solid)] flex items-center justify-center text-[10px]">4</span>
+<span>4 SCHEDULE</span>
+</div>
+</div>
+</header>
+<!-- Main 2-Column Layout -->
+<div class="mt-6 flex flex-col lg:flex-row items-start gap-6">
+<!-- Left Column (260px sticky) -->
+<aside class="w-full lg:w-[260px] shrink-0 lg:sticky lg:top-6 space-y-3">
+<div class="bg-white rounded-[6px] hairline-border overflow-hidden">
+<div class="px-4 py-3 dashed-sep-b flex items-center justify-between">
+<h2 class="text-[14px] font-semibold text-[var(--ink)]">Checks</h2>
+<span class="font-mono-tech text-[11px] text-primary bg-[var(--signal-red-tint)] px-1.5 py-0.5 rounded-[4px]">1 ERROR</span>
+</div>
+<div class="divide-y divide-dashed divide-[var(--line-dashed)] font-mono-tech text-[12px]">
+<!-- Check 1 -->
+<div class="px-4 py-2.5 flex items-center justify-between text-[var(--ink-secondary)]">
+<span>site url · ok</span>
+<span class="text-[var(--green)] font-semibold">✓</span>
+</div>
+<!-- Check 2 -->
+<div class="px-4 py-2.5 flex items-center justify-between text-[var(--ink-secondary)]">
+<span>journeys.yaml · 4 journeys · ok</span>
+<span class="text-[var(--green)] font-semibold">✓</span>
+</div>
+<!-- Check 3 (Red-tinted row) -->
+<div class="px-4 py-2.5 flex items-center justify-between bg-[var(--signal-red-tint)] text-primary border-l-[3px] border-l-primary">
+<span>tracking-plan.yaml · line 14</span>
+<span class="font-semibold">✗</span>
+</div>
+<!-- Check 4 -->
+<div class="px-4 py-2.5 flex items-center justify-between text-[var(--ink-secondary)]">
+<span>schedule · every hour</span>
+<span class="text-[var(--green)] font-semibold">✓</span>
+</div>
+</div>
+</div>
+<!-- Actions below panel -->
+<div class="space-y-2 pt-1">
+<button class="w-full py-2.5 px-4 rounded-[6px] bg-[var(--ink)] text-white font-medium text-[13px] opacity-40 cursor-not-allowed flex items-center justify-center gap-2" disabled="" type="button">
+              Create project
+            </button>
+<button class="w-full py-2 px-4 rounded-[6px] bg-white text-[var(--ink-secondary)] hover:text-[var(--ink)] hairline-border font-medium text-[13px] transition-colors" type="button">
+              Cancel
+            </button>
+<p class="font-mono-tech text-[11px] text-[var(--ink-tertiary)] text-center pt-1">
+              fix 1 plan error to enable
+            </p>
+</div>
+</aside>
+<!-- Center Column -->
+<main class="flex-1 min-w-0 space-y-5 w-full">
+<!-- Section 1 · Site -->
+<section class="bg-white rounded-[6px] hairline-border p-5">
+<div class="pb-3 mb-4 dashed-sep-b flex items-center justify-between">
+<h2 class="text-[15px] font-semibold text-[var(--ink)]">1 · Site</h2>
+<span class="font-mono-tech text-[11px] text-[var(--green)] uppercase">READY</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<!-- Project name -->
+<div>
+<label class="block font-mono-tech text-[11px] uppercase tracking-[0.08em] text-[var(--ink-tertiary)] mb-1.5">
+                  Project name
+                </label>
+<input class="w-full rounded-[6px] border-[var(--line-solid)] bg-white text-[14px] text-[var(--ink)] px-3 py-2 focus:border-[var(--accent-blue)] focus:ring-0" type="text" value="Demo shop · production"/>
+</div>
+<!-- Site URL -->
+<div>
+<label class="block font-mono-tech text-[11px] uppercase tracking-[0.08em] text-[var(--ink-tertiary)] mb-1.5">
+                  Site URL
+                </label>
+<input class="w-full rounded-[6px] border-[var(--line-solid)] bg-white font-mono-tech text-[13px] text-[var(--ink)] px-3 py-2 focus:border-[var(--accent-blue)] focus:ring-0" type="url" value="https://shop.example.com"/>
+<p class="font-mono-tech text-[11px] text-[var(--ink-tertiary)] mt-1">
+                  overrides base_url in journeys.yaml
+                </p>
+</div>
+</div>
+<!-- Devices -->
+<div class="mt-4 pt-4 dashed-sep">
+<label class="block font-mono-tech text-[11px] uppercase tracking-[0.08em] text-[var(--ink-tertiary)] mb-2">
+                Devices
+              </label>
+<div class="flex flex-wrap gap-2" id="device-chips">
+<button class="device-chip px-2.5 py-1.5 rounded-[4px] font-mono-tech text-[11px] uppercase border border-[var(--ink)] bg-[var(--ink)] text-white transition-colors" data-active="true" type="button">
+                  DESKTOP-CHROME
+                </button>
+<button class="device-chip px-2.5 py-1.5 rounded-[4px] font-mono-tech text-[11px] uppercase border border-[var(--line-solid)] bg-white text-[var(--ink-secondary)] hover:border-[var(--ink)] transition-colors" data-active="false" type="button">
+                  DESKTOP-SAFARI
+                </button>
+<button class="device-chip px-2.5 py-1.5 rounded-[4px] font-mono-tech text-[11px] uppercase border border-[var(--line-solid)] bg-white text-[var(--ink-secondary)] hover:border-[var(--ink)] transition-colors" data-active="false" type="button">
+                  DESKTOP-FIREFOX
+                </button>
+<button class="device-chip px-2.5 py-1.5 rounded-[4px] font-mono-tech text-[11px] uppercase border border-[var(--ink)] bg-[var(--ink)] text-white transition-colors" data-active="true" type="button">
+                  IPHONE
+                </button>
+<button class="device-chip px-2.5 py-1.5 rounded-[4px] font-mono-tech text-[11px] uppercase border border-[var(--line-solid)] bg-white text-[var(--ink-secondary)] hover:border-[var(--ink)] transition-colors" data-active="false" type="button">
+                  ANDROID
+                </button>
+<button class="device-chip px-2.5 py-1.5 rounded-[4px] font-mono-tech text-[11px] uppercase border border-[var(--line-solid)] bg-white text-[var(--ink-secondary)] hover:border-[var(--ink)] transition-colors" data-active="false" type="button">
+                  IPAD
+                </button>
+</div>
+</div>
+</section>
+<!-- Section 2 · Journeys -->
+<section class="bg-white rounded-[6px] hairline-border p-5">
+<div class="pb-3 mb-4 dashed-sep-b flex items-center justify-between">
+<h2 class="text-[15px] font-semibold text-[var(--ink)]">2 · Journeys</h2>
+<span class="font-mono-tech text-[11px] text-[var(--green)] uppercase">4 JOURNEYS DETECTED</span>
+</div>
+<!-- Editor + Slim Outline -->
+<div class="rounded-[6px] hairline-border overflow-hidden flex flex-col md:flex-row">
+<!-- Left: Code Editor -->
+<div class="flex-1 min-w-0 bg-[var(--sunken)]">
+<!-- Editor Top Bar -->
+<div class="bg-white px-3 py-2 dashed-sep-b flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-mono-tech text-[12px] font-medium text-[var(--ink)] bg-[var(--sunken)] px-2 py-0.5 rounded-[4px] border border-[var(--line-solid)]">
+                      journeys.yaml
+                    </span>
+</div>
+<div class="flex items-center gap-2">
+<button class="font-mono-tech text-[11px] px-2.5 py-1 rounded-[4px] border border-[var(--line-solid)] bg-white text-[var(--ink-secondary)] hover:text-[var(--ink)]" type="button">
+                      Insert starter
+                    </button>
+<button class="font-mono-tech text-[11px] px-2.5 py-1 rounded-[4px] border border-[var(--line-solid)] bg-white text-[var(--ink-secondary)] hover:text-[var(--ink)]" type="button">
+                      Upload
+                    </button>
+</div>
+</div>
+<!-- Code Content -->
+<div class="p-3 font-mono-tech text-[12px] leading-[1.6] overflow-x-auto code-scroll">
+<div class="flex">
+<div class="select-none pr-4 text-right text-[var(--ink-tertiary)] w-8 shrink-0">
+<div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>10</div><div>11</div>
+</div>
+<pre class="text-[var(--ink)] m-0"><code>base_url: https://shop.example.com
+devices: [desktop-chrome, iphone]
+journeys:
+  - name: Purchase with cookies accepted
+    steps:
+      - name: Open home page
+        goto: /
+        expect: [ga4.page_view, meta.PageView]
+      - name: Accept cookies
+        click: "#accept-cookies"
+  - name: Browse with cookies rejected</code></pre>
+</div>
+</div>
+</div>
+<!-- Right: Slim Outline -->
+<div class="w-full md:w-[230px] shrink-0 bg-white border-t md:border-t-0 md:border-l border-[var(--line-solid)] p-3">
+<div class="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[var(--ink-tertiary)] mb-2.5">
+                  DETECTED JOURNEYS
+                </div>
+<ul class="space-y-2 font-mono-tech text-[11px]">
+<li class="flex items-start justify-between gap-2 pb-2 dashed-sep-b">
+<span class="text-[var(--ink)] leading-snug">Purchase with cookies accepted</span>
+<span class="text-[var(--ink-tertiary)] shrink-0">6 steps</span>
+</li>
+<li class="flex items-start justify-between gap-2 pb-2 dashed-sep-b">
+<span class="text-[var(--ink)] leading-snug">Browse with cookies rejected</span>
+<span class="text-[var(--ink-tertiary)] shrink-0">3 steps</span>
+</li>
+<li class="flex items-start justify-between gap-2 pb-2 dashed-sep-b">
+<span class="text-[var(--ink)] leading-snug">Cart abandonment</span>
+<span class="text-[var(--ink-tertiary)] shrink-0">4 steps</span>
+</li>
+<li class="flex items-start justify-between gap-2">
+<span class="text-[var(--ink)] leading-snug">Search &amp; filter</span>
+<span class="text-[var(--ink-tertiary)] shrink-0">3 steps</span>
+</li>
+</ul>
+</div>
+</div>
+</section>
+<!-- Section 3 · Tracking plan -->
+<section class="bg-white rounded-[6px] hairline-border p-5">
+<div class="pb-3 mb-4 dashed-sep-b flex items-center justify-between">
+<h2 class="text-[15px] font-semibold text-[var(--ink)]">3 · Tracking plan</h2>
+<span class="font-mono-tech text-[11px] text-primary uppercase">1 SCHEMA ERROR</span>
+</div>
+<div class="rounded-[6px] hairline-border overflow-hidden bg-[var(--sunken)]">
+<!-- Editor Top Bar -->
+<div class="bg-white px-3 py-2 dashed-sep-b flex items-center justify-between">
+<span class="font-mono-tech text-[12px] font-medium text-[var(--ink)] bg-[var(--sunken)] px-2 py-0.5 rounded-[4px] border border-[var(--line-solid)]">
+                  tracking-plan.yaml
+                </span>
+<span class="font-mono-tech text-[11px] text-[var(--ink-tertiary)]">
+                  UTF-8 · YAML
+                </span>
+</div>
+<!-- Code Content with Line 14 Error -->
+<div class="py-3 font-mono-tech text-[12px] leading-[1.6] overflow-x-auto code-scroll">
+<div class="px-3 flex">
+<span class="select-none pr-4 text-right text-[var(--ink-tertiary)] w-8 shrink-0">10</span>
+<span class="text-[var(--ink)]">  - event: purchase</span>
+</div>
+<div class="px-3 flex">
+<span class="select-none pr-4 text-right text-[var(--ink-tertiary)] w-8 shrink-0">11</span>
+<span class="text-[var(--ink)]">    vendors: [ga4, meta, tiktok]</span>
+</div>
+<div class="px-3 flex">
+<span class="select-none pr-4 text-right text-[var(--ink-tertiary)] w-8 shrink-0">12</span>
+<span class="text-[var(--ink)]">    params:</span>
+</div>
+<div class="px-3 flex">
+<span class="select-none pr-4 text-right text-[var(--ink-tertiary)] w-8 shrink-0">13</span>
+<span class="text-[var(--ink)]">      currency: { type: string, required: true }</span>
+</div>
+<!-- Line 14 highlighted red -->
+<div class="px-3 flex bg-[var(--signal-red-tint)] border-l-[3px] border-l-primary">
+<span class="select-none pr-4 text-right text-primary font-semibold w-8 shrink-0">14</span>
+<span class="text-primary font-medium">      value: { type: numbr, required: true }</span>
+</div>
+<!-- Inline red mono error under line 14 -->
+<div class="px-3 py-1.5 bg-[var(--signal-red-tint)] border-l-[3px] border-l-primary border-t border-b border-[var(--line-dashed)] text-primary text-[11px] pl-11">
+                  line 14 · events[2].params.value: unknown type 'numbr' — use number, string, boolean, array
+                </div>
+<div class="px-3 flex">
+<span class="select-none pr-4 text-right text-[var(--ink-tertiary)] w-8 shrink-0">15</span>
+<span class="text-[var(--ink)]">      transaction_id: { type: string, required: true }</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 4 · Schedule & alerts -->
+<section class="bg-white rounded-[6px] hairline-border p-5">
+<div class="pb-3 mb-4 dashed-sep-b flex items-center justify-between">
+<h2 class="text-[15px] font-semibold text-[var(--ink)]">4 · Schedule &amp; alerts</h2>
+<span class="font-mono-tech text-[11px] text-[var(--green)] uppercase">CONFIGURED</span>
+</div>
+<!-- Segmented control -->
+<div>
+<label class="block font-mono-tech text-[11px] uppercase tracking-[0.08em] text-[var(--ink-tertiary)] mb-2">
+                Run frequency
+              </label>
+<div class="inline-flex rounded-[6px] hairline-border bg-[var(--sunken)] p-0.5" id="schedule-segmented">
+<button class="seg-btn px-3 py-1.5 rounded-[4px] text-[12px] font-medium bg-[var(--ink)] text-white transition-colors" data-active="true" type="button">
+                  Every hour
+                </button>
+<button class="seg-btn px-3 py-1.5 rounded-[4px] text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-colors" data-active="false" type="button">
+                  Every day 06:00
+                </button>
+<button class="seg-btn px-3 py-1.5 rounded-[4px] text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-colors" data-active="false" type="button">
+                  After deploys only
+                </button>
+<button class="seg-btn px-3 py-1.5 rounded-[4px] text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-colors" data-active="false" type="button">
+                  Cron
+                </button>
+</div>
+<p class="font-mono-tech text-[11px] text-[var(--ink-secondary)] mt-2">
+                next runs: 10:00 · 11:00 · 12:00
+              </p>
+</div>
+<!-- Slack webhook & Deploy hook -->
+<div class="mt-4 pt-4 dashed-sep grid grid-cols-1 md:grid-cols-2 gap-4">
+<div>
+<label class="block font-mono-tech text-[11px] uppercase tracking-[0.08em] text-[var(--ink-tertiary)] mb-1.5">
+                  Slack webhook
+                </label>
+<input class="w-full rounded-[6px] border-[var(--line-solid)] bg-white font-mono-tech text-[12px] text-[var(--ink)] px-3 py-2 focus:border-[var(--accent-blue)] focus:ring-0" placeholder="https://hooks.slack.com/services/T000/B000/XXXX" type="url"/>
+</div>
+<div>
+<label class="block font-mono-tech text-[11px] uppercase tracking-[0.08em] text-[var(--ink-tertiary)] mb-1.5">
+                  Deploy hook
+                </label>
+<div class="flex items-center gap-2">
+<input class="w-full rounded-[6px] border-[var(--line-solid)] bg-[var(--sunken)] font-mono-tech text-[12px] text-[var(--ink-secondary)] px-3 py-2 focus:ring-0" id="deploy-hook-input" readonly="" type="text" value="https://api.tagproof.dev/hooks/prj_9f2a1c"/>
+<button class="shrink-0 px-3 py-2 rounded-[6px] hairline-border bg-white font-mono-tech text-[11px] text-[var(--ink)] hover:bg-[var(--sunken)] transition-colors" id="copy-hook-btn" type="button">
+                    Copy
+                  </button>
+</div>
+</div>
+</div>
+</section>
+</main>
+</div>
+</div>
+</div>
+<script>
+    // Interactive device chips
+    document.querySelectorAll('.device-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const isActive = btn.getAttribute('data-active') === 'true';
+        btn.setAttribute('data-active', String(!isActive));
+        if (!isActive) {
+          btn.classList.remove('bg-white', 'text-[var(--ink-secondary)]', 'border-[var(--line-solid)]');
+          btn.classList.add('bg-[var(--ink)]', 'text-white', 'border-[var(--ink)]');
+        } else {
+          btn.classList.remove('bg-[var(--ink)]', 'text-white', 'border-[var(--ink)]');
+          btn.classList.add('bg-white', 'text-[var(--ink-secondary)]', 'border-[var(--line-solid)]');
+        }
+      });
+    });
+
+    // Interactive segmented control
+    document.querySelectorAll('.seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.seg-btn').forEach(b => {
+          b.setAttribute('data-active', 'false');
+          b.classList.remove('bg-[var(--ink)]', 'text-white');
+          b.classList.add('text-[var(--ink-secondary)]');
+        });
+        btn.setAttribute('data-active', 'true');
+        btn.classList.remove('text-[var(--ink-secondary)]');
+        btn.classList.add('bg-[var(--ink)]', 'text-white');
+      });
+    });
+
+    // Copy deploy hook button
+    const copyBtn = document.getElementById('copy-hook-btn');
+    const hookInput = document.getElementById('deploy-hook-input');
+    if (copyBtn && hookInput) {
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard?.writeText(hookInput.value);
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyBtn.textContent = 'Copy';
+        }, 1500);
+      });
+    }
+  </script>
+</body></html>

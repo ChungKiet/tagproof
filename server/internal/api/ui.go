@@ -2,14 +2,13 @@ package api
 
 import (
 	"cmp"
-	"context"
 	"embed"
-	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,7 +18,7 @@ import (
 	"tagproof/server/internal/store"
 )
 
-//go:embed web/templates/*.html web/static/*
+//go:embed web/templates/*.html web/static
 var webFS embed.FS
 
 var staticFS, _ = fs.Sub(webFS, "web/static")
@@ -30,8 +29,9 @@ var ruleLabels = map[string]string{
 	"step_failed": "Journey step failed", "missing_event": "Event not sent", "duplicate_event": "Event sent twice",
 	"unexpected_event": "Event sent when it should not", "duplicate_transaction": "Order counted more than once",
 	"missing_param": "Missing parameter", "wrong_type": "Wrong parameter type", "invalid_value": "Invalid value",
-	"missing_items": "Missing items", "item_field": "Item field problem", "value_mismatch": "Value differs from the page",
-	"inconsistent": "Tools disagree", "missing_event_id": "No deduplication id", "pii_leak": "Personal data sent",
+	"missing_items": "Missing items", "item_field": "Item field problem", "item_missing_field": "Item field missing",
+	"value_mismatch": "Value differs from the page", "cross_tool_mismatch": "Tools disagree", "inconsistent": "Tools disagree",
+	"missing_event_id": "No deduplication id", "pii_leak": "Personal data sent",
 	"consent_violation": "Ignores cookie consent", "consent_not_updated": "Consent not updated", "unplanned_event": "Not in tracking plan",
 	"never_observed": "Never observed", "gtm_tag_not_sent": "GTM tag fired, no request", "hit_outside_gtm": "Sent outside GTM",
 }
@@ -43,12 +43,45 @@ func ruleLabel(rule string) string {
 	return strings.ReplaceAll(rule, "_", " ")
 }
 
-var statusLabels = map[string]string{
-	store.StatusQueued: "Queued", store.StatusRunning: "Running", store.StatusPassed: "Passing",
-	store.StatusFailed: "Failing", store.StatusError: "Could not run",
+var triggerLabels = map[string]string{"manual": "manual", "schedule": "scheduled", "deploy": "deploy", "api": "api"}
+
+func triggerText(sc store.Scan) string {
+	t := cmp.Or(triggerLabels[sc.Trigger], sc.Trigger)
+	if sc.TriggerRef != "" {
+		t += " " + sc.TriggerRef
+	}
+	return t
 }
 
-var triggerLabels = map[string]string{"manual": "Started manually", "schedule": "Scheduled", "deploy": "After deploy", "api": "Started via API"}
+// vendorOrder is the column order of the problem matrix and the event charts.
+var vendorOrder = []string{"ga4", "meta", "tiktok", "gads", "datalayer"}
+
+var vendorLabels = map[string]string{"ga4": "GA4", "meta": "Meta Pixel", "tiktok": "TikTok", "gads": "Google Ads", "datalayer": "dataLayer", "other": "Other"}
+
+func vendorLabel(k string) string { return cmp.Or(vendorLabels[k], k) }
+
+// vendorsOf says which tools a finding is about: from the fingerprint subject ("ga4.purchase",
+// "ga4.purchase+meta.Purchase", "ga4"), else from the start of the message.
+func vendorsOf(f diff.Finding) []string {
+	var out []string
+	if parts := strings.Split(f.Fingerprint, "|"); len(parts) >= 4 {
+		for _, piece := range strings.Split(parts[3], "+") {
+			k, _, _ := strings.Cut(piece, ".")
+			if _, ok := vendorLabels[k]; ok && !slices.Contains(out, k) {
+				out = append(out, k)
+			}
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	for k, prefix := range map[string]string{"ga4": "GA4", "meta": "Meta", "tiktok": "TikTok", "gads": "Google Ads"} {
+		if strings.HasPrefix(f.Message, prefix) {
+			return []string{k}
+		}
+	}
+	return []string{"other"}
+}
 
 type option struct {
 	Value, Label string
@@ -63,21 +96,41 @@ var deviceOptions = []option{
 }
 
 var schedulePresets = []option{
-	{Value: "", Label: "Never (manual and deploy only)"}, {Value: "@hourly", Label: "Every hour"},
-	{Value: "0 */6 * * *", Label: "Every 6 hours"}, {Value: "0 6 * * *", Label: "Every day at 06:00"},
-	{Value: "0 6 * * 1-5", Label: "Weekdays at 06:00"}, {Value: "custom", Label: "Custom…"},
+	{Value: "", Label: "Manual only"}, {Value: "@hourly", Label: "Every hour"},
+	{Value: "0 */6 * * *", Label: "Every 6 hours"}, {Value: "0 6 * * *", Label: "Daily 06:00"},
+	{Value: "0 6 * * 1-5", Label: "Weekdays 06:00"}, {Value: "custom", Label: "Cron"},
 }
 
 func scheduleLabel(spec string) string {
 	if spec == "" {
-		return "Manual only"
+		return "manual and deploys only"
 	}
 	for _, p := range schedulePresets {
 		if p.Value == spec && p.Value != "custom" {
-			return p.Label
+			return strings.ToLower(p.Label)
 		}
 	}
-	return "Schedule " + spec
+	return "cron " + spec
+}
+
+// ---------- gate ----------
+
+type gateInfo struct{ Class, Label, Short string }
+
+func gateOf(status string) gateInfo {
+	switch status {
+	case store.StatusPassed:
+		return gateInfo{"passing", "Gate · passing", "passing"}
+	case store.StatusFailed:
+		return gateInfo{"blocked", "Gate · blocked", "blocked"}
+	case store.StatusQueued:
+		return gateInfo{"running", "Queued", "queued"}
+	case store.StatusRunning:
+		return gateInfo{"running", "Scanning", "running"}
+	case store.StatusError:
+		return gateInfo{"error", "Could not run", "error"}
+	}
+	return gateInfo{"none", "No scans yet", "no scans"}
 }
 
 // ---------- template helpers ----------
@@ -110,15 +163,33 @@ func ago(t *time.Time) string {
 	return s + " ago"
 }
 
+// clock is a short timestamp: 09:41 today, "23 Dec 09:41" otherwise.
+func clock(t *time.Time) string {
+	if t == nil {
+		return "–"
+	}
+	l := t.Local()
+	if y, m, d := l.Date(); y == time.Now().Year() && m == time.Now().Month() && d == time.Now().Day() {
+		return l.Format("15:04")
+	}
+	return l.Format("2 Jan 15:04")
+}
+
+func scanTime(sc store.Scan) *time.Time {
+	return cmp.Or(sc.FinishedAt, sc.StartedAt, &sc.QueuedAt)
+}
+
+func host(raw string) string {
+	if u, err := url.Parse(raw); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return raw
+}
+
 var funcs = template.FuncMap{
-	"when": func(t *time.Time) string {
-		if t == nil {
-			return ""
-		}
-		return t.Local().Format("2006-01-02 15:04")
-	},
-	"ago": ago,
-	"ptr": func(t time.Time) *time.Time { return &t },
+	"ago":   ago,
+	"clock": clock,
+	"ptr":   func(t time.Time) *time.Time { return &t },
 	"dur": func(a, b *time.Time) string {
 		if a == nil || b == nil {
 			return ""
@@ -129,134 +200,289 @@ var funcs = template.FuncMap{
 		}
 		return d.String()
 	},
-	"pct": func(v, max int) int {
-		if max <= 0 {
-			return 0
-		}
-		return v * 100 / max
-	},
-	"delta": func(now, prev int) string {
+	"signed": func(n int) string {
 		switch {
-		case prev < 0:
-			return "first completed scan"
-		case now == prev:
-			return "same as the scan before"
-		case now > prev:
-			return fmt.Sprintf("+%d since the scan before", now-prev)
-		default:
-			return fmt.Sprintf("−%d since the scan before", prev-now)
+		case n > 0:
+			return fmt.Sprintf("+%d", n)
+		case n < 0:
+			return fmt.Sprintf("−%d", -n)
 		}
+		return "±0"
 	},
-	"add":          func(a, b int) int { return a + b },
-	"sub":          func(a, b int) int { return a - b },
-	"join":         strings.Join,
-	"lower":        strings.ToLower,
-	"statusLabel":  func(s string) string { return cmp.Or(statusLabels[s], s) },
-	"triggerLabel": func(s string) string { return cmp.Or(triggerLabels[s], s) },
+	"add":         func(a, b int) int { return a + b },
+	"sub":         func(a, b int) int { return a - b },
+	"join":        strings.Join,
+	"upper":       strings.ToUpper,
+	"host":        host,
+	"gate":        gateOf,
+	"trigger":     triggerText,
+	"vendor":      vendorLabel,
+	"ruleLabel":   ruleLabel,
+	"plural":      func(n int, one, many string) string { return map[bool]string{true: one, false: many}[n == 1] },
+	"scheduleFor": scheduleLabel,
+	"dot": func(n int) string {
+		switch {
+		case n > 10:
+			return "s4"
+		case n > 5:
+			return "s3"
+		case n > 2:
+			return "s2"
+		}
+		return "s1"
+	},
 }
 
 var pages = template.Must(template.New("").Funcs(funcs).ParseFS(webFS, "web/templates/*.html"))
 
-const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
-type crumb struct{ Label, URL string }
-
-type navItem struct {
-	ID           int64
-	Name, Status string
+// page fills what every page needs.
+func (s *Server) page(r *http.Request, title, stop string) map[string]any {
+	return map[string]any{"Title": title, "Stop": stop, "Auth": s.Token != "", "Flash": flash(r), "Version": s.version()}
 }
 
-// page fills what every page needs: the sidebar, breadcrumbs, title.
-func (s *Server) page(ctx context.Context, title, active string, project int64, crumbs ...crumb) map[string]any {
-	var nav []navItem
-	if ps, err := s.Store.ListProjects(ctx); err == nil {
-		for _, p := range ps {
-			st := "none"
-			if sc, err := s.Store.LatestScan(ctx, p.ID); err == nil {
-				st = sc.Status
-			}
-			nav = append(nav, navItem{p.ID, p.Name, st})
-		}
-	}
-	return map[string]any{"Title": title, "Active": active, "ActiveProject": project, "Nav": nav, "Crumbs": crumbs}
-}
+func (s *Server) version() string { return cmp.Or(s.Version, "dev") }
 
 func (s *Server) render(w http.ResponseWriter, name string, data map[string]any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", csp)
+	w.Header().Set("Cache-Control", "no-store")
 	if err := pages.ExecuteTemplate(w, name, data); err != nil {
 		s.Log.Error("render", "page", name, "err", err)
 	}
 }
 
-var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued"}
+var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
 
-// ---------- overview ----------
+// ---------- YAML facts (no YAML dependency: the scanner validated these files on save) ----------
 
-type projectCard struct {
-	store.Project
-	Latest        *store.Scan
-	LastAt        *time.Time
-	Spark         string
-	ScheduleLabel string
+var (
+	reNameItem = regexp.MustCompile(`(?m)^(\s*)-\s*name:\s*["']?(.+?)["']?\s*(?:#.*)?$`)
+	rePlanID   = regexp.MustCompile(`(?m)^\s*-\s*id:\s*\S`)
+	reDest     = regexp.MustCompile(`(?m)^\s*destination:\s*["']?([a-z0-9_]+)`)
+)
+
+// journeyNames returns the names of the journeys (the least indented "- name:" items).
+func journeyNames(yaml string) []string {
+	ms := reNameItem.FindAllStringSubmatch(yaml, -1)
+	minIndent := -1
+	for _, m := range ms {
+		if minIndent < 0 || len(m[1]) < minIndent {
+			minIndent = len(m[1])
+		}
+	}
+	var out []string
+	for _, m := range ms {
+		if len(m[1]) == minIndent && !slices.Contains(out, m[2]) {
+			out = append(out, m[2])
+		}
+	}
+	return out
 }
 
-// sparkline maps error counts (oldest first) onto a 104×32 box.
-func sparkline(vals []int) string {
-	if len(vals) < 2 {
-		return ""
+func planEvents(yaml string) int { return len(rePlanID.FindAllString(yaml, -1)) }
+
+func planVendors(yaml string) []string {
+	var out []string
+	for _, m := range reDest.FindAllStringSubmatch(yaml, -1) {
+		if !slices.Contains(out, m[1]) {
+			out = append(out, m[1])
+		}
 	}
-	top := max(slices.Max(vals), 1)
-	pts := make([]string, len(vals))
-	for i, v := range vals {
-		x := 2 + float64(i)*100/float64(len(vals)-1)
-		y := 29 - float64(v)*26/float64(top)
-		pts[i] = fmt.Sprintf("%.1f,%.1f", x, y)
+	return out
+}
+
+// ---------- shared pieces ----------
+
+type stripBar struct {
+	Class string
+	ID    int64
+	Title string
+}
+
+// strip is the run history as tiny bars, oldest first.
+func strip(scans []store.Scan, n int) []stripBar {
+	var out []stripBar
+	for i := min(len(scans), n) - 1; i >= 0; i-- {
+		sc := scans[i]
+		c := map[string]string{store.StatusFailed: "f", store.StatusError: "e", store.StatusQueued: "n", store.StatusRunning: "n"}[sc.Status]
+		out = append(out, stripBar{c, sc.ID, fmt.Sprintf("#%d · %s · %d errors", sc.ID, gateOf(sc.Status).Short, sc.Errors)})
 	}
-	return strings.Join(pts, " ")
+	return out
+}
+
+type logEntry struct {
+	At          *time.Time
+	Project     string
+	ProjectID   int64
+	ScanID      int64
+	Kind        string // hot | good | ""
+	Head, Tail  string
+	Delta       string
+	DeltaIsWord bool
+}
+
+// changeLog turns scans (newest first) into log lines with the change in errors since the previous completed scan.
+func changeLog(scans []store.Scan, project string, projectID int64, n int) []logEntry {
+	var out []logEntry
+	for i, sc := range scans {
+		if len(out) == n {
+			break
+		}
+		e := logEntry{At: scanTime(sc), Project: project, ProjectID: projectID, ScanID: sc.ID}
+		e.Head = fmt.Sprintf("scan #%d", sc.ID)
+		if sc.Trigger == "deploy" {
+			e.Head = strings.TrimSpace("deploy "+sc.TriggerRef) + " → " + e.Head
+		}
+		switch sc.Status {
+		case store.StatusFailed:
+			e.Kind, e.Tail = "hot", fmt.Sprintf("blocked · %d %s", sc.Errors, map[bool]string{true: "error", false: "errors"}[sc.Errors == 1])
+		case store.StatusPassed:
+			e.Kind, e.Tail = "good", "passed"
+		case store.StatusError:
+			e.Tail = "could not run"
+		default:
+			e.Tail = sc.Status
+		}
+		if sc.Done() {
+			for _, prev := range scans[i+1:] {
+				if prev.Done() {
+					if d := sc.Errors - prev.Errors; d != 0 {
+						e.Delta = funcs["signed"].(func(int) string)(d)
+					}
+					break
+				}
+			}
+			if e.Kind == "hot" && e.Delta == "" {
+				e.Kind = "" // still blocked, nothing new: not worth the red
+			}
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// ---------- projects ----------
+
+type projectRow struct {
+	store.Project
+	Latest   *store.Scan
+	Gate     gateInfo
+	Strip    []stripBar
+	Delta    int
+	HasDelta bool
+	Journeys int
 }
 
 func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
-	ps, err := s.Store.ListProjects(r.Context())
+	ctx := r.Context()
+	ps, err := s.Store.ListProjects(ctx)
 	if err != nil {
 		http.Error(w, "internal error", 500)
 		return
 	}
-	cards := make([]projectCard, 0, len(ps))
-	var passing, failing, running int
+	rows := make([]projectRow, 0, len(ps))
+	var activity []logEntry
+	var blocked, scans7, blocked7, passed7, deploys7 int
+	var lastScan, nextRun *time.Time
+	var lastDeploy *store.Scan
+	var lastDeployProject string
+	ruleCount, ruleProjects := map[string]int{}, map[string]map[int64]bool{}
+	week := time.Now().Add(-7 * 24 * time.Hour)
+	refresh := false
 	for _, p := range ps {
-		c := projectCard{Project: p, ScheduleLabel: scheduleLabel(p.Schedule)}
-		scans, _ := s.Store.ListScans(r.Context(), p.ID, 20)
-		var errs []int
-		for i := len(scans) - 1; i >= 0; i-- {
-			if scans[i].Done() {
-				errs = append(errs, scans[i].Errors)
-			}
-		}
-		c.Spark = sparkline(errs)
+		row := projectRow{Project: p, Gate: gateOf(""), Journeys: len(journeyNames(p.Journeys))}
+		scans, _ := s.Store.ListScans(ctx, p.ID, 40)
+		row.Strip = strip(scans, 14)
 		if len(scans) > 0 {
-			c.Latest = &scans[0]
-			c.LastAt = cmp.Or(scans[0].FinishedAt, &scans[0].QueuedAt)
-			switch scans[0].Status {
-			case store.StatusPassed:
-				passing++
-			case store.StatusFailed, store.StatusError:
-				failing++
-			default:
-				running++
+			row.Latest = &scans[0]
+			row.Gate = gateOf(scans[0].Status)
+			if !scans[0].Done() && scans[0].Status != store.StatusError {
+				refresh = true
+			}
+			if t := scanTime(scans[0]); lastScan == nil || t.After(*lastScan) {
+				lastScan = t
 			}
 		}
-		cards = append(cards, c)
-	}
-	d := s.page(r.Context(), "Projects", "projects", 0, crumb{Label: "Projects"})
-	d["Cards"], d["Flash"] = cards, flash(r)
-	d["Summary"] = map[string]int{"Total": len(cards), "Passing": passing, "Failing": failing, "Running": running}
-	for _, c := range cards {
-		if c.Latest != nil && !c.Latest.Done() && c.Latest.Status != store.StatusError {
-			d["Refresh"] = 5
+		if row.Gate.Class == "blocked" {
+			blocked++
 		}
+		var latestDone *store.Scan
+		for i := range scans {
+			if !scans[i].Done() {
+				continue
+			}
+			if latestDone == nil {
+				latestDone = &scans[i]
+			} else {
+				row.Delta, row.HasDelta = latestDone.Errors-scans[i].Errors, true
+				break
+			}
+		}
+		for _, sc := range scans {
+			if sc.QueuedAt.Before(week) {
+				continue
+			}
+			scans7++
+			switch sc.Status {
+			case store.StatusFailed:
+				blocked7++
+			case store.StatusPassed:
+				passed7++
+			}
+			if sc.Trigger == "deploy" {
+				deploys7++
+				if lastDeploy == nil || sc.QueuedAt.After(lastDeploy.QueuedAt) {
+					c := sc
+					lastDeploy, lastDeployProject = &c, p.Name
+				}
+			}
+		}
+		if latestDone != nil && latestDone.Status == store.StatusFailed {
+			if fs, err := s.Store.Findings(ctx, latestDone.ID); err == nil {
+				for _, f := range fs {
+					if f.Severity != "error" {
+						continue
+					}
+					ruleCount[f.Rule]++
+					if ruleProjects[f.Rule] == nil {
+						ruleProjects[f.Rule] = map[int64]bool{}
+					}
+					ruleProjects[f.Rule][p.ID] = true
+				}
+			}
+		}
+		if p.NextRunAt != nil && (nextRun == nil || p.NextRunAt.Before(*nextRun)) {
+			nextRun = p.NextRunAt
+		}
+		activity = append(activity, changeLog(scans, p.Name, p.ID, 8)...)
+		rows = append(rows, row)
+	}
+	slices.SortStableFunc(activity, func(a, b logEntry) int { return b.At.Compare(*a.At) })
+	if len(activity) > 9 {
+		activity = activity[:9]
+	}
+	d := s.page(r, "Projects", "projects")
+	d["Rows"], d["Activity"], d["Blocked"] = rows, activity, blocked
+	d["LastScan"], d["NextRun"] = lastScan, nextRun
+	d["Week"] = map[string]int{"Scans": scans7, "Blocked": blocked7, "Passed": passed7, "Deploys": deploys7}
+	if lastDeploy != nil {
+		d["LastDeploy"], d["LastDeployProject"] = lastDeploy, lastDeployProject
+	}
+	if len(ruleCount) > 0 {
+		top := ""
+		for k, v := range ruleCount {
+			if top == "" || v > ruleCount[top] || (v == ruleCount[top] && k < top) {
+				top = k
+			}
+		}
+		d["TopRule"] = map[string]any{"Rule": top, "Label": ruleLabel(top), "Count": ruleCount[top], "Projects": len(ruleProjects[top])}
+	}
+	if refresh {
+		d["Refresh"] = 5
 	}
 	s.render(w, "projects", d)
 }
@@ -267,7 +493,8 @@ type chartBar struct {
 	ID                                          int64
 	X, BarW, Top, Hit, ErrY, ErrH, WarnY, WarnH int
 	Errors, Warnings                            int
-	When                                        string
+	When, Deploy                                string
+	MarkX                                       int
 }
 
 type chart struct {
@@ -291,20 +518,20 @@ func buildChart(scans []store.Scan) *chart {
 			done = append(done, scans[i])
 		}
 	}
-	if len(done) > 40 {
-		done = done[len(done)-40:]
+	if len(done) > 30 {
+		done = done[len(done)-30:]
 	}
 	if len(done) < 2 {
 		return nil
 	}
-	c := &chart{W: 960, H: 210, Left: 36, Base: 180}
+	c := &chart{W: 960, H: 230, Left: 36, Base: 196}
 	top := 1
 	for _, s := range done {
 		top = max(top, s.Errors+s.Warnings)
 	}
 	step := niceStep(top)
 	top = (top + step - 1) / step * step
-	plotH := c.Base - 12
+	plotH := c.Base - 30
 	scale := func(v int) int { return v * plotH / top }
 	for v := 0; v <= top; v += step {
 		c.Grid = append(c.Grid, struct {
@@ -313,7 +540,7 @@ func buildChart(scans []store.Scan) *chart {
 		}{c.Base - scale(v), strconv.Itoa(v)})
 	}
 	slot := (c.W - c.Left) / len(done)
-	barW := min(max(slot*6/10, 4), 28)
+	barW := min(max(slot*45/100, 4), 26)
 	for i, s := range done {
 		x := c.Left + i*slot + (slot-barW)/2
 		eh, wh := scale(s.Errors), scale(s.Warnings)
@@ -323,15 +550,16 @@ func buildChart(scans []store.Scan) *chart {
 		if s.Warnings > 0 {
 			wh = max(wh, 2)
 		}
-		when := ""
-		if s.FinishedAt != nil {
-			when = s.FinishedAt.Local().Format("2 Jan 15:04")
+		b := chartBar{
+			ID: s.ID, X: x, BarW: barW, Top: c.Base - plotH - 16, Hit: plotH + 16,
+			ErrY: c.Base - eh, ErrH: eh, WarnY: c.Base - eh - wh, WarnH: wh, Errors: s.Errors, Warnings: s.Warnings,
+			When: clock(s.FinishedAt), MarkX: c.Left + i*slot,
 		}
-		c.Bars = append(c.Bars, chartBar{
-			ID: s.ID, X: x, BarW: barW, Top: c.Base - plotH, Hit: plotH,
-			ErrY: c.Base - eh, ErrH: eh, WarnY: c.Base - eh - wh, WarnH: wh, Errors: s.Errors, Warnings: s.Warnings, When: when,
-		})
-		if every := max(len(done)/8, 1); i%every == 0 || i == len(done)-1 {
+		if s.Trigger == "deploy" {
+			b.Deploy = cmp.Or(s.TriggerRef, "deploy")
+		}
+		c.Bars = append(c.Bars, b)
+		if every := max(len(done)/10, 1); i%every == 0 || i == len(done)-1 {
 			c.Labels = append(c.Labels, struct {
 				X     int
 				Label string
@@ -350,206 +578,185 @@ func niceStep(top int) int {
 	return top / 4
 }
 
+type vendorSeries struct {
+	Key, Label  string
+	Latest      int
+	Delta       int
+	HasDelta    bool
+	Points      string
+	Down        bool
+	PerScanNote string
+}
+
+// vendorSeriesFor sums event counts per tool per scan (oldest first) into small multiples.
+func vendorSeriesFor(vols []store.EventVolume) []vendorSeries {
+	var scanIDs []int64
+	per := map[string]map[int64]int{}
+	for _, v := range vols {
+		if !slices.Contains(scanIDs, v.ScanID) {
+			scanIDs = append(scanIDs, v.ScanID)
+		}
+		if per[v.Destination] == nil {
+			per[v.Destination] = map[int64]int{}
+		}
+		per[v.Destination][v.ScanID] += v.Count
+	}
+	slices.Sort(scanIDs)
+	keys := slices.Collect(func(yield func(string) bool) {
+		for k := range per {
+			if !yield(k) {
+				return
+			}
+		}
+	})
+	slices.SortFunc(keys, func(a, b string) int { return cmp.Compare(vendorRank(a), vendorRank(b)) })
+	var out []vendorSeries
+	for _, k := range keys {
+		vals := make([]int, len(scanIDs))
+		for i, id := range scanIDs {
+			vals[i] = per[k][id]
+		}
+		vs := vendorSeries{Key: k, Label: vendorLabel(k), Latest: vals[len(vals)-1], Points: sparkPoints(vals, 72, 24)}
+		if len(vals) > 1 {
+			vs.Delta, vs.HasDelta = vals[len(vals)-1]-vals[len(vals)-2], true
+			vs.Down = vs.Delta < 0
+		}
+		out = append(out, vs)
+	}
+	return out
+}
+
+func vendorRank(k string) int {
+	if i := slices.Index(vendorOrder, k); i >= 0 {
+		return i
+	}
+	return len(vendorOrder)
+}
+
+func sparkPoints(vals []int, w, h int) string {
+	if len(vals) == 0 {
+		return ""
+	}
+	if len(vals) == 1 {
+		vals = []int{vals[0], vals[0]}
+	}
+	top := max(slices.Max(vals), 1)
+	pts := make([]string, len(vals))
+	for i, v := range vals {
+		x := float64(i) * float64(w) / float64(len(vals)-1)
+		y := float64(h-2) - float64(v)*float64(h-4)/float64(top)
+		pts[i] = fmt.Sprintf("%.1f,%.1f", x, y)
+	}
+	return strings.Join(pts, " ")
+}
+
+type journeyStat struct {
+	Name             string
+	Errors, Warnings int
+}
+
+func journeyStats(names []string, fs []diff.Finding) []journeyStat {
+	idx := map[string]int{}
+	var out []journeyStat
+	for _, n := range names {
+		idx[n] = len(out)
+		out = append(out, journeyStat{Name: n})
+	}
+	for _, f := range fs {
+		i, ok := idx[f.Journey]
+		if !ok {
+			i = len(out)
+			idx[f.Journey] = i
+			out = append(out, journeyStat{Name: f.Journey})
+		}
+		if f.Severity == "error" {
+			out[i].Errors++
+		} else {
+			out[i].Warnings++
+		}
+	}
+	return out
+}
+
 func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
-	if !ok {
-		http.NotFound(w, r)
+	ctx := r.Context()
+	p := s.projectFor(w, r)
+	if p == nil {
 		return
 	}
-	p, err := s.Store.GetProject(r.Context(), id)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	scans, err := s.Store.ListScans(r.Context(), id, 100)
+	scans, err := s.Store.ListScans(ctx, p.ID, 100)
 	if err != nil {
 		http.Error(w, "internal error", 500)
 		return
 	}
-	d := s.page(r.Context(), p.Name, "", id, crumb{"Projects", "/"}, crumb{Label: p.Name})
-	maxErr, completed, passed := 0, 0, 0
-	prevErr, prevWarn := -1, -1
+	d := s.page(r, p.Name, "projects")
 	var latest, busy *store.Scan
+	var done []*store.Scan
 	for i := range scans {
 		sc := &scans[i]
-		maxErr = max(maxErr, sc.Errors)
 		if (sc.Status == store.StatusQueued || sc.Status == store.StatusRunning) && busy == nil {
 			busy = sc
 		}
-		if !sc.Done() {
-			continue
-		}
 		if latest == nil {
 			latest = sc
-		} else if prevErr < 0 {
-			prevErr, prevWarn = sc.Errors, sc.Warnings
 		}
-		completed++
-		if sc.Status == store.StatusPassed {
-			passed++
+		if sc.Done() {
+			done = append(done, sc)
 		}
 	}
-	rate := 0
-	if completed > 0 {
-		rate = passed * 100 / completed
+	gate := gateOf("")
+	if latest != nil {
+		gate = gateOf(latest.Status)
 	}
-	d["Project"], d["Scans"], d["MaxErrors"], d["Latest"], d["Busy"] = p, scans, maxErr, latest, busy
-	d["PrevErrors"], d["PrevWarnings"], d["Completed"], d["PassRate"] = prevErr, prevWarn, completed, rate
-	d["ScheduleLabel"], d["Flash"] = scheduleLabel(p.Schedule), flash(r)
-	if c := buildChart(scans); c != nil {
-		d["Chart"] = c
+	if len(done) > 0 {
+		last := done[0]
+		d["LastDone"] = last
+		// Streak: since which scan has the gate been in its current state?
+		since := last
+		for _, sc := range done[1:] {
+			if sc.Status != last.Status {
+				break
+			}
+			since = sc
+		}
+		if since != last || len(done) > 1 {
+			d["Since"] = since
+		}
+		if fs, err := s.Store.Findings(ctx, last.ID); err == nil {
+			js := journeyStats(journeyNames(p.Journeys), fs)
+			affected := 0
+			for _, j := range js {
+				if j.Errors > 0 {
+					affected++
+				}
+			}
+			d["JourneyStats"], d["Affected"] = js, affected
+		}
+		passed := 0
+		for _, sc := range done {
+			if sc.Status == store.StatusPassed {
+				passed++
+			}
+		}
+		d["PassRate"], d["Completed"] = passed*100/len(done), len(done)
+	} else {
+		var js []journeyStat
+		for _, n := range journeyNames(p.Journeys) {
+			js = append(js, journeyStat{Name: n})
+		}
+		d["JourneyStats"] = js
 	}
+	if vols, err := s.Store.EventVolumes(ctx, p.ID, 12); err == nil && len(vols) > 0 {
+		d["Vendors"] = vendorSeriesFor(vols)
+	}
+	d["Project"], d["Scans"], d["Latest"], d["Busy"], d["Gate"] = p, scans, latest, busy, gate
+	d["Chart"] = buildChart(scans)
+	d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
+	d["PlanEvents"], d["JourneyCount"] = planEvents(p.Plan), len(journeyNames(p.Journeys))
 	if busy != nil {
 		d["Refresh"] = 5
 	}
 	s.render(w, "project", d)
-}
-
-// ---------- create / edit ----------
-
-const starterJourneys = `# Each journey runs in a fresh browser. Steps say which plan events they must (or must not) send.
-base_url: https://shop.example.com
-devices: [desktop-chrome, iphone]
-
-journeys:
-  - name: Purchase
-    steps:
-      - name: Open home page
-        goto: /
-        expect: [ga4.page_view]
-      - name: Accept cookies
-        click: "#accept-cookies"
-        consent: granted
-      - name: Open a product
-        click: "a.product-card >> nth=0"
-        expect: [ga4.view_item]
-      - name: Add to cart
-        click: "button.add-to-cart:visible"
-        expect: [ga4.add_to_cart]
-`
-
-const starterPlan = `# What each tool must receive. Parameters are checked for presence, type and format.
-name: My shop
-consent:
-  required: true
-
-events:
-  - id: ga4.page_view
-    destination: ga4
-    event: page_view
-
-  - id: ga4.view_item
-    destination: ga4
-    event: view_item
-    params:
-      value: { type: number, required: true }
-      currency: { type: string, required: true, pattern: "^[A-Z]{3}$" }
-    items: { required: true, required_fields: [item_id, item_name, price] }
-
-  - id: ga4.add_to_cart
-    destination: ga4
-    event: add_to_cart
-    params:
-      value: { type: number, required: true }
-      currency: { type: string, required: true }
-    items: { required: true }
-`
-
-func formFrom(p *store.Project) projectInput {
-	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL}
-}
-
-func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, in projectInput, p *store.Project, formErr error) {
-	editing := p != nil
-	title, active, action, cancel := "New project", "new", "/projects/new", "/"
-	var pid int64
-	crumbs := []crumb{{"Projects", "/"}, {Label: "New project"}}
-	if editing {
-		pid, title, active = p.ID, "Settings · "+p.Name, ""
-		action, cancel = fmt.Sprintf("/projects/%d/settings", p.ID), fmt.Sprintf("/projects/%d", p.ID)
-		crumbs = []crumb{{"Projects", "/"}, {p.Name, cancel}, {Label: "Settings"}}
-	}
-	d := s.page(r.Context(), title, active, pid, crumbs...)
-	devs := slices.Clone(deviceOptions)
-	for i := range devs {
-		devs[i].Checked = slices.Contains(in.Devices, devs[i].Value)
-	}
-	presets := slices.Clone(schedulePresets)
-	matched := false
-	for i := range presets {
-		if presets[i].Value == in.Schedule && presets[i].Value != "custom" {
-			presets[i].Selected, matched = true, true
-		}
-	}
-	if !matched {
-		presets[len(presets)-1].Selected = true
-	}
-	d["Form"], d["Editing"], d["Action"], d["Cancel"], d["ProjectID"] = in, editing, action, cancel, pid
-	d["DeviceOptions"], d["SchedulePresets"] = devs, presets
-	d["StarterJourneys"], d["StarterPlan"] = starterJourneys, starterPlan
-	if editing {
-		d["DeployURL"], d["OriginalName"] = s.PublicURL+"/hooks/deploy/"+p.DeployToken, p.Name
-	}
-	if formErr != nil {
-		d["Error"] = formErr.Error()
-		d["ErrorTitle"] = "Please fix this and save again"
-		if status == http.StatusUnprocessableEntity {
-			d["ErrorTitle"] = "The journeys or the tracking plan are not valid"
-		}
-	}
-	w.WriteHeader(status)
-	s.render(w, "form", d)
-}
-
-func readForm(r *http.Request) (projectInput, error) {
-	r.Body = http.MaxBytesReader(nil, r.Body, 2<<20)
-	if err := r.ParseForm(); err != nil {
-		return projectInput{}, errors.New("the form is too large (max 2 MB)")
-	}
-	in := projectInput{
-		Name: r.PostFormValue("name"), BaseURL: strings.TrimSpace(r.PostFormValue("base_url")),
-		Journeys: r.PostFormValue("journeys"), Plan: r.PostFormValue("plan"),
-		Schedule: strings.TrimSpace(r.PostFormValue("schedule")), WebhookURL: strings.TrimSpace(r.PostFormValue("webhook_url")),
-	}
-	for _, d := range r.PostForm["devices"] {
-		if slices.ContainsFunc(deviceOptions, func(o option) bool { return o.Value == d }) {
-			in.Devices = append(in.Devices, d)
-		}
-	}
-	if in.Schedule == "custom" {
-		in.Schedule = ""
-	}
-	return in, nil
-}
-
-func (s *Server) uiNewProject(w http.ResponseWriter, r *http.Request) {
-	s.renderForm(w, r, 200, projectInput{Devices: []string{"desktop-chrome", "iphone"}, Schedule: "0 6 * * *"}, nil, nil)
-}
-
-func (s *Server) uiCreateProject(w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	in, err := readForm(r)
-	if err != nil {
-		s.renderForm(w, r, 400, in, nil, err)
-		return
-	}
-	p := &store.Project{}
-	if code, err := s.apply(r.Context(), in, p); err != nil {
-		s.renderForm(w, r, code, in, nil, err)
-		return
-	}
-	if err := s.Store.CreateProject(r.Context(), p); err != nil {
-		if isUniqueErr(err) {
-			s.renderForm(w, r, 409, in, nil, fmt.Errorf("a project named %q already exists", in.Name))
-			return
-		}
-		http.Error(w, "internal error", 500)
-		return
-	}
-	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=created", p.ID), http.StatusSeeOther)
 }
 
 func (s *Server) projectFor(w http.ResponseWriter, r *http.Request) *store.Project {
@@ -564,75 +771,6 @@ func (s *Server) projectFor(w http.ResponseWriter, r *http.Request) *store.Proje
 		return nil
 	}
 	return p
-}
-
-func (s *Server) uiSettings(w http.ResponseWriter, r *http.Request) {
-	if p := s.projectFor(w, r); p != nil {
-		s.renderForm(w, r, 200, formFrom(p), p, nil)
-	}
-}
-
-func (s *Server) uiSaveSettings(w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	p := s.projectFor(w, r)
-	if p == nil {
-		return
-	}
-	in, err := readForm(r)
-	if err != nil {
-		s.renderForm(w, r, 400, in, p, err)
-		return
-	}
-	updated := *p
-	if code, err := s.apply(r.Context(), in, &updated); err != nil {
-		s.renderForm(w, r, code, in, p, err)
-		return
-	}
-	if err := s.Store.UpdateProject(r.Context(), &updated); err != nil {
-		if isUniqueErr(err) {
-			s.renderForm(w, r, 409, in, p, fmt.Errorf("a project named %q already exists", in.Name))
-			return
-		}
-		http.Error(w, "internal error", 500)
-		return
-	}
-	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=saved", p.ID), http.StatusSeeOther)
-}
-
-func (s *Server) uiDeleteProject(w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	p := s.projectFor(w, r)
-	if p == nil {
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	if strings.TrimSpace(r.PostFormValue("confirm")) != p.Name {
-		s.renderForm(w, r, 400, formFrom(p), p, errors.New("type the project name exactly to delete it"))
-		return
-	}
-	if err := s.Store.DeleteProject(r.Context(), p.ID); err != nil {
-		http.Error(w, "internal error", 500)
-		return
-	}
-	http.Redirect(w, r, "/?done=deleted", http.StatusSeeOther)
-}
-
-// sameOrigin blocks cross-site form posts (CSRF) to the UI's state-changing endpoints.
-func sameOrigin(r *http.Request) bool {
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
-		return site == "same-origin" || site == "none"
-	}
-	if o := r.Header.Get("Origin"); o != "" {
-		u, err := url.Parse(o)
-		return err == nil && strings.EqualFold(u.Host, r.Host)
-	}
-	return true // non-browser client
 }
 
 func (s *Server) uiStartScan(w http.ResponseWriter, r *http.Request) {
@@ -653,116 +791,24 @@ func (s *Server) uiStartScan(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/scans/%d?done=queued", sc.ID), http.StatusSeeOther)
 }
 
-// ---------- scan ----------
+// ---------- about ----------
 
-type findingGroup struct {
-	Rule, Label, Severity string
-	Findings              []diff.Finding
+func (s *Server) uiAbout(w http.ResponseWriter, r *http.Request) {
+	d := s.page(r, "About", "about")
+	d["PublicURL"] = s.PublicURL
+	s.render(w, "about", d)
 }
 
-func groupFindings(fs []diff.Finding) []findingGroup {
-	by := map[string]*findingGroup{}
-	var order []string
-	for _, f := range fs {
-		g := by[f.Rule]
-		if g == nil {
-			g = &findingGroup{Rule: f.Rule, Label: ruleLabel(f.Rule), Severity: "warning"}
-			by[f.Rule] = g
-			order = append(order, f.Rule)
-		}
-		if f.Severity == "error" {
-			g.Severity = "error"
-		}
-		g.Findings = append(g.Findings, f)
+// sameOrigin blocks cross-site form posts (CSRF) to the UI's state-changing endpoints.
+func sameOrigin(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+		return site == "same-origin" || site == "none"
 	}
-	out := make([]findingGroup, 0, len(order))
-	for _, k := range order {
-		g := by[k]
-		slices.SortStableFunc(g.Findings, func(a, b diff.Finding) int {
-			return cmp.Or(cmp.Compare(sevRank(a.Severity), sevRank(b.Severity)), cmp.Compare(a.Journey, b.Journey), cmp.Compare(a.Device, b.Device))
-		})
-		out = append(out, *g)
+	if o := r.Header.Get("Origin"); o != "" {
+		u, err := url.Parse(o)
+		return err == nil && strings.EqualFold(u.Host, r.Host)
 	}
-	slices.SortStableFunc(out, func(a, b findingGroup) int {
-		return cmp.Or(cmp.Compare(sevRank(a.Severity), sevRank(b.Severity)), cmp.Compare(len(b.Findings), len(a.Findings)))
-	})
-	return out
-}
-
-func sevRank(s string) int {
-	if s == "error" {
-		return 0
-	}
-	return 1
-}
-
-type tab struct {
-	Key, Label string
-	Count      int
-}
-
-func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	det, err := s.scanDetail(r.Context(), id, 0)
-	if errors.Is(err, store.ErrNotFound) {
-		http.NotFound(w, r)
-		return
-	} else if err != nil {
-		http.Error(w, "internal error", 500)
-		return
-	}
-	p, err := s.Store.GetProject(r.Context(), det.Scan.ProjectID)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	d := s.page(r.Context(), fmt.Sprintf("Scan #%d · %s", id, p.Name), "", p.ID,
-		crumb{"Projects", "/"}, crumb{p.Name, fmt.Sprintf("/projects/%d", p.ID)}, crumb{Label: fmt.Sprintf("Scan #%d", id)})
-	d["Scan"], d["Project"], d["Files"], d["Flash"] = det.Scan, p, det.Files, flash(r)
-	d["HasReport"] = slices.Contains(det.Files, "report.html")
-	if !det.Scan.Done() && det.Scan.Status != store.StatusError {
-		d["Refresh"] = 3
-	}
-
-	tabKey := r.URL.Query().Get("tab")
-	var shown []diff.Finding
-	if det.Diff != nil {
-		d["Diff"], d["ComparedTo"] = det.Diff, *det.ComparedTo
-		tabs := []tab{{"new", "New", len(det.Diff.New)}, {"open", "Still open", len(det.Diff.Persisting)}, {"fixed", "Fixed", len(det.Diff.Resolved)}, {"all", "All findings", len(det.Findings)}}
-		if tabKey == "" {
-			tabKey = "all"
-			if len(det.Diff.New) > 0 {
-				tabKey = "new"
-			}
-		}
-		switch tabKey {
-		case "new":
-			shown = det.Diff.New
-		case "open":
-			shown = det.Diff.Persisting
-		case "fixed":
-			shown = det.Diff.Resolved
-		default:
-			tabKey, shown = "all", det.Findings
-		}
-		d["Tabs"] = tabs
-	} else {
-		tabKey, shown = "all", det.Findings
-		d["Tabs"] = []tab{{"all", "All findings", len(det.Findings)}}
-	}
-	d["Tab"], d["Groups"] = tabKey, groupFindings(shown)
-	empty := map[string][2]string{
-		"new":   {"Nothing new", "No problem appeared since the previous scan."},
-		"open":  {"Nothing carried over", "No problem from the previous scan is still open."},
-		"fixed": {"Nothing fixed", "No problem from the previous scan disappeared."},
-		"all":   {"No findings", "Every journey sent what the tracking plan expects."},
-	}[tabKey]
-	d["EmptyTitle"], d["EmptyText"] = empty[0], empty[1]
-	s.render(w, "scan", d)
+	return true // non-browser client
 }
 
 func (s *Server) staticFile(w http.ResponseWriter, r *http.Request) {

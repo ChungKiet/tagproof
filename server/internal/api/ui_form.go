@@ -1,0 +1,269 @@
+package api
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+
+	"tagproof/server/internal/store"
+)
+
+const starterJourneys = `# Each journey runs in a fresh browser. Steps say which plan events they must (or must not) send.
+base_url: https://shop.example.com
+devices: [desktop-chrome, iphone]
+
+journeys:
+  - name: Purchase
+    steps:
+      - name: Open home page
+        goto: /
+        expect: [ga4.page_view]
+      - name: Accept cookies
+        click: "#accept-cookies"
+        consent: granted
+      - name: Open a product
+        click: "a.product-card >> nth=0"
+        expect: [ga4.view_item]
+      - name: Add to cart
+        click: "button.add-to-cart:visible"
+        expect: [ga4.add_to_cart]
+`
+
+const starterPlan = `# What each tool must receive. Parameters are checked for presence, type and format.
+name: My shop
+consent:
+  required: true
+
+events:
+  - id: ga4.page_view
+    destination: ga4
+    event: page_view
+
+  - id: ga4.view_item
+    destination: ga4
+    event: view_item
+    params:
+      value: { type: number, required: true }
+      currency: { type: string, required: true, pattern: "^[A-Z]{3}$" }
+    items: { required: true, required_fields: [item_id, item_name, price] }
+
+  - id: ga4.add_to_cart
+    destination: ga4
+    event: add_to_cart
+    params:
+      value: { type: number, required: true }
+      currency: { type: string, required: true }
+    items: { required: true }
+`
+
+func formFrom(p *store.Project) projectInput {
+	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL}
+}
+
+type formCheck struct {
+	Anchor, Text, Class string
+}
+
+func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, in projectInput, p *store.Project, formErr error) {
+	editing := p != nil
+	title, stop, action, cancel := "New project", "new", "/projects/new", "/"
+	if editing {
+		title, stop = "Settings", "projects"
+		action, cancel = fmt.Sprintf("/projects/%d/settings", p.ID), fmt.Sprintf("/projects/%d", p.ID)
+	}
+	d := s.page(r, title, stop)
+	devs := slices.Clone(deviceOptions)
+	for i := range devs {
+		devs[i].Checked = slices.Contains(in.Devices, devs[i].Value)
+	}
+	presets := slices.Clone(schedulePresets)
+	custom := true
+	for i := range presets {
+		if presets[i].Value == in.Schedule && presets[i].Value != "custom" {
+			presets[i].Selected, custom = true, false
+		}
+	}
+	if custom {
+		presets[len(presets)-1].Selected = true
+	}
+
+	// The checks column: what the server knows about each section.
+	errText := ""
+	if formErr != nil {
+		errText = formErr.Error()
+	}
+	errIn := func(words ...string) bool {
+		for _, w := range words {
+			if strings.Contains(strings.ToLower(errText), w) {
+				return true
+			}
+		}
+		return false
+	}
+	planErr := status == http.StatusUnprocessableEntity && errIn("plan")
+	journeyErr := status == http.StatusUnprocessableEntity && !planErr
+	checks := []formCheck{
+		{"site", "site · " + cmpOr(host(in.BaseURL), "url from journeys"), ""},
+		{"journeys", fmt.Sprintf("journeys.yaml · %d %s", len(journeyNames(in.Journeys)), map[bool]string{true: "journey", false: "journeys"}[len(journeyNames(in.Journeys)) == 1]), ""},
+		{"plan", fmt.Sprintf("tracking-plan.yaml · %d events", planEvents(in.Plan)), ""},
+		{"schedule", "schedule · " + scheduleLabel(in.Schedule), ""},
+	}
+	if formErr != nil {
+		switch {
+		case errIn("name", "url", "devices", "utf-8") && status != http.StatusUnprocessableEntity:
+			checks[0].Class = "bad"
+		case journeyErr || errIn("journeys and plan"):
+			checks[1].Class = "bad"
+		case planErr:
+			checks[2].Class = "bad"
+		case errIn("schedule", "cron", "expression"):
+			checks[3].Class = "bad"
+		default:
+			checks[0].Class = "bad"
+		}
+	}
+	for i := range checks {
+		if checks[i].Class == "" && (formErr != nil || editing) {
+			checks[i].Class = "ok"
+		}
+	}
+
+	d["Form"], d["Editing"], d["Action"], d["Cancel"] = in, editing, action, cancel
+	d["DeviceOptions"], d["SchedulePresets"], d["CustomSchedule"] = devs, presets, custom
+	d["StarterJourneys"], d["StarterPlan"], d["Checks"] = starterJourneys, starterPlan, checks
+	d["JourneyNames"], d["PlanEvents"] = journeyNames(in.Journeys), planEvents(in.Plan)
+	if editing {
+		d["Project"], d["DeployURL"] = p, s.PublicURL+"/hooks/deploy/"+p.DeployToken
+	}
+	if formErr != nil && strings.HasPrefix(errText, "type the project name") {
+		d["DeleteError"] = errText
+		for i := range checks {
+			checks[i].Class = "ok"
+		}
+	} else if formErr != nil {
+		d["Error"], d["PlanError"], d["JourneyError"] = errText, planErr, journeyErr
+	}
+	w.WriteHeader(status)
+	s.render(w, "form", d)
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func readForm(r *http.Request) (projectInput, error) {
+	r.Body = http.MaxBytesReader(nil, r.Body, 2<<20)
+	if err := r.ParseForm(); err != nil {
+		return projectInput{}, errors.New("the form is too large (max 2 MB)")
+	}
+	in := projectInput{
+		Name: r.PostFormValue("name"), BaseURL: strings.TrimSpace(r.PostFormValue("base_url")),
+		Journeys: r.PostFormValue("journeys"), Plan: r.PostFormValue("plan"),
+		Schedule: strings.TrimSpace(r.PostFormValue("schedule")), WebhookURL: strings.TrimSpace(r.PostFormValue("webhook_url")),
+	}
+	// The schedule is a set of presets plus a cron field; without JavaScript the preset decides.
+	if preset, ok := r.PostForm["preset"]; ok && len(preset) > 0 && preset[0] != "custom" {
+		in.Schedule = preset[0]
+	}
+	for _, d := range r.PostForm["devices"] {
+		if slices.ContainsFunc(deviceOptions, func(o option) bool { return o.Value == d }) {
+			in.Devices = append(in.Devices, d)
+		}
+	}
+	if in.Schedule == "custom" {
+		in.Schedule = ""
+	}
+	return in, nil
+}
+
+func (s *Server) uiNewProject(w http.ResponseWriter, r *http.Request) {
+	s.renderForm(w, r, 200, projectInput{Devices: []string{"desktop-chrome", "iphone"}, Schedule: "0 6 * * *"}, nil, nil)
+}
+
+func (s *Server) uiCreateProject(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	in, err := readForm(r)
+	if err != nil {
+		s.renderForm(w, r, 400, in, nil, err)
+		return
+	}
+	p := &store.Project{}
+	if code, err := s.apply(r.Context(), in, p); err != nil {
+		s.renderForm(w, r, code, in, nil, err)
+		return
+	}
+	if err := s.Store.CreateProject(r.Context(), p); err != nil {
+		if isUniqueErr(err) {
+			s.renderForm(w, r, 409, in, nil, fmt.Errorf("a project named %q already exists", in.Name))
+			return
+		}
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=created", p.ID), http.StatusSeeOther)
+}
+
+func (s *Server) uiSettings(w http.ResponseWriter, r *http.Request) {
+	if p := s.projectFor(w, r); p != nil {
+		s.renderForm(w, r, 200, formFrom(p), p, nil)
+	}
+}
+
+func (s *Server) uiSaveSettings(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	p := s.projectFor(w, r)
+	if p == nil {
+		return
+	}
+	in, err := readForm(r)
+	if err != nil {
+		s.renderForm(w, r, 400, in, p, err)
+		return
+	}
+	updated := *p
+	if code, err := s.apply(r.Context(), in, &updated); err != nil {
+		s.renderForm(w, r, code, in, p, err)
+		return
+	}
+	if err := s.Store.UpdateProject(r.Context(), &updated); err != nil {
+		if isUniqueErr(err) {
+			s.renderForm(w, r, 409, in, p, fmt.Errorf("a project named %q already exists", in.Name))
+			return
+		}
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=saved", p.ID), http.StatusSeeOther)
+}
+
+func (s *Server) uiDeleteProject(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	p := s.projectFor(w, r)
+	if p == nil {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if strings.TrimSpace(r.PostFormValue("confirm")) != p.Name {
+		s.renderForm(w, r, 400, formFrom(p), p, errors.New("type the project name exactly to delete it"))
+		return
+	}
+	if err := s.Store.DeleteProject(r.Context(), p.ID); err != nil {
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, "/?done=deleted", http.StatusSeeOther)
+}

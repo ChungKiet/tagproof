@@ -55,14 +55,110 @@ func projectForm(name string) url.Values {
 
 func TestUIPagesRequireAuth(t *testing.T) {
 	e := newEnv(t)
-	for _, p := range []string{"/", "/projects/new"} {
-		resp, err := http.Get(e.srv.URL + p)
-		if err != nil {
-			t.Fatal(err)
+	for path, want := range map[string]string{"/": "/login", "/projects/new": "/login?next=%2Fprojects%2Fnew"} {
+		req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
+		if resp, _ := e.send(req); resp.StatusCode != 303 || resp.Header.Get("Location") != want {
+			t.Fatalf("GET %s without auth: %d %q", path, resp.StatusCode, resp.Header.Get("Location"))
 		}
-		resp.Body.Close()
-		if resp.StatusCode != 401 {
-			t.Fatalf("GET %s without auth: %d", p, resp.StatusCode)
+	}
+	// Form posts without a session are refused, not redirected.
+	req, _ := http.NewRequest("POST", e.srv.URL+"/projects/new", strings.NewReader(projectForm("x").Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if resp, _ := e.send(req); resp.StatusCode != 401 {
+		t.Fatalf("POST without auth: %d", resp.StatusCode)
+	}
+	// The sign-in page and the assets it needs are public.
+	for _, path := range []string{"/login", "/static/app.css", "/static/fonts/inter.woff2"} {
+		req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
+		if resp, _ := e.send(req); resp.StatusCode != 200 {
+			t.Fatalf("GET %s: %d", path, resp.StatusCode)
+		}
+	}
+}
+
+func signIn(e *env, tok string, keep bool) *http.Response {
+	e.t.Helper()
+	v := url.Values{"token": {tok}, "next": {"/projects/new"}}
+	if keep {
+		v.Set("keep", "1")
+	}
+	req, _ := http.NewRequest("POST", e.srv.URL+"/login", strings.NewReader(v.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	resp, _ := e.send(req)
+	return resp
+}
+
+func TestUISignInAndOut(t *testing.T) {
+	e := newEnv(t)
+	if resp := signIn(e, "wrong", false); resp.StatusCode != 401 {
+		t.Fatalf("wrong token: %d", resp.StatusCode)
+	}
+	resp := signIn(e, token, true)
+	if resp.StatusCode != 303 || resp.Header.Get("Location") != "/projects/new" {
+		t.Fatalf("sign in: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	var session *http.Cookie
+	for _, c := range resp.Cookies() {
+		if c.Name == "tagproof_session" {
+			session = c
+		}
+	}
+	if session == nil || !session.HttpOnly || session.MaxAge <= 0 || strings.Contains(session.Value, token) {
+		t.Fatalf("session cookie: %+v", session)
+	}
+	get := func(c *http.Cookie) int {
+		req, _ := http.NewRequest("GET", e.srv.URL+"/", nil)
+		if c != nil {
+			req.AddCookie(c)
+		}
+		r, _ := e.send(req)
+		return r.StatusCode
+	}
+	if code := get(session); code != 200 {
+		t.Fatalf("with session: %d", code)
+	}
+	forged := *session
+	forged.Value = "9999999999." + strings.Repeat("0", 64)
+	if code := get(&forged); code != 303 {
+		t.Fatalf("forged session: %d", code)
+	}
+
+	req, _ := http.NewRequest("POST", e.srv.URL+"/logout", nil)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.AddCookie(session)
+	r, _ := e.send(req)
+	if r.StatusCode != 303 || !strings.HasPrefix(r.Header.Get("Location"), "/login") {
+		t.Fatalf("logout: %d", r.StatusCode)
+	}
+	cleared := false
+	for _, c := range r.Cookies() {
+		cleared = cleared || (c.Name == "tagproof_session" && c.MaxAge < 0)
+	}
+	if !cleared {
+		t.Fatal("logout must clear the cookie")
+	}
+}
+
+func TestUISignInRateLimit(t *testing.T) {
+	e := newEnv(t)
+	for i := 0; i < 5; i++ {
+		signIn(e, "guess", false)
+	}
+	resp := signIn(e, token, false) // even the right token waits out the pause
+	if resp.StatusCode != 429 || resp.Header.Get("Retry-After") == "" {
+		t.Fatalf("after 5 wrong tokens: %d", resp.StatusCode)
+	}
+}
+
+func TestUISignInRejectsOpenRedirect(t *testing.T) {
+	e := newEnv(t)
+	for _, next := range []string{"//evil.example.com", "https://evil.example.com", "/\\evil.example.com"} {
+		v := url.Values{"token": {token}, "next": {next}}
+		req, _ := http.NewRequest("POST", e.srv.URL+"/login", strings.NewReader(v.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if resp, _ := e.send(req); resp.Header.Get("Location") != "/" {
+			t.Fatalf("next=%q redirected to %q", next, resp.Header.Get("Location"))
 		}
 	}
 }

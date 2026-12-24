@@ -1,0 +1,20 @@
+Desktop web app screen 1440x1024: TagProof "New project" form. Same shell as the TagProof "Scan #5" screen in this project: left 64px icon rail with logo mark and the vertical pipeline of circle stops PROJECTS, SCANS, FINDINGS, CRAWL, GTM, SETTINGS with tiny mono captions, operator avatar at the bottom; header with mono caps eyebrow breadcrumb, title, mono subline, verdict block on the right. Paper canvas, white flat panels, Inter + JetBrains Mono, one signal red, dashed separators, no gradients, no shadows. PROJECTS stop is active.
+Header eyebrow "PROJECTS / NEW PROJECT". Title "New project". Subline mono "a project = one site + journeys + tracking plan · one per environment". Right: a mini stepper in mono "1 SITE — 2 JOURNEYS — 3 PLAN — 4 SCHEDULE" with step 2 active (ink filled circle) and 1 done (check).
+Main: left column 260px sticky panel "Checks" listing validation status in mono: "site url · ok ✓", "journeys.yaml · 4 journeys · ok ✓", "tracking-plan.yaml · line 14 ✗" red-tinted row, "schedule · every hour ✓"; below a primary ink button "Create project" disabled-looking and "Cancel".
+Center: sections as white panels with dashed separators:
+Section "1 · Site": Project name input "Demo shop · production"; Site URL "https://shop.example.com" with helper "overrides base_url in journeys.yaml"; Devices as square toggle chips with mono labels: DESKTOP-CHROME (on, ink), DESKTOP-SAFARI, DESKTOP-FIREFOX, IPHONE (on), ANDROID, IPAD.
+Section "2 · Journeys": code editor panel with file tab "journeys.yaml", line numbers, buttons "Insert starter" "Upload", sunken background, YAML content:
+base_url: https://shop.example.com
+devices: [desktop-chrome, iphone]
+journeys:
+  - name: Purchase with cookies accepted
+    steps:
+      - name: Open home page
+        goto: /
+        expect: [ga4.page_view, meta.PageView]
+      - name: Accept cookies
+        click: "#accept-cookies"
+  - name: Browse with cookies rejected
+Right of the editor (inside the panel) a slim outline listing detected journeys with step counts in mono.
+Section "3 · Tracking plan": second editor "tracking-plan.yaml" with line 14 highlighted red and an inline red mono error under it: "line 14 · events[2].params.value: unknown type 'numbr' — use number, string, boolean, array".
+Section "4 · Schedule & alerts": segmented control "Every hour | Every day 06:00 | After deploys only | Cron", mono preview "next runs: 10:00 · 11:00 · 12:00"; Slack webhook input; deploy hook read-only mono field with Copy button.

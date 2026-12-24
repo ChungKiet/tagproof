@@ -231,9 +231,11 @@ TAGPROOF_API_TOKEN=change-me ./tagproof-server -cli ../dist/cli.js -data ./tagpr
 # or: docker build -t tagproof . && docker run -p 8080:8080 -e TAGPROOF_API_TOKEN=change-me -v tagproof-data:/data tagproof
 ```
 
-Open `http://localhost:8080` (user: anything, password: the token) and click **New project**: name, site URL, devices, the two YAML files (paste, upload, or start from the built-in starter), a schedule and an optional Slack webhook. Both files are checked when you save, and errors point to the line to fix.
+Open `http://localhost:8080`, sign in with the token (tick *keep me signed in* to stay signed in for 30 days on that device) and click **New project**: name, site URL, devices, the two YAML files (paste, upload, or start from the built-in starter), a schedule and an optional Slack webhook. Both files are checked when you save, and errors point to the line to fix.
 
 ![Projects overview](docs/images/server-overview.png)
+
+![Sign in](docs/images/server-login.png)
 
 Or create projects from scripts with the API, from the same two YAML files:
 
@@ -256,7 +258,8 @@ What the service does:
 - **History and diff.** Every finding has a stable fingerprint (journey, device, rule and what it is about, never values), so each scan shows what is **new**, **fixed** and **still open** since the previous one.
 - **Alerts on change, not on every run.** A webhook fires when new errors appear, when a failing project passes again, or when a scan cannot run, not every hour while a known bug stays open. The JSON payload has a `text` field, so Slack incoming webhooks work as they are.
 - **Event volumes per scan** are stored for trends (`GET /api/projects/{id}/trend`).
-- **Web UI** to create and edit projects without touching the API, an overview with each project's status and trend, a per-project chart and history, and a scan page that opens on what is **new**, with findings grouped by rule, filters by severity and text, and a link to the full HTML report. Light and dark themes, works on a phone, no external scripts (strict CSP), and form posts are protected against cross-site requests.
+- **Web UI** to create and edit projects without touching the API: an overview with each project's gate and history, a per-project chart with deploy markers, and a scan page that opens on what is **new**, with a problem matrix (journeys × tools), the tracking gate checklist, findings grouped by rule with filters, and a link to the full HTML report. Light and dark themes, works on a phone, fonts self-hosted, no external scripts (strict CSP), and form posts are protected against cross-site requests. The design system is described in [docs/ui/DESIGN.md](docs/ui/DESIGN.md).
+- **Sign in and out.** The UI uses a signed, HttpOnly session cookie (12 hours, or 30 days with *keep me signed in*); the token itself is never stored in the browser. Five wrong tokens from one address lock sign-in for a minute. Scripts can still use Basic auth or the Bearer header.
 
 ![Diff against the previous scan](docs/images/server-scan-diff.png)
 
@@ -268,7 +271,7 @@ What the service does:
 | `GET /api/projects/{id}/trend` | errors, warnings, hits and event volumes per scan |
 | `POST /hooks/deploy/{token}` | deploy webhook (per-project secret) |
 
-Settings: `-addr` (default `127.0.0.1:8080`), `-data`, `-cli`, `-workers`, `-scan-timeout`, `-public-url` (for links in alerts), and `TAGPROOF_API_TOKEN` (Bearer for the API, Basic-auth password for the UI). The server refuses to listen on a non-local address without a token. Storage is a single SQLite file.
+Settings: `-addr` (default `127.0.0.1:8080`), `-data`, `-cli`, `-workers`, `-scan-timeout`, `-public-url` (for links in alerts), and `TAGPROOF_API_TOKEN` (Bearer for the API, the sign-in token for the UI). The server refuses to listen on a non-local address without a token. Storage is a single SQLite file.
 
 ## How much data does tracking lose? Reconciliation
 

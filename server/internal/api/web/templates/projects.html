@@ -1,38 +1,77 @@
 {{define "projects"}}{{template "top" .}}
-{{if .Cards}}
-<div class="page-head">
-  <div><h1>Projects</h1>
-    <p class="sub">{{.Summary.Total}} project{{if ne .Summary.Total 1}}s{{end}} · <span><span class="dot passed"></span> {{.Summary.Passing}} passing</span> · <span><span class="dot failed"></span> {{.Summary.Failing}} failing</span>{{if .Summary.Running}} · <span><span class="dot running"></span> {{.Summary.Running}} running</span>{{end}}</p></div>
-  <div class="actions"><a class="btn primary" href="/projects/new">{{template "icon" "plus"}}New project</a></div>
-</div>
-<div class="grid">
-{{range .Cards}}
-  <a class="card project-card" href="/projects/{{.ID}}">
-    <div class="top">
-      <div style="min-width:0"><div class="name">{{.Name}}</div><div class="url">{{if .BaseURL}}{{.BaseURL}}{{else}}base URL from the journeys file{{end}}</div></div>
-      {{if .Latest}}{{template "status" .Latest.Status}}{{else}}<span class="pill none">No scans yet</span>{{end}}
-    </div>
-    <div class="numbers">
-      {{if .Latest}}<div><b style="color:var(--{{if .Latest.Errors}}err{{else}}ok{{end}})">{{.Latest.Errors}}</b><span>errors</span></div>
-      <div><b>{{.Latest.Warnings}}</b><span>warnings</span></div>{{else}}<div><span>Run a first scan to see results.</span></div>{{end}}
-      {{if .Spark}}<svg class="spark" width="104" height="32" viewBox="0 0 104 32" role="img" aria-label="Errors over the last scans"><polyline points="{{.Spark}}" style="stroke:var(--{{if and .Latest .Latest.Errors}}err{{else}}ok{{end}})"/></svg>{{end}}
-    </div>
-    <div class="foot"><span>{{if .Latest}}Last scan {{ago .LastAt}}{{else}}Created {{ago .CreatedAt}}{{end}}</span><span>{{.ScheduleLabel}}</span></div>
-  </a>
-{{end}}
-  <a class="card new-card" href="/projects/new"><div><div class="plus">{{template "icon" "plus"}}</div><strong>New project</strong><div class="small">Another site or environment</div></div></a>
-</div>
-{{else}}
-<div class="card empty">
-  <div class="art">{{template "icon" "pulse"}}</div>
-  <h2>Monitor your tracking</h2>
-  <p>A project runs your user journeys in real browsers, on a schedule or after each deploy, and tells you when GA4, Meta, TikTok or Google Ads tracking breaks.</p>
-  <a class="btn primary" href="/projects/new">{{template "icon" "plus"}}Create your first project</a>
-  <div class="steps">
-    <div class="card"><div class="n">1</div><h3>Describe the journeys</h3><p class="small muted">Open a page, accept cookies, add to cart, pay. Each step lists the events it must send.</p></div>
-    <div class="card"><div class="n">2</div><h3>Add the tracking plan</h3><p class="small muted">Which events each tool receives, their parameters and types.</p></div>
-    <div class="card"><div class="n">3</div><h3>Schedule it</h3><p class="small muted">Hourly, daily or after every deploy. New errors are sent to Slack or any webhook.</p></div>
+<header class="head">
+  <div>
+    <div class="eyebrow">Workspace / projects · {{len .Rows}} {{plural (len .Rows) "project" "projects"}}{{if .Blocked}} · {{.Blocked}} blocked{{end}}</div>
+    <h1>Projects</h1>
+    <div class="sub">{{if .LastScan}}<span>last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>next scheduled {{clock .NextRun}}</span>{{end}}{{if not .Rows}}<span>no projects yet</span>{{end}}</div>
   </div>
+  <div class="head-side">
+    {{if .Blocked}}<span class="gate-pill gate-blocked">{{.Blocked}} gate{{if gt .Blocked 1}}s{{end}} blocked</span>{{else if .Rows}}<span class="gate-pill gate-passing">All gates passing</span>{{end}}
+    <a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a>
+  </div>
+</header>
+
+<div class="content">
+{{if not .Rows}}
+  <section class="panel">
+    <div class="empty">
+      <div class="eyebrow">Getting started</div>
+      <h3 style="margin-top:8px;font-size:20px">Set up your first tracking gate</h3>
+      <p>A project is one site, a few user journeys and the tracking plan they must satisfy. Add one per environment.</p>
+      <ol class="steps-n">
+        <li><div><b>Describe the journeys</b><span>The paths to click through: open a product, add to cart, pay, reject cookies.</span></div></li>
+        <li><div><b>Write the tracking plan</b><span>What GA4, Meta, TikTok and Google Ads must receive at each step, and in what shape.</span></div></li>
+        <li><div><b>Choose when to check</b><span>On a schedule, and after each deploy through the deploy hook. Alerts go to Slack.</span></div></li>
+      </ol>
+      <a class="btn btn-ink" href="/projects/new">Create your first project</a>
+    </div>
+  </section>
+{{else}}
+<div class="cols-2">
+  <div class="stack">
+    <section class="panel">
+      <div class="table-wrap"><table class="t">
+        <thead><tr><th>Gate</th><th>Project</th><th>Site</th><th>Last scan</th><th class="r">Errors</th><th class="r">Warn</th><th class="r">Δ prev</th><th>History</th><th>Schedule</th></tr></thead>
+        <tbody>
+        {{range .Rows}}<tr>
+          <td>{{template "gatepill" .Gate}}</td>
+          <td><div class="name"><a href="/projects/{{.ID}}">{{.Name}}</a></div><div class="s">{{.Journeys}} {{plural .Journeys "journey" "journeys"}}{{with .Devices}} · {{join . ", "}}{{end}}</div></td>
+          <td class="mono muted">{{if .BaseURL}}{{host .BaseURL}}{{else}}–{{end}}</td>
+          <td class="mono">{{with .Latest}}<a href="/scans/{{.ID}}">#{{.ID}}</a> <span class="faint">· {{ago (ptr .QueuedAt)}}</span>{{else}}<span class="faint">never</span>{{end}}</td>
+          <td class="r num {{if and .Latest (gt .Latest.Errors 0)}}t-red{{end}}">{{with .Latest}}{{if .Done}}{{.Errors}}{{else}}–{{end}}{{else}}–{{end}}</td>
+          <td class="r num {{if and .Latest (gt .Latest.Warnings 0)}}t-amber{{end}}">{{with .Latest}}{{if .Done}}{{.Warnings}}{{else}}–{{end}}{{else}}–{{end}}</td>
+          <td class="r num {{if .HasDelta}}{{if gt .Delta 0}}t-red{{else if lt .Delta 0}}t-green{{end}}{{end}}">{{if .HasDelta}}{{signed .Delta}}{{else}}–{{end}}</td>
+          <td>{{if .Strip}}<span class="strip">{{range .Strip}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</span>{{end}}</td>
+          <td class="mono muted">{{scheduleFor .Schedule}}</td>
+        </tr>{{end}}
+        </tbody>
+      </table></div>
+    </section>
+
+    <div class="trio">
+      <section class="panel">
+        <div class="panel-h"><h2>Last 7 days</h2><span class="meta">all projects</span></div>
+        <div class="panel-b"><p><span class="big">{{.Week.Scans}}</span> scans · <span class="big t-red">{{.Week.Blocked}}</span> blocked · <span class="big t-green">{{.Week.Passed}}</span> passed</p></div>
+      </section>
+      <section class="panel">
+        <div class="panel-h"><h2>Most frequent problem</h2></div>
+        <div class="panel-b">{{with .TopRule}}<p class="t-red">{{upper .Rule}} · {{.Count}} open · {{.Projects}} {{plural .Projects "project" "projects"}}</p><p>{{.Label}} in the latest blocked scans.</p>{{else}}<p class="t-green">nothing open</p><p>No blocked project right now.</p>{{end}}</div>
+      </section>
+      <section class="panel">
+        <div class="panel-h"><h2>Deploy hooks</h2></div>
+        <div class="panel-b">{{with .LastDeploy}}<p>{{$.Week.Deploys}} {{plural $.Week.Deploys "deploy" "deploys"}} scanned this week</p><p>Last: {{$.LastDeployProject}} {{if .TriggerRef}}<code>{{.TriggerRef}}</code>{{end}} at {{clock (ptr .QueuedAt)}} · <a href="/scans/{{.ID}}" class="{{if eq .Status "passed"}}t-green{{else if eq .Status "failed"}}t-red{{end}}">{{(gate .Status).Short}}</a></p>{{else}}<p>no deploy scans this week</p><p>Call a project's deploy hook from CI to scan right after each release.</p>{{end}}</div>
+      </section>
+    </div>
+  </div>
+
+  <aside class="stack">
+    <section class="panel">
+      <div class="panel-h"><h2>Recent activity</h2><span class="meta">append-only</span></div>
+      {{if .Activity}}<ul class="list log">{{range .Activity}}<li class="{{.Kind}}"><span class="w">{{clock .At}}</span> · <a href="/projects/{{.ProjectID}}">{{.Project}}</a><br><a href="/scans/{{.ScanID}}">{{.Head}}</a> · <span class="k">{{.Tail}}</span>{{with .Delta}} · <span class="k">{{.}}</span>{{end}}</li>{{end}}</ul>
+      {{else}}<div class="panel-b muted">No scans yet.</div>{{end}}
+    </section>
+  </aside>
 </div>
 {{end}}
+</div>
 {{template "bottom" .}}{{end}}

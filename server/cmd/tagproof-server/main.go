@@ -33,6 +33,9 @@ func env(key, def string) string {
 	return def
 }
 
+// version is set at build time: go build -ldflags "-X main.version=1.2.3".
+var version = "0.1.0-dev"
+
 func main() {
 	addr := flag.String("addr", env("TAGPROOF_ADDR", "127.0.0.1:8080"), "listen address")
 	dataDir := flag.String("data", env("TAGPROOF_DATA", "tagproof-data"), "directory for the database and reports")
@@ -92,7 +95,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Log: log}).Handler(),
+		Handler:           (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)

@@ -1,0 +1,53 @@
+{{define "about"}}{{template "top" .}}
+<header class="head">
+  <div>
+    <div class="eyebrow">TagProof / about · v{{.Version}}</div>
+    <h1>About TagProof</h1>
+    <div class="sub"><span>tracking QA for GA4, Meta, TikTok and Google Ads</span><span>self-hosted</span><span>MIT licence</span></div>
+  </div>
+  <div class="head-side"><a class="btn" href="https://github.com/ChungKiet/tagproof" rel="noopener">{{template "icon" "external"}}Documentation</a></div>
+</header>
+<div class="content">
+<div class="cols-2">
+  <div class="stack">
+    <section class="panel">
+      <div class="panel-h"><h2>What it checks</h2></div>
+      <div class="prose">
+        <p><b>Journeys in real browsers.</b> Each project clicks through its journeys on the chosen devices and records every request to GA4, Meta Pixel, TikTok Pixel, Google Ads and the dataLayer.</p>
+        <p><b>Against a tracking plan.</b> Events, parameters, types, items, consent rules, duplicates, personal data and agreement between tools are checked at each step.</p>
+        <p><b>As a gate.</b> A scan passes or blocks. Each scan is compared with the previous one, so alerts fire on what is new, and on what got fixed.</p>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-h"><h2>Also in the command line tool</h2></div>
+      <div class="table-wrap"><table class="t">
+        <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">tagproof run</td><td>One scan of journeys against a plan, with HTML, JSON, Markdown and JUnit reports.</td></tr>
+          <tr><td class="mono">tagproof run --gtm</td><td>Replays the GTM container on the recorded timeline and explains why each tag fired or not.</td></tr>
+          <tr><td class="mono">tagproof gtm</td><td>Static audit of a GTM container export.</td></tr>
+          <tr><td class="mono">tagproof crawl</td><td>Crawls the whole site and checks tags per page template.</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+  </div>
+  <aside class="stack">
+    <section class="panel">
+      <div class="panel-h"><h2>This server</h2></div>
+      <dl class="kv">
+        <div><dt>Version</dt><dd>{{.Version}}</dd></div>
+        <div><dt>Public URL</dt><dd>{{if .PublicURL}}{{.PublicURL}}{{else}}not set{{end}}</dd></div>
+        <div><dt>Sign-in</dt><dd>{{if .Auth}}token{{else}}off (local only){{end}}</dd></div>
+      </dl>
+    </section>
+    <section class="panel">
+      <div class="panel-h"><h2>API</h2></div>
+      <div class="prose" style="font:12px/20px var(--mono)">
+        <p>GET /api/projects</p><p>POST /api/projects/{id}/scans</p><p>GET /api/scans/{id}?against={id}</p><p>GET /api/projects/{id}/trend</p>
+        <p class="faint">Authorization: Bearer &lt;token&gt;</p>
+      </div>
+    </section>
+  </aside>
+</div>
+</div>
+{{template "bottom" .}}{{end}}

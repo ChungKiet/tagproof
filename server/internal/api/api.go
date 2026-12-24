@@ -26,9 +26,12 @@ import (
 type Server struct {
 	Store     *store.Store
 	Scanner   scanner.Scanner
-	Token     string // if set, required for the API (Bearer) and the UI (Basic auth, any user name)
+	Token     string // if set, required for the API (Bearer) and the UI (sign-in page, or Basic auth for scripts)
 	PublicURL string
+	Version   string
 	Log       *slog.Logger
+
+	attempts limiter // failed UI sign-ins per client address
 }
 
 func (s *Server) Handler() http.Handler {
@@ -50,9 +53,15 @@ func (s *Server) Handler() http.Handler {
 	// Deploy webhook: authenticated by the project's own secret token, so CI never needs the admin token.
 	mux.HandleFunc("POST /hooks/deploy/{token}", s.deployHook)
 
+	// Public parts of the UI: assets and the sign-in page.
+	mux.HandleFunc("GET /static/", s.staticFile)
+	mux.HandleFunc("GET /login", s.uiLogin)
+	mux.HandleFunc("POST /login", s.uiLoginPost)
+	mux.HandleFunc("POST /logout", s.uiLogout)
+
 	ui := http.NewServeMux()
 	ui.HandleFunc("GET /{$}", s.uiProjects)
-	ui.HandleFunc("GET /static/", s.staticFile)
+	ui.HandleFunc("GET /about", s.uiAbout)
 	ui.HandleFunc("GET /projects/new", s.uiNewProject)
 	ui.HandleFunc("POST /projects/new", s.uiCreateProject)
 	ui.HandleFunc("GET /projects/{id}", s.uiProject)
@@ -62,7 +71,7 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("POST /projects/{id}/scan", s.uiStartScan)
 	ui.HandleFunc("GET /scans/{id}", s.uiScan)
 	ui.HandleFunc("GET /scans/{id}/files/{file...}", s.reportFile)
-	mux.Handle("/", s.basic(ui))
+	mux.Handle("/", s.ui(ui))
 	return securityHeaders(mux)
 }
 
@@ -84,20 +93,6 @@ func (s *Server) bearer(h http.Handler) http.Handler {
 			given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if !ok || !s.tokenOK(given) {
 				writeErr(w, http.StatusUnauthorized, "missing or wrong API token")
-				return
-			}
-		}
-		h.ServeHTTP(w, r)
-	})
-}
-
-func (s *Server) basic(h http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.Token != "" {
-			_, pass, ok := r.BasicAuth()
-			if !ok || !s.tokenOK(pass) {
-				w.Header().Set("WWW-Authenticate", `Basic realm="TagProof", charset="UTF-8"`)
-				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
 		}
