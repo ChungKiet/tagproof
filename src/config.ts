@@ -36,6 +36,15 @@ const PlanEvent = z.object({
   unique_by: z.string().optional(),
   /** Meta / TikTok: require an event id so browser and server-side (CAPI / Events API) events can be deduplicated. */
   require_event_id: z.boolean().default(false),
+  /**
+   * Meta / TikTok: the site's backend also sends this event through the Conversions API / Events API.
+   * `required`: every browser hit needs a server twin with the same name and event id (checked when
+   * the scan runs with a server sink). `allowed`: a twin is optional, but if one comes it must dedupe.
+   */
+  server: z.enum(['required', 'allowed']).optional(),
+}).refine((e) => !e.server || e.destination === 'meta' || e.destination === 'tiktok', {
+  message: '`server` is for Meta and TikTok events (GA4 Measurement Protocol has no event id to deduplicate with; any GA4 event sent by both gtag and MP is reported as double counted)',
+  path: ['server'],
 });
 
 export const PlanSchema = z.object({

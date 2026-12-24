@@ -1,6 +1,6 @@
 (function () {
   // A page whose template lacks the tag snippet still works; it just tracks nothing.
-  window.track = window.track || { ga4() {}, meta() {}, tiktok() {}, gads() {}, sha256: async () => '', consentState: () => ({}),
+  window.track = window.track || { ga4() {}, meta() {}, tiktok() {}, gads() {}, server() {}, sha256: async () => '', consentState: () => ({}),
     FIXED: !!window.__DEMO_FIXED__, GTM: false, consent: () => localStorage.getItem('consent') };
   const { FIXED, GTM, consent } = window.track;
   // In GTM mode the page sends nothing itself: it pushes ecommerce events and the container does the rest.
@@ -110,7 +110,9 @@
       // BUG (view_item): price missing from items, value sent as text instead of a number.
       if (FIXED) ga4('view_item', { currency: CURRENCY, value: p.price }, [asItem(p)]);
       else ga4('view_item', { currency: CURRENCY, value: p.price.toFixed(2) }, [{ item_id: p.id, item_name: p.name, quantity: 1 }]);
-      meta('ViewContent', { content_ids: [p.id], content_type: 'product', value: p.price, currency: CURRENCY });
+      const viewId = window.track.SERVER ? 'view-' + p.id + '-' + Date.now() : undefined;
+      meta('ViewContent', { content_ids: [p.id], content_type: 'product', value: p.price, currency: CURRENCY }, viewId);
+      window.track.server('view', { product: { id: p.id, price: p.price }, eventId: viewId });
       ecommerce('view_item', { currency: CURRENCY, value: p.price, items: [asItem(p)] });
 
       const add = (tracked) => {
@@ -199,6 +201,9 @@
       const sendTikTok = (email) => window.track.tiktok('CompletePayment', tiktokProps, 'purchase-' + order.id, { email });
       if (FIXED) window.track.sha256(order.email || '').then(sendTikTok);
       else sendTikTok(order.email || '');
+
+      // The backend sends the same purchase to the Conversions API / Events API, with the same event id.
+      window.track.server('purchase', { order, eventId: 'purchase-' + order.id });
     },
   };
 

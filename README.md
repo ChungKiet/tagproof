@@ -43,6 +43,7 @@ TagProof turns that manual check into an automated, repeatable test.
 | Personal data leaked | the customer's email reaches every tag through the page URL (`dl`); TikTok advanced matching gets the raw email instead of its SHA-256 hash |
 | Ignores cookie consent | Meta or TikTok Pixel fires before the banner is answered or after "Reject"; GA4 or Google Ads sends without Consent Mode |
 | Consent not passed on | user accepted, but GA4 still reports `gcs=G100` (denied) |
+| Browser vs server (with `--server-sink`) | the Conversions API copy of `Purchase` has its own `event_id`, so Meta counts the order twice; GA4 `purchase` sent by gtag and by the Measurement Protocol |
 | Not in tracking plan / never observed | events nobody documented; plan events no journey ever triggered |
 
 ## Quick start
@@ -194,6 +195,42 @@ The site's own majority is the baseline, so no setup is needed: if 40 pages load
 
 A problem on every template is reported once as site-wide. Others are reported per template, with how many pages were visited and how many were not. Reports never repeat a leaked email address: URLs are masked in the HTML, Markdown and JSON. Vendor scripts and hits are answered locally unless `--passthrough` is given. Try it with `npm run demo:crawl`: the broken demo shop has five template bugs (a page without the snippet, a hard-coded snippet on blog articles, a help centre on the test property, an editor's confirmation link with their email, links to removed pages). The fixed shop comes out clean.
 
+## Browser vs server: CAPI / Measurement Protocol deduplication
+
+Many shops send each conversion twice: from the pixel in the browser and from the backend (Meta Conversions API, TikTok Events API, GA4 Measurement Protocol), so conversions blocked by ad blockers are not lost. The vendor counts it once only if the two copies match: same event name and same event id for Meta and TikTok. GA4 has no event id at all, so a purchase sent by gtag and by MP is two purchases. None of this is visible in the browser.
+
+`--server-sink` starts a local endpoint that speaks those three APIs. Point the backend's vendor base URL at it (staging, or a server-side GTM container), run the journeys, and every server event is attached to the step that caused it and paired with the browser hits of the same run:
+
+```bash
+npx tagproof run -j journeys.yaml -p tracking-plan.yaml --server-sink 4199 --server-wait 1500
+# then set your backend's vendor base URLs on staging to the sink, e.g. META_GRAPH_URL=http://<runner>:4199  GA4_MP_URL=http://<runner>:4199  TIKTOK_API_URL=http://<runner>:4199
+```
+
+| Check | Finds |
+|---|---|
+| No shared id / ids differ | the backend makes its own `event_id` (or the pixel sends none), so every conversion is counted twice |
+| Names differ | same id, but `Purchase` on the server and `CompletePayment` in the pixel: no dedup |
+| No server-side twin | a plan event marked `server: required` that the backend never sent |
+| Counted by browser and server | a GA4 event sent by gtag and by the Measurement Protocol |
+| Server uses another user id | MP `client_id` is not the browser's `_ga` id (the event loses its session and source), CAPI `fbp` is not the browser's `_fbp` |
+| Value differs | browser and server report different value or currency for the same conversion |
+| Bad timestamp | `event_time` in milliseconds, `timestamp_micros` in milliseconds, events older than the API accepts |
+| Unhashed personal data | `em`, `ph`, TikTok `email` not SHA-256 hashed, typed form values in server parameters |
+| Incomplete / weak matching | missing `action_source`, `client_user_agent`, `event_source_url`, no match key, `fbp` not forwarded, `test_event_code` left in |
+| Server ignores consent | server events for a user who rejected cookies (MP may forward `consent.ad_user_data: DENIED`) |
+
+Mark the events the backend sends in the plan:
+
+```yaml
+  - id: meta.Purchase
+    destination: meta
+    event: Purchase
+    require_event_id: true
+    server: required        # the backend sends it too; every browser hit needs a twin with the same id
+```
+
+Try it on the demo: start the shop with a backend that sends server events (`node demo-shop/server.mjs --server-events http://127.0.0.1:4199`, add `--fixed` for the correct one) and run the demo journeys with `--server-sink 4199`. The broken backend has eight seeded bugs (own event ids, a renamed TikTok event, milliseconds, a raw email, the subtotal as value, no fbp, an MP duplicate with its own client id, events despite rejected cookies); the fixed one comes out clean.
+
 ## In CI: GitHub Action
 
 ```yaml
@@ -311,7 +348,8 @@ Column names are matched loosely (`Name`/`order_id`/`id`, `Total`/`revenue`/`val
 1. **Capture.** Playwright intercepts requests to GA4 (`/g/collect`, including server-side GTM on custom domains), the Meta Pixel (`facebook.com/tr`), the TikTok Pixel (`analytics.tiktok.com/api/v2/pixel`, JSON, batched or single) and Google Ads (`/pagead/conversion/<id>/` and remarketing pings). For Google Ads the plan's `event` is the conversion label from `send_to: AW-<id>/<label>`. An init script wraps `dataLayer.push` before any page script runs, even if the page replaces `window.dataLayer`.
 2. **Decode.** GA4's wire format is unpacked: batched POST bodies (one event per line), `ep.`/`epn.` params, `pr1…` item strings (with custom item params), and the Consent Mode signal `gcs`. Meta's `cd[...]` custom data, `eid` and hashed user data are read the same way.
 3. **Attribute.** Every hit is tied to the journey step that caused it and to the cookie choice the user had made at that moment.
-4. **Check.** Rules run per step (expectations, page values, cross-tool agreement), per hit (schema, PII, consent) and per run (duplicate orders, coverage). Repeats of one problem are merged into a single finding with a count.
+4. **Server side** (with `--server-sink`). Backend calls to the Conversions API, Measurement Protocol and Events API are received by a local sink, attached to the step that was running, and paired with the browser hits by event name and id.
+5. **Check.** Rules run per step (expectations, page values, cross-tool agreement), per hit (schema, PII, consent) and per run (duplicate orders, coverage). Repeats of one problem are merged into a single finding with a count.
 
 ## Project layout
 
@@ -321,6 +359,7 @@ src/runner.ts  Playwright journeys, request capture, dataLayer hook
 src/rules/     journey, schema, privacy/consent and consistency checks
 src/report/    HTML, Markdown and JUnit output
 src/gtm/       GTM container model, tag classifier, static analysis, data model + trigger simulator, root cause
+src/server/    sink for server-side events (Meta CAPI, GA4 MP, TikTok Events API)
 src/crawl/     site crawl: sitemap + link discovery, template sampling, tag library detection, site-wide checks
 server/        Go: tagproof-server (API, queue, workers, scheduler, diff, alerts, web UI, SQLite)
                and tagproof-recon (orders vs tracking reconciliation, anomaly detection, demo data)
@@ -334,7 +373,7 @@ docs/          design notes and roadmap
 
 ## Roadmap
 
-See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Next: server-side (CAPI / Measurement Protocol) dedup verification, reconciliation and incidents inside the service (scheduled imports, alerts on new incidents), the GA4 Data API as a source, and more vendors (LinkedIn Insight, Pinterest, Snap).
+See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, browser vs server (CAPI / Measurement Protocol / Events API) deduplication, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Next: server-side checks inside the service (a sink per project), reconciliation and incidents inside the service (scheduled imports, alerts on new incidents), the GA4 Data API as a source, and more vendors (LinkedIn Insight, Pinterest, Snap).
 
 ## License
 

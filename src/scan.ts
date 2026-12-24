@@ -4,7 +4,8 @@ import type { Container } from './gtm/container.js';
 import { explainWithGtm } from './gtm/rootcause.js';
 import { evaluate } from './rules/index.js';
 import { BrowserPool, runJourney, type RunOptions } from './runner.js';
-import type { RunResult, ScanReport } from './types.js';
+import type { ServerSink } from './server/sink.js';
+import type { ConsentState, RunResult, ScanReport, ServerHit } from './types.js';
 
 export const VERSION: string = (() => {
   try {
@@ -21,6 +22,20 @@ export interface ScanOptions extends RunOptions {
   only?: string;
   /** GTM container export: replay each run through it to explain missing and duplicate events. */
   gtm?: Container;
+  /** Collect the site backend's server-side events (CAPI, MP, Events API) during each run. */
+  server?: { sink: ServerSink; waitMs?: number };
+}
+
+/** Give server events of one run an id and the journey step (and consent) they happened in. */
+export function attachServerHits(run: RunResult, received: ReturnType<ServerSink['drain']>, consentSteps: (ConsentState | undefined)[]): ServerHit[] {
+  let n = 0;
+  return received.map((e) => {
+    let step = -1;
+    for (const s of run.steps) if (s.at !== undefined && s.at <= e.receivedAt) step = s.index;
+    let consent: ConsentState = 'unknown';
+    for (let i = 0; i <= step; i++) consent = consentSteps[i] ?? consent;
+    return { ...e, id: `s${++n}`, stepIndex: step < 0 ? 0 : step, userConsent: consent };
+  });
 }
 
 export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions = {}): Promise<ScanReport> {
@@ -31,7 +46,13 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
     for (const journey of journeys.journeys) {
       if (opts.only && !journey.name.toLowerCase().includes(opts.only.toLowerCase())) continue;
       for (const device of opts.devices ?? journey.devices ?? journeys.devices) {
-        runs.push(await runJourney(journeys, journey, device, pool, opts));
+        opts.server?.sink.drain(); // late events of an earlier run or of no run at all
+        const run = await runJourney(journeys, journey, device, pool, opts);
+        if (opts.server) {
+          if (opts.server.waitMs) await new Promise((r) => setTimeout(r, opts.server!.waitMs));
+          run.serverHits = attachServerHits(run, opts.server.sink.drain(), journey.steps.map((s) => s.consent));
+        }
+        runs.push(run);
       }
     }
   } finally {
@@ -55,6 +76,13 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
     issues,
     coverage,
     ...(gtm ? { gtm } : {}),
+    ...(opts.server ? {
+      server: {
+        sink: opts.server.sink.url,
+        events: runs.reduce((n, r) => n + (r.serverHits?.length ?? 0), 0),
+        unknownRequests: opts.server.sink.unknown.map(({ method, url }) => ({ method, url })),
+      },
+    } : {}),
     summary: {
       runs: runs.length,
       hits: runs.reduce((n, r) => n + r.hits.length, 0),

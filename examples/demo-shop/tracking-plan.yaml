@@ -64,6 +64,7 @@ events:
       content_ids: { type: array, required: true }
       value: { type: number, required: true }
       currency: { type: string, required: true }
+    server: allowed                # the backend may send it via the Conversions API too; then it must dedupe
 
   - id: meta.AddToCart
     destination: meta
@@ -89,6 +90,7 @@ events:
       order_id: { type: string, required: true }
     unique_by: order_id
     require_event_id: true
+    server: required               # also sent by the backend (Conversions API), same name + event_id
 
   # ---------- TikTok Pixel ----------
   - id: tiktok.CompletePayment
@@ -101,6 +103,7 @@ events:
     items: { required: true, required_fields: [item_id, price, quantity] }
     unique_by: order_id
     require_event_id: true         # dedup against the Events API
+    server: required               # also sent by the backend (Events API)
 
   # ---------- Google Ads ----------
   # For Google Ads, `event` is the conversion label (gtag send_to: AW-987654321/demoPurchase).

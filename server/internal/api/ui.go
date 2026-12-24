@@ -33,6 +33,12 @@ var ruleLabels = map[string]string{
 	"missing_event_id": "No deduplication id", "pii_leak": "Personal data sent",
 	"consent_violation": "Ignores cookie consent", "consent_not_updated": "Consent not updated", "unplanned_event": "Not in tracking plan",
 	"never_observed": "Never observed", "gtm_tag_not_sent": "GTM tag fired, no request", "hit_outside_gtm": "Sent outside GTM",
+	"server_event_missing": "No server-side twin", "server_dedup_missing_id": "Server copy has no shared id",
+	"server_dedup_id_mismatch": "Browser and server ids differ", "server_event_name_mismatch": "Browser and server names differ",
+	"server_double_count": "Counted by browser and server", "server_identity_mismatch": "Server uses another user id",
+	"server_value_mismatch": "Server value differs", "server_bad_timestamp": "Bad server timestamp",
+	"server_unhashed_pii": "Unhashed personal data (server)", "server_missing_required": "Server event incomplete",
+	"server_consent_violation": "Server ignores consent", "server_match_keys": "Weak server matching",
 }
 
 func ruleLabel(rule string) string {

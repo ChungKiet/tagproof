@@ -13,6 +13,7 @@ import { renderHtml, RULE_LABELS } from './report/html.js';
 import { renderJunit } from './report/junit.js';
 import { renderMarkdown } from './report/markdown.js';
 import { scan, VERSION } from './scan.js';
+import { ServerSink } from './server/sink.js';
 import type { ScanReport } from './types.js';
 
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -23,7 +24,8 @@ function printSummary(report: ScanReport): void {
   console.log('');
   for (const run of report.runs) {
     const errs = report.issues.filter((i) => i.journey === run.journey && i.device === run.device && i.severity === 'error').length;
-    console.log(`${errs ? red('✗') : green('✓')} ${run.journey} ${dim(`[${run.device}]`)} ${dim(`${run.hits.length} hits`)}${errs ? red(` ${errs} error(s)`) : ''}`);
+    const srv = run.serverHits ? dim(` + ${run.serverHits.length} server`) : '';
+    console.log(`${errs ? red('✗') : green('✓')} ${run.journey} ${dim(`[${run.device}]`)} ${dim(`${run.hits.length} hits`)}${srv}${errs ? red(` ${errs} error(s)`) : ''}`);
   }
   const shown = [...report.issues].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1));
   if (shown.length) console.log('');
@@ -33,6 +35,7 @@ function printSummary(report: ScanReport): void {
     console.log(`${tag} ${bold(RULE_LABELS[i.rule] ?? i.rule)}: ${i.message}${where}`);
   }
   const { summary } = report;
+  for (const u of report.server?.unknownRequests ?? []) console.log(yellow(`WARN  server sink: unknown endpoint ${u.method} ${u.url} (not a CAPI, MP or Events API path)`));
   console.log('');
   console.log(
     summary.passed
@@ -57,6 +60,9 @@ program
   .option('--passthrough', 'let tracking requests reach Google / Meta (default: answered locally)')
   .option('--screenshots', 'save a screenshot after every step')
   .option('--gtm <file>', 'GTM container export: explain missing / duplicate events by replaying each run through it')
+  .option('--server-sink <port>', 'listen on this port for the site backend\'s server-side events (Meta CAPI, GA4 Measurement Protocol, TikTok Events API) and check they deduplicate with the browser')
+  .option('--server-host <host>', 'interface for --server-sink', '127.0.0.1')
+  .option('--server-wait <ms>', 'after each journey, wait this long for late server-side events', '1500')
   .addOption(new Option('--fail-on <level>', 'exit with code 1 on').choices(['error', 'warning', 'never']).default('error'))
   .action(async (o) => {
     const plan = await loadPlan(o.plan);
@@ -69,8 +75,15 @@ program
 
     console.log(bold(`tagproof ${VERSION}`) + dim(` · plan "${plan.name}" · ${journeys.base_url}`));
     const gtm = o.gtm ? await loadContainer(o.gtm) : undefined;
+    let sink: ServerSink | undefined;
+    if (o.serverSink !== undefined) {
+      sink = new ServerSink();
+      const url = await sink.start(Number(o.serverSink), o.serverHost);
+      console.log(dim(`Server sink on ${url}: point the backend's Graph API, MP and TikTok base URL here.`));
+    }
     const report = await scan(plan, journeys, {
       gtm,
+      ...(sink ? { server: { sink, waitMs: Number(o.serverWait) } } : {}),
       headed: o.headed,
       outDir,
       only: o.only,
@@ -79,7 +92,7 @@ program
         const mark = step.ok ? dim('·') : red('✗');
         console.log(`  ${mark} ${dim(`${journey} [${device}]`)} ${step.index + 1}. ${step.label}${step.error ? red(` — ${step.error}`) : ''}`);
       },
-    });
+    }).finally(() => sink?.close());
 
     await writeFile(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
     await writeFile(path.join(outDir, 'report.html'), renderHtml(report));

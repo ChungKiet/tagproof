@@ -5,6 +5,7 @@ import { createContext } from './context.js';
 import { checkConsistency, checkJourney } from './journey.js';
 import { checkConsent, checkPii } from './privacy.js';
 import { checkSchema } from './schema.js';
+import { checkServer } from './server.js';
 
 export const RULES = [
   'step_failed', 'missing_event', 'duplicate_event', 'unexpected_event', 'duplicate_transaction',
@@ -12,6 +13,9 @@ export const RULES = [
   'invalid_value', 'missing_items', 'item_missing_field', 'item_wrong_type', 'missing_event_id',
   'pii_leak', 'consent_violation', 'consent_not_updated', 'unplanned_event', 'never_observed',
   'gtm_tag_not_sent', 'hit_outside_gtm',
+  'server_event_missing', 'server_dedup_missing_id', 'server_dedup_id_mismatch', 'server_event_name_mismatch',
+  'server_double_count', 'server_identity_mismatch', 'server_value_mismatch', 'server_bad_timestamp',
+  'server_unhashed_pii', 'server_missing_required', 'server_consent_violation', 'server_match_keys',
 ] as const;
 
 export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[]) {
@@ -26,6 +30,7 @@ export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[]) {
     checkConsistency(ctx);
     checkPii(ctx);
     checkConsent(ctx);
+    checkServer(ctx);
 
     if (plan.report_unplanned) {
       for (const hit of run.hits) {

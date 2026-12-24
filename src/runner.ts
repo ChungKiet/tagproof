@@ -214,7 +214,7 @@ export async function runJourney(
     const step = journey.steps[i];
     stepIndex = i;
     const t0 = Date.now();
-    const result: StepResult = { index: i, label: stepLabel(step, i), ok: true, url: '', durationMs: 0 };
+    const result: StepResult = { index: i, label: stepLabel(step, i), ok: true, url: '', durationMs: 0, at: t0 };
     try {
       // The click on a consent banner *is* the user's choice, so hits it triggers carry the new state.
       if (step.consent) consent = step.consent;

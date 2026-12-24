@@ -1,4 +1,4 @@
-import type { Hit, Issue, RunResult, ScanReport } from '../types.js';
+import type { Hit, Issue, RunResult, ScanReport, ServerHit } from '../types.js';
 import { VENDOR_SHORT } from '../vendors.js';
 
 const esc = (v: unknown) =>
@@ -27,7 +27,29 @@ export const RULE_LABELS: Record<string, string> = {
   never_observed: 'Never observed',
   gtm_tag_not_sent: 'GTM tag fired, no request',
   hit_outside_gtm: 'Sent outside GTM',
+  server_event_missing: 'No server-side twin',
+  server_dedup_missing_id: 'Server copy has no shared id',
+  server_dedup_id_mismatch: 'Browser and server ids differ',
+  server_event_name_mismatch: 'Browser and server names differ',
+  server_double_count: 'Counted by browser and server',
+  server_identity_mismatch: 'Server uses another user id',
+  server_value_mismatch: 'Server value differs',
+  server_bad_timestamp: 'Bad server timestamp',
+  server_unhashed_pii: 'Unhashed personal data (server)',
+  server_missing_required: 'Server event incomplete',
+  server_consent_violation: 'Server ignores consent',
+  server_match_keys: 'Weak server matching',
 };
+
+const API_SHORT: Record<string, string> = { ga4: 'GA4 MP', meta: 'Meta CAPI', tiktok: 'TikTok API' };
+
+function serverParams(s: ServerHit): string {
+  const shown = Object.entries(s.params).slice(0, 5).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`);
+  if (s.eventId) shown.push(`event_id=${s.eventId}`);
+  if (s.clientId) shown.push(`client_id=${s.clientId}`);
+  if (s.fbp) shown.push(`fbp=${s.fbp}`);
+  return shown.join(' · ');
+}
 
 const DEST_LABEL: Record<string, string> = VENDOR_SHORT;
 
@@ -64,6 +86,7 @@ function runSection(run: RunResult, issues: Issue[]): string {
   const warnings = runIssues.length - errors;
   const steps = run.steps.map((s) => {
     const hits = run.hits.filter((h) => h.stepIndex === s.index);
+    const server = (run.serverHits ?? []).filter((h) => h.stepIndex === s.index);
     const stepIssues = runIssues.filter((i) => i.stepIndex === s.index);
     const flagged = new Set(stepIssues.flatMap((i) => i.hitIds ?? []));
     return `<li class="step ${s.ok ? '' : 'failed'}">
@@ -80,12 +103,16 @@ function runSection(run: RunResult, issues: Issue[]): string {
         <details><summary><span class="dest ${h.destination}">${DEST_LABEL[h.destination]}</span>
           <span class="mono ev">${esc(h.event)}</span> <span class="muted mono small">${esc(keyParams(h))}</span></summary>
           <pre>${esc(JSON.stringify({ params: h.params, items: h.items, trackingId: h.trackingId, userConsent: h.userConsent, request: h.request }, null, 2))}</pre>
-        </details></li>`).join('') || '<li class="muted small">no hits</li>'}</ul>
+        </details></li>`).join('') || '<li class="muted small">no hits</li>'}${server.map((h) => `<li class="srv ${flagged.has(h.id) ? 'flagged' : ''}">
+        <details><summary><span class="dest srv">${API_SHORT[h.destination]}</span>
+          <span class="mono ev">${esc(h.event)}</span> <span class="muted mono small">${esc(serverParams(h))}</span></summary>
+          <pre>${esc(JSON.stringify({ params: h.params, userData: h.userData, eventTime: h.eventTime, actionSource: h.actionSource, userConsent: h.userConsent, request: h.request }, null, 2))}</pre>
+        </details></li>`).join('')}</ul>
     </li>`;
   }).join('');
   return `<details class="run" ${errors ? 'open' : ''}>
     <summary><span class="status ${errors ? 'bad' : 'good'}">${errors ? '✗' : '✓'}</span>
-      <strong>${esc(run.journey)}</strong> <span class="muted">· ${esc(run.device)} (${esc(run.browser)}) · ${run.hits.length} hits · ${(run.durationMs / 1000).toFixed(1)}s</span>
+      <strong>${esc(run.journey)}</strong> <span class="muted">· ${esc(run.device)} (${esc(run.browser)}) · ${run.hits.length} hits${run.serverHits ? ` + ${run.serverHits.length} server` : ''} · ${(run.durationMs / 1000).toFixed(1)}s</span>
       ${errors ? `<span class="pill error">${errors} error${errors > 1 ? 's' : ''}</span>` : ''}
       ${warnings ? `<span class="pill warning">${warnings} warning${warnings > 1 ? 's' : ''}</span>` : ''}
     </summary>
@@ -136,6 +163,7 @@ export function renderHtml(report: ScanReport): string {
   .dest.tiktok { background:#fde8ef; color:#a3214f; } .dest.gads { background:#e6f4ea; color:#1e6b3a; }
   @media (prefers-color-scheme: dark) { .dest.ga4 { background:#1c2a44; color:#8fb4ff; } .dest.meta { background:#22264a; color:#a9b4ff; } .dest.datalayer { background:#2c2c28; color:#c2c2bb; }
     .dest.tiktok { background:#3d1c28; color:#f49ab9; } .dest.gads { background:#16301f; color:#86d4a0; } }
+  .dest.srv { background:var(--ink); color:var(--card); }
   .ev { font-weight:600; }
   pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; font-size:12px; max-height:360px; }
   .err { color:var(--err); font-size:13px; }
@@ -144,6 +172,7 @@ export function renderHtml(report: ScanReport): string {
 <body><main>
   <h1>Tracking QA report</h1>
   <div class="muted">Plan <strong>${esc(report.plan)}</strong> · ${esc(report.baseUrl)} · ${esc(new Date(report.startedAt).toLocaleString('en-GB'))} · ${(report.durationMs / 1000).toFixed(1)}s</div>
+  ${report.server ? `<div class="muted">Server-side events: <strong>${report.server.events}</strong> received on ${esc(report.server.sink)}${report.server.unknownRequests.length ? ` · <span class="pill warning">${report.server.unknownRequests.length} request(s) to unknown endpoints</span>` : ''}</div>` : ''}
   ${report.gtm ? `<div class="muted">Root cause from GTM container <strong>${esc(report.gtm.container)}</strong> version ${esc(report.gtm.version)} · ${report.gtm.simulatedRuns} run(s) replayed through it</div>` : ''}
   <div class="verdict ${summary.passed ? 'good' : 'bad'}">${summary.passed ? 'PASSED: no tracking errors found' : `FAILED: ${summary.errors} tracking error${summary.errors > 1 ? 's' : ''} found`}</div>
   <div class="cards">

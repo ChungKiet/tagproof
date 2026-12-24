@@ -84,14 +84,14 @@ The thresholds were set by measurement, not taste: across 100 generated shops, a
 
 **Next.** Run reconciliation inside the service (scheduled imports from BigQuery / the GA4 Data API / shop APIs), alert on new incidents, and track coverage per segment over time.
 
-## Phase 4: audit platform (in progress)
+## Phase 4: audit platform (done)
 
 Goal: go from "does this journey send the right hits" to a full tracking audit that explains *why* something is wrong and how to fix it. Four modules, each usable alone:
 
 1. **GTM container analysis** (`tagproof gtm`, done). Static analysis of a Google Tag Manager export: broken references, tags that can never fire, duplicate conversions, conversions on page-view triggers, missing transaction / event ids, ad tags that ignore consent, consent defaults set too late, personal data mapped into GA4, legacy Universal Analytics, and a cross-check against the tracking plan (plan events no tag sends, required params no tag maps).
 2. **Trigger simulation and root cause** (`tagproof run --gtm`, done). A GTM data-model and trigger evaluator with three-valued logic (true / false / unknown when a condition depends on the DOM or custom JavaScript). Given the dataLayer pushes captured during a journey, it predicts which tags should fire at each step and compares that with the hits actually seen, so a `missing_event` comes with a cause: "trigger *CE - add_to_cart* waits for `add_to_cart`, but the page pushed `addToCart`".
 3. **Site-wide crawl audit** (`tagproof crawl`, done). Crawl every page (sitemap + links, bounded), check that the right container and IDs load once per page, consent before and after the banner, PII in URLs, and tags missing from templates nobody tested.
-4. **Server-side verification.** Capture Measurement Protocol / Conversions API / Events API calls from a backend (local proxy or webhook sink) and measure browser-vs-server deduplication: matching event ids, missing pairs, double counts.
+4. **Server-side verification** (`tagproof run --server-sink`, done). A local sink speaks the Meta Conversions API, GA4 Measurement Protocol and TikTok Events API; the site's backend (staging) points its vendor base URL at it. Every server event is attached to the journey run and step it happened in, then paired with the browser hits of that run to check deduplication: shared event ids, same names, same values, the browser ids the server forwards, timestamps, hashing and consent.
 
 Then: reconciliation inside the service (scheduled imports, incident alerts), and an audit report that merges all modules into one deliverable for a client.
 
@@ -108,6 +108,14 @@ The predicted (step, vendor, event) set is compared with the observed hits. Miss
 
 The demo shop has a GTM mode (`--gtm broken|fixed`) in which the page only pushes dataLayer events and `demo-shop/public/minigtm.js`, a small independent GTM runtime, executes the container: Custom HTML runs as injected scripts with `{{variables}}` as literals, `fbq` / `ttq` / `gtag('event')` are shims over the real wire formats, consent comes from `gtag('consent')`. The end-to-end test asserts that the fixed container passes clean and that every failure of the broken one carries the right cause. Known gaps: auto-event triggers (click, form, scroll, visibility) are evaluated but not recorded by the runner yet, so their DOM conditions stay UNKNOWN; custom template code is not executed.
 
+**Server-side design notes.**
+
+- *Capture*: `src/server/sink.ts` decodes `POST /v{n}/{pixel}/events` (JSON or form `data=`), `POST (/debug)/mp/collect?measurement_id=` and `POST /open_api/v1.x/event/track/` (2.0 `data` batches and 1.x single events), and answers like each vendor (`events_received`, 204, `code: 0`) so the backend takes its normal success path. Requests to other paths are listed in the report: a wrong base URL shows up instead of silently producing "no server events".
+- *Attribution*: scans run journeys one at a time. The sink is drained before each run and after it (plus `--server-wait` for queued backends); every event lands on the last step that started before it arrived and inherits the consent choice at that step. This needs no change to the backend: no correlation header, no test ids.
+- *Pairing*: Meta and TikTok deduplicate on (event name, event id). A server event is paired first by id (an id match under another name is `server_event_name_mismatch`), then by name with the closest unpaired browser hit, same step first. Each browser hit pairs at most once, so a reload that re-sends both sides gives two pairs, not one pair and a "missing" twin. GA4 has no event id: a gtag hit and an MP event with the same name (and the same `transaction_id`, if both carry one) are `server_double_count`, and the MP `client_id` must be one the browser used (`cid`), otherwise GA4 sees a new user without a session.
+- *Payload checks*: required fields (CAPI `event_time`, `action_source`, `client_user_agent` + `event_source_url` for website events, at least one match key; MP `client_id`; Events API `event_time`), timestamps in the wrong unit (ms where seconds or µs are expected) or out of the accepted window (7 days CAPI, 72 h MP), match keys that are not SHA-256 hashes, typed form values in parameters, a leftover `test_event_code`, and server events sent while the user had not consented (GA4 MP passes when it forwards `consent.ad_user_data: DENIED`).
+- *Plan*: `server: required` on a Meta / TikTok event makes a missing server twin an error; `allowed` documents that one may come. Rules run only when the scan used a sink, so plans with `server:` stay valid for browser-only scans. False-positive guard: the fixed demo backend must produce zero findings.
+
 **Crawl design notes.**
 
 - *Discovery*: robots.txt `Sitemap:` lines, otherwise `/sitemap.xml`. Sitemap indexes are followed (bounded). Then breadth-first links from visited pages, same origin only. URLs are normalised before de-duplication: no fragment, campaign and click-id parameters dropped, query sorted, file links ignored.
@@ -118,7 +126,7 @@ The demo shop has a GTM mode (`--gtm broken|fixed`) in which the page only pushe
 
 ## Known limits
 
-- Server-side events (Measurement Protocol, Conversions API calls from a backend) are not visible to a browser. Phase 3 reconciliation covers them indirectly.
+- Server-side events are checked when the backend can be pointed at the sink (staging, a server-side GTM container with a configurable endpoint). Production backends that call the vendors directly are covered by Phase 3 reconciliation only. Server events are attributed by time, so journeys must run one at a time against a backend that sends nothing else meanwhile (shared staging with other traffic shows extra, unpaired events).
 - GA4, Meta Pixel, TikTok Pixel, Google Ads and the dataLayer are decoded. Each vendor is one parser returning the same `ParsedEvent` shape, so rules (schema, duplicates, value, PII, consent) apply to all of them unchanged. LinkedIn, Pinterest and Snap are not decoded yet.
 - Consent is judged per vendor family: Google tags (GA4, Google Ads) carry Consent Mode (`gcs`) and may send cookieless pings while storage is denied; pixels without a consent signal (Meta, TikTok) must not fire at all before the user agrees.
 - The PII check reads URL params, url-encoded bodies and JSON bodies (flattened to dotted paths such as `context.user.email`). Hashed match keys pass because a SHA-256 hash never matches the typed value.

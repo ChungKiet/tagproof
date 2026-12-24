@@ -247,11 +247,14 @@ var gateChecks = []struct {
 	Rules []string
 }{
 	{"Expected events sent", []string{"missing_event", "step_failed", "never_observed", "gtm_tag_not_sent"}},
-	{"Consent respected", []string{"consent_violation", "consent_not_updated"}},
+	{"Consent respected", []string{"consent_violation", "consent_not_updated", "server_consent_violation"}},
 	{"Parameters match the plan", []string{"missing_param", "wrong_type", "invalid_value", "missing_items", "item_field", "item_missing_field", "value_mismatch"}},
 	{"Tools agree with each other", []string{"cross_tool_mismatch", "inconsistent"}},
 	{"No duplicate conversions", []string{"duplicate_event", "duplicate_transaction", "missing_event_id"}},
-	{"No personal data sent", []string{"pii_leak"}},
+	{"No personal data sent", []string{"pii_leak", "server_unhashed_pii"}},
+	{"Server events deduplicate", []string{"server_event_missing", "server_dedup_missing_id", "server_dedup_id_mismatch",
+		"server_event_name_mismatch", "server_double_count", "server_identity_mismatch", "server_value_mismatch",
+		"server_bad_timestamp", "server_missing_required", "server_match_keys"}},
 	{"Only planned events", []string{"unexpected_event", "unplanned_event", "hit_outside_gtm"}},
 }
 

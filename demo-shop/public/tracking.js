@@ -5,6 +5,8 @@
   // GTM mode: the page only pushes to the dataLayer and a container (minigtm.js) decides what is sent and when,
   // so these senders do not check the banner themselves; the container's consent settings do.
   const GTM = !!window.__DEMO_GTM__;
+  // Server mode: the shop's backend also sends conversions (Meta CAPI, GA4 MP, TikTok Events API).
+  const SERVER = !!window.__DEMO_SERVER__;
   // A template can override the property (data-ga4 on the script tag), as CMS themes often do.
   const GA4_ID = (document.currentScript && document.currentScript.dataset.ga4) || 'G-DEMO12345';
   const PIXEL_ID = '1234567890';
@@ -14,6 +16,9 @@
   localStorage.setItem('cid', cid);
   const sid = sessionStorage.getItem('sid') || String(Math.floor(Date.now() / 1000));
   sessionStorage.setItem('sid', sid);
+  // The Meta pixel's browser id (_fbp cookie): fb.1.<creation ms>.<random>.
+  const fbp = localStorage.getItem('_fbp') || 'fb.1.' + Date.now() + '.' + Math.floor(Math.random() * 1e10);
+  localStorage.setItem('_fbp', fbp);
 
   const consent = () => localStorage.getItem('consent'); // 'granted' | 'denied' | null
 
@@ -60,7 +65,7 @@
     // BUG (consent): the pixel ignores the cookie banner.
     if (!GTM && FIXED && consent() !== 'granted') return;
     metaCount += 1; // the pixel numbers its events (ec), so two identical calls are two requests
-    const q = new URLSearchParams({ id: PIXEL_ID, ev, dl: location.href, rl: document.referrer, ts: String(Date.now()), ec: String(metaCount) });
+    const q = new URLSearchParams({ id: PIXEL_ID, ev, dl: location.href, rl: document.referrer, ts: String(Date.now()), ec: String(metaCount), fbp });
     for (const [k, v] of Object.entries(data)) q.set('cd[' + k + ']', Array.isArray(v) ? JSON.stringify(v) : String(v));
     if (eventId) q.set('eid', eventId);
     new Image().src = 'https://www.facebook.com/tr/?' + q;
@@ -99,7 +104,15 @@
     return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
-  window.track = { ga4, meta, tiktok, gads, sha256, FIXED, GTM, consent, consentState };
+  // Tell the shop's backend what happened, with the ids it needs to send the same event server-side:
+  // the shared event id, the GA4 client id, the Meta browser id and the user's consent choice.
+  function server(kind, data) {
+    if (!SERVER) return;
+    const body = JSON.stringify({ kind, ...data, cid, fbp, consent: consent(), url: location.href });
+    fetch('/api/track', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
+  }
+
+  window.track = { ga4, meta, tiktok, gads, sha256, server, FIXED, GTM, SERVER, consent, consentState };
 
   // GTM mode: the consent banner's script (a CMP) restores the visitor's earlier choice before the container loads.
   if (GTM) {

@@ -40,6 +40,48 @@ export interface Hit {
 
 export type SignalState = 'granted' | 'denied' | 'unset';
 
+/** Vendors with a server-to-server API the sink understands. */
+export type ServerDestination = 'ga4' | 'meta' | 'tiktok';
+
+/**
+ * One event a backend sent to a vendor's server API (GA4 Measurement Protocol, Meta Conversions API,
+ * TikTok Events API), received by the TagProof sink during a journey run.
+ */
+export interface ServerHit {
+  id: string;
+  destination: ServerDestination;
+  event: string;
+  params: Record<string, ParamValue>;
+  items?: TrackedItem[];
+  /** GA4 measurement id, Meta pixel id, TikTok pixel code. */
+  trackingId?: string;
+  /** Meta / TikTok `event_id`, paired with the browser pixel's id to deduplicate. GA4 MP has none. */
+  eventId?: string;
+  /** GA4 MP `client_id` (must equal the browser `cid` of the same user). */
+  clientId?: string;
+  userId?: string;
+  /** Meta `user_data.fbp` / TikTok `user.ttp`: browser ids the server forwards for matching. */
+  fbp?: string;
+  ttp?: string;
+  /** As sent: unix seconds (Meta, TikTok) or microseconds (GA4 `timestamp_micros`). */
+  eventTime?: number;
+  timeUnit: 'seconds' | 'micros';
+  actionSource?: string;
+  sourceUrl?: string;
+  /** Meta `user_data`, TikTok `user`, GA4 `user_data`: match keys, checked for unhashed PII. */
+  userData: Record<string, unknown>;
+  /** GA4 MP `consent` block. */
+  consent?: { adUserData?: string; adPersonalization?: string };
+  testCode?: string;
+  request: { url: string; method: string; body?: string };
+  /** When the sink received it (epoch ms). */
+  receivedAt: number;
+  /** Journey step running when it was received (-1: after the last step). */
+  stepIndex: number;
+  /** What the user had chosen on the consent banner at that step. */
+  userConsent: ConsentState;
+}
+
 export type Severity = 'error' | 'warning';
 
 export interface Issue {
@@ -66,6 +108,8 @@ export interface StepResult {
   error?: string;
   url: string;
   durationMs: number;
+  /** When the step started (epoch ms); places server events received later on a step. */
+  at?: number;
   /** Numbers read from the page for `expect_value` checks. */
   domValues?: Record<string, number | null>;
   screenshot?: string;
@@ -90,6 +134,8 @@ export interface RunResult {
   sensitiveValues: string[];
   /** Page lifecycle and dataLayer pushes in order (main frame only). */
   timeline?: TimelineEntry[];
+  /** Events the site's backend sent to vendor server APIs during this run (`--server-sink`). */
+  serverHits?: ServerHit[];
   startedAt: string;
   durationMs: number;
 }
@@ -105,5 +151,7 @@ export interface ScanReport {
   coverage: { planEvent: string; observed: number }[];
   /** Present when the scan was replayed through a GTM container (`--gtm`). */
   gtm?: { container: string; version: string; simulatedRuns: number };
+  /** Present when server-side events were collected (`--server-sink`). */
+  server?: { sink: string; events: number; unknownRequests: { method: string; url: string }[] };
   summary: { runs: number; hits: number; errors: number; warnings: number; passed: boolean };
 }
