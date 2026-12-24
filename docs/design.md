@@ -57,7 +57,7 @@ scheduler (cron)─┘      SQLite          └─> report.json ─> issues, eve
 - **History and diffing.** Each issue carries a `fingerprint` built from journey, device, rule and subject (event, param, field), never from values or counts. Scans are compared by fingerprint: new, fixed, still open; a warning that becomes an error counts as new. The end-to-end test re-scans the same broken site and requires zero new findings, which guards fingerprint stability.
 - **Alerts on state change.** New errors, recovery, or "could not scan" (once, not on every run). The payload is JSON with a Slack-compatible `text` field.
 - **Event volumes** per scan, journey, device and event are stored for trend views and Phase 3 anomaly detection.
-- **Security.** Bearer token for the API, Basic auth for the UI, per-project secret in the deploy URL, constant-time comparison, same-origin check on the UI's only form, report files served from the scan folder only, server paths stripped from error messages, refusal to bind a public address without a token.
+- **Security.** Bearer token for the API, Basic auth for the UI, per-project secret in the deploy URL, constant-time comparison, same-origin check (Sec-Fetch-Site / Origin) on every UI form post, strict CSP with no inline scripts, report files served from the scan folder only, server paths stripped from error messages, refusal to bind a public address without a token.
 - **GitHub Action** (`action.yml`). Composite action: installs the scanner, runs it, writes the Markdown summary, keeps one PR comment updated (found by a hidden marker), sets outputs, and fails by `fail-on`.
 
 ## Phase 3: reconciliation and analytics (done)

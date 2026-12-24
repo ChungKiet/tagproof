@@ -1,0 +1,86 @@
+{{define "form"}}{{template "top" .}}
+{{$f := .Form}}
+<div class="page-head">
+  <div><h1>{{if .Editing}}Project settings{{else}}New project{{end}}</h1>
+    <p class="sub">{{if .Editing}}Changes apply to the next scan.{{else}}A project is one site (or environment) with its journeys, tracking plan and schedule.{{end}}</p></div>
+</div>
+
+{{if .Error}}<div class="banner err form-error" role="alert">{{template "icon" "alert"}}<div><strong>{{.ErrorTitle}}</strong><span>{{.Error}}</span></div></div>{{end}}
+
+<form method="post" action="{{.Action}}" class="card card-pad" novalidate>
+  <div class="form-layout">
+    <div class="lede"><h2>Site</h2><p>What to scan and on which devices.</p></div>
+    <div class="fields">
+      <div class="field"><label for="name">Project name</label><input id="name" name="name" type="text" value="{{$f.Name}}" required maxlength="120" placeholder="e.g. Shop · production" autofocus></div>
+      <div class="field"><label for="base_url">Site URL <span class="opt">(optional)</span></label><input id="base_url" name="base_url" type="url" value="{{$f.BaseURL}}" placeholder="https://shop.example.com">
+        <div class="help">Overrides <code>base_url</code> in the journeys file, handy for staging and preview deployments.</div></div>
+      <div class="field"><span class="label">Devices</span>
+        <div class="chips">{{range .DeviceOptions}}<label class="chip"><input type="checkbox" name="devices" value="{{.Value}}" {{if .Checked}}checked{{end}}> {{.Label}}</label>{{end}}</div>
+        <div class="help">None selected: the devices listed in the journeys file. Mobile layouts break tracking more often than desktop.</div></div>
+    </div>
+  </div>
+
+  <div class="form-layout">
+    <div class="lede"><h2>Journeys</h2><p>The paths through your site, step by step, and the events each step must send.</p></div>
+    <div class="fields"><div class="field">
+      <div class="editor">
+        <div class="editor-bar"><span class="file">journeys.yaml</span>
+          <button class="btn ghost sm" type="button" data-template="tpl-journeys" data-target="#journeys">Insert starter</button>
+          <label class="btn ghost sm">Upload file<input type="file" accept=".yaml,.yml,text/yaml" data-load="#journeys"></label></div>
+        <textarea id="journeys" name="journeys" class="code" spellcheck="false" placeholder="journeys:&#10;  - name: Purchase&#10;    steps: …">{{$f.Journeys}}</textarea>
+      </div>
+      <div class="help">Steps: <code>goto</code>, <code>click</code>, <code>fill</code>, <code>select</code>, <code>reload</code>, with <code>expect</code> / <code>expect_none</code> lists of plan event ids.</div>
+    </div></div>
+  </div>
+
+  <div class="form-layout">
+    <div class="lede"><h2>Tracking plan</h2><p>What each tool must receive: events, parameters, types, consent rules.</p></div>
+    <div class="fields"><div class="field">
+      <div class="editor">
+        <div class="editor-bar"><span class="file">tracking-plan.yaml</span>
+          <button class="btn ghost sm" type="button" data-template="tpl-plan" data-target="#plan">Insert starter</button>
+          <label class="btn ghost sm">Upload file<input type="file" accept=".yaml,.yml,text/yaml" data-load="#plan"></label></div>
+        <textarea id="plan" name="plan" class="code" spellcheck="false" placeholder="name: My shop&#10;events:&#10;  - id: ga4.purchase …">{{$f.Plan}}</textarea>
+      </div>
+      <div class="help">Both files are checked when you save; errors point to the line that needs fixing.</div>
+    </div></div>
+  </div>
+
+  <div class="form-layout">
+    <div class="lede"><h2>Schedule and alerts</h2><p>When to scan, and where to report new problems.</p></div>
+    <div class="fields">
+      <div class="field"><label for="schedule-preset">Run automatically</label>
+        <div class="row">
+          <select id="schedule-preset" aria-describedby="schedule-help">{{range .SchedulePresets}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+          <span id="schedule-custom" class="row" style="flex:1"><input id="schedule" name="schedule" type="text" value="{{$f.Schedule}}" placeholder="0 */6 * * *" style="max-width:220px" class="mono"></span>
+        </div>
+        <div class="help" id="schedule-help">Custom: a cron expression (<code>0 6 * * 1-5</code>) or <code>@every 2h</code>. Scans also run after each deploy if you call the deploy hook.</div></div>
+      <div class="field"><label for="webhook_url">Alert webhook <span class="opt">(optional)</span></label><input id="webhook_url" name="webhook_url" type="url" value="{{$f.WebhookURL}}" placeholder="https://hooks.slack.com/services/…">
+        <div class="help">Called when a scan finds new errors, and when they are fixed. Slack incoming webhooks work as is.</div></div>
+      {{if .DeployURL}}<div class="field"><label for="deploy-url">Deploy hook</label>
+        <div class="copy"><input id="deploy-url" type="text" value="{{.DeployURL}}" readonly><button class="btn" type="button" data-copy="#deploy-url">Copy</button></div>
+        <div class="help">POST to this URL from CI after a deploy to scan right away. Keep it secret; anyone with it can start scans.</div></div>{{end}}
+    </div>
+  </div>
+
+  <div class="form-foot">
+    <a class="btn ghost" href="{{.Cancel}}">Cancel</a>
+    <button class="btn primary" type="submit">{{if .Editing}}Save changes{{else}}Create project{{end}}</button>
+  </div>
+</form>
+
+{{if .Editing}}
+<section class="section card card-pad danger-zone">
+  <div class="form-layout" style="margin:0">
+    <div class="lede"><h2>Delete project</h2><p>Removes the project, its scans and reports. This cannot be undone.</p></div>
+    <form method="post" action="/projects/{{.ProjectID}}/delete" class="fields">
+      <div class="field"><label for="confirm-name">Type <strong>{{$f.Name}}</strong> to confirm</label><input id="confirm-name" name="confirm" type="text" data-expect="{{.OriginalName}}" autocomplete="off"></div>
+      <div><button id="confirm-delete" class="btn danger" type="submit">Delete this project</button></div>
+    </form>
+  </div>
+</section>
+{{end}}
+
+<template id="tpl-journeys">{{.StarterJourneys}}</template>
+<template id="tpl-plan">{{.StarterPlan}}</template>
+{{template "bottom" .}}{{end}}

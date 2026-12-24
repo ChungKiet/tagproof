@@ -1,0 +1,67 @@
+{{define "scan"}}{{template "top" .}}
+{{$s := .Scan}}
+<div class="page-head">
+  <div>
+    <div class="row"><h1>Scan #{{$s.ID}}</h1>{{template "status" $s.Status}}</div>
+    <p class="sub"><span>{{triggerLabel $s.Trigger}}{{if $s.TriggerRef}} <code>{{$s.TriggerRef}}</code>{{end}}</span>
+      <span>queued {{ago (ptr $s.QueuedAt)}}</span>{{if $s.FinishedAt}}<span>finished {{ago $s.FinishedAt}}</span><span>took {{dur $s.StartedAt $s.FinishedAt}}</span>{{end}}</p>
+  </div>
+  <div class="actions">
+    {{if .HasReport}}<a class="btn primary" href="/scans/{{$s.ID}}/files/report.html" target="_blank" rel="noopener">{{template "icon" "external"}}Full report</a>{{end}}
+    {{if $s.Done}}<form class="inline" method="post" action="/projects/{{.Project.ID}}/scan"><button class="btn" type="submit">{{template "icon" "play"}}Run again</button></form>{{end}}
+  </div>
+</div>
+
+{{if not $s.Done}}
+  {{if eq $s.Status "error"}}
+  <div class="banner err">{{template "icon" "alert"}}<div><strong>The scan could not run</strong><span class="muted">This is a problem with the configuration or the site, not a tracking finding. Details below; fix the project settings and run it again.</span></div></div>
+  {{if $s.Message}}<pre class="log">{{$s.Message}}</pre>{{end}}
+  {{else}}
+  <div class="banner run"><div class="spinner"></div><div><strong>{{if eq $s.Status "queued"}}Waiting for a worker…{{else}}Running the journeys in real browsers…{{end}}</strong><span class="muted">This page refreshes by itself. Results appear here when the scan finishes.</span></div></div>
+  <div class="card card-pad" style="display:grid;gap:12px"><div class="skeleton" style="width:40%"></div><div class="skeleton"></div><div class="skeleton" style="width:75%"></div></div>
+  {{end}}
+{{else}}
+  {{if .Diff}}
+    {{if .Diff.New}}<div class="banner err">{{template "icon" "alert"}}<div><strong>{{len .Diff.New}} new problem{{if ne (len .Diff.New) 1}}s{{end}} since scan #{{.ComparedTo}}</strong><span class="muted">{{if .Diff.Resolved}}{{len .Diff.Resolved}} fixed. {{end}}Something changed on the site or in the tag manager between the two scans.</span></div></div>
+    {{else if .Diff.Resolved}}<div class="banner ok">{{template "icon" "ok"}}<div><strong>{{len .Diff.Resolved}} problem{{if ne (len .Diff.Resolved) 1}}s{{end}} fixed since scan #{{.ComparedTo}}, nothing new</strong>{{if $s.Errors}}<span class="muted">{{$s.Errors}} error(s) are still open.</span>{{end}}</div></div>
+    {{else if $s.Errors}}<div class="banner info">{{template "icon" "info"}}<div><strong>No change since scan #{{.ComparedTo}}</strong><span class="muted">The same {{$s.Errors}} error(s) are still open.</span></div></div>
+    {{else}}<div class="banner ok">{{template "icon" "ok"}}<div><strong>All journeys pass</strong><span class="muted">Every expected event was sent, with the right data, and nothing broke consent or privacy rules.</span></div></div>{{end}}
+  {{else if $s.Errors}}<div class="banner err">{{template "icon" "alert"}}<div><strong>{{$s.Errors}} tracking error{{if ne $s.Errors 1}}s{{end}} found</strong><span class="muted">This is the project's first completed scan; later scans show what changed.</span></div></div>
+  {{else}}<div class="banner ok">{{template "icon" "ok"}}<div><strong>All journeys pass</strong><span class="muted">Every expected event was sent, with the right data.</span></div></div>{{end}}
+
+  <div class="stats">
+    <div class="card stat"><div class="label">Errors</div><div class="value {{if $s.Errors}}err{{else}}ok{{end}}">{{$s.Errors}}</div></div>
+    <div class="card stat"><div class="label">Warnings</div><div class="value {{if $s.Warnings}}warn{{end}}">{{$s.Warnings}}</div></div>
+    <div class="card stat"><div class="label">Hits captured</div><div class="value">{{$s.Hits}}</div><div class="hint">{{$s.Runs}} journey run{{if ne $s.Runs 1}}s{{end}}</div></div>
+    {{if .Diff}}<div class="card stat"><div class="label">New / fixed</div><div class="value"><span class="{{if .Diff.New}}err{{end}}" style="color:var(--{{if .Diff.New}}err{{else}}ink{{end}})">{{len .Diff.New}}</span> <span class="muted" style="font-weight:400">/</span> <span style="color:var(--ok)">{{len .Diff.Resolved}}</span></div><div class="hint">vs scan #{{.ComparedTo}}</div></div>{{end}}
+  </div>
+
+  <section class="section">
+    <nav class="tabs" aria-label="Findings">
+      {{range .Tabs}}<a href="?tab={{.Key}}" class="{{if eq .Key $.Tab}}active{{end}}">{{.Label}}<span class="count">{{.Count}}</span></a>{{end}}
+    </nav>
+    {{if .Groups}}
+    <div class="toolbar">
+      <div class="search">{{template "icon" "search"}}<input id="finding-search" type="search" placeholder="Filter by text, event, journey…" aria-label="Filter findings"></div>
+      <label class="chip"><input type="checkbox" data-sev="error" checked> Errors</label>
+      <label class="chip"><input type="checkbox" data-sev="warning" checked> Warnings</label>
+      <span style="margin-left:auto" class="actions"><button class="btn ghost sm" id="expand-all" type="button">Expand all</button><button class="btn ghost sm" id="collapse-all" type="button">Collapse all</button></span>
+    </div>
+    <div data-findings>
+      {{range $i, $g := .Groups}}
+      <details class="card rule-group" data-rule="{{$g.Rule}} {{lower $g.Label}}" {{if lt $i 3}}open{{end}}>
+        <summary>{{template "icon" "chev"}}<span class="sev {{$g.Severity}}">{{$g.Severity}}</span><span class="title">{{$g.Label}}</span><code class="rule">{{$g.Rule}}</code><span class="n" data-n>{{len $g.Findings}} finding{{if ne (len $g.Findings) 1}}s{{end}}</span></summary>
+        {{range $g.Findings}}<div class="finding" data-sev="{{.Severity}}"><span class="sev {{.Severity}}">{{.Severity}}</span><div class="msg">{{.Message}}</div><div class="where">{{.Journey}}<br>{{.Device}}</div></div>{{end}}
+      </details>
+      {{end}}
+      <div id="no-results" class="card empty" hidden><h2>No findings match</h2><p>Clear the filter or include warnings.</p></div>
+    </div>
+    {{else}}
+    <div class="card empty"><h2>{{.EmptyTitle}}</h2><p>{{.EmptyText}}</p></div>
+    {{end}}
+  </section>
+{{end}}
+
+{{if .Files}}<section class="section"><div class="section-head"><h2>Files</h2></div>
+  <div class="chips">{{range .Files}}<a class="btn sm" href="/scans/{{$s.ID}}/files/{{.}}" target="_blank" rel="noopener">{{.}}</a>{{end}}</div></section>{{end}}
+{{template "bottom" .}}{{end}}

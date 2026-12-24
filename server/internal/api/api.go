@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"tagproof/server/internal/diff"
 	"tagproof/server/internal/scanner"
@@ -51,7 +52,13 @@ func (s *Server) Handler() http.Handler {
 
 	ui := http.NewServeMux()
 	ui.HandleFunc("GET /{$}", s.uiProjects)
+	ui.HandleFunc("GET /static/", s.staticFile)
+	ui.HandleFunc("GET /projects/new", s.uiNewProject)
+	ui.HandleFunc("POST /projects/new", s.uiCreateProject)
 	ui.HandleFunc("GET /projects/{id}", s.uiProject)
+	ui.HandleFunc("GET /projects/{id}/settings", s.uiSettings)
+	ui.HandleFunc("POST /projects/{id}/settings", s.uiSaveSettings)
+	ui.HandleFunc("POST /projects/{id}/delete", s.uiDeleteProject)
 	ui.HandleFunc("POST /projects/{id}/scan", s.uiStartScan)
 	ui.HandleFunc("GET /scans/{id}", s.uiScan)
 	ui.HandleFunc("GET /scans/{id}/files/{file...}", s.reportFile)
@@ -171,6 +178,11 @@ func checkHTTPURL(field, raw string) error {
 // apply validates input and copies it onto p. The plan and journeys are checked by the CLI itself.
 func (s *Server) apply(ctx context.Context, in projectInput, p *store.Project) (int, error) {
 	in.Name = strings.TrimSpace(in.Name)
+	for _, v := range []string{in.Name, in.BaseURL, in.Journeys, in.Plan, in.Schedule, in.WebhookURL} {
+		if !utf8.ValidString(v) {
+			return 400, errors.New("the text is not valid UTF-8; save the files as UTF-8 and try again")
+		}
+	}
 	if in.Name == "" || len(in.Name) > 120 {
 		return 400, errors.New("name is required (max 120 characters)")
 	}

@@ -1,0 +1,38 @@
+{{define "projects"}}{{template "top" .}}
+{{if .Cards}}
+<div class="page-head">
+  <div><h1>Projects</h1>
+    <p class="sub">{{.Summary.Total}} project{{if ne .Summary.Total 1}}s{{end}} · <span><span class="dot passed"></span> {{.Summary.Passing}} passing</span> · <span><span class="dot failed"></span> {{.Summary.Failing}} failing</span>{{if .Summary.Running}} · <span><span class="dot running"></span> {{.Summary.Running}} running</span>{{end}}</p></div>
+  <div class="actions"><a class="btn primary" href="/projects/new">{{template "icon" "plus"}}New project</a></div>
+</div>
+<div class="grid">
+{{range .Cards}}
+  <a class="card project-card" href="/projects/{{.ID}}">
+    <div class="top">
+      <div style="min-width:0"><div class="name">{{.Name}}</div><div class="url">{{if .BaseURL}}{{.BaseURL}}{{else}}base URL from the journeys file{{end}}</div></div>
+      {{if .Latest}}{{template "status" .Latest.Status}}{{else}}<span class="pill none">No scans yet</span>{{end}}
+    </div>
+    <div class="numbers">
+      {{if .Latest}}<div><b style="color:var(--{{if .Latest.Errors}}err{{else}}ok{{end}})">{{.Latest.Errors}}</b><span>errors</span></div>
+      <div><b>{{.Latest.Warnings}}</b><span>warnings</span></div>{{else}}<div><span>Run a first scan to see results.</span></div>{{end}}
+      {{if .Spark}}<svg class="spark" width="104" height="32" viewBox="0 0 104 32" role="img" aria-label="Errors over the last scans"><polyline points="{{.Spark}}" style="stroke:var(--{{if and .Latest .Latest.Errors}}err{{else}}ok{{end}})"/></svg>{{end}}
+    </div>
+    <div class="foot"><span>{{if .Latest}}Last scan {{ago .LastAt}}{{else}}Created {{ago .CreatedAt}}{{end}}</span><span>{{.ScheduleLabel}}</span></div>
+  </a>
+{{end}}
+  <a class="card new-card" href="/projects/new"><div><div class="plus">{{template "icon" "plus"}}</div><strong>New project</strong><div class="small">Another site or environment</div></div></a>
+</div>
+{{else}}
+<div class="card empty">
+  <div class="art">{{template "icon" "pulse"}}</div>
+  <h2>Monitor your tracking</h2>
+  <p>A project runs your user journeys in real browsers, on a schedule or after each deploy, and tells you when GA4, Meta, TikTok or Google Ads tracking breaks.</p>
+  <a class="btn primary" href="/projects/new">{{template "icon" "plus"}}Create your first project</a>
+  <div class="steps">
+    <div class="card"><div class="n">1</div><h3>Describe the journeys</h3><p class="small muted">Open a page, accept cookies, add to cart, pay. Each step lists the events it must send.</p></div>
+    <div class="card"><div class="n">2</div><h3>Add the tracking plan</h3><p class="small muted">Which events each tool receives, their parameters and types.</p></div>
+    <div class="card"><div class="n">3</div><h3>Schedule it</h3><p class="small muted">Hourly, daily or after every deploy. New errors are sent to Slack or any webhook.</p></div>
+  </div>
+</div>
+{{end}}
+{{template "bottom" .}}{{end}}

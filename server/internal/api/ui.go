@@ -1,28 +1,133 @@
 package api
 
 import (
+	"cmp"
+	"context"
+	"embed"
 	"errors"
+	"fmt"
 	"html/template"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"tagproof/server/internal/diff"
 	"tagproof/server/internal/store"
 )
+
+//go:embed web/templates/*.html web/static/*
+var webFS embed.FS
+
+var staticFS, _ = fs.Sub(webFS, "web/static")
+
+// ---------- labels ----------
+
+var ruleLabels = map[string]string{
+	"step_failed": "Journey step failed", "missing_event": "Event not sent", "duplicate_event": "Event sent twice",
+	"unexpected_event": "Event sent when it should not", "duplicate_transaction": "Order counted more than once",
+	"missing_param": "Missing parameter", "wrong_type": "Wrong parameter type", "invalid_value": "Invalid value",
+	"missing_items": "Missing items", "item_field": "Item field problem", "value_mismatch": "Value differs from the page",
+	"inconsistent": "Tools disagree", "missing_event_id": "No deduplication id", "pii_leak": "Personal data sent",
+	"consent_violation": "Ignores cookie consent", "consent_not_updated": "Consent not updated", "unplanned_event": "Not in tracking plan",
+	"never_observed": "Never observed", "gtm_tag_not_sent": "GTM tag fired, no request", "hit_outside_gtm": "Sent outside GTM",
+}
+
+func ruleLabel(rule string) string {
+	if l, ok := ruleLabels[rule]; ok {
+		return l
+	}
+	return strings.ReplaceAll(rule, "_", " ")
+}
+
+var statusLabels = map[string]string{
+	store.StatusQueued: "Queued", store.StatusRunning: "Running", store.StatusPassed: "Passing",
+	store.StatusFailed: "Failing", store.StatusError: "Could not run",
+}
+
+var triggerLabels = map[string]string{"manual": "Started manually", "schedule": "Scheduled", "deploy": "After deploy", "api": "Started via API"}
+
+type option struct {
+	Value, Label string
+	Checked      bool
+	Selected     bool
+}
+
+var deviceOptions = []option{
+	{Value: "desktop-chrome", Label: "Desktop Chrome"}, {Value: "desktop-safari", Label: "Desktop Safari"},
+	{Value: "desktop-firefox", Label: "Desktop Firefox"}, {Value: "iphone", Label: "iPhone"},
+	{Value: "android", Label: "Android"}, {Value: "ipad", Label: "iPad"},
+}
+
+var schedulePresets = []option{
+	{Value: "", Label: "Never (manual and deploy only)"}, {Value: "@hourly", Label: "Every hour"},
+	{Value: "0 */6 * * *", Label: "Every 6 hours"}, {Value: "0 6 * * *", Label: "Every day at 06:00"},
+	{Value: "0 6 * * 1-5", Label: "Weekdays at 06:00"}, {Value: "custom", Label: "Custom…"},
+}
+
+func scheduleLabel(spec string) string {
+	if spec == "" {
+		return "Manual only"
+	}
+	for _, p := range schedulePresets {
+		if p.Value == spec && p.Value != "custom" {
+			return p.Label
+		}
+	}
+	return "Schedule " + spec
+}
+
+// ---------- template helpers ----------
+
+func ago(t *time.Time) string {
+	if t == nil {
+		return "–"
+	}
+	d := time.Since(*t)
+	future := d < 0
+	if future {
+		d = -d
+	}
+	var s string
+	switch {
+	case d < 45*time.Second:
+		return map[bool]string{true: "in a moment", false: "just now"}[future]
+	case d < time.Hour:
+		s = fmt.Sprintf("%d min", int(d.Minutes()+0.5))
+	case d < 24*time.Hour:
+		s = fmt.Sprintf("%d h", int(d.Hours()+0.5))
+	case d < 14*24*time.Hour:
+		s = fmt.Sprintf("%d days", int(d.Hours()/24+0.5))
+	default:
+		return t.Local().Format("2 Jan 2006")
+	}
+	if future {
+		return "in " + s
+	}
+	return s + " ago"
+}
 
 var funcs = template.FuncMap{
 	"when": func(t *time.Time) string {
 		if t == nil {
-			return "–"
+			return ""
 		}
 		return t.Local().Format("2006-01-02 15:04")
 	},
+	"ago": ago,
+	"ptr": func(t time.Time) *time.Time { return &t },
 	"dur": func(a, b *time.Time) string {
 		if a == nil || b == nil {
 			return ""
 		}
-		return b.Sub(*a).Round(time.Second).String()
+		d := b.Sub(*a).Round(time.Second)
+		if d < time.Minute {
+			return fmt.Sprintf("%ds", int(d.Seconds()))
+		}
+		return d.String()
 	},
 	"pct": func(v, max int) int {
 		if max <= 0 {
@@ -30,83 +135,87 @@ var funcs = template.FuncMap{
 		}
 		return v * 100 / max
 	},
+	"delta": func(now, prev int) string {
+		switch {
+		case prev < 0:
+			return "first completed scan"
+		case now == prev:
+			return "same as the scan before"
+		case now > prev:
+			return fmt.Sprintf("+%d since the scan before", now-prev)
+		default:
+			return fmt.Sprintf("−%d since the scan before", prev-now)
+		}
+	},
+	"add":          func(a, b int) int { return a + b },
+	"sub":          func(a, b int) int { return a - b },
+	"join":         strings.Join,
+	"lower":        strings.ToLower,
+	"statusLabel":  func(s string) string { return cmp.Or(statusLabels[s], s) },
+	"triggerLabel": func(s string) string { return cmp.Or(triggerLabels[s], s) },
 }
 
-const layout = `{{define "top"}}<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} · TagProof</title>
-<style>
-:root{--bg:#f7f7f8;--card:#fff;--fg:#1d1d1f;--mute:#6b6b70;--line:#e4e4e7;--red:#c8102e;--amber:#a15c00;--green:#1a7f37;--blue:#0b57d0}
-@media(prefers-color-scheme:dark){:root{--bg:#141416;--card:#1d1d20;--fg:#ececef;--mute:#9a9aa2;--line:#2e2e33;--red:#ff6b6b;--amber:#f0b34a;--green:#4cc36b;--blue:#8ab4f8}}
-*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
-header{padding:14px 24px;border-bottom:1px solid var(--line);background:var(--card);display:flex;gap:16px;align-items:center}
-header a{color:var(--fg);text-decoration:none;font-weight:600}main{max-width:1100px;margin:0 auto;padding:24px}
-a{color:var(--blue)}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 8px}.mute{color:var(--mute)}
-table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.03em}
-tr:last-child td{border-bottom:0}.num{text-align:right;font-variant-numeric:tabular-nums}
-.badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid currentColor}
-.passed{color:var(--green)}.failed,.error{color:var(--red)}.queued,.running{color:var(--mute)}.warning{color:var(--amber)}
-.cards{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;min-width:130px}
-.card b{display:block;font-size:22px}button{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
-.bar{display:inline-block;height:8px;background:var(--red);border-radius:2px;vertical-align:middle}
-pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;white-space:pre-wrap}
-.empty{padding:24px;text-align:center;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:8px}
-code{font-size:12px}
-</style></head><body><header><a href="/">TagProof</a><span class="mute">tracking monitor</span></header><main>{{end}}
-{{define "bottom"}}</main></body></html>{{end}}
-{{define "status"}}<span class="badge {{.}}">{{.}}</span>{{end}}`
+var pages = template.Must(template.New("").Funcs(funcs).ParseFS(webFS, "web/templates/*.html"))
 
-var pages = template.Must(template.New("").Funcs(funcs).Parse(layout + `
-{{define "projects"}}{{template "top" .}}
-<h1>Projects</h1><p class="mute">Each project runs its journeys on a schedule or on deploy, and alerts when new tracking errors appear.</p>
-{{if .Projects}}<table><tr><th>Project</th><th>Schedule</th><th>Last scan</th><th class="num">Errors</th><th class="num">Warnings</th><th>Finished</th></tr>
-{{range .Projects}}<tr><td><a href="/projects/{{.ID}}">{{.Name}}</a></td><td>{{if .Schedule}}<code>{{.Schedule}}</code>{{else}}<span class="mute">manual</span>{{end}}</td>
-{{with .LatestScan}}<td><a href="/scans/{{.ID}}">#{{.ID}}</a> {{template "status" .Status}}</td><td class="num">{{.Errors}}</td><td class="num">{{.Warnings}}</td><td>{{when .FinishedAt}}</td>
-{{else}}<td colspan="4" class="mute">no scans yet</td>{{end}}</tr>{{end}}</table>
-{{else}}<div class="empty">No projects yet. Create one with <code>POST /api/projects</code> (see the README).</div>{{end}}
-{{template "bottom"}}{{end}}
+const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
-{{define "project"}}{{template "top" .}}
-<h1>{{.Project.Name}}</h1>
-<p class="mute">{{if .Project.BaseURL}}{{.Project.BaseURL}} · {{end}}{{if .Project.Schedule}}schedule <code>{{.Project.Schedule}}</code>, next run {{when .Project.NextRunAt}}{{else}}no schedule{{end}}{{if .Project.WebhookURL}} · alerts on{{end}}</p>
-<form method="post" action="/projects/{{.Project.ID}}/scan"><button type="submit">Run scan now</button></form>
-<h2>Scan history</h2>
-{{if .Scans}}<table><tr><th>Scan</th><th>Status</th><th>Trigger</th><th class="num">Errors</th><th></th><th class="num">Warnings</th><th class="num">Hits</th><th>Finished</th><th>Took</th></tr>
-{{range .Scans}}<tr><td><a href="/scans/{{.ID}}">#{{.ID}}</a></td><td>{{template "status" .Status}}</td><td>{{.Trigger}}{{if .TriggerRef}} <code>{{.TriggerRef}}</code>{{end}}</td>
-<td class="num">{{.Errors}}</td><td style="width:120px"><span class="bar" style="width:{{pct .Errors $.MaxErrors}}%"></span></td><td class="num">{{.Warnings}}</td><td class="num">{{.Hits}}</td><td>{{when .FinishedAt}}</td><td class="mute">{{dur .StartedAt .FinishedAt}}</td></tr>{{end}}</table>
-{{else}}<div class="empty">No scans yet.</div>{{end}}
-{{template "bottom"}}{{end}}
+type crumb struct{ Label, URL string }
 
-{{define "findings"}}{{if .}}<table><tr><th></th><th>Rule</th><th>Finding</th><th>Where</th></tr>
-{{range .}}<tr><td><span class="badge {{.Severity}}">{{.Severity}}</span></td><td><code>{{.Rule}}</code></td><td>{{.Message}}</td><td class="mute">{{.Journey}} · {{.Device}}</td></tr>{{end}}</table>
-{{else}}<div class="empty">None.</div>{{end}}{{end}}
+type navItem struct {
+	ID           int64
+	Name, Status string
+}
 
-{{define "scan"}}{{template "top" .}}
-<p><a href="/projects/{{.Project.ID}}">← {{.Project.Name}}</a></p>
-<h1>Scan #{{.D.Scan.ID}} {{template "status" .D.Scan.Status}}</h1>
-<p class="mute">{{.D.Scan.Trigger}}{{if .D.Scan.TriggerRef}} <code>{{.D.Scan.TriggerRef}}</code>{{end}} · queued {{when .Queued}} · finished {{when .D.Scan.FinishedAt}}</p>
-{{if .D.Scan.Message}}<pre>{{.D.Scan.Message}}</pre>{{end}}
-{{if .D.Scan.Done}}<div class="cards">
-<div class="card"><b class="{{if .D.Scan.Errors}}failed{{else}}passed{{end}}">{{.D.Scan.Errors}}</b>errors</div>
-<div class="card"><b class="warning">{{.D.Scan.Warnings}}</b>warnings</div>
-<div class="card"><b>{{.D.Scan.Hits}}</b>hits in {{.D.Scan.Runs}} runs</div>
-{{with .D.Diff}}<div class="card"><b class="failed">{{len .New}}</b>new since #{{$.ComparedTo}}</div><div class="card"><b class="passed">{{len .Resolved}}</b>fixed since #{{$.ComparedTo}}</div>{{end}}
-</div>{{end}}
-{{if .D.Files}}<p>Files: {{range .D.Files}}<a href="/scans/{{$.D.Scan.ID}}/files/{{.}}">{{.}}</a> {{end}}</p>{{end}}
-{{with .D.Diff}}
-<h2>New since scan #{{$.ComparedTo}}</h2>{{template "findings" .New}}
-<h2>Fixed since scan #{{$.ComparedTo}}</h2>{{template "findings" .Resolved}}
-<h2>Still open</h2>{{template "findings" .Persisting}}
-{{else}}{{if .D.Scan.Done}}<h2>Findings</h2>{{template "findings" .D.Findings}}{{end}}{{end}}
-{{template "bottom"}}{{end}}
-`))
+// page fills what every page needs: the sidebar, breadcrumbs, title.
+func (s *Server) page(ctx context.Context, title, active string, project int64, crumbs ...crumb) map[string]any {
+	var nav []navItem
+	if ps, err := s.Store.ListProjects(ctx); err == nil {
+		for _, p := range ps {
+			st := "none"
+			if sc, err := s.Store.LatestScan(ctx, p.ID); err == nil {
+				st = sc.Status
+			}
+			nav = append(nav, navItem{p.ID, p.Name, st})
+		}
+	}
+	return map[string]any{"Title": title, "Active": active, "ActiveProject": project, "Nav": nav, "Crumbs": crumbs}
+}
 
 func (s *Server) render(w http.ResponseWriter, name string, data map[string]any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", csp)
 	if err := pages.ExecuteTemplate(w, name, data); err != nil {
 		s.Log.Error("render", "page", name, "err", err)
 	}
+}
+
+var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued"}
+
+func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
+
+// ---------- overview ----------
+
+type projectCard struct {
+	store.Project
+	Latest        *store.Scan
+	LastAt        *time.Time
+	Spark         string
+	ScheduleLabel string
+}
+
+// sparkline maps error counts (oldest first) onto a 104×32 box.
+func sparkline(vals []int) string {
+	if len(vals) < 2 {
+		return ""
+	}
+	top := max(slices.Max(vals), 1)
+	pts := make([]string, len(vals))
+	for i, v := range vals {
+		x := 2 + float64(i)*100/float64(len(vals)-1)
+		y := 29 - float64(v)*26/float64(top)
+		pts[i] = fmt.Sprintf("%.1f,%.1f", x, y)
+	}
+	return strings.Join(pts, " ")
 }
 
 func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
@@ -115,11 +224,130 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", 500)
 		return
 	}
-	views := make([]projectView, 0, len(ps))
+	cards := make([]projectCard, 0, len(ps))
+	var passing, failing, running int
 	for _, p := range ps {
-		views = append(views, s.view(r.Context(), p, false))
+		c := projectCard{Project: p, ScheduleLabel: scheduleLabel(p.Schedule)}
+		scans, _ := s.Store.ListScans(r.Context(), p.ID, 20)
+		var errs []int
+		for i := len(scans) - 1; i >= 0; i-- {
+			if scans[i].Done() {
+				errs = append(errs, scans[i].Errors)
+			}
+		}
+		c.Spark = sparkline(errs)
+		if len(scans) > 0 {
+			c.Latest = &scans[0]
+			c.LastAt = cmp.Or(scans[0].FinishedAt, &scans[0].QueuedAt)
+			switch scans[0].Status {
+			case store.StatusPassed:
+				passing++
+			case store.StatusFailed, store.StatusError:
+				failing++
+			default:
+				running++
+			}
+		}
+		cards = append(cards, c)
 	}
-	s.render(w, "projects", map[string]any{"Title": "Projects", "Projects": views})
+	d := s.page(r.Context(), "Projects", "projects", 0, crumb{Label: "Projects"})
+	d["Cards"], d["Flash"] = cards, flash(r)
+	d["Summary"] = map[string]int{"Total": len(cards), "Passing": passing, "Failing": failing, "Running": running}
+	for _, c := range cards {
+		if c.Latest != nil && !c.Latest.Done() && c.Latest.Status != store.StatusError {
+			d["Refresh"] = 5
+		}
+	}
+	s.render(w, "projects", d)
+}
+
+// ---------- project ----------
+
+type chartBar struct {
+	ID                                          int64
+	X, BarW, Top, Hit, ErrY, ErrH, WarnY, WarnH int
+	Errors, Warnings                            int
+	When                                        string
+}
+
+type chart struct {
+	W, H, Left, Base int
+	Bars             []chartBar
+	Grid             []struct {
+		Y     int
+		Label string
+	}
+	Labels []struct {
+		X     int
+		Label string
+	}
+}
+
+// buildChart lays out stacked error/warning bars for completed scans (oldest first) on a fixed grid.
+func buildChart(scans []store.Scan) *chart {
+	var done []store.Scan
+	for i := len(scans) - 1; i >= 0; i-- {
+		if scans[i].Done() {
+			done = append(done, scans[i])
+		}
+	}
+	if len(done) > 40 {
+		done = done[len(done)-40:]
+	}
+	if len(done) < 2 {
+		return nil
+	}
+	c := &chart{W: 960, H: 210, Left: 36, Base: 180}
+	top := 1
+	for _, s := range done {
+		top = max(top, s.Errors+s.Warnings)
+	}
+	step := niceStep(top)
+	top = (top + step - 1) / step * step
+	plotH := c.Base - 12
+	scale := func(v int) int { return v * plotH / top }
+	for v := 0; v <= top; v += step {
+		c.Grid = append(c.Grid, struct {
+			Y     int
+			Label string
+		}{c.Base - scale(v), strconv.Itoa(v)})
+	}
+	slot := (c.W - c.Left) / len(done)
+	barW := min(max(slot*6/10, 4), 28)
+	for i, s := range done {
+		x := c.Left + i*slot + (slot-barW)/2
+		eh, wh := scale(s.Errors), scale(s.Warnings)
+		if s.Errors > 0 {
+			eh = max(eh, 2)
+		}
+		if s.Warnings > 0 {
+			wh = max(wh, 2)
+		}
+		when := ""
+		if s.FinishedAt != nil {
+			when = s.FinishedAt.Local().Format("2 Jan 15:04")
+		}
+		c.Bars = append(c.Bars, chartBar{
+			ID: s.ID, X: x, BarW: barW, Top: c.Base - plotH, Hit: plotH,
+			ErrY: c.Base - eh, ErrH: eh, WarnY: c.Base - eh - wh, WarnH: wh, Errors: s.Errors, Warnings: s.Warnings, When: when,
+		})
+		if every := max(len(done)/8, 1); i%every == 0 || i == len(done)-1 {
+			c.Labels = append(c.Labels, struct {
+				X     int
+				Label string
+			}{x + barW/2, "#" + strconv.FormatInt(s.ID, 10)})
+		}
+	}
+	return c
+}
+
+func niceStep(top int) int {
+	for _, s := range []int{1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000} {
+		if top/s <= 4 {
+			return s
+		}
+	}
+	return top / 4
 }
 
 func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
@@ -138,14 +366,264 @@ func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", 500)
 		return
 	}
-	maxErr := 0
-	for _, sc := range scans {
+	d := s.page(r.Context(), p.Name, "", id, crumb{"Projects", "/"}, crumb{Label: p.Name})
+	maxErr, completed, passed := 0, 0, 0
+	prevErr, prevWarn := -1, -1
+	var latest, busy *store.Scan
+	for i := range scans {
+		sc := &scans[i]
 		maxErr = max(maxErr, sc.Errors)
+		if (sc.Status == store.StatusQueued || sc.Status == store.StatusRunning) && busy == nil {
+			busy = sc
+		}
+		if !sc.Done() {
+			continue
+		}
+		if latest == nil {
+			latest = sc
+		} else if prevErr < 0 {
+			prevErr, prevWarn = sc.Errors, sc.Warnings
+		}
+		completed++
+		if sc.Status == store.StatusPassed {
+			passed++
+		}
 	}
-	s.render(w, "project", map[string]any{"Title": p.Name, "Project": p, "Scans": scans, "MaxErrors": maxErr})
+	rate := 0
+	if completed > 0 {
+		rate = passed * 100 / completed
+	}
+	d["Project"], d["Scans"], d["MaxErrors"], d["Latest"], d["Busy"] = p, scans, maxErr, latest, busy
+	d["PrevErrors"], d["PrevWarnings"], d["Completed"], d["PassRate"] = prevErr, prevWarn, completed, rate
+	d["ScheduleLabel"], d["Flash"] = scheduleLabel(p.Schedule), flash(r)
+	if c := buildChart(scans); c != nil {
+		d["Chart"] = c
+	}
+	if busy != nil {
+		d["Refresh"] = 5
+	}
+	s.render(w, "project", d)
 }
 
-// sameOrigin blocks cross-site form posts (CSRF) to the UI's only state-changing endpoint.
+// ---------- create / edit ----------
+
+const starterJourneys = `# Each journey runs in a fresh browser. Steps say which plan events they must (or must not) send.
+base_url: https://shop.example.com
+devices: [desktop-chrome, iphone]
+
+journeys:
+  - name: Purchase
+    steps:
+      - name: Open home page
+        goto: /
+        expect: [ga4.page_view]
+      - name: Accept cookies
+        click: "#accept-cookies"
+        consent: granted
+      - name: Open a product
+        click: "a.product-card >> nth=0"
+        expect: [ga4.view_item]
+      - name: Add to cart
+        click: "button.add-to-cart:visible"
+        expect: [ga4.add_to_cart]
+`
+
+const starterPlan = `# What each tool must receive. Parameters are checked for presence, type and format.
+name: My shop
+consent:
+  required: true
+
+events:
+  - id: ga4.page_view
+    destination: ga4
+    event: page_view
+
+  - id: ga4.view_item
+    destination: ga4
+    event: view_item
+    params:
+      value: { type: number, required: true }
+      currency: { type: string, required: true, pattern: "^[A-Z]{3}$" }
+    items: { required: true, required_fields: [item_id, item_name, price] }
+
+  - id: ga4.add_to_cart
+    destination: ga4
+    event: add_to_cart
+    params:
+      value: { type: number, required: true }
+      currency: { type: string, required: true }
+    items: { required: true }
+`
+
+func formFrom(p *store.Project) projectInput {
+	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL}
+}
+
+func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, in projectInput, p *store.Project, formErr error) {
+	editing := p != nil
+	title, active, action, cancel := "New project", "new", "/projects/new", "/"
+	var pid int64
+	crumbs := []crumb{{"Projects", "/"}, {Label: "New project"}}
+	if editing {
+		pid, title, active = p.ID, "Settings · "+p.Name, ""
+		action, cancel = fmt.Sprintf("/projects/%d/settings", p.ID), fmt.Sprintf("/projects/%d", p.ID)
+		crumbs = []crumb{{"Projects", "/"}, {p.Name, cancel}, {Label: "Settings"}}
+	}
+	d := s.page(r.Context(), title, active, pid, crumbs...)
+	devs := slices.Clone(deviceOptions)
+	for i := range devs {
+		devs[i].Checked = slices.Contains(in.Devices, devs[i].Value)
+	}
+	presets := slices.Clone(schedulePresets)
+	matched := false
+	for i := range presets {
+		if presets[i].Value == in.Schedule && presets[i].Value != "custom" {
+			presets[i].Selected, matched = true, true
+		}
+	}
+	if !matched {
+		presets[len(presets)-1].Selected = true
+	}
+	d["Form"], d["Editing"], d["Action"], d["Cancel"], d["ProjectID"] = in, editing, action, cancel, pid
+	d["DeviceOptions"], d["SchedulePresets"] = devs, presets
+	d["StarterJourneys"], d["StarterPlan"] = starterJourneys, starterPlan
+	if editing {
+		d["DeployURL"], d["OriginalName"] = s.PublicURL+"/hooks/deploy/"+p.DeployToken, p.Name
+	}
+	if formErr != nil {
+		d["Error"] = formErr.Error()
+		d["ErrorTitle"] = "Please fix this and save again"
+		if status == http.StatusUnprocessableEntity {
+			d["ErrorTitle"] = "The journeys or the tracking plan are not valid"
+		}
+	}
+	w.WriteHeader(status)
+	s.render(w, "form", d)
+}
+
+func readForm(r *http.Request) (projectInput, error) {
+	r.Body = http.MaxBytesReader(nil, r.Body, 2<<20)
+	if err := r.ParseForm(); err != nil {
+		return projectInput{}, errors.New("the form is too large (max 2 MB)")
+	}
+	in := projectInput{
+		Name: r.PostFormValue("name"), BaseURL: strings.TrimSpace(r.PostFormValue("base_url")),
+		Journeys: r.PostFormValue("journeys"), Plan: r.PostFormValue("plan"),
+		Schedule: strings.TrimSpace(r.PostFormValue("schedule")), WebhookURL: strings.TrimSpace(r.PostFormValue("webhook_url")),
+	}
+	for _, d := range r.PostForm["devices"] {
+		if slices.ContainsFunc(deviceOptions, func(o option) bool { return o.Value == d }) {
+			in.Devices = append(in.Devices, d)
+		}
+	}
+	if in.Schedule == "custom" {
+		in.Schedule = ""
+	}
+	return in, nil
+}
+
+func (s *Server) uiNewProject(w http.ResponseWriter, r *http.Request) {
+	s.renderForm(w, r, 200, projectInput{Devices: []string{"desktop-chrome", "iphone"}, Schedule: "0 6 * * *"}, nil, nil)
+}
+
+func (s *Server) uiCreateProject(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	in, err := readForm(r)
+	if err != nil {
+		s.renderForm(w, r, 400, in, nil, err)
+		return
+	}
+	p := &store.Project{}
+	if code, err := s.apply(r.Context(), in, p); err != nil {
+		s.renderForm(w, r, code, in, nil, err)
+		return
+	}
+	if err := s.Store.CreateProject(r.Context(), p); err != nil {
+		if isUniqueErr(err) {
+			s.renderForm(w, r, 409, in, nil, fmt.Errorf("a project named %q already exists", in.Name))
+			return
+		}
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=created", p.ID), http.StatusSeeOther)
+}
+
+func (s *Server) projectFor(w http.ResponseWriter, r *http.Request) *store.Project {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return nil
+	}
+	p, err := s.Store.GetProject(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return nil
+	}
+	return p
+}
+
+func (s *Server) uiSettings(w http.ResponseWriter, r *http.Request) {
+	if p := s.projectFor(w, r); p != nil {
+		s.renderForm(w, r, 200, formFrom(p), p, nil)
+	}
+}
+
+func (s *Server) uiSaveSettings(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	p := s.projectFor(w, r)
+	if p == nil {
+		return
+	}
+	in, err := readForm(r)
+	if err != nil {
+		s.renderForm(w, r, 400, in, p, err)
+		return
+	}
+	updated := *p
+	if code, err := s.apply(r.Context(), in, &updated); err != nil {
+		s.renderForm(w, r, code, in, p, err)
+		return
+	}
+	if err := s.Store.UpdateProject(r.Context(), &updated); err != nil {
+		if isUniqueErr(err) {
+			s.renderForm(w, r, 409, in, p, fmt.Errorf("a project named %q already exists", in.Name))
+			return
+		}
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=saved", p.ID), http.StatusSeeOther)
+}
+
+func (s *Server) uiDeleteProject(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	p := s.projectFor(w, r)
+	if p == nil {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if strings.TrimSpace(r.PostFormValue("confirm")) != p.Name {
+		s.renderForm(w, r, 400, formFrom(p), p, errors.New("type the project name exactly to delete it"))
+		return
+	}
+	if err := s.Store.DeleteProject(r.Context(), p.ID); err != nil {
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, "/?done=deleted", http.StatusSeeOther)
+}
+
+// sameOrigin blocks cross-site form posts (CSRF) to the UI's state-changing endpoints.
 func sameOrigin(r *http.Request) bool {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
 		return site == "same-origin" || site == "none"
@@ -167,11 +645,60 @@ func (s *Server) uiStartScan(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, _, err := s.Store.Enqueue(r.Context(), id, "manual", ""); err != nil {
+	sc, _, err := s.Store.Enqueue(r.Context(), id, "manual", "")
+	if err != nil {
 		http.Error(w, "internal error", 500)
 		return
 	}
-	http.Redirect(w, r, r.URL.Path[:len(r.URL.Path)-len("/scan")], http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/scans/%d?done=queued", sc.ID), http.StatusSeeOther)
+}
+
+// ---------- scan ----------
+
+type findingGroup struct {
+	Rule, Label, Severity string
+	Findings              []diff.Finding
+}
+
+func groupFindings(fs []diff.Finding) []findingGroup {
+	by := map[string]*findingGroup{}
+	var order []string
+	for _, f := range fs {
+		g := by[f.Rule]
+		if g == nil {
+			g = &findingGroup{Rule: f.Rule, Label: ruleLabel(f.Rule), Severity: "warning"}
+			by[f.Rule] = g
+			order = append(order, f.Rule)
+		}
+		if f.Severity == "error" {
+			g.Severity = "error"
+		}
+		g.Findings = append(g.Findings, f)
+	}
+	out := make([]findingGroup, 0, len(order))
+	for _, k := range order {
+		g := by[k]
+		slices.SortStableFunc(g.Findings, func(a, b diff.Finding) int {
+			return cmp.Or(cmp.Compare(sevRank(a.Severity), sevRank(b.Severity)), cmp.Compare(a.Journey, b.Journey), cmp.Compare(a.Device, b.Device))
+		})
+		out = append(out, *g)
+	}
+	slices.SortStableFunc(out, func(a, b findingGroup) int {
+		return cmp.Or(cmp.Compare(sevRank(a.Severity), sevRank(b.Severity)), cmp.Compare(len(b.Findings), len(a.Findings)))
+	})
+	return out
+}
+
+func sevRank(s string) int {
+	if s == "error" {
+		return 0
+	}
+	return 1
+}
+
+type tab struct {
+	Key, Label string
+	Count      int
 }
 
 func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +707,7 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	d, err := s.scanDetail(r.Context(), id, 0)
+	det, err := s.scanDetail(r.Context(), id, 0)
 	if errors.Is(err, store.ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -188,15 +715,57 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", 500)
 		return
 	}
-	p, err := s.Store.GetProject(r.Context(), d.Scan.ProjectID)
+	p, err := s.Store.GetProject(r.Context(), det.Scan.ProjectID)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	var cmp int64
-	if d.ComparedTo != nil {
-		cmp = *d.ComparedTo
+	d := s.page(r.Context(), fmt.Sprintf("Scan #%d · %s", id, p.Name), "", p.ID,
+		crumb{"Projects", "/"}, crumb{p.Name, fmt.Sprintf("/projects/%d", p.ID)}, crumb{Label: fmt.Sprintf("Scan #%d", id)})
+	d["Scan"], d["Project"], d["Files"], d["Flash"] = det.Scan, p, det.Files, flash(r)
+	d["HasReport"] = slices.Contains(det.Files, "report.html")
+	if !det.Scan.Done() && det.Scan.Status != store.StatusError {
+		d["Refresh"] = 3
 	}
-	q := d.Scan.QueuedAt
-	s.render(w, "scan", map[string]any{"Title": "Scan #" + r.PathValue("id"), "Project": p, "D": d, "ComparedTo": cmp, "Queued": &q})
+
+	tabKey := r.URL.Query().Get("tab")
+	var shown []diff.Finding
+	if det.Diff != nil {
+		d["Diff"], d["ComparedTo"] = det.Diff, *det.ComparedTo
+		tabs := []tab{{"new", "New", len(det.Diff.New)}, {"open", "Still open", len(det.Diff.Persisting)}, {"fixed", "Fixed", len(det.Diff.Resolved)}, {"all", "All findings", len(det.Findings)}}
+		if tabKey == "" {
+			tabKey = "all"
+			if len(det.Diff.New) > 0 {
+				tabKey = "new"
+			}
+		}
+		switch tabKey {
+		case "new":
+			shown = det.Diff.New
+		case "open":
+			shown = det.Diff.Persisting
+		case "fixed":
+			shown = det.Diff.Resolved
+		default:
+			tabKey, shown = "all", det.Findings
+		}
+		d["Tabs"] = tabs
+	} else {
+		tabKey, shown = "all", det.Findings
+		d["Tabs"] = []tab{{"all", "All findings", len(det.Findings)}}
+	}
+	d["Tab"], d["Groups"] = tabKey, groupFindings(shown)
+	empty := map[string][2]string{
+		"new":   {"Nothing new", "No problem appeared since the previous scan."},
+		"open":  {"Nothing carried over", "No problem from the previous scan is still open."},
+		"fixed": {"Nothing fixed", "No problem from the previous scan disappeared."},
+		"all":   {"No findings", "Every journey sent what the tracking plan expects."},
+	}[tabKey]
+	d["EmptyTitle"], d["EmptyText"] = empty[0], empty[1]
+	s.render(w, "scan", d)
+}
+
+func (s *Server) staticFile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	http.StripPrefix("/static/", http.FileServerFS(staticFS)).ServeHTTP(w, r)
 }

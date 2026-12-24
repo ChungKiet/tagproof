@@ -1,0 +1,71 @@
+{{define "project"}}{{template "top" .}}
+{{$p := .Project}}
+<div class="page-head">
+  <div>
+    <div class="row"><h1>{{$p.Name}}</h1>{{if .Latest}}{{template "status" .Latest.Status}}{{end}}</div>
+    <p class="sub">
+      {{if $p.BaseURL}}<a href="{{$p.BaseURL}}" rel="noopener" target="_blank">{{$p.BaseURL}}</a>{{end}}
+      <span>{{.ScheduleLabel}}{{if $p.NextRunAt}}, next {{ago $p.NextRunAt}}{{end}}</span>
+      <span>{{if $p.WebhookURL}}Alerts on{{else}}No alerts{{end}}</span>
+      {{if $p.Devices}}<span>{{join $p.Devices ", "}}</span>{{end}}
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/projects/{{$p.ID}}/settings">{{template "icon" "gear"}}Settings</a>
+    <form class="inline" method="post" action="/projects/{{$p.ID}}/scan"><button class="btn primary" type="submit" {{if .Busy}}disabled title="A scan is already queued or running"{{end}}>{{template "icon" "play"}}{{if .Busy}}Scan in progress{{else}}Run scan now{{end}}</button></form>
+  </div>
+</div>
+
+{{if .Busy}}<div class="banner run"><div class="spinner"></div><div><strong>Scan #{{.Busy.ID}} is {{.Busy.Status}}</strong><span class="muted">Journeys run in real browsers; this usually takes under a minute. <a href="/scans/{{.Busy.ID}}">Watch it</a></span></div></div>{{end}}
+
+{{if .Latest}}
+<div class="stats">
+  <div class="card stat"><div class="label">Errors in last scan</div><div class="value {{if .Latest.Errors}}err{{else}}ok{{end}}">{{.Latest.Errors}}</div><div class="hint">{{delta .Latest.Errors .PrevErrors}}</div></div>
+  <div class="card stat"><div class="label">Warnings</div><div class="value {{if .Latest.Warnings}}warn{{end}}">{{.Latest.Warnings}}</div><div class="hint">{{delta .Latest.Warnings .PrevWarnings}}</div></div>
+  <div class="card stat"><div class="label">Hits captured</div><div class="value">{{.Latest.Hits}}</div><div class="hint">in {{.Latest.Runs}} journey run{{if ne .Latest.Runs 1}}s{{end}}</div></div>
+  <div class="card stat"><div class="label">Pass rate</div><div class="value">{{.PassRate}}%</div><div class="hint">last {{.Completed}} completed scan{{if ne .Completed 1}}s{{end}}</div></div>
+</div>
+{{end}}
+
+{{with .Chart}}
+<section class="section">
+  <div class="section-head"><h2>Errors and warnings per scan</h2><div class="legend"><span><i style="background:var(--err)"></i>Errors</span><span><i style="background:var(--warn)"></i>Warnings</span></div></div>
+  <div class="card chart">
+    <svg viewBox="0 0 {{.W}} {{.H}}" role="img" aria-label="Errors and warnings for the last {{len .Bars}} scans">
+      {{range .Grid}}<line class="gridline" x1="{{$.Chart.Left}}" x2="{{$.Chart.W}}" y1="{{.Y}}" y2="{{.Y}}"/><text x="{{sub $.Chart.Left 8}}" y="{{.Y}}" text-anchor="end" dominant-baseline="middle">{{.Label}}</text>{{end}}
+      <line class="axis" x1="{{.Left}}" x2="{{.W}}" y1="{{.Base}}" y2="{{.Base}}"/>
+      {{range .Bars}}<a href="/scans/{{.ID}}"><title>Scan #{{.ID}} · {{.Errors}} errors, {{.Warnings}} warnings · {{.When}}</title>
+        <rect x="{{.X}}" y="{{.Top}}" width="{{.BarW}}" height="{{.Hit}}" fill="transparent"/>
+        {{if .WarnH}}<rect class="bar-warn" x="{{.X}}" y="{{.WarnY}}" width="{{.BarW}}" height="{{.WarnH}}" rx="2"/>{{end}}
+        {{if .ErrH}}<rect class="bar-err" x="{{.X}}" y="{{.ErrY}}" width="{{.BarW}}" height="{{.ErrH}}" rx="2"/>{{end}}
+        {{if not .ErrH}}{{if not .WarnH}}<rect x="{{.X}}" y="{{sub $.Chart.Base 2}}" width="{{.BarW}}" height="2" rx="1" style="fill:var(--ok)"/>{{end}}{{end}}
+      </a>{{end}}
+      {{range .Labels}}<text x="{{.X}}" y="{{add $.Chart.Base 16}}" text-anchor="middle">{{.Label}}</text>{{end}}
+    </svg>
+  </div>
+</section>
+{{end}}
+
+<section class="section">
+  <div class="section-head"><h2>Scan history</h2><span class="muted small">{{len .Scans}} scan{{if ne (len .Scans) 1}}s{{end}}</span></div>
+  {{if .Scans}}
+  <div class="card table-wrap"><table class="table">
+    <thead><tr><th>Scan</th><th>Status</th><th>Trigger</th><th class="num">Errors</th><th style="width:120px"></th><th class="num">Warnings</th><th class="num">Hits</th><th>When</th><th>Duration</th></tr></thead>
+    <tbody>{{range .Scans}}<tr>
+      <td><a class="row-link" href="/scans/{{.ID}}">#{{.ID}}</a></td>
+      <td>{{template "status" .Status}}</td>
+      <td class="small">{{triggerLabel .Trigger}}{{if .TriggerRef}} <code>{{.TriggerRef}}</code>{{end}}</td>
+      <td class="num">{{if .Done}}{{.Errors}}{{else}}<span class="muted">–</span>{{end}}</td>
+      <td>{{if .Errors}}<div class="minibar" style="width:{{pct .Errors $.MaxErrors}}%"></div>{{end}}</td>
+      <td class="num">{{if .Done}}{{.Warnings}}{{else}}<span class="muted">–</span>{{end}}</td>
+      <td class="num">{{if .Done}}{{.Hits}}{{else}}<span class="muted">–</span>{{end}}</td>
+      <td class="small nowrap" title="{{when .FinishedAt}}">{{if .FinishedAt}}{{ago .FinishedAt}}{{else}}queued {{ago (ptr .QueuedAt)}}{{end}}</td>
+      <td class="small muted">{{dur .StartedAt .FinishedAt}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}
+  <div class="card empty"><h2>No scans yet</h2><p>Run the first scan now, or wait for the schedule. You can also trigger scans from your deploy pipeline (see Settings).</p>
+    <form method="post" action="/projects/{{$p.ID}}/scan"><button class="btn primary" type="submit">{{template "icon" "play"}}Run first scan</button></form></div>
+  {{end}}
+</section>
+{{template "bottom" .}}{{end}}

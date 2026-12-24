@@ -231,7 +231,11 @@ TAGPROOF_API_TOKEN=change-me ./tagproof-server -cli ../dist/cli.js -data ./tagpr
 # or: docker build -t tagproof . && docker run -p 8080:8080 -e TAGPROOF_API_TOKEN=change-me -v tagproof-data:/data tagproof
 ```
 
-Create a project from the same two YAML files:
+Open `http://localhost:8080` (user: anything, password: the token) and click **New project**: name, site URL, devices, the two YAML files (paste, upload, or start from the built-in starter), a schedule and an optional Slack webhook. Both files are checked when you save, and errors point to the line to fix.
+
+![Projects overview](docs/images/server-overview.png)
+
+Or create projects from scripts with the API, from the same two YAML files:
 
 ```bash
 curl -X POST localhost:8080/api/projects -H "Authorization: Bearer change-me" -H "Content-Type: application/json" -d @- <<JSON
@@ -252,7 +256,7 @@ What the service does:
 - **History and diff.** Every finding has a stable fingerprint (journey, device, rule and what it is about, never values), so each scan shows what is **new**, **fixed** and **still open** since the previous one.
 - **Alerts on change, not on every run.** A webhook fires when new errors appear, when a failing project passes again, or when a scan cannot run, not every hour while a known bug stays open. The JSON payload has a `text` field, so Slack incoming webhooks work as they are.
 - **Event volumes per scan** are stored for trends (`GET /api/projects/{id}/trend`).
-- **Web UI** with project list, scan history, and per-scan diff with links to the full HTML report.
+- **Web UI** to create and edit projects without touching the API, an overview with each project's status and trend, a per-project chart and history, and a scan page that opens on what is **new**, with findings grouped by rule, filters by severity and text, and a link to the full HTML report. Light and dark themes, works on a phone, no external scripts (strict CSP), and form posts are protected against cross-site requests.
 
 ![Diff against the previous scan](docs/images/server-scan-diff.png)
 
