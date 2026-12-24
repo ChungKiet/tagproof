@@ -1,53 +1,58 @@
-# TagProof console — design system
+# TagProof console — design system ("instrument")
 
-TagProof is a release gate for marketing tracking. It drives real browsers through shop journeys, captures what GA4, Meta Pixel, TikTok Pixel and Google Ads received, and decides PASS or BLOCKED against a tracking plan. The UI should feel like an evaluation console that an engineer trusts before a release, not a marketing dashboard.
+TagProof is a release gate for marketing tracking. It drives real browsers through shop journeys, captures what GA4, Meta Pixel, TikTok Pixel and Google Ads received, and decides PASS or BLOCKED against a tracking plan. The UI should read like a measuring instrument an engineer trusts before a release: every mark on screen stands for something that was counted.
 
-## Mood
+References that shaped it (style only, nothing copied): a threat-monitoring "deadband" dot chart, monochrome monitoring dashboards with pixel type and bracketed labels, compliance screens that show one square per control, and dark uptime-monitoring landing pages.
 
-Precise, editorial, calm until something is wrong. Paper-white surfaces, ink text, thin dashed grid lines, monospace metadata, and a single signal red that only appears where something blocks a release. One strong verdict per screen ("GATE · BLOCKED", "Δ +68 new problems"), the rest is quiet and dense.
+## Principles
 
-## Color
+1. **Count, don't decorate.** A dot or a square is one hit, one finding, or a stated number of them (the unit is printed next to the chart). No decorative charts, gradients, glow or illustrations.
+2. **One verdict per screen.** The gate pill and one hero number (`66`, `Δ +68`) are the loudest things on a page. Everything else is quiet and dense.
+3. **Signal colours are reserved.** Red = blocking error, amber = warning, green = pass or fixed. Lime is the action colour and never means status.
+4. **Both themes are first-class.** Dark is the instrument at night, light is the same instrument on paper. The sign-in page's left half is always dark.
 
-- Canvas `#F2F1EC` (warm grey paper). Panels `#FFFFFF`. Sunken areas (code, matrix cells) `#F7F6F2`.
-- Ink `#17171A`, secondary `#5E5E66`, tertiary/labels `#8C8C94`.
-- Lines: solid hairline `#E4E2DC`; grid and separators inside panels are dashed `#D9D6CE`.
-- Signal red `#C8321F` (blocking errors, BLOCKED gate, destructive button). Soft red tint `#FBEDEA` for the selected blocking row and for the gate pill background.
-- Amber `#B26A00` for warnings only. Green `#23824F` for PASS / fixed only.
-- Accent for links and focus `#2443D6`, used sparingly.
-- Never use gradients, glow, glassmorphism or purple.
+## Colour
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| canvas | `#EFEFEA` + 1px dot grid every 16px | `#08080A` + dot grid | page background |
+| panel / sunken | `#FFFFFF` / `#F6F6F2` | `#0F0F11` / `#0B0B0D` | panels, table heads, code |
+| ink / 2 / 3 | `#0C0C0D` / `#55555C` / `#8B8B91` | `#F0F0EB` / `#A2A2A8` / `#66666D` | text, labels |
+| line / dash | `#E0E0DA` / `#D3D3CC` | `#1E1E22` / `#29292E` | panel borders / inner separators (dashed) |
+| red | `#E0361A` | `#FF5A36` | errors, BLOCKED (solid fill on the gate pill) |
+| amber | `#C27400` | `#FFB224` | warnings |
+| green | `#12884C` | `#3DDC84` | pass, fixed |
+| signal (lime) | `#D4FF3A` on `#0C0C0D` text | same | primary button, active nav marker, focus ring, selection |
+| hit | `#BDBDB6` | `#3A3A41` | captured hits in charts |
+| accent | `#2B4BE0` | `#8FA4FF` | links, deploy markers |
 
 ## Type
 
-- UI text: Inter 14px/20px, weights 400/500/600.
-- Headings: Inter 600, tight tracking (-0.01em). Page title 22px. Section titles 15px.
-- Metadata, ids, event names, parameters, URLs, timestamps, counts: JetBrains Mono 12px.
-- Eyebrow labels: JetBrains Mono 11px, UPPERCASE, letter-spacing 0.12em, tertiary color (for example `EVALUATIONS / SCAN #5 · DATASET demo-shop · 4 JOURNEYS`).
-- Hero numbers (the one verdict number per screen, like `Δ +68` or `66`): JetBrains Mono 40–48px, weight 700, tabular figures.
+- **Departure Mono** (pixel, OFL) for everything that is a reading off the instrument: eyebrows, table heads, tags, pills, legends, counters and hero numbers. Sizes are multiples of 11px (11, 22, 33, 44) so the pixels stay crisp.
+- **Inter** for sentences and titles. Page title 30px/600, tracking -0.03em. Panel titles 14px/600.
+- **JetBrains Mono** 12px for data: ids, URLs, event names, timestamps, YAML.
+- Eyebrows can be bracketed: `[ TRACKING QA · SELF-HOSTED ]`.
 
-## Shape and depth
+## Shape
 
-- Radius 6px on panels and inputs, 4px on pills and tags, 999px only on round avatars/markers.
-- Panels: 1px solid hairline border, no shadow. The app frame may have one very soft shadow.
-- Density: 12px/16px paddings in lists, 20px in panels. Row height 40–44px.
+- Radius 3px (2px on pills and tags). Hairline borders, no shadows.
+- Corner ticks (10px L-marks on all four corners) frame the panels that carry the verdict: the deadband chart, the problem matrix and the tracking gate.
+- Severity rules on banners and finding cards are dashed (6px on, 3px off), like a strip-chart trace.
+
+## Signature components
+
+- **Deadband chart** (project page, sign-in page): one column per completed scan. Dots above the dotted baseline are hits captured, dots below are problems (red errors first, then amber warnings). The busiest scan fills its side; the unit (`▪ = 3 hits`, `▪ = 2 findings`) is printed in the left gutter. Deploy scans get a dashed accent line with the ref. Each column links to its scan.
+- **Gate checklist** (scan page): each release check shows `PASS`, `n FAIL` or `n WARN`, and a row of 9px squares, one per finding (capped at 30, then `+n`).
+- **Problem matrix** (scan page): journeys × tools. Failing cells hold a cluster of 7px squares (one per error, max 16) and `Δ n`; the failing area is outlined with a dashed red border over a red dot pattern.
+- **KPI band** (projects page): four cells with 44px pixel numbers; a cell whose number is bad gets a red top rule.
+- **History strip** (projects table): two pixel rows per scan, result on the bottom, hits on top.
+- **Gate pill**: square marker, pixel caps. BLOCKED is a solid red block with a blinking marker; PASSING is a green outline on a green tint.
 
 ## Layout
 
-- Left icon rail 64px wide: logo mark on top, then vertical stops with a circle icon and a tiny mono caption below (PROJECTS, SCANS, FINDINGS, CRAWL, GTM, SETTINGS), connected by a thin vertical line like a pipeline; the active stop is a filled ink circle.
-- Top header inside content: eyebrow breadcrumb in mono, page title, mono meta line, and on the right the verdict block (gate pill + hero number + small caption).
-- Three-column work area where it makes sense: left list (runs / journeys), center main analysis, right "gate" checklist panel with the primary action at the bottom.
-
-## Components
-
-- **Gate pill**: soft red tint background, red dot, mono uppercase `GATE · BLOCKED`; green tint `GATE · PASSING`.
-- **Status tag** in lists: small mono uppercase tag with 1px border — `CANDIDATE` (ink filled), `BASELINE`, `RUNNING`, `FAILED` (red text, red border), `PASSED` (green).
-- **Run list item**: `#47` mono, title, mono sub-line (dataset · author), tag on the right; the selected item has a 3px ink bar on its left edge.
-- **Decision / event log**: append-only list, each entry `09:41 · scheduler · blocked` in mono with red for blocked; the newest blocking entry has a red left border and a soft red tint.
-- **Matrix**: rows = journeys, columns = vendors (GA4, Meta, TikTok, Google Ads) or devices; cells contain a dot sized by finding count; failing cluster outlined by a dashed red rounded shape with a light red dot pattern inside; dashed grid lines; red labels `Δ 16` under failing dots.
-- **Finding card**: white, 1px border, red left rule 3px for errors (amber for warnings); first line mono red caps `CONSENT_VIOLATION × GA4 · IPHONE`; second line a plain sentence; third line red mono hint (the root cause).
-- **Gate checklist**: rows `Consent respected ≥ 100%` … value right-aligned in mono with ✓ (green) or ✗ (red); the failing row is tinted red.
-- **Primary destructive/blocking action**: full-width red button with icon at the bottom of the gate panel, caption below in tiny mono.
-- **Charts**: thin 1.5px lines, dashed threshold line with mono label, small dark tooltip chip (ink background, white mono text).
-- **Tables**: column headers in mono uppercase 11px, numbers right-aligned mono, dashed row separators.
+- 76px icon rail: logo, stops with pixel captions, a lime bar marks the active stop; theme toggle and sign-out at the bottom.
+- Header: eyebrow breadcrumb, title, mono meta line separated by `/`, and on the right the verdict (gate pill + hero number) and actions, the primary one in lime.
+- Work area: three columns on the scan page (runs and change log | matrix and findings | gate and details), two on the others.
 
 ## Voice
 

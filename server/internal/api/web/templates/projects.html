@@ -27,6 +27,12 @@
     </div>
   </section>
 {{else}}
+<section class="kpis">
+  <div class="kpi"><span class="k">Projects</span><span class="n">{{len .Rows}}</span><span class="s">{{if .NextRun}}next scan {{clock .NextRun}}{{else}}no schedule{{end}}</span></div>
+  <div class="kpi{{if .Blocked}} bad{{end}}"><span class="k">Gates blocked</span><span class="n">{{.Blocked}}</span><span class="s">{{if .Blocked}}release at risk{{else}}all gates passing{{end}}</span></div>
+  <div class="kpi{{if .OpenErrors}} bad{{end}}"><span class="k">Open errors</span><span class="n">{{.OpenErrors}}</span><span class="s">in the latest scans</span></div>
+  <div class="kpi"><span class="k">Scans · 7 days</span><span class="n">{{.Week.Scans}}</span><span class="s"><span class="t-red">{{.Week.Blocked}} blocked</span> · <span class="t-green">{{.Week.Passed}} passed</span></span></div>
+</section>
 <div class="cols-2">
   <div class="stack">
     <section class="panel">
@@ -48,11 +54,7 @@
       </table></div>
     </section>
 
-    <div class="trio">
-      <section class="panel">
-        <div class="panel-h"><h2>Last 7 days</h2><span class="meta">all projects</span></div>
-        <div class="panel-b"><p><span class="big">{{.Week.Scans}}</span> scans · <span class="big t-red">{{.Week.Blocked}}</span> blocked · <span class="big t-green">{{.Week.Passed}}</span> passed</p></div>
-      </section>
+    <div class="duo">
       <section class="panel">
         <div class="panel-h"><h2>Most frequent problem</h2></div>
         <div class="panel-b">{{with .TopRule}}<p class="t-red">{{upper .Rule}} · {{.Count}} open · {{.Projects}} {{plural .Projects "project" "projects"}}</p><p>{{.Label}} in the latest blocked scans.</p>{{else}}<p class="t-green">nothing open</p><p>No blocked project right now.</p>{{end}}</div>

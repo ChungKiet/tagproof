@@ -44,23 +44,10 @@
         <form method="post" action="/projects/{{$p.ID}}/scan"><button class="btn btn-ink" type="submit">{{template "icon" "play"}}Run the first scan</button></form></div></section>
     {{end}}
 
-    {{with .Chart}}
-    <section class="panel">
-      <div class="panel-h"><h2>Errors per scan</h2><div class="legend"><span><i style="background:var(--red)"></i>Errors</span><span><i style="background:var(--amber)"></i>Warnings</span><span><i style="background:var(--ink-3);height:1px;width:12px;vertical-align:3px"></i>Deploy</span></div></div>
-      <div class="chart">
-        <svg viewBox="0 0 {{.W}} {{.H}}" role="img" aria-label="Errors and warnings per completed scan">
-          {{range .Grid}}<line class="grid" x1="{{$.Chart.Left}}" x2="{{$.Chart.W}}" y1="{{.Y}}" y2="{{.Y}}"/><text x="{{sub $.Chart.Left 8}}" y="{{add .Y 4}}" text-anchor="end">{{.Label}}</text>{{end}}
-          <line class="base" x1="{{.Left}}" x2="{{.W}}" y1="{{.Base}}" y2="{{.Base}}"/>
-          {{range .Bars}}{{if .Deploy}}<line class="marker" x1="{{.MarkX}}" x2="{{.MarkX}}" y1="{{.Top}}" y2="{{$.Chart.Base}}"/><text class="marker-t" x="{{add .MarkX 4}}" y="{{add .Top 10}}">{{.Deploy}}</text>{{end}}{{end}}
-          {{range .Bars}}<a href="/scans/{{.ID}}"><title>Scan #{{.ID}} · {{.When}} · {{.Errors}} errors · {{.Warnings}} warnings</title>
-            <rect class="hit" x="{{sub .X 6}}" y="{{.Top}}" width="{{add .BarW 12}}" height="{{.Hit}}" rx="3"/>
-            {{if .WarnH}}<rect class="bw" x="{{.X}}" y="{{.WarnY}}" width="{{.BarW}}" height="{{.WarnH}}"/>{{end}}
-            {{if .ErrH}}<rect class="be" x="{{.X}}" y="{{.ErrY}}" width="{{.BarW}}" height="{{.ErrH}}"/>{{end}}
-            {{if and (not .ErrH) (not .WarnH)}}<rect class="bz" x="{{.X}}" y="{{sub $.Chart.Base 2}}" width="{{.BarW}}" height="2"/>{{end}}
-          </a>{{end}}
-          {{range .Labels}}<text x="{{.X}}" y="{{add $.Chart.Base 18}}" text-anchor="middle">{{.Label}}</text>{{end}}
-        </svg>
-      </div>
+    {{with .Deadband}}
+    <section class="panel tick">
+      <div class="panel-h"><h2>Signal per scan</h2><div class="legend"><span><i class="lg-h"></i>hits captured</span><span><i class="lg-e"></i>errors</span><span><i class="lg-w"></i>warnings</span><span><i class="lg-d"></i>deploy</span></div></div>
+      <div class="chart">{{template "deadband" .}}</div>
     </section>
     {{end}}
 

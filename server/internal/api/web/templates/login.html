@@ -1,27 +1,27 @@
 {{define "login"}}{{template "head" .}}<body>
 <div class="login">
-  <section class="login-l">
-    <div class="brand"><span class="logo">{{template "icon" "logo"}}</span>TagProof</div>
+  <section class="login-l night">
+    <div class="brand"><span class="logo">{{template "icon" "logo"}}</span>TagProof<span class="tag tag-soft">v{{.Version}}</span></div>
     <div class="copy-l">
-      <div class="eyebrow">Tracking QA · self-hosted</div>
-      <h1>Know what your tags send before your customers do.</h1>
-      <p class="lede">TagProof drives real browsers through your shop, captures what GA4, Meta, TikTok and Google Ads receive, and blocks the release when tracking breaks.</p>
-      <div class="panel preview" aria-hidden="true">
-        <div class="matrix"><div class="mx c4">
-          <div class="mh rl">Journey</div><div class="mh">GA4</div><div class="mh">Meta</div><div class="mh">TikTok</div><div class="mh">Ads</div>
-          <div class="rl">Browse · cookies rejected</div><div class="cell hot edge-l edge-t"><span class="d f s2"></span></div><div class="cell hot edge-r edge-t"><span class="d f s2"></span></div><div class="cell"><span class="d"></span></div><div class="cell"><span class="d"></span></div>
-          <div class="rl">Purchase · cookies accepted</div><div class="cell hot edge-l edge-b"><span class="d f s4"></span></div><div class="cell hot edge-r edge-b"><span class="d f s1"></span></div><div class="cell"><span class="d"></span></div><div class="cell"><span class="d"></span></div>
-        </div></div>
-        <div class="spread" style="padding:0 20px 14px"><span class="mono t-red">scan #5 · gate blocked · Δ +68</span><span class="mono faint">example</span></div>
-      </div>
+      <div class="eyebrow br">Tracking QA · self-hosted</div>
+      <h1>Know what your tags send <em>before your customers do.</em></h1>
+      <p class="lede">Real browsers walk your journeys, record every hit to GA4, Meta, TikTok and Google Ads, and hold the release when tracking breaks.</p>
+      {{with .Sample}}
+      <figure class="sample">
+        <div class="sample-h"><span class="eyebrow br">Signal per scan</span><span class="mono faint">example · 20 scans</span></div>
+        {{template "deadband" .}}
+        <figcaption><span class="gate-pill gate-blocked">Gate blocked</span><span class="mono">#6–#10 blocked after a tag manager publish · <span class="t-green">fixed in #11</span></span></figcaption>
+      </figure>
+      {{end}}
     </div>
-    <div class="foot">v{{.Version}} · open source · <a href="https://github.com/ChungKiet/tagproof" rel="noopener">docs ↗</a> · <a href="https://github.com/ChungKiet/tagproof" rel="noopener">github ↗</a></div>
+    <div class="foot">open source · <a href="https://github.com/ChungKiet/tagproof" rel="noopener">docs ↗</a> · <a href="https://github.com/ChungKiet/tagproof" rel="noopener">github ↗</a></div>
   </section>
 
   <section class="login-r">
     <div class="login-theme">{{template "themetoggle" .}}</div>
     <form class="login-form" method="post" action="/login">
       <div>
+        <div class="eyebrow br">Access</div>
         <h2>Sign in</h2>
         {{with .Host}}<div class="mono faint" style="margin-top:6px">{{.}}</div>{{end}}
       </div>
@@ -35,7 +35,7 @@
         <p class="help">set by <code>TAGPROOF_API_TOKEN</code> when the server started</p>
       </div>
       <label class="check"><input type="checkbox" name="keep" value="1">Keep me signed in on this device for 30 days</label>
-      <button class="btn btn-ink btn-block" type="submit">Sign in</button>
+      <button class="btn btn-ink btn-block" type="submit">Sign in →</button>
       <p class="note">The API and CI use the same token as a Bearer header. Deploy hooks have their own secret per project.</p>
     </form>
   </section>

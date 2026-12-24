@@ -206,6 +206,7 @@ type gateCheck struct {
 	Label            string
 	Errors, Warnings int
 	Class, Value     string
+	Sq               squares
 }
 
 var gateChecks = []struct {
@@ -246,6 +247,7 @@ func buildGate(fs []diff.Finding) []gateCheck {
 	}
 	for i := range out {
 		c := &out[i]
+		c.Sq = squaresFor(c.Errors, c.Warnings, 30)
 		switch {
 		case c.Errors > 0:
 			c.Class, c.Value = "bad", fmt.Sprintf("%d ✗", c.Errors)

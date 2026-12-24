@@ -56,12 +56,12 @@
     {{end}}
 
     {{with .Matrix}}
-    <section class="panel">
+    <section class="panel tick">
       <div class="panel-h"><h2>Problem matrix</h2>{{if .Errors}}<span class="outline-pill">blocking · {{.Journeys}} {{plural .Journeys "journey" "journeys"}} · {{.Vendors}} {{plural .Vendors "tool" "tools"}} · {{.Errors}} {{plural .Errors "error" "errors"}}</span>{{else}}<span class="outline-pill g">no blocking problems</span>{{end}}</div>
       <div class="matrix"><div class="mx c{{len .Cols}}">
         <div class="mh rl">Journey</div>{{range .Cols}}<div class="mh">{{vendor .}}</div>{{end}}
         {{range .Rows}}<div class="rl">{{.Journey}}{{with .Note}}<small>{{.}}</small>{{end}}</div>
-          {{range .Cells}}<div class="cell{{if .Hot}} hot {{.Edges}}{{end}}">{{if .Errors}}<span class="d f {{dot .Errors}}" title="{{.Errors}} errors"></span><span class="lbl">Δ {{.Errors}}</span>{{else if .Warnings}}<span class="d w {{dot .Warnings}}" title="{{.Warnings}} warnings"></span><span class="lbl w">{{.Warnings}} warn</span>{{else}}<span class="d"></span>{{end}}</div>{{end}}
+          {{range .Cells}}<div class="cell{{if .Hot}} hot {{.Edges}}{{end}}">{{if .Errors}}<span class="px f" title="{{.Errors}} errors">{{range seq .Errors 16}}<i></i>{{end}}</span><span class="lbl">Δ {{.Errors}}</span>{{else if .Warnings}}<span class="px w" title="{{.Warnings}} warnings">{{range seq .Warnings 16}}<i></i>{{end}}</span><span class="lbl w">{{.Warnings}} warn</span>{{else}}<span class="px o"><i></i></span>{{end}}</div>{{end}}
         {{end}}
       </div></div>
     </section>
@@ -99,9 +99,9 @@
   <!-- right: the verdict -->
   <aside class="stack">
     {{with .GateChecks}}
-    <section class="panel">
+    <section class="panel tick">
       <div class="panel-h"><h2>Tracking gate</h2><span class="meta">{{$p.Name}}</span></div>
-      <ul class="gate">{{range .}}<li class="{{.Class}}"><span>{{.Label}}</span><span class="v">{{.Value}}</span></li>{{end}}</ul>
+      <ul class="gate">{{range .}}<li class="{{.Class}}"><div class="gl"><span>{{.Label}}</span><span class="v">{{if eq .Class "ok"}}PASS{{else if eq .Class "bad"}}{{.Errors}} FAIL{{else}}{{.Warnings}} WARN{{end}}</span></div>{{template "squares" .Sq}}</li>{{end}}</ul>
     </section>
     {{end}}
     {{if .HitsSpark}}

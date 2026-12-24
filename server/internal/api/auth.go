@@ -169,6 +169,10 @@ func (s *Server) uiLogin(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	d := s.page(r, "Sign in", "")
 	d["Next"], d["Error"], d["Host"] = safeNext(r.FormValue("next")), msg, host(s.PublicURL)
+	if sample := buildDeadband(sampleScans(), 20, 680); sample != nil {
+		sample.Link = false
+		d["Sample"] = sample
+	}
 	if r.URL.Query().Get("done") == "signedout" {
 		d["Notice"] = "Signed out."
 	}

@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -220,6 +219,8 @@ var funcs = template.FuncMap{
 	"ruleLabel":   ruleLabel,
 	"plural":      func(n int, one, many string) string { return map[bool]string{true: one, false: many}[n == 1] },
 	"scheduleFor": scheduleLabel,
+	"seq":         seq,
+	"unit":        unitText,
 	"dot": func(n int) string {
 		switch {
 		case n > 10:
@@ -388,7 +389,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := make([]projectRow, 0, len(ps))
 	var activity []logEntry
-	var blocked, scans7, blocked7, passed7, deploys7 int
+	var blocked, scans7, blocked7, passed7, deploys7, openErrors int
 	var lastScan, nextRun *time.Time
 	var lastDeploy *store.Scan
 	var lastDeployProject string
@@ -443,6 +444,9 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		if latestDone != nil {
+			openErrors += latestDone.Errors
+		}
 		if latestDone != nil && latestDone.Status == store.StatusFailed {
 			if fs, err := s.Store.Findings(ctx, latestDone.ID); err == nil {
 				for _, f := range fs {
@@ -468,7 +472,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		activity = activity[:9]
 	}
 	d := s.page(r, "Projects", "projects")
-	d["Rows"], d["Activity"], d["Blocked"] = rows, activity, blocked
+	d["Rows"], d["Activity"], d["Blocked"], d["OpenErrors"] = rows, activity, blocked, openErrors
 	d["LastScan"], d["NextRun"] = lastScan, nextRun
 	d["Week"] = map[string]int{"Scans": scans7, "Blocked": blocked7, "Passed": passed7, "Deploys": deploys7}
 	if lastDeploy != nil {
@@ -490,95 +494,6 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------- project ----------
-
-type chartBar struct {
-	ID                                          int64
-	X, BarW, Top, Hit, ErrY, ErrH, WarnY, WarnH int
-	Errors, Warnings                            int
-	When, Deploy                                string
-	MarkX                                       int
-}
-
-type chart struct {
-	W, H, Left, Base int
-	Bars             []chartBar
-	Grid             []struct {
-		Y     int
-		Label string
-	}
-	Labels []struct {
-		X     int
-		Label string
-	}
-}
-
-// buildChart lays out stacked error/warning bars for completed scans (oldest first) on a fixed grid.
-func buildChart(scans []store.Scan) *chart {
-	var done []store.Scan
-	for i := len(scans) - 1; i >= 0; i-- {
-		if scans[i].Done() {
-			done = append(done, scans[i])
-		}
-	}
-	if len(done) > 30 {
-		done = done[len(done)-30:]
-	}
-	if len(done) < 2 {
-		return nil
-	}
-	c := &chart{W: 960, H: 230, Left: 36, Base: 196}
-	top := 1
-	for _, s := range done {
-		top = max(top, s.Errors+s.Warnings)
-	}
-	step := niceStep(top)
-	top = (top + step - 1) / step * step
-	plotH := c.Base - 30
-	scale := func(v int) int { return v * plotH / top }
-	for v := 0; v <= top; v += step {
-		c.Grid = append(c.Grid, struct {
-			Y     int
-			Label string
-		}{c.Base - scale(v), strconv.Itoa(v)})
-	}
-	slot := (c.W - c.Left) / len(done)
-	barW := min(max(slot*45/100, 4), 26)
-	for i, s := range done {
-		x := c.Left + i*slot + (slot-barW)/2
-		eh, wh := scale(s.Errors), scale(s.Warnings)
-		if s.Errors > 0 {
-			eh = max(eh, 2)
-		}
-		if s.Warnings > 0 {
-			wh = max(wh, 2)
-		}
-		b := chartBar{
-			ID: s.ID, X: x, BarW: barW, Top: c.Base - plotH - 16, Hit: plotH + 16,
-			ErrY: c.Base - eh, ErrH: eh, WarnY: c.Base - eh - wh, WarnH: wh, Errors: s.Errors, Warnings: s.Warnings,
-			When: clock(s.FinishedAt), MarkX: c.Left + i*slot,
-		}
-		if s.Trigger == "deploy" {
-			b.Deploy = cmp.Or(s.TriggerRef, "deploy")
-		}
-		c.Bars = append(c.Bars, b)
-		if every := max(len(done)/10, 1); i%every == 0 || i == len(done)-1 {
-			c.Labels = append(c.Labels, struct {
-				X     int
-				Label string
-			}{x + barW/2, "#" + strconv.FormatInt(s.ID, 10)})
-		}
-	}
-	return c
-}
-
-func niceStep(top int) int {
-	for _, s := range []int{1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000} {
-		if top/s <= 4 {
-			return s
-		}
-	}
-	return top / 4
-}
 
 type vendorSeries struct {
 	Key, Label  string
@@ -752,7 +667,7 @@ func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
 		d["Vendors"] = vendorSeriesFor(vols)
 	}
 	d["Project"], d["Scans"], d["Latest"], d["Busy"], d["Gate"] = p, scans, latest, busy, gate
-	d["Chart"] = buildChart(scans)
+	d["Deadband"] = buildDeadband(scans, 30, 960)
 	d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
 	d["PlanEvents"], d["JourneyCount"] = planEvents(p.Plan), len(journeyNames(p.Journeys))
 	if busy != nil {

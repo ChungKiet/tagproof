@@ -4,8 +4,9 @@
 <title>{{.Title}} · TagProof</title>
 <link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/departure-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317171A'/%3E%3Cpath d='M11 9H8v14h3M21 9h3v14h-3' stroke='white' stroke-width='2' fill='none'/%3E%3Cpath d='M12.5 16.5l2.5 2.5 5-6' stroke='white' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%230C0C0D'/%3E%3Cpath d='M11 9H8v14h3M21 9h3v14h-3' stroke='white' stroke-width='2' fill='none'/%3E%3Cpath d='M12.5 16.5l2.5 2.5 5-6' stroke='white' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="/static/app.js" defer></script>
 </head>{{end}}
 
@@ -33,6 +34,21 @@
 </body></html>{{end}}
 
 {{define "gatepill"}}<span class="gate-pill gate-{{.Class}}">{{.Label}}</span>{{end}}
+
+{{define "squares"}}<span class="sqs" aria-hidden="true">{{range .Cells}}<i class="{{.}}"></i>{{end}}{{if .More}}<b>+{{.More}}</b>{{end}}</span>{{end}}
+
+{{define "deadband"}}<svg class="db" viewBox="0 0 {{.W}} {{.H}}" role="img" aria-label="Per scan: hits captured above the line, problems below it">
+  <text class="db-k" x="0" y="{{.UpLabelY}}">CAPTURED</text><text class="db-s" x="0" y="{{add .UpLabelY 15}}">▪ = {{unit .HitUnit "hit" "hits"}}</text>
+  <text class="db-k db-m" x="0" y="{{add .Base 4}}">BASELINE</text>
+  <text class="db-k db-e" x="0" y="{{.DownLabelY}}">PROBLEMS</text><text class="db-s" x="0" y="{{add .DownLabelY 15}}">▪ = {{unit .ProblemUnit "finding" "findings"}}</text>
+  <line class="db-base" x1="{{.Left}}" x2="{{.W}}" y1="{{.Base}}" y2="{{.Base}}"/>
+  {{range $c := .Cols}}{{if $.Link}}<a href="/scans/{{.ID}}">{{else}}<g>{{end}}<title>Scan #{{.ID}}{{with .When}} · {{.}}{{end}} · {{.Hits}} hits · {{.Errors}} errors · {{.Warnings}} warnings{{with .Deploy}} · deploy {{.}}{{end}}</title>
+    <rect class="db-col" x="{{.X}}" y="{{.Top}}" width="{{.Slot}}" height="{{.Height}}"/>
+    {{if .Deploy}}<line class="db-dep" x1="{{.X}}" x2="{{.X}}" y1="{{.Top}}" y2="{{add .Top .Height}}"/><text class="db-dt" x="{{add .X 4}}" y="{{add .Top 9}}">{{.Deploy}}</text>{{end}}
+    {{range .Dots}}<rect class="{{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{$.Dot}}" height="{{$.Dot}}"/>{{end}}
+    {{with .Label}}<text class="db-l" x="{{$c.Mid}}" y="{{sub $.H 6}}" text-anchor="middle">{{.}}</text>{{end}}
+  {{if $.Link}}</a>{{else}}</g>{{end}}{{end}}
+</svg>{{end}}
 
 {{define "themetoggle"}}<form class="theme-form" method="post" action="/theme">
   <input type="hidden" name="theme" value="{{.NextTheme}}"><input type="hidden" name="next" value="{{.Path}}">
