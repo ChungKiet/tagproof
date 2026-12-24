@@ -11,6 +11,7 @@ export const RULES = [
   'value_mismatch', 'value_unreadable', 'cross_tool_mismatch', 'missing_param', 'wrong_type',
   'invalid_value', 'missing_items', 'item_missing_field', 'item_wrong_type', 'missing_event_id',
   'pii_leak', 'consent_violation', 'consent_not_updated', 'unplanned_event', 'never_observed',
+  'gtm_tag_not_sent', 'hit_outside_gtm',
 ] as const;
 
 export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[]) {
@@ -29,6 +30,8 @@ export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[]) {
     if (plan.report_unplanned) {
       for (const hit of run.hits) {
         if (ctx.planEventOf(hit) || ignore.some((r) => r.test(hit.event))) continue;
+        // A push without an event key ({ ecommerce: null }, user data) only updates GTM's data model.
+        if (hit.destination === 'datalayer' && hit.event === '(message)') continue;
         ctx.issues.add(`unplanned_event|${hit.destination}|${hit.event}`, {
           rule: 'unplanned_event', severity: 'warning', stepIndex: hit.stepIndex,
           message: `${hit.destination} event "${hit.event}" is not in the tracking plan.`,

@@ -240,9 +240,10 @@
           }
         ],
         "firingTriggerId": [
-          "2147479553"
+          "2147479553",
+          "104"
         ],
-        "tagFiringOption": "ONCE_PER_EVENT",
+        "tagFiringOption": "ONCE_PER_LOAD",
         "consentSettings": {
           "consentStatus": "NEEDED",
           "consentType": {
@@ -530,6 +531,28 @@
                 "type": "TEMPLATE",
                 "key": "arg1",
                 "value": "purchase"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "triggerId": "104",
+        "name": "CE - consent_update",
+        "type": "CUSTOM_EVENT",
+        "customEventFilter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{_event}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "consent_update"
               }
             ]
           }

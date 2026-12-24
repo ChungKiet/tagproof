@@ -2,6 +2,9 @@
 // so the demo runs offline. Bugs are switched off with window.__DEMO_FIXED__.
 (function () {
   const FIXED = !!window.__DEMO_FIXED__;
+  // GTM mode: the page only pushes to the dataLayer and a container (minigtm.js) decides what is sent and when,
+  // so these senders do not check the banner themselves; the container's consent settings do.
+  const GTM = !!window.__DEMO_GTM__;
   const GA4_ID = 'G-DEMO12345';
   const PIXEL_ID = '1234567890';
   const TIKTOK_ID = 'CDEMO0TIKTOK0PIXEL0';
@@ -21,10 +24,11 @@
     return parts.join('~');
   }
 
-  function ga4(event, params = {}, items = []) {
-    const shared = new URLSearchParams({ v: '2', tid: GA4_ID, cid, sid, dl: location.href, dt: document.title });
+  function ga4(event, params = {}, items = [], opts = {}) {
+    const shared = new URLSearchParams({ v: '2', tid: opts.tid || GA4_ID, cid, sid, dl: location.href, dt: document.title });
+    if (GTM) { const g = window.track.gcs && window.track.gcs(); if (g) shared.set('gcs', g); }
     // BUG (consent): no Consent Mode signal at all, so GA4 treats every visitor as consenting.
-    if (FIXED) shared.set('gcs', consent() === 'granted' ? 'G111' : 'G100');
+    else if (FIXED) shared.set('gcs', consent() === 'granted' ? 'G111' : 'G100');
     const line = new URLSearchParams({ en: event });
     for (const [k, v] of Object.entries(params)) {
       if (k === 'currency') line.set('cu', v);
@@ -35,10 +39,12 @@
     fetch('https://region1.google-analytics.com/g/collect?' + shared, { method: 'POST', body: line.toString(), keepalive: true, mode: 'no-cors' }).catch(() => {});
   }
 
+  let metaCount = 0;
   function meta(ev, data = {}, eventId) {
     // BUG (consent): the pixel ignores the cookie banner.
-    if (FIXED && consent() !== 'granted') return;
-    const q = new URLSearchParams({ id: PIXEL_ID, ev, dl: location.href, rl: document.referrer, ts: String(Date.now()) });
+    if (!GTM && FIXED && consent() !== 'granted') return;
+    metaCount += 1; // the pixel numbers its events (ec), so two identical calls are two requests
+    const q = new URLSearchParams({ id: PIXEL_ID, ev, dl: location.href, rl: document.referrer, ts: String(Date.now()), ec: String(metaCount) });
     for (const [k, v] of Object.entries(data)) q.set('cd[' + k + ']', Array.isArray(v) ? JSON.stringify(v) : String(v));
     if (eventId) q.set('eid', eventId);
     new Image().src = 'https://www.facebook.com/tr/?' + q;
@@ -46,7 +52,7 @@
 
   // TikTok Pixel: JSON POST to analytics.tiktok.com/api/v2/pixel. Advanced matching sends hashed user data in context.user.
   function tiktok(event, properties = {}, eventId, user = {}) {
-    if (consent() !== 'granted') return;
+    if (!GTM && consent() !== 'granted') return;
     const body = {
       event, event_id: eventId || '', timestamp: new Date().toISOString(),
       context: { pixel: { code: TIKTOK_ID }, page: { url: location.href, referrer: document.referrer }, user },
@@ -57,12 +63,19 @@
 
   // Google Ads conversion tag: gtag('event', 'conversion', { send_to: 'AW-<id>/<label>', value, currency, transaction_id }).
   function gads(label, data = {}) {
-    if (consent() !== 'granted') return;
-    const q = new URLSearchParams({ random: String(Date.now()), cv: '11', label, gcs: 'G111', url: location.href });
+    if (!GTM && consent() !== 'granted') return;
+    const gcs = GTM ? (window.track.gcs && window.track.gcs()) || '' : 'G111';
+    const q = new URLSearchParams({ random: String(Date.now()), cv: '11', label, url: location.href });
+    if (gcs) q.set('gcs', gcs);
     if (data.value !== undefined) q.set('value', String(data.value));
     if (data.currency) q.set('currency_code', data.currency);
     if (data.transaction_id) q.set('oid', data.transaction_id);
     new Image().src = 'https://www.googleadservices.com/pagead/conversion/' + ADS_ID + '/?' + q;
+  }
+
+  function consentState(choice) {
+    const v = choice === 'granted' ? 'granted' : 'denied';
+    return { ad_storage: v, analytics_storage: v, ad_user_data: v, ad_personalization: v };
   }
 
   async function sha256(text) {
@@ -70,5 +83,13 @@
     return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
-  window.track = { ga4, meta, tiktok, gads, sha256, FIXED, consent };
+  window.track = { ga4, meta, tiktok, gads, sha256, FIXED, GTM, consent, consentState };
+
+  // GTM mode: the consent banner's script (a CMP) restores the visitor's earlier choice before the container loads.
+  if (GTM) {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+    const saved = consent();
+    if (saved) window.gtag('consent', 'update', consentState(saved));
+  }
 })();

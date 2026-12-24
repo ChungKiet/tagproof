@@ -6,10 +6,8 @@
 import type { Plan } from '../config.js';
 import { VENDOR_NAME } from '../vendors.js';
 import { classify, GA4_ECOMMERCE_EVENTS, isPurchase, type TagInfo } from './classify.js';
-import {
-  BUILTIN_TRIGGERS, INTERNAL_VARIABLES, refsIn, strings, value,
-  type Container, type RawCondition, type RawTrigger, type RawVariable,
-} from './container.js';
+import { BUILTIN_TRIGGERS, INTERNAL_VARIABLES, refsIn, strings, value, type Container, type RawVariable } from './container.js';
+import { arg, negated, PAGE_LOAD, PHASE, triggerInfo, type TriggerInfo } from './triggers.js';
 
 export type GtmSeverity = 'error' | 'warning' | 'info';
 
@@ -79,37 +77,7 @@ export const GTM_RULE_LABELS: Record<string, string> = {
   tag_not_in_plan: 'Tag event not in plan',
 };
 
-// ---------- triggers ----------
-
-interface TriggerInfo {
-  id: string;
-  name: string;
-  type: string;
-  conditions: RawCondition[];
-  /** Custom Event trigger: the event name it waits for (EQUALS) or a regex (MATCH_REGEX). */
-  eventName?: string;
-  eventRegex?: string;
-  builtin: boolean;
-}
-
-/** Order in which GTM processes page-level triggers; event triggers come after. */
-const PHASE: Record<string, number> = { CONSENT_INIT: 0, INIT: 1, PAGEVIEW: 2, DOM_READY: 3, WINDOW_LOADED: 4 };
-const PAGE_LOAD = new Set(['PAGEVIEW', 'DOM_READY', 'WINDOW_LOADED', 'INIT', 'CONSENT_INIT']);
-
-const arg = (c: RawCondition, k: 'arg0' | 'arg1') => value(c.parameter, k) ?? '';
-const negated = (c: RawCondition) => value(c.parameter, 'negate') === 'true';
-
-function triggerInfo(t: RawTrigger): TriggerInfo {
-  const conditions = [...(t.filter ?? []), ...(t.autoEventFilter ?? [])];
-  const info: TriggerInfo = { id: t.triggerId, name: t.name, type: t.type, conditions, builtin: false };
-  for (const c of t.customEventFilter ?? []) {
-    if (arg(c, 'arg0').replace(/\s/g, '') !== '{{_event}}' || negated(c)) { conditions.push(c); continue; }
-    if (c.type === 'EQUALS') info.eventName = arg(c, 'arg1');
-    else if (c.type === 'MATCH_REGEX') info.eventRegex = arg(c, 'arg1');
-    else conditions.push(c);
-  }
-  return info;
-}
+// ---------- helpers ----------
 
 /** Edit distance, for "did you mean" hints on event names. */
 function distance(a: string, b: string): number {

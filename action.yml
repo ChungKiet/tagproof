@@ -19,6 +19,10 @@ inputs:
     description: "Comma-separated devices, e.g. desktop-chrome,iphone (default: the devices in the journeys file)."
     required: false
     default: ''
+  gtm-container:
+    description: Optional GTM container export (JSON). Failures get a root cause from replaying each run through it.
+    required: false
+    default: ''
   fail-on:
     description: Fail the step on `error` (default), `warning` or `never`.
     required: false
@@ -73,12 +77,14 @@ runs:
         TP_PLAN: ${{ inputs.plan }}
         TP_BASE_URL: ${{ inputs.base-url }}
         TP_DEVICES: ${{ inputs.devices }}
+        TP_GTM: ${{ inputs.gtm-container }}
         TP_OUT: ${{ inputs.out }}
         TP_CLI: ${{ github.action_path }}/dist/cli.js
       run: |
         args=(run -j "$TP_JOURNEYS" -p "$TP_PLAN" -o "$TP_OUT" --fail-on never)
         [ -n "$TP_BASE_URL" ] && args+=(-b "$TP_BASE_URL")
         [ -n "$TP_DEVICES" ] && args+=(-d "$TP_DEVICES")
+        [ -n "$TP_GTM" ] && args+=(--gtm "$TP_GTM")
         node "$TP_CLI" "${args[@]}"
         cat "$TP_OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
         node -e '

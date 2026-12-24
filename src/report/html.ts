@@ -25,6 +25,8 @@ export const RULE_LABELS: Record<string, string> = {
   consent_not_updated: 'Consent not passed on',
   unplanned_event: 'Not in tracking plan',
   never_observed: 'Never observed',
+  gtm_tag_not_sent: 'GTM tag fired, no request',
+  hit_outside_gtm: 'Sent outside GTM',
 };
 
 const DEST_LABEL: Record<string, string> = VENDOR_SHORT;
@@ -45,10 +47,13 @@ function issueRow(i: Issue, runs: RunResult[]): string {
   const step = i.stepIndex !== undefined && run ? run.steps[i.stepIndex] : undefined;
   const where = i.journey === '(all)' ? 'All journeys' : `${esc(i.journey)} <span class="muted">· ${esc(i.device)}</span>`;
   const count = Number(i.details?.occurrences ?? 1);
+  const causes = Array.isArray(i.details?.causes) ? (i.details!.causes as string[]) : [];
+  const cut = causes.length ? i.message.indexOf(' Cause: ') : -1;
   return `<tr class="sev-${i.severity}">
     <td><span class="pill ${i.severity}">${i.severity}</span></td>
     <td><strong>${esc(RULE_LABELS[i.rule] ?? i.rule)}</strong><div class="muted mono">${esc(i.rule)}</div></td>
-    <td>${esc(i.message)}${count > 1 ? ` <span class="muted">(${count} hits)</span>` : ''}</td>
+    <td>${esc(cut > 0 ? i.message.slice(0, cut) : i.message)}${count > 1 ? ` <span class="muted">(${count} hits)</span>` : ''}${causes.length
+      ? `<div class="cause"><span class="cause-label">GTM root cause</span><ul>${causes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}</td>
     <td>${where}${step ? `<div class="muted">step ${step.index + 1}: ${esc(step.label)}</div>` : ''}</td>
   </tr>`;
 }
@@ -113,6 +118,8 @@ export function renderHtml(report: ScanReport): string {
   th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
   th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:600; }
   tr:last-child td { border-bottom:0; }
+  .cause { margin-top:6px; padding:6px 10px; border-left:3px solid var(--accent, #6366f1); background:color-mix(in srgb, var(--accent, #6366f1) 8%, transparent); border-radius:4px; font-size:13px; }
+  .cause ul { margin:2px 0 0; padding-left:18px; } .cause-label { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
   .pill { display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; }
   .pill.error { background:var(--err-bg); color:var(--err); } .pill.warning { background:var(--warn-bg); color:var(--warn); }
   .run { background:var(--card); border:1px solid var(--line); border-radius:10px; margin-bottom:10px; padding:12px 16px; }
@@ -137,6 +144,7 @@ export function renderHtml(report: ScanReport): string {
 <body><main>
   <h1>Tracking QA report</h1>
   <div class="muted">Plan <strong>${esc(report.plan)}</strong> · ${esc(report.baseUrl)} · ${esc(new Date(report.startedAt).toLocaleString('en-GB'))} · ${(report.durationMs / 1000).toFixed(1)}s</div>
+  ${report.gtm ? `<div class="muted">Root cause from GTM container <strong>${esc(report.gtm.container)}</strong> version ${esc(report.gtm.version)} · ${report.gtm.simulatedRuns} run(s) replayed through it</div>` : ''}
   <div class="verdict ${summary.passed ? 'good' : 'bad'}">${summary.passed ? 'PASSED: no tracking errors found' : `FAILED: ${summary.errors} tracking error${summary.errors > 1 ? 's' : ''} found`}</div>
   <div class="cards">
     <div class="card err"><div class="n">${summary.errors}</div><div class="muted">errors</div></div>

@@ -114,6 +114,36 @@ events:
     unique_by: transaction_id
 
   # ---------- dataLayer (what the site hands to GTM) ----------
+  - id: datalayer.consent_update
+    destination: datalayer
+    event: consent_update
+    params:
+      consent: { type: string, required: true, enum: [granted, denied] }
+
+  - id: datalayer.view_item
+    destination: datalayer
+    event: view_item
+    params:
+      ecommerce.value: { type: number, required: true }
+      ecommerce.currency: { type: string, required: true }
+    items: { required: true, required_fields: [item_id, item_name, price, quantity] }
+
+  - id: datalayer.add_to_cart
+    destination: datalayer
+    event: add_to_cart
+    params:
+      ecommerce.value: { type: number, required: true }
+      ecommerce.currency: { type: string, required: true }
+    items: { required: true, required_fields: [item_id, item_name, price, quantity] }
+
+  - id: datalayer.begin_checkout
+    destination: datalayer
+    event: begin_checkout
+    params:
+      ecommerce.value: { type: number, required: true }
+      ecommerce.currency: { type: string, required: true }
+    items: { required: true, required_fields: [item_id, item_name, price, quantity] }
+
   - id: datalayer.purchase
     destination: datalayer
     event: purchase

@@ -154,6 +154,23 @@ npx tagproof gtm --container gtm-container.json --plan tracking-plan.yaml --out 
 
 Tags are understood whatever their implementation: built-in tag types, community templates, and Custom HTML (`fbq`, `ttq`, `gtag` calls are parsed, including their parameters and event ids). Constant variables are resolved, so `{{GA4 ID}}` and `G-ABC123` count as the same property. The demo ships a container with planted mistakes (14 errors, 8 warnings, 7 notes) and the same container fixed; the fixed one produces no findings at all.
 
+### Why is an event missing? Root cause with the container
+
+A scan says *what* is wrong; give it the container too and it says *why*. TagProof records the page's dataLayer and lifecycle during each journey, replays them through the container (GTM's data model merge, trigger conditions, firing options, tag sequences, Consent Mode) and compares what the container should have sent with what actually left the browser.
+
+```bash
+npx tagproof run --journeys journeys.yaml --plan tracking-plan.yaml --gtm gtm-container.json
+```
+
+![GTM root cause](docs/images/gtm-root-cause.png)
+
+- **Missing event:** the tag at fault and the condition that failed, with the value it saw: *"Meta - Purchase" did not fire on "purchase": "CE - Purchase (Meta)" waits for event "Purchase", this was "purchase"*.
+- **Sent twice:** the two tags that fire for it, or "the other hit comes from code outside this container".
+- **Sent where it should not be / against consent:** which tag fired on which event, and whether it has no consent requirement or ran before any Consent Mode default was set.
+- **New findings:** `gtm_tag_not_sent` (the container fired a tag but no request left the browser) and `hit_outside_gtm` (hits no tag explains: hard-coded pixels, plugins, a second container).
+
+Try it on the demo: `npm run demo:gtm-mode` serves the shop with its tracking run entirely by the broken container (`--gtm fixed` for the fixed one), and `npm run demo:report` writes `reports/gtm-mode-broken/report.html`.
+
 ## In CI: GitHub Action
 
 ```yaml
@@ -171,6 +188,7 @@ jobs:
           plan: tracking/tracking-plan.yaml
           base-url: ${{ env.PREVIEW_URL }}   # e.g. the preview deployment of this PR
           fail-on: error                     # or warning / never
+          gtm-container: tracking/gtm-container.json   # optional: root cause for each failure
 ```
 
 The action installs TagProof and the browsers, writes the Markdown summary to the job page, keeps **one** PR comment up to date with the findings, and sets the outputs `passed`, `errors`, `warnings` and `report`. Upload the `tagproof-report/` folder with `actions/upload-artifact` to keep the HTML report.
@@ -272,11 +290,11 @@ src/parsers/   GA4, Meta, TikTok and Google Ads wire-format decoders
 src/runner.ts  Playwright journeys, request capture, dataLayer hook
 src/rules/     journey, schema, privacy/consent and consistency checks
 src/report/    HTML, Markdown and JUnit output
-src/gtm/       GTM container model, tag classifier, static analysis and reports
+src/gtm/       GTM container model, tag classifier, static analysis, data model + trigger simulator, root cause
 server/        Go: tagproof-server (API, queue, workers, scheduler, diff, alerts, web UI, SQLite)
                and tagproof-recon (orders vs tracking reconciliation, anomaly detection, demo data)
 action.yml     GitHub Action
-demo-shop/     offline demo store with eleven switchable tracking bugs
+demo-shop/     offline demo store with eleven switchable tracking bugs, and a GTM mode (minigtm.js runs a container)
 examples/      tracking plan, journeys and GTM containers (broken / fixed) for the demo store
 test/          unit tests and end-to-end tests against the demo store
                (server: go test ./... ; TAGPROOF_E2E=1 runs the Go worker against the real scanner)
@@ -285,7 +303,7 @@ docs/          design notes and roadmap
 
 ## Roadmap
 
-See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Next: GTM trigger simulation to explain *why* an event is missing, a site-wide crawl audit, server-side (CAPI / Measurement Protocol) dedup verification, reconciliation and incidents inside the service (scheduled imports, alerts on new incidents), the GA4 Data API as a source, and more vendors (LinkedIn Insight, Pinterest, Snap).
+See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Next: a site-wide crawl audit, server-side (CAPI / Measurement Protocol) dedup verification, reconciliation and incidents inside the service (scheduled imports, alerts on new incidents), the GA4 Data API as a source, and more vendors (LinkedIn Insight, Pinterest, Snap).
 
 ## License
 

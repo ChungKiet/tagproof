@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { JourneyFile, Plan } from './config.js';
+import type { Container } from './gtm/container.js';
+import { explainWithGtm } from './gtm/rootcause.js';
 import { evaluate } from './rules/index.js';
 import { BrowserPool, runJourney, type RunOptions } from './runner.js';
 import type { RunResult, ScanReport } from './types.js';
@@ -17,6 +19,8 @@ export interface ScanOptions extends RunOptions {
   devices?: string[];
   /** Only run journeys whose name contains this text. */
   only?: string;
+  /** GTM container export: replay each run through it to explain missing and duplicate events. */
+  gtm?: Container;
 }
 
 export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions = {}): Promise<ScanReport> {
@@ -34,6 +38,12 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
     await pool.close();
   }
   const { issues, coverage } = evaluate(plan, journeys, runs);
+  let gtm: ScanReport['gtm'];
+  if (opts.gtm) {
+    const { added, simulated } = explainWithGtm(plan, runs, issues, opts.gtm);
+    issues.push(...added);
+    gtm = { container: opts.gtm.publicId, version: opts.gtm.versionId, simulatedRuns: simulated };
+  }
   const errors = issues.filter((i) => i.severity === 'error').length;
   return {
     tool: { name: 'tagproof', version: VERSION },
@@ -44,6 +54,7 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
     runs,
     issues,
     coverage,
+    ...(gtm ? { gtm } : {}),
     summary: {
       runs: runs.length,
       hits: runs.reduce((n, r) => n + r.hits.length, 0),

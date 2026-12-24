@@ -14,7 +14,8 @@ export function renderMarkdown(report: ScanReport, opts: { maxIssues?: number; r
   const lines = [
     `### TagProof · ${cell(report.plan)}`,
     '',
-    `${verdict} · ${summary.warnings} warning(s) · ${summary.runs} run(s) · ${summary.hits} hits · ${report.baseUrl}`,
+    `${verdict} · ${summary.warnings} warning(s) · ${summary.runs} run(s) · ${summary.hits} hits · ${report.baseUrl}`
+      + (report.gtm ? ` · root cause from ${report.gtm.container} v${report.gtm.version}` : ''),
     '',
   ];
 

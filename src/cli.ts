@@ -53,6 +53,7 @@ program
   .option('--headed', 'show the browser while running')
   .option('--passthrough', 'let tracking requests reach Google / Meta (default: answered locally)')
   .option('--screenshots', 'save a screenshot after every step')
+  .option('--gtm <file>', 'GTM container export: explain missing / duplicate events by replaying each run through it')
   .addOption(new Option('--fail-on <level>', 'exit with code 1 on').choices(['error', 'warning', 'never']).default('error'))
   .action(async (o) => {
     const plan = await loadPlan(o.plan);
@@ -64,7 +65,9 @@ program
     await mkdir(outDir, { recursive: true });
 
     console.log(bold(`tagproof ${VERSION}`) + dim(` · plan "${plan.name}" · ${journeys.base_url}`));
+    const gtm = o.gtm ? await loadContainer(o.gtm) : undefined;
     const report = await scan(plan, journeys, {
+      gtm,
       headed: o.headed,
       outDir,
       only: o.only,

@@ -6,10 +6,13 @@ import { startServer } from '../demo-shop/server.mjs';
 const runs = [
   { name: 'broken', fixed: false },
   { name: 'fixed', fixed: true },
+  // GTM mode: the site only pushes dataLayer events, a container sends everything, and --gtm explains each failure.
+  { name: 'gtm-mode-broken', fixed: false, gtm: 'broken', container: 'gtm-container.json' },
+  { name: 'gtm-mode-fixed', fixed: true, gtm: 'fixed', container: 'gtm-container.fixed.json' },
 ];
 let failedUnexpectedly = false;
 for (const r of runs) {
-  const server = await startServer({ port: 0, fixed: r.fixed });
+  const server = await startServer({ port: 0, fixed: r.fixed, gtm: r.gtm });
   console.log(`\n=== ${r.name.toUpperCase()} demo shop (${server.url}) ===`);
   // Async spawn: the demo server lives in this process and must keep answering requests.
   const status = await new Promise((resolve) => spawn(process.execPath, [
@@ -18,6 +21,7 @@ for (const r of runs) {
     '--plan', 'examples/demo-shop/tracking-plan.yaml',
     '--base-url', server.url,
     '--out', `reports/${r.name}`,
+    ...(r.container ? ['--gtm', `examples/demo-shop/${r.container}`] : []),
   ], { stdio: 'inherit' }).on('exit', resolve));
   await server.close();
   // The broken shop is supposed to fail; the fixed one is supposed to pass.
@@ -35,4 +39,5 @@ if (failedUnexpectedly) {
   console.error('\nUnexpected result: the broken shop / container should fail and the fixed ones should pass.');
   process.exit(1);
 }
-console.log('\nOpen reports/broken/report.html and reports/gtm-broken/gtm-report.html to see every planted bug.');
+console.log('\nOpen reports/broken/report.html and reports/gtm-broken/gtm-report.html to see every planted bug,');
+console.log('and reports/gtm-mode-broken/report.html for the same shop run by the broken container, with root causes.');

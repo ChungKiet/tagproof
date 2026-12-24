@@ -50,6 +50,8 @@ function build(fixed) {
   const CE_CART = customEvent('CE - add_to_cart', 'add_to_cart');
   const CE_CHECKOUT = customEvent('CE - begin_checkout', 'begin_checkout');
   const CE_PURCHASE = customEvent('CE - purchase', 'purchase');
+  // The consent banner pushes consent_update after gtag('consent', 'update'); pixels that waited for consent fire on it.
+  const CE_CONSENT = fixed ? customEvent('CE - consent_update', 'consent_update') : null;
   // BUG: the site pushes "purchase"; this trigger waits for "Purchase", so the Meta purchase never fires.
   const CE_PURCHASE_META = fixed ? CE_PURCHASE : customEvent('CE - Purchase (Meta)', 'Purchase');
   const WINDOW_LOADED = fixed ? null : trigger('Window Loaded', 'WINDOW_LOADED');
@@ -111,7 +113,7 @@ function build(fixed) {
   const metaConsent = (ok) => (ok ? { consentSettings: consentNeeded } : { consentSettings: { consentStatus: 'NOT_SET' } });
   tag('Meta - base code', 'html', html(
     `<script>!function(f,b,e,v,n,t,s){/* Meta Pixel loader */}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');\nfbq('init', ${PIXEL_ID});\nfbq('track', 'PageView');</script>`,
-  ), [ALL_PAGES], metaConsent(fixed)); // BUG: ignores the consent banner
+  ), fixed ? [ALL_PAGES, CE_CONSENT] : [ALL_PAGES], { ...metaConsent(fixed), ...(fixed ? { tagFiringOption: 'ONCE_PER_LOAD' } : {}) }); // BUG: ignores the consent banner
   if (!fixed) {
     // BUG: the pixel was also added with the template later; both load on every page.
     tag('Meta Pixel - template', `cvt_${CONTAINER_ID}_7`, [T('pixelId', PIXEL_ID), T('eventName', 'standard'), T('standardEventName', 'PageView')], [ALL_PAGES], metaConsent(true));

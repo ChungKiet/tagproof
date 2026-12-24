@@ -1,5 +1,18 @@
 (function () {
-  const { ga4, meta, FIXED, consent } = window.track;
+  const { FIXED, GTM, consent } = window.track;
+  // In GTM mode the page sends nothing itself: it pushes ecommerce events and the container does the rest.
+  const ga4 = GTM ? () => {} : window.track.ga4;
+  const meta = GTM ? () => {} : window.track.meta;
+  // The site hands every ecommerce event to the dataLayer in both modes, as most shops do.
+  const ecommerce = (event, data) => {
+    window.dataLayer.push({ ecommerce: null }); // clear the previous event's items (GTM merges arrays by index)
+    window.dataLayer.push({ event, ecommerce: data });
+  };
+  const choose = (choice) => {
+    localStorage.setItem('consent', choice);
+    if (GTM) window.gtag('consent', 'update', window.track.consentState(choice));
+    window.dataLayer.push({ event: 'consent_update', consent: choice });
+  };
   const PRODUCTS = {
     p1: { id: 'p1', name: 'Ceramic Mug', price: 24.0, category: 'Kitchen', img: '☕' },
     p2: { id: 'p2', name: 'Linen Tote Bag', price: 19.5, category: 'Bags', img: '👜' },
@@ -29,11 +42,11 @@
       <button id="consent-accept">Accept all</button>`;
     document.body.appendChild(el);
     $('#consent-accept').onclick = () => {
-      localStorage.setItem('consent', 'granted');
+      choose('granted');
       el.remove();
       if (FIXED) meta('PageView'); // now allowed
     };
-    $('#consent-reject').onclick = () => { localStorage.setItem('consent', 'denied'); el.remove(); };
+    $('#consent-reject').onclick = () => { choose('denied'); el.remove(); };
   }
 
   function pageView() {
@@ -59,6 +72,7 @@
       if (FIXED) ga4('view_item', { currency: CURRENCY, value: p.price }, [asItem(p)]);
       else ga4('view_item', { currency: CURRENCY, value: p.price.toFixed(2) }, [{ item_id: p.id, item_name: p.name, quantity: 1 }]);
       meta('ViewContent', { content_ids: [p.id], content_type: 'product', value: p.price, currency: CURRENCY });
+      ecommerce('view_item', { currency: CURRENCY, value: p.price, items: [asItem(p)] });
 
       const add = (tracked) => {
         const c = cart();
@@ -71,6 +85,7 @@
         if (tracked) {
           ga4('add_to_cart', { currency: CURRENCY, value: p.price }, [asItem(p)]);
           meta('AddToCart', { content_ids: [p.id], content_type: 'product', value: p.price, currency: CURRENCY });
+          ecommerce('add_to_cart', { currency: CURRENCY, value: p.price, items: [asItem(p)] });
         }
       };
       $('[data-testid=add-to-cart]').onclick = () => add(true);
@@ -86,6 +101,7 @@
       if (btn) btn.onclick = () => {
         ga4('begin_checkout', { currency: CURRENCY, value: subtotal() }, lines.map((l) => asItem(l, l.qty)));
         meta('InitiateCheckout', { value: subtotal(), currency: CURRENCY, num_items: lines.length });
+        ecommerce('begin_checkout', { currency: CURRENCY, value: subtotal(), items: lines.map((l) => asItem(l, l.qty)) });
         later(() => (location.href = '/checkout.html'));
       };
     },
@@ -120,7 +136,9 @@
       sessionStorage.setItem(key, '1');
 
       const items = order.lines.map((l) => asItem(l, l.qty));
+      window.dataLayer.push({ ecommerce: null });
       window.dataLayer.push({ event: 'purchase', ecommerce: { transaction_id: order.id, value: order.total, currency: CURRENCY, shipping: order.shipping, items } });
+      if (GTM) return; // the container sends the purchase to every vendor
       // BUG (value): the GA4 tag maps the subtotal, not the amount the customer paid.
       const sendGa4 = () => ga4('purchase', { transaction_id: order.id, value: FIXED ? order.total : order.subtotal, currency: CURRENCY, shipping: order.shipping }, items);
       sendGa4();

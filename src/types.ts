@@ -71,6 +71,14 @@ export interface StepResult {
   screenshot?: string;
 }
 
+/**
+ * Order of what happened on the page, for GTM simulation: page starts, DOM ready, load,
+ * and dataLayer pushes (by hit id), each with the step and the user's consent choice at the time.
+ */
+export type TimelineEntry =
+  | { kind: 'page' | 'dom' | 'load'; url: string; referrer?: string; stepIndex: number; consent: ConsentState }
+  | { kind: 'push'; hitId: string; stepIndex: number; consent: ConsentState };
+
 /** Result of running one journey on one device. */
 export interface RunResult {
   journey: string;
@@ -80,6 +88,8 @@ export interface RunResult {
   hits: Hit[];
   /** Values the journey typed into forms; used to detect PII leaking into hits. */
   sensitiveValues: string[];
+  /** Page lifecycle and dataLayer pushes in order (main frame only). */
+  timeline?: TimelineEntry[];
   startedAt: string;
   durationMs: number;
 }
@@ -93,5 +103,7 @@ export interface ScanReport {
   runs: RunResult[];
   issues: Issue[];
   coverage: { planEvent: string; observed: number }[];
+  /** Present when the scan was replayed through a GTM container (`--gtm`). */
+  gtm?: { container: string; version: string; simulatedRuns: number };
   summary: { runs: number; hits: number; errors: number; warnings: number; passed: boolean };
 }

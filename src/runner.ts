@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { JourneyDef, JourneyFile } from './config.js';
 import { stepLabel } from './config.js';
 import { isTrackingUrl, parseRequest } from './parsers/index.js';
-import type { ConsentState, Hit, ParamValue, RunResult, StepResult, TrackedItem } from './types.js';
+import type { ConsentState, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem } from './types.js';
 import { parseMoney } from './util.js';
 
 type BrowserName = 'chromium' | 'webkit' | 'firefox';
@@ -71,6 +71,13 @@ const DATALAYER_HOOK = `(() => {
     get() { return current; },
     set(v) { current = wrap(v); },
   });
+  // Page lifecycle of the main frame, in order with the pushes (GTM's gtm.js / gtm.dom / gtm.load moments).
+  if (window === window.top) {
+    const life = (kind) => { try { window.__tagproofDL({ __tagproof_lifecycle: kind, url: location.href, referrer: document.referrer }); } catch (e) {} };
+    life('page');
+    document.addEventListener('DOMContentLoaded', () => life('dom'));
+    window.addEventListener('load', () => life('load'));
+  }
 })();`;
 
 function flatten(obj: Record<string, unknown>, prefix = '', out: Record<string, ParamValue> = {}, depth = 0): Record<string, ParamValue> {
@@ -87,10 +94,12 @@ function dataLayerToHit(entry: unknown): Pick<Hit, 'event' | 'params' | 'items'>
   const e = entry as Record<string, unknown>;
   if (Array.isArray(e.__gtag)) {
     const [command, name, params] = e.__gtag as unknown[];
+    // gtag('event', ...) is a command to the Google tag, not a dataLayer event the site pushed for GTM:
+    // keep it apart so a plan's dataLayer "purchase" only matches { event: 'purchase' } pushes.
     if (command === 'event' && typeof name === 'string') {
       const p = params && typeof params === 'object' ? (params as Record<string, unknown>) : {};
       const items = Array.isArray(p.items) ? (p.items as TrackedItem[]) : undefined;
-      return { event: name, params: flatten(p), items };
+      return { event: 'gtag.event', params: flatten({ event_name: name, ...p }), items };
     }
     return { event: `gtag.${String(command)}`, params: flatten({ args: (e.__gtag as unknown[]).slice(1) }) };
   }
@@ -144,8 +153,11 @@ export async function runJourney(
   let consent: ConsentState = 'unknown';
   let counter = 0;
 
+  const timeline: TimelineEntry[] = [];
   const push = (partial: Omit<Hit, 'id' | 'stepIndex' | 'userConsent' | 'timestamp'>) => {
-    hits.push({ ...partial, id: `h${++counter}`, stepIndex, userConsent: consent, timestamp: Date.now() });
+    const hit: Hit = { ...partial, id: `h${++counter}`, stepIndex, userConsent: consent, timestamp: Date.now() };
+    hits.push(hit);
+    return hit;
   };
 
   await context.route((url) => isTrackingUrl(url), async (route) => {
@@ -171,14 +183,21 @@ export async function runJourney(
   });
 
   await context.exposeBinding('__tagproofDL', (source, entry: unknown) => {
+    const life = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).__tagproof_lifecycle : undefined;
+    if (life === 'page' || life === 'dom' || life === 'load') {
+      const e = entry as { url?: string; referrer?: string };
+      timeline.push({ kind: life, url: e.url ?? source.frame.url(), referrer: e.referrer || undefined, stepIndex, consent });
+      return;
+    }
     const parsed = dataLayerToHit(entry);
     if (!parsed) return;
-    push({
+    const hit = push({
       destination: 'datalayer',
       ...parsed,
       request: { url: 'dataLayer.push', method: 'JS', body: JSON.stringify(entry) },
       pageUrl: source.frame.url(),
     });
+    if (source.frame === source.page?.mainFrame()) timeline.push({ kind: 'push', hitId: hit.id, stepIndex, consent });
   });
   await context.addInitScript(DATALAYER_HOOK);
 
@@ -239,6 +258,7 @@ export async function runJourney(
     steps,
     hits,
     sensitiveValues,
+    timeline,
     startedAt: new Date(started).toISOString(),
     durationMs: Date.now() - started,
   };
