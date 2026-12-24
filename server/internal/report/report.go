@@ -21,6 +21,17 @@ type Report struct {
 		Observed  int    `json:"observed"`
 	} `json:"coverage"`
 	Summary Summary `json:"summary"`
+	// Server is set when the scan collected server-side events (CAPI / MP / Events API).
+	Server *Server `json:"server,omitempty"`
+}
+
+type Server struct {
+	Sink            string `json:"sink"`
+	Events          int    `json:"events"`
+	UnknownRequests []struct {
+		Method string `json:"method"`
+		URL    string `json:"url"`
+	} `json:"unknownRequests"`
 }
 
 type Summary struct {
@@ -36,6 +47,11 @@ type Run struct {
 	Device  string `json:"device"`
 	Browser string `json:"browser"`
 	Hits    []Hit  `json:"hits"`
+	// ServerHits are only decoded for counting; nil when the scan had no server-side events.
+	ServerHits []struct {
+		Destination string `json:"destination"`
+		Event       string `json:"event"`
+	} `json:"serverHits,omitempty"`
 }
 
 type Hit struct {

@@ -20,6 +20,7 @@ import (
 
 	"tagproof/server/internal/alert"
 	"tagproof/server/internal/api"
+	"tagproof/server/internal/ingest"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/schedule"
 	"tagproof/server/internal/store"
@@ -85,9 +86,10 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	}
 
 	sc := &scanner.CLI{Node: node, Script: cli, Timeout: timeout}
+	hub := ingest.NewHub()
 	var wg sync.WaitGroup
 	for i := range max(1, workers) {
-		w := &worker.Worker{Name: fmt.Sprintf("w%d", i+1), Store: st, Scanner: sc, Notifier: alert.Sender{}, DataDir: dataDir, PublicURL: publicURL, Log: log}
+		w := &worker.Worker{Name: fmt.Sprintf("w%d", i+1), Store: st, Scanner: sc, Notifier: alert.Sender{}, DataDir: dataDir, PublicURL: publicURL, Log: log, Ingest: hub}
 		wg.Go(func() { w.Loop(ctx) })
 	}
 	sched := &schedule.Scheduler{Store: st, Log: log}
@@ -95,7 +97,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log}).Handler(),
+		Handler:           (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)

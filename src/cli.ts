@@ -13,7 +13,7 @@ import { renderHtml, RULE_LABELS } from './report/html.js';
 import { renderJunit } from './report/junit.js';
 import { renderMarkdown } from './report/markdown.js';
 import { scan, VERSION } from './scan.js';
-import { ServerSink } from './server/sink.js';
+import { RelaySource, ServerSink, type ServerEventSource } from './server/sink.js';
 import type { ScanReport } from './types.js';
 
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -62,6 +62,7 @@ program
   .option('--gtm <file>', 'GTM container export: explain missing / duplicate events by replaying each run through it')
   .option('--server-sink <port>', 'listen on this port for the site backend\'s server-side events (Meta CAPI, GA4 Measurement Protocol, TikTok Events API) and check they deduplicate with the browser')
   .option('--server-host <host>', 'interface for --server-sink', '127.0.0.1')
+  .option('--server-relay <url>', 'read server-side events received by the TagProof service (used by tagproof-server)')
   .option('--server-wait <ms>', 'after each journey, wait this long for late server-side events', '1500')
   .addOption(new Option('--fail-on <level>', 'exit with code 1 on').choices(['error', 'warning', 'never']).default('error'))
   .action(async (o) => {
@@ -75,10 +76,13 @@ program
 
     console.log(bold(`tagproof ${VERSION}`) + dim(` · plan "${plan.name}" · ${journeys.base_url}`));
     const gtm = o.gtm ? await loadContainer(o.gtm) : undefined;
-    let sink: ServerSink | undefined;
+    let sink: ServerEventSource | undefined;
+    let local: ServerSink | undefined;
+    if (o.serverRelay) sink = new RelaySource(o.serverRelay);
     if (o.serverSink !== undefined) {
-      sink = new ServerSink();
-      const url = await sink.start(Number(o.serverSink), o.serverHost);
+      local = new ServerSink();
+      sink = local;
+      const url = await local.start(Number(o.serverSink), o.serverHost);
       console.log(dim(`Server sink on ${url}: point the backend's Graph API, MP and TikTok base URL here.`));
     }
     const report = await scan(plan, journeys, {
@@ -92,7 +96,7 @@ program
         const mark = step.ok ? dim('·') : red('✗');
         console.log(`  ${mark} ${dim(`${journey} [${device}]`)} ${step.index + 1}. ${step.label}${step.error ? red(` — ${step.error}`) : ''}`);
       },
-    }).finally(() => sink?.close());
+    }).finally(() => local?.close());
 
     await writeFile(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
     await writeFile(path.join(outDir, 'report.html'), renderHtml(report));

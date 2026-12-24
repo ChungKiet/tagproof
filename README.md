@@ -373,7 +373,7 @@ docs/          design notes and roadmap
 
 ## Roadmap
 
-See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, browser vs server (CAPI / Measurement Protocol / Events API) deduplication, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Next: server-side checks inside the service (a sink per project), reconciliation and incidents inside the service (scheduled imports, alerts on new incidents), the GA4 Data API as a source, and more vendors (LinkedIn Insight, Pinterest, Snap).
+See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, browser vs server (CAPI / Measurement Protocol / Events API) deduplication in the CLI and the service, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Next: reconciliation and incidents inside the service (scheduled imports, alerts on new incidents), the GA4 Data API as a source, and more vendors (LinkedIn Insight, Pinterest, Snap).
 
 ## License
 

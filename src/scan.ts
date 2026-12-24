@@ -4,7 +4,7 @@ import type { Container } from './gtm/container.js';
 import { explainWithGtm } from './gtm/rootcause.js';
 import { evaluate } from './rules/index.js';
 import { BrowserPool, runJourney, type RunOptions } from './runner.js';
-import type { ServerSink } from './server/sink.js';
+import type { ReceivedEvent, ServerEventSource } from './server/sink.js';
 import type { ConsentState, RunResult, ScanReport, ServerHit } from './types.js';
 
 export const VERSION: string = (() => {
@@ -23,11 +23,11 @@ export interface ScanOptions extends RunOptions {
   /** GTM container export: replay each run through it to explain missing and duplicate events. */
   gtm?: Container;
   /** Collect the site backend's server-side events (CAPI, MP, Events API) during each run. */
-  server?: { sink: ServerSink; waitMs?: number };
+  server?: { sink: ServerEventSource; waitMs?: number };
 }
 
 /** Give server events of one run an id and the journey step (and consent) they happened in. */
-export function attachServerHits(run: RunResult, received: ReturnType<ServerSink['drain']>, consentSteps: (ConsentState | undefined)[]): ServerHit[] {
+export function attachServerHits(run: RunResult, received: ReceivedEvent[], consentSteps: (ConsentState | undefined)[]): ServerHit[] {
   let n = 0;
   return received.map((e) => {
     let step = -1;
@@ -46,11 +46,11 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
     for (const journey of journeys.journeys) {
       if (opts.only && !journey.name.toLowerCase().includes(opts.only.toLowerCase())) continue;
       for (const device of opts.devices ?? journey.devices ?? journeys.devices) {
-        opts.server?.sink.drain(); // late events of an earlier run or of no run at all
+        await opts.server?.sink.drain(); // late events of an earlier run or of no run at all
         const run = await runJourney(journeys, journey, device, pool, opts);
         if (opts.server) {
           if (opts.server.waitMs) await new Promise((r) => setTimeout(r, opts.server!.waitMs));
-          run.serverHits = attachServerHits(run, opts.server.sink.drain(), journey.steps.map((s) => s.consent));
+          run.serverHits = attachServerHits(run, await opts.server.sink.drain(), journey.steps.map((s) => s.consent));
         }
         runs.push(run);
       }

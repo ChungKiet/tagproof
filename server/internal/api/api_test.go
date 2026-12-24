@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"tagproof/server/internal/api"
+	"tagproof/server/internal/ingest"
 	"tagproof/server/internal/report"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/store"
@@ -27,6 +28,7 @@ type env struct {
 	st  *store.Store
 	sc  *testutil.Scanner
 	w   *worker.Worker
+	hub *ingest.Hub
 	raw string // body of the last response
 }
 
@@ -34,11 +36,12 @@ func newEnv(t *testing.T) *env {
 	st := testutil.OpenStore(t)
 	sc := &testutil.Scanner{Results: []*report.Report{testutil.Report(testutil.Issue("a", "missing_event", "error"))}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: "https://tp.example.com", Log: log}).Handler()
+	hub := ingest.NewHub()
+	h := (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: "https://tp.example.com", Log: log, Ingest: hub}).Handler()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	w := &worker.Worker{Name: "w", Store: st, Scanner: sc, DataDir: t.TempDir(), Log: log}
-	return &env{t: t, srv: srv, st: st, sc: sc, w: w}
+	w := &worker.Worker{Name: "w", Store: st, Scanner: sc, DataDir: t.TempDir(), Log: log, Ingest: hub, PublicURL: "https://tp.example.com"}
+	return &env{t: t, srv: srv, st: st, sc: sc, w: w, hub: hub}
 }
 
 func (e *env) do(method, path, body string, auth bool) (*http.Response, map[string]any) {

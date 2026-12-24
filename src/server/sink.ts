@@ -130,11 +130,35 @@ function tiktok(body: unknown, raw: ServerHit['request']): ParsedServerEvent[] {
   return one ? [one] : [];
 }
 
+const SECRETS = ['api_secret', 'access_token', 'appsecret_proof'];
+
+/** The request as stored in reports: credentials the backend sends along are masked. */
+export function redactRequest(method: string, url: URL, body?: string): ServerHit['request'] {
+  const u = new URL(url.toString());
+  for (const k of SECRETS) if (u.searchParams.has(k)) u.searchParams.set(k, '***');
+  let b = body;
+  if (b) {
+    const t = b.trim();
+    if (t.startsWith('{')) {
+      try {
+        const o = JSON.parse(t) as Json;
+        for (const k of SECRETS) if (k in o) o[k] = '***';
+        b = JSON.stringify(o);
+      } catch { /* keep */ }
+    } else if (t.includes('=')) {
+      const f = new URLSearchParams(t);
+      for (const k of SECRETS) if (f.has(k)) f.set(k, '***');
+      b = f.toString();
+    }
+  }
+  return { method, url: u.pathname + u.search, body: b };
+}
+
 /** Decode one request sent to the sink. Unknown paths give no events. */
 export function parseServerRequest(method: string, pathAndQuery: string, body?: string): ParsedServerEvent[] {
   let url: URL;
   try { url = new URL(pathAndQuery, 'http://sink.local'); } catch { return []; }
-  const raw = { method, url: url.pathname + url.search, body };
+  const raw = redactRequest(method, url, body);
   const data = parseBody(body);
   if (/^(\/debug)?\/mp\/collect\/?$/.test(url.pathname)) return ga4(url, data, raw);
   const graph = /^\/v\d+(?:\.\d+)?\/(\d+)\/events\/?$/.exec(url.pathname);
@@ -155,8 +179,18 @@ export interface ReceivedEvent extends ParsedServerEvent {
   receivedAt: number;
 }
 
+/** Where a scan gets the backend's server-side events from. */
+export interface ServerEventSource {
+  /** Shown in the report: where the backend sends its calls. */
+  readonly url: string;
+  /** Requests to paths that are no vendor API (a wrong base URL). */
+  readonly unknown: { method: string; url: string; at: number }[];
+  /** Everything received since the last call. */
+  drain(): Promise<ReceivedEvent[]>;
+}
+
 /** Local HTTP endpoint collecting server-side events until the scan takes them. */
-export class ServerSink {
+export class ServerSink implements ServerEventSource {
   private server?: Server;
   private pending: ReceivedEvent[] = [];
   /** Requests to paths the sink does not know, so a wrong base URL shows up in the report. */
@@ -189,7 +223,7 @@ export class ServerSink {
   }
 
   /** Everything received since the last call. */
-  drain(): ReceivedEvent[] {
+  async drain(): Promise<ReceivedEvent[]> {
     const out = this.pending;
     this.pending = [];
     return out;
@@ -199,5 +233,32 @@ export class ServerSink {
     if (!this.server) return;
     await new Promise<void>((r) => this.server!.close(() => r()));
     this.server = undefined;
+  }
+}
+
+/**
+ * Events received by the TagProof service at /ingest/<token> and relayed to this scan
+ * (`--server-relay`): the service keeps the raw calls, the CLI decodes them.
+ */
+export class RelaySource implements ServerEventSource {
+  url: string;
+  unknown: { method: string; url: string; at: number }[] = [];
+
+  constructor(private relay: string) {
+    this.url = relay;
+  }
+
+  async drain(): Promise<ReceivedEvent[]> {
+    const res = await fetch(`${this.relay.replace(/\/$/, '')}/drain`);
+    if (!res.ok) throw new Error(`server relay answered ${res.status}`);
+    const data = (await res.json()) as { ingest?: string; requests?: { method: string; url: string; body?: string; at: number }[] };
+    if (data.ingest) this.url = data.ingest;
+    const out: ReceivedEvent[] = [];
+    for (const r of data.requests ?? []) {
+      const events = parseServerRequest(r.method, r.url, r.body);
+      if (events.length) out.push(...events.map((e) => ({ ...e, receivedAt: r.at })));
+      else this.unknown.push({ method: r.method, url: r.url.split('?')[0], at: r.at });
+    }
+    return out;
   }
 }

@@ -59,7 +59,8 @@ events:
 `
 
 func formFrom(p *store.Project) projectInput {
-	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL}
+	on := p.IngestToken != ""
+	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL, ServerEvents: &on}
 }
 
 type formCheck struct {
@@ -109,6 +110,7 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 		{"journeys", fmt.Sprintf("journeys.yaml · %d %s", len(journeyNames(in.Journeys)), map[bool]string{true: "journey", false: "journeys"}[len(journeyNames(in.Journeys)) == 1]), ""},
 		{"plan", fmt.Sprintf("tracking-plan.yaml · %d events", planEvents(in.Plan)), ""},
 		{"schedule", "schedule · " + scheduleLabel(in.Schedule), ""},
+		{"server", "server events · " + map[bool]string{true: "on", false: "off"}[in.ServerEvents != nil && *in.ServerEvents], ""},
 	}
 	if formErr != nil {
 		switch {
@@ -136,7 +138,14 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 	d["JourneyNames"], d["PlanEvents"] = journeyNames(in.Journeys), planEvents(in.Plan)
 	if editing {
 		d["Project"], d["DeployURL"] = p, s.PublicURL+"/hooks/deploy/"+p.DeployToken
+		if p.IngestToken != "" {
+			d["IngestURL"] = s.ingestURL(p)
+			if s.Ingest != nil {
+				d["IngestStats"] = s.Ingest.Stats(p.ID)
+			}
+		}
 	}
+	d["ServerEvents"] = in.ServerEvents != nil && *in.ServerEvents
 	if formErr != nil && strings.HasPrefix(errText, "type the project name") {
 		d["DeleteError"] = errText
 		for i := range checks {
@@ -166,6 +175,8 @@ func readForm(r *http.Request) (projectInput, error) {
 		Journeys: r.PostFormValue("journeys"), Plan: r.PostFormValue("plan"),
 		Schedule: strings.TrimSpace(r.PostFormValue("schedule")), WebhookURL: strings.TrimSpace(r.PostFormValue("webhook_url")),
 	}
+	on := r.PostFormValue("server_events") != ""
+	in.ServerEvents = &on
 	// The schedule is a set of presets plus a cron field; without JavaScript the preset decides.
 	if preset, ok := r.PostForm["preset"]; ok && len(preset) > 0 && preset[0] != "custom" {
 		in.Schedule = preset[0]
@@ -243,6 +254,14 @@ func (s *Server) uiSaveSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Error(w, "internal error", 500)
 		return
+	}
+	if p.IngestToken == "" && updated.IngestToken != "" {
+		// Just turned on: the ingest URL to give the backend is on the settings page.
+		http.Redirect(w, r, fmt.Sprintf("/projects/%d/settings#server", p.ID), http.StatusSeeOther)
+		return
+	}
+	if p.IngestToken != "" && updated.IngestToken == "" && s.Ingest != nil {
+		s.Ingest.Forget(p.ID)
 	}
 	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=saved", p.ID), http.StatusSeeOther)
 }

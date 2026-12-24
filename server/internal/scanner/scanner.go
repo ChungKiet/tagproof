@@ -23,6 +23,9 @@ type Job struct {
 	BaseURL  string   // optional override
 	Devices  []string // optional override
 	OutDir   string   // report.html / report.json / report.md / junit.xml / scan.log go here
+	// ServerRelay, when set, is a local URL serving the backend's server-side calls received during
+	// the scan (see package ingest); the CLI drains it after each journey (`--server-relay`).
+	ServerRelay string
 }
 
 type Scanner interface {
@@ -120,6 +123,9 @@ func (c *CLI) Run(ctx context.Context, job Job) (*report.Report, error) {
 	}
 	if len(job.Devices) > 0 {
 		args = append(args, "-d", strings.Join(job.Devices, ","))
+	}
+	if job.ServerRelay != "" {
+		args = append(args, "--server-relay", job.ServerRelay)
 	}
 	cmd := exec.CommandContext(ctx, c.node(), args...)
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")

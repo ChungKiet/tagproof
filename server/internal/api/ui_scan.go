@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"tagproof/server/internal/diff"
+	"tagproof/server/internal/report"
 	"tagproof/server/internal/store"
 )
 
@@ -476,6 +478,12 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if sc.ReportDir != "" {
+		if rep, err := report.Load(filepath.Join(sc.ReportDir, "report.json")); err == nil && rep.Server != nil {
+			d["ServerEvents"] = serverPanel(rep)
+		}
+	}
+
 	journeys := journeyNames(p.Journeys)
 	d["Matrix"] = buildMatrix(journeys, planVendors(p.Plan), det.Findings)
 	checks := buildGate(det.Findings)
@@ -540,4 +548,32 @@ func runFor(x store.Scan, current, base int64) runItem {
 func lastPoint(vals []int, w, h int) [2]float64 {
 	top := max(slices.Max(vals), 1)
 	return [2]float64{float64(w), float64(h-2) - float64(vals[len(vals)-1])*float64(h-4)/float64(top)}
+}
+
+// serverEventsView is the "Server-side events" panel of a scan.
+type serverEventsView struct {
+	Total   int
+	PerAPI  string   // "Meta CAPI 4 · GA4 MP 2"
+	Unknown []string // "POST /collect"
+}
+
+func serverPanel(rep *report.Report) serverEventsView {
+	v := serverEventsView{Total: rep.Server.Events}
+	per := map[string]int{}
+	for _, r := range rep.Runs {
+		for _, h := range r.ServerHits {
+			per[h.Destination]++
+		}
+	}
+	var parts []string
+	for _, k := range []string{"meta", "ga4", "tiktok"} {
+		if n := per[k]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d", map[string]string{"meta": "Meta CAPI", "ga4": "GA4 MP", "tiktok": "TikTok Events API"}[k], n))
+		}
+	}
+	v.PerAPI = strings.Join(parts, " · ")
+	for _, u := range rep.Server.UnknownRequests {
+		v.Unknown = append(v.Unknown, u.Method+" "+u.URL)
+	}
+	return v
 }

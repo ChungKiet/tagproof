@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"tagproof/server/internal/diff"
+	"tagproof/server/internal/ingest"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/schedule"
 	"tagproof/server/internal/store"
@@ -30,6 +31,7 @@ type Server struct {
 	PublicURL string
 	Version   string
 	Log       *slog.Logger
+	Ingest    *ingest.Hub // server-side events from the sites' backends; nil turns /ingest off
 
 	attempts limiter // failed UI sign-ins per client address
 }
@@ -52,6 +54,8 @@ func (s *Server) Handler() http.Handler {
 
 	// Deploy webhook: authenticated by the project's own secret token, so CI never needs the admin token.
 	mux.HandleFunc("POST /hooks/deploy/{token}", s.deployHook)
+	mux.HandleFunc("POST /ingest/{token}/{rest...}", s.ingestCall)
+	mux.HandleFunc("GET /ingest/{token}/{$}", s.ingestPing)
 
 	// Public parts of the UI: assets and the sign-in page.
 	mux.HandleFunc("GET /static/", s.staticFile)
@@ -139,11 +143,14 @@ type projectInput struct {
 	Plan       string   `json:"plan"`
 	Schedule   string   `json:"schedule"`
 	WebhookURL string   `json:"webhook_url"`
+	// ServerEvents turns server-side event checks on or off; omitted keeps the current setting.
+	ServerEvents *bool `json:"server_events,omitempty"`
 }
 
 type projectView struct {
 	store.Project
 	DeployURL  string      `json:"deploy_url,omitempty"`
+	IngestURL  string      `json:"ingest_url,omitempty"`
 	LatestScan *store.Scan `json:"latest_scan,omitempty"`
 }
 
@@ -151,9 +158,11 @@ func (s *Server) view(ctx context.Context, p store.Project, withSecret bool) pro
 	v := projectView{Project: p}
 	if withSecret {
 		v.DeployURL = s.PublicURL + "/hooks/deploy/" + p.DeployToken
+		v.IngestURL = s.ingestURL(&p)
 	} else {
 		v.DeployToken = ""
 	}
+	v.IngestToken = ""
 	if sc, err := s.Store.LatestScan(ctx, p.ID); err == nil {
 		v.LatestScan = sc
 	}
@@ -209,6 +218,14 @@ func (s *Server) apply(ctx context.Context, in projectInput, p *store.Project) (
 	p.Name, p.BaseURL, p.Devices = in.Name, in.BaseURL, in.Devices
 	p.Journeys, p.Plan = in.Journeys, in.Plan
 	p.Schedule, p.NextRunAt, p.WebhookURL = strings.TrimSpace(in.Schedule), next, in.WebhookURL
+	if in.ServerEvents != nil {
+		switch {
+		case *in.ServerEvents && p.IngestToken == "":
+			p.IngestToken = store.NewToken()
+		case !*in.ServerEvents:
+			p.IngestToken = ""
+		}
+	}
 	return 0, nil
 }
 
@@ -355,6 +372,50 @@ func (s *Server) deployHook(w http.ResponseWriter, r *http.Request) {
 		body.Ref = body.Ref[:200]
 	}
 	s.enqueue(w, r, p.ID, "deploy", body.Ref)
+}
+
+// ingestURL is where the project's backend sends its server-side calls ("" when turned off).
+func (s *Server) ingestURL(p *store.Project) string {
+	if p.IngestToken == "" {
+		return ""
+	}
+	return s.PublicURL + "/ingest/" + p.IngestToken
+}
+
+// ingestCall receives one Conversions API / Measurement Protocol / Events API call from a site backend.
+func (s *Server) ingestCall(w http.ResponseWriter, r *http.Request) {
+	if s.Ingest == nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	p, err := s.Store.ProjectByIngestToken(r.Context(), r.PathValue("token"))
+	if err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	req, err := s.Ingest.ReadRequest(r, r.PathValue("rest"))
+	if err != nil {
+		writeErr(w, 413, err.Error())
+		return
+	}
+	s.Ingest.Record(p.ID, req)
+	path, _, _ := strings.Cut(req.URL, "?")
+	ingest.Reply(w, path, req.Body)
+}
+
+// ingestPing lets someone check the URL with curl before configuring the backend.
+func (s *Server) ingestPing(w http.ResponseWriter, r *http.Request) {
+	if s.Ingest == nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	p, err := s.Store.ProjectByIngestToken(r.Context(), r.PathValue("token"))
+	if err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	writeJSON(w, 200, map[string]string{"tagproof": "ingest", "project": p.Name,
+		"use": "set this URL as the base URL of the Graph API (/v19.0/<pixel>/events), Measurement Protocol (/mp/collect) or TikTok Events API (/open_api/v1.3/event/track/)"})
 }
 
 func (s *Server) listScans(w http.ResponseWriter, r *http.Request) {

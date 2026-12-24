@@ -12,6 +12,7 @@ import (
 
 	"tagproof/server/internal/alert"
 	"tagproof/server/internal/diff"
+	"tagproof/server/internal/ingest"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/store"
 )
@@ -29,6 +30,7 @@ type Worker struct {
 	PublicURL string // e.g. https://tagproof.example.com, used for links in alerts
 	Log       *slog.Logger
 	Poll      time.Duration // how often to check an empty queue, default 2s
+	Ingest    *ingest.Hub   // server-side events received for projects that have them turned on
 }
 
 // ReportDir is where the files of a scan live.
@@ -61,7 +63,20 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 	log.Info("scan started", "trigger", sc.Trigger)
 	started := time.Now()
 
-	rep, runErr := w.Scanner.Run(ctx, scanner.Job{Journeys: p.Journeys, Plan: p.Plan, BaseURL: p.BaseURL, Devices: p.Devices, OutDir: dir})
+	job := scanner.Job{Journeys: p.Journeys, Plan: p.Plan, BaseURL: p.BaseURL, Devices: p.Devices, OutDir: dir}
+	if p.IngestToken != "" && w.Ingest != nil {
+		end := w.Ingest.Begin(p.ID)
+		defer end()
+		// The report names the ingest URL without its secret token.
+		label := w.PublicURL + "/ingest/…" + p.IngestToken[len(p.IngestToken)-4:]
+		relay, err := w.Ingest.StartRelay(p.ID, label, store.NewToken())
+		if err != nil {
+			return w.Store.FailScan(ctx, sc.ID, "server-side events: "+err.Error(), "")
+		}
+		defer relay.Close()
+		job.ServerRelay = relay.URL
+	}
+	rep, runErr := w.Scanner.Run(ctx, job)
 	if ctx.Err() != nil {
 		// Shutting down: leave the scan for RecoverInterrupted to mark on next start.
 		return ctx.Err()

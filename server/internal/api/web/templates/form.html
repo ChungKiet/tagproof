@@ -83,6 +83,31 @@
           </div>
         </div>
       </section>
+
+      <section class="panel section" id="server">
+        <div class="panel-h"><h2>5 · Server-side events</h2><span class="st">conversions api · measurement protocol · events api</span></div>
+        <div class="fields">
+          <div>
+            <label class="toggle"><input type="checkbox" name="server_events" value="on"{{if .ServerEvents}} checked{{end}}>check browser vs server deduplication</label>
+            <p class="help">for sites whose backend also sends conversions (Meta CAPI, GA4 Measurement Protocol, TikTok Events API). TagProof pairs every server call with the pixel hit of the same journey step: shared event id, same name and value, forwarded fbp / client_id, hashing, timestamps, consent. Mark the events in the plan with <code>server: required</code>.</p>
+          </div>
+          {{if .IngestURL}}
+          <div>
+            <span class="label">Ingest URL</span>
+            <div class="copy"><input class="mono-in" id="ingest-url" type="text" readonly value="{{.IngestURL}}" aria-label="Ingest URL"><button class="btn btn-sm" type="button" data-copy="#ingest-url">Copy</button></div>
+            <p class="help">on staging, use it as the backend's base URL for <code>graph.facebook.com</code>, <code>www.google-analytics.com</code> and <code>business-api.tiktok.com</code>: paths stay the same (<code>/v19.0/&lt;pixel&gt;/events</code>, <code>/mp/collect</code>, <code>/open_api/v1.3/event/track/</code>). Calls are answered like the vendors and kept only while a scan runs · keep it secret</p>
+          </div>
+          {{with .IngestStats}}
+          <div class="ingest-seen">
+            <span class="label">Received</span>
+            {{if .Last}}<p class="mono small"><span class="gate-dot ok"></span> {{.Total}} call{{if ne .Total 1}}s{{end}} · last {{ago .Last}}{{if .Dropped}} · <span class="bad-t">{{.Dropped}} over the limit</span>{{end}}</p>
+            <ul class="seen">{{range .Recent}}<li class="mono small"><span class="muted">{{.Method}}</span> {{.Path}} <span class="{{if .API}}muted{{else}}bad-t{{end}}">· {{or .API "unknown endpoint"}}</span></li>{{end}}</ul>
+            {{else}}<p class="mono small muted">no calls yet since the service started</p>{{end}}
+          </div>
+          {{end}}
+          {{else if .Editing}}<p class="help">save to get the ingest URL</p>{{end}}
+        </div>
+      </section>
     </form>
 
     {{if .Editing}}

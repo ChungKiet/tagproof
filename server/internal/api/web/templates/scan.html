@@ -133,6 +133,16 @@
       </div>
     </section>
     {{end}}
+    {{with .ServerEvents}}
+    <section class="panel">
+      <div class="panel-h"><h2>Server-side events</h2><span class="chipdark">{{.Total}} received</span></div>
+      <div class="panel-b">
+        {{if .Total}}<p class="mono small">{{.PerAPI}}</p><p class="help">paired with the pixel hits of the same journey step · see “Server events deduplicate” in the gate</p>
+        {{else}}<p class="mono small bad-t">the backend sent nothing during this scan</p><p class="help">check that staging uses the ingest URL from the project settings</p>{{end}}
+        {{if .Unknown}}<ul class="seen">{{range .Unknown}}<li class="mono small bad-t">{{.}} · unknown endpoint</li>{{end}}</ul>{{end}}
+      </div>
+    </section>
+    {{end}}
     <section class="panel">
       <div class="panel-h"><h2>Details</h2></div>
       <dl class="kv">

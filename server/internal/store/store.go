@@ -35,8 +35,11 @@ type Project struct {
 	NextRunAt   *time.Time `json:"next_run_at,omitempty"`
 	WebhookURL  string     `json:"webhook_url,omitempty"`
 	DeployToken string     `json:"deploy_token,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	// IngestToken, when set, turns on server-side event checks: the site's backend sends its
+	// Conversions API / Measurement Protocol / Events API calls to /ingest/<token>/ during scans.
+	IngestToken string    `json:"ingest_token,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 const (
@@ -137,7 +140,36 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := addColumns(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	return &Store{db: db}, nil
+}
+
+// addColumns upgrades databases created before a column existed (CREATE TABLE IF NOT EXISTS keeps the old shape).
+func addColumns(db *sql.DB) error {
+	cols := map[string]bool{}
+	rows, err := db.Query(`SELECT name FROM pragma_table_info('projects')`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return err
+		}
+		cols[name] = true
+	}
+	rows.Close()
+	if !cols["ingest_token"] {
+		if _, err := db.Exec(`ALTER TABLE projects ADD COLUMN ingest_token TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	_, err = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != ''`)
+	return err
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -167,14 +199,14 @@ func NewToken() string {
 
 // ---- projects ----
 
-const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, created_at, updated_at`
+const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, created_at, updated_at`
 
 func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var p Project
 	var devices string
 	var next sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &created, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -196,9 +228,9 @@ func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 		p.DeployToken = NewToken()
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO projects (name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, created_at, updated_at)
-		 VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, unix(now), unix(now))
+		`INSERT INTO projects (name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, created_at, updated_at)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, unix(now), unix(now))
 	if err != nil {
 		return err
 	}
@@ -210,8 +242,8 @@ func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 	p.UpdatedAt = time.Now().UTC()
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, updated_at=? WHERE id=?`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, unix(p.UpdatedAt), p.ID)
+		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, ingest_token=?, updated_at=? WHERE id=?`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.IngestToken, unix(p.UpdatedAt), p.ID)
 	if err != nil {
 		return err
 	}
@@ -241,6 +273,14 @@ func (s *Store) ProjectByToken(ctx context.Context, token string) (*Project, err
 		return nil, ErrNotFound
 	}
 	return scanProject(s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE deploy_token=?`, token))
+}
+
+// ProjectByIngestToken finds the project whose backend sends server-side events to /ingest/<token>.
+func (s *Store) ProjectByIngestToken(ctx context.Context, token string) (*Project, error) {
+	if token == "" {
+		return nil, ErrNotFound
+	}
+	return scanProject(s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE ingest_token=?`, token))
 }
 
 func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
@@ -337,8 +377,12 @@ func (s *Store) Enqueue(ctx context.Context, projectID int64, trigger, ref strin
 func (s *Store) Claim(ctx context.Context, worker string) (*Scan, error) {
 	return scanScan(s.db.QueryRowContext(ctx,
 		`UPDATE scans SET status=?, started_at=?, worker=?
-		 WHERE id = (SELECT id FROM scans WHERE status=? ORDER BY id LIMIT 1)
-		 RETURNING `+scanCols, StatusRunning, unix(time.Now()), worker, StatusQueued))
+		 WHERE id = (SELECT q.id FROM scans q JOIN projects p ON p.id = q.project_id
+		             WHERE q.status=?
+		               -- server-side events are attributed by time, so one scan per such project at a time
+		               AND (p.ingest_token = '' OR NOT EXISTS (SELECT 1 FROM scans r WHERE r.project_id = q.project_id AND r.status=?))
+		             ORDER BY q.id LIMIT 1)
+		 RETURNING `+scanCols, StatusRunning, unix(time.Now()), worker, StatusQueued, StatusRunning))
 }
 
 // RecoverInterrupted fails scans left running by a crashed or restarted server.

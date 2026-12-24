@@ -53,6 +53,7 @@ type Scanner struct {
 	Errs        []error
 	ValidateErr error
 	Jobs        []scanner.Job
+	OnRun       func(serverRelay string) // called during Run, like the CLI working
 }
 
 func (s *Scanner) Validate(ctx context.Context, journeys, plan string) error { return s.ValidateErr }
@@ -61,6 +62,9 @@ func (s *Scanner) Run(ctx context.Context, job scanner.Job) (*report.Report, err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Jobs = append(s.Jobs, job)
+	if s.OnRun != nil {
+		s.OnRun(job.ServerRelay)
+	}
 	if len(s.Errs) > 0 {
 		err := s.Errs[0]
 		s.Errs = s.Errs[1:]

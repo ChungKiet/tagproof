@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parseJourneys, parsePlan } from '../../src/config.js';
 import { evaluate } from '../../src/rules/index.js';
 import { attachServerHits } from '../../src/scan.js';
-import { parseServerRequest, ServerSink } from '../../src/server/sink.js';
+import { createServer } from 'node:http';
+import { parseServerRequest, RelaySource, ServerSink } from '../../src/server/sink.js';
 import type { Hit, RunResult, ServerHit } from '../../src/types.js';
 
 const HASH = 'a'.repeat(64);
@@ -60,9 +61,48 @@ describe('ServerSink', () => {
     const mp = await fetch(`${url}/mp/collect?measurement_id=G-1`, { method: 'POST', body: JSON.stringify({ client_id: 'c', events: [{ name: 'x' }] }) });
     expect(mp.status).toBe(204);
     await fetch(`${url}/wrong/path`, { method: 'POST', body: '{}' });
-    expect(sink.drain().map((e) => e.event)).toEqual(['Lead', 'x']);
-    expect(sink.drain()).toEqual([]);
+    expect((await sink.drain()).map((e) => e.event)).toEqual(['Lead', 'x']);
+    expect(await sink.drain()).toEqual([]);
     expect(sink.unknown.map((u) => u.url)).toEqual(['/wrong/path']);
+  });
+});
+
+describe('secrets in server requests', () => {
+  it('are masked before they reach a report', () => {
+    const [mp] = parseServerRequest('POST', '/mp/collect?measurement_id=G-1&api_secret=S3CRET', JSON.stringify({ client_id: 'c', events: [{ name: 'x' }] }));
+    expect(mp.request.url).toBe('/mp/collect?measurement_id=G-1&api_secret=***');
+    const form = new URLSearchParams({ data: JSON.stringify([{ event_name: 'Lead', event_time: 1 }]), access_token: 'EAAB' }).toString();
+    const [capi] = parseServerRequest('POST', '/v19.0/1/events', form);
+    expect(capi.request.body).not.toContain('EAAB');
+    const [json] = parseServerRequest('POST', '/v19.0/1/events?access_token=EAAB', JSON.stringify({ data: [{ event_name: 'Lead' }], access_token: 'EAAB' }));
+    expect(JSON.stringify(json.request)).not.toContain('EAAB');
+  });
+});
+
+describe('RelaySource', () => {
+  it('decodes the calls the service relays and keeps unknown paths', async () => {
+    const server = createServer((req, res) => {
+      expect(req.url).toBe('/tok/drain');
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({
+        ingest: 'https://tp.example.com/ingest/…abcd',
+        requests: [
+          { method: 'POST', url: '/v19.0/1/events', body: JSON.stringify({ data: [{ event_name: 'Purchase', event_time: 1 }] }), at: 42 },
+          { method: 'POST', url: '/collect?x=1', body: '{}', at: 43 },
+        ],
+      }));
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const { port } = server.address() as { port: number };
+    try {
+      const relay = new RelaySource(`http://127.0.0.1:${port}/tok`);
+      const got = await relay.drain();
+      expect(got.map((e) => [e.event, e.receivedAt])).toEqual([['Purchase', 42]]);
+      expect(relay.url).toBe('https://tp.example.com/ingest/…abcd');
+      expect(relay.unknown).toEqual([{ method: 'POST', url: '/collect', at: 43 }]);
+    } finally {
+      server.close();
+    }
   });
 });
 
