@@ -51,7 +51,8 @@ const args = ['server', `--port=${port}`, `--php=${php}`, `--wp=${wp}`, '--login
   '--mount-dir', path.join(root, 'wordpress', 'tagproof'), '/wordpress/wp-content/plugins/tagproof', '--mount-dir', path.join(dir, 'mu'), '/wordpress/wp-content/mu-plugins'];
 let cli = process.env.PLAYGROUND_CLI;
 if (!cli) {
-  execSync('npm init -y && npm install --no-audit --no-fund @wp-playground/cli@1.0.0', { cwd: dir, stdio: 'ignore' });
+  // crc-32: used by the playground but missing from its dependencies.
+  execSync('npm init -y && npm install --no-audit --no-fund @wp-playground/cli@1.0.0 crc-32@1', { cwd: dir, stdio: 'ignore' });
   cli = path.join(dir, 'node_modules', '@wp-playground', 'cli', 'wp-playground.js');
 }
 const proc = spawn(process.execPath, [cli, ...args]);
