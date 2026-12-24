@@ -53,6 +53,9 @@ References that shaped it (style only, nothing copied): a threat-monitoring "dea
 - **History strip** (projects table): two pixel rows per scan, result on the bottom, hits on top.
 - **Gate pill**: square marker, pixel caps. BLOCKED is a solid red block with a blinking marker; PASSING is a green outline on a green tint.
 
+- **Audit box** (projects, audits, public page): one address field and one lime button. It is the first thing on the first page, because typing an address needs no knowledge of plans or journeys.
+- **Area strip** (audit result): five cells, one per question the audit answers, each `OK`, `Improve`, `Fix` or `Not checked`. Below it the findings are in order of importance and the first one is open.
+
 ## Layout
 
 - 76px icon rail: logo, stops with pixel captions, a lime bar marks the active stop; theme toggle and sign-out at the bottom.

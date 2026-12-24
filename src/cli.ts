@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { Command, Option } from 'commander';
+import { spawnSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { audit, AuditError } from './audit/audit.js';
 import { writeAudit } from './audit/write.js';
@@ -99,6 +101,17 @@ program
     }
     const fail = o.failOn === 'never' ? false : o.failOn === 'warning' ? report.findings.length > 0 : !report.summary.passed;
     process.exitCode = fail ? 1 : 0;
+  });
+
+program
+  .command('install')
+  .description('Install the test browser (once per machine), in the version TagProof works with.')
+  .argument('[browsers...]', 'chromium, webkit (iPhone, Safari), firefox', ['chromium'])
+  .option('--with-deps', 'also install the system libraries it needs (Linux)')
+  .action((browsers: string[], o) => {
+    const cli = path.join(path.dirname(createRequire(import.meta.url).resolve('playwright/package.json')), 'cli.js');
+    const r = spawnSync(process.execPath, [cli, 'install', ...(o.withDeps ? ['--with-deps'] : []), ...browsers], { stdio: 'inherit' });
+    process.exitCode = r.status ?? 1;
   });
 
 program
@@ -262,7 +275,9 @@ program.parseAsync().catch((err) => {
   const text = err instanceof Error ? err.message : String(err);
   // A fresh install has the Playwright package but not its browser.
   if (!(err instanceof AuditError) && /Executable doesn't exist|playwright install/.test(text)) {
-    console.error(red('The test browser is not installed yet. Run this once:') + '\n\n  npx playwright install chromium\n');
+    console.error(red('The test browser is not installed yet. Run "tagproof install" once (npx github:ChungKiet/tagproof install).'));
   } else console.error(red(text));
+  // The service shows this sentence to the person who typed the address; other errors stay in its log.
+  if (err instanceof AuditError && process.argv.includes('--progress-json')) console.log(JSON.stringify({ error: text.replace(/ \(use --[^)]*\)/, '') }));
   process.exitCode = 2;
 });

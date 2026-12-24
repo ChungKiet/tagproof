@@ -6,6 +6,7 @@ test-results/
 .env
 tagproof-report/
 tagproof-data/
+tagproof-audit/
 *.exe
 recon-report/
 recon-demo/

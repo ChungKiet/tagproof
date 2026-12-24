@@ -11,6 +11,8 @@ export interface Branding {
   logo?: string;
   /** Images of the steps, by the path in the report, as data URIs. */
   screenshots?: Map<string, string>;
+  /** audit.pdf is written next to the page: link to it. */
+  pdf?: boolean;
 }
 
 const esc = (v: unknown) =>
@@ -80,7 +82,7 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow-wrap:break-word; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   main { max-width:900px; margin:0 auto; padding:32px 20px 64px; } h1,h2,h3,p,dl,dd,ul,ol { margin:0; }
   .muted { color:var(--muted); } .mono { font:12px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace; }
-  .brand { display:flex; align-items:center; gap:10px; font-weight:600; } .brand img { max-height:36px; max-width:200px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:600; } .brand img { max-height:36px; max-width:200px; } .pdf { margin-left:auto; font-weight:400; font-size:14px; }
   header { margin-bottom:28px; } h1 { font-size:32px; line-height:1.15; letter-spacing:-.03em; margin:28px 0 6px; overflow-wrap:anywhere; }
   h2 { font-size:20px; letter-spacing:-.02em; margin:40px 0 12px; } h3 { font-size:17px; line-height:1.35; margin:4px 0 6px; overflow-wrap:anywhere; }
   .verdict { background:var(--card); border:1px solid var(--ink); border-left-width:8px; padding:20px 24px; } .verdict.bad { border-left-color:var(--bad); } .verdict.warn { border-left-color:var(--warn); } .verdict.good { border-left-color:var(--good); }
@@ -100,11 +102,11 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   footer { margin-top:48px; padding-top:16px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); } a { color:inherit; }
   @media (max-width:760px) { .areas { grid-template-columns:1fr; } }
   @media (max-width:560px) { h1 { font-size:26px; } dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } .finding { padding:16px 14px; } }
-  @media print { body { background:#fff; } main { max-width:none; padding:0; } h2 { break-after:avoid; } }
+  @media print { .pdf { display:none; } body { background:#fff; } main { max-width:none; padding:0; } h2 { break-after:avoid; } }
   @page { size:A4; margin:16mm 14mm; }
 </style></head><body><main>
 <header>
-  <div class="brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name ?? '')}">` : ''}${!b.logo || b.name ? `<span>${esc(b.name ?? 'TagProof')}</span>` : ''}</div>
+  <div class="brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name ?? '')}">` : ''}${!b.logo || b.name ? `<span>${esc(b.name ?? 'TagProof')}</span>` : ''}${b.pdf ? '<a class="pdf" href="audit.pdf">Download PDF</a>' : ''}</div>
   <h1>Tracking audit of ${esc(hostOf(r))}</h1>
   <p class="muted">${esc(date)} · ${plural(r.pages.visited, 'page')} checked${r.platform ? ` · ${esc(r.platform)}` : ''} · seen on a ${r.devices.map(esc).join(' and a ')}</p>
 </header>

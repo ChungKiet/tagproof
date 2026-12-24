@@ -1,6 +1,7 @@
 {{define "head"}}<!doctype html>
 <html lang="en" data-theme="{{.Theme}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 {{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
+{{if .SoftRefresh}}<meta name="soft-refresh" content="{{.SoftRefresh}}">{{end}}
 <title>{{.Title}} · TagProof</title>
 <link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
@@ -15,6 +16,7 @@
   <aside class="rail" aria-label="Main">
     <a class="logo" href="/" title="TagProof">{{template "icon" "logo"}}</a>
     <nav class="stops">
+      <a class="stop{{if eq .Stop "audits"}} on{{end}}" href="/audits"{{if eq .Stop "audits"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "search"}}</span><span>Audits</span></a>
       <a class="stop{{if eq .Stop "projects"}} on{{end}}" href="/"{{if eq .Stop "projects"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "folder"}}</span><span>Projects</span></a>
       <a class="stop{{if eq .Stop "new"}} on{{end}}" href="/projects/new"{{if eq .Stop "new"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "plus"}}</span><span>New</span></a>
       <a class="stop{{if eq .Stop "about"}} on{{end}}" href="/about"{{if eq .Stop "about"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "info"}}</span><span>About</span></a>

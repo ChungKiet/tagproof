@@ -104,3 +104,42 @@ func (n *Notifier) Kinds() []string {
 	}
 	return out
 }
+
+// Auditor writes the files of an audit like the real CLI.
+type Auditor struct {
+	Jobs   []scanner.AuditJob
+	Err    error
+	NoPlan bool // the site has no tracking: no monitoring files
+	During func()
+}
+
+const auditJSON = `{"url":"https://mine.example/","title":"Mine","platform":"Shopify","isShop":true,"banner":{"found":true,"cmp":null},
+"tools":[{"key":"ga4","name":"Google Analytics 4","ids":["G-TEST1"],"hits":3}],
+"findings":[{"id":"consent-ga4","area":"consent","severity":"error","title":"Google Analytics runs before consent","what":"w","impact":"i","fix":"<b>fix</b>","evidence":["home page: page_view"]},
+{"id":"q","area":"quality","severity":"warning","title":"Price sent as text","what":"w","impact":"i","fix":"f","evidence":[]}],
+"areas":[{"area":"consent","status":"fail","note":"1 tool ignores it"},{"area":"quality","status":"warning","note":"n"}],
+"pages":{"visited":7},"limits":["Payment was not tested."],"summary":{"errors":1,"warnings":1,"passed":false}}`
+
+func (a *Auditor) Audit(ctx context.Context, job scanner.AuditJob) (*scanner.AuditReport, error) {
+	a.Jobs = append(a.Jobs, job)
+	if err := os.MkdirAll(job.OutDir, 0o755); err != nil {
+		return nil, err
+	}
+	job.Progress(50, "Checked 3 pages")
+	if a.During != nil {
+		a.During()
+	}
+	if a.Err != nil {
+		return nil, a.Err
+	}
+	files := map[string]string{"audit.json": auditJSON, "audit.html": "<html>audit report</html>", "audit.pdf": "%PDF-1.4", "audit.log": "log"}
+	if !a.NoPlan {
+		files["journeys.yaml"], files["tracking-plan.yaml"] = "base_url: https://mine.example\njourneys:\n  - name: Shop\n", "name: mine.example\n"
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(job.OutDir, name), []byte(body), 0o644); err != nil {
+			return nil, err
+		}
+	}
+	return scanner.LoadAudit(filepath.Join(job.OutDir, "audit.json"))
+}

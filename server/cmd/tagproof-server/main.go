@@ -20,6 +20,7 @@ import (
 
 	"tagproof/server/internal/alert"
 	"tagproof/server/internal/api"
+	"tagproof/server/internal/auditsvc"
 	"tagproof/server/internal/ingest"
 	"tagproof/server/internal/reconsvc"
 	"tagproof/server/internal/scanner"
@@ -47,16 +48,26 @@ func main() {
 	timeout := flag.Duration("scan-timeout", 15*time.Minute, "maximum duration of one scan")
 	reconPrivate := flag.Bool("recon-allow-private", false, "let reconciliation sources be downloaded from private / loopback addresses (an internal export server)")
 	publicURL := flag.String("public-url", env("TAGPROOF_PUBLIC_URL", ""), "external URL of this server, used in alert links and deploy URLs")
+	var ao auditOptions
+	flag.IntVar(&ao.workers, "audit-workers", 1, "site audits to run in parallel (each opens real browsers)")
+	flag.BoolVar(&ao.public, "public-audit", os.Getenv("TAGPROOF_PUBLIC_AUDIT") == "1", "let anyone audit a public site at /audit without signing in (5 per visitor and hour)")
+	flag.BoolVar(&ao.allowPrivate, "audit-allow-private", false, "let signed-in users audit localhost and private networks")
+	flag.BoolVar(&ao.trustProxy, "trust-proxy", os.Getenv("TAGPROOF_TRUST_PROXY") == "1", "take visitor addresses from X-Forwarded-For; only behind your own reverse proxy")
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(log, *addr, *dataDir, *cli, *node, *workers, *timeout, strings.TrimRight(*publicURL, "/"), *reconPrivate); err != nil {
+	if err := run(log, *addr, *dataDir, *cli, *node, *workers, *timeout, strings.TrimRight(*publicURL, "/"), *reconPrivate, ao); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout time.Duration, publicURL string, reconPrivate bool) error {
+type auditOptions struct {
+	workers                          int
+	public, allowPrivate, trustProxy bool
+}
+
+func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout time.Duration, publicURL string, reconPrivate bool, ao auditOptions) error {
 	token := os.Getenv("TAGPROOF_API_TOKEN")
 	if host, _, err := net.SplitHostPort(addr); err == nil && token == "" {
 		if ip := net.ParseIP(host); host == "" || (ip != nil && !ip.IsLoopback()) {
@@ -92,6 +103,12 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		log.Warn("marked interrupted reconciliations as error", "count", n)
 	}
 
+	if n, err := st.RecoverInterruptedAudits(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		log.Warn("marked interrupted audits as error", "count", n)
+	}
+
 	sc := &scanner.CLI{Node: node, Script: cli, Timeout: timeout}
 	hub := ingest.NewHub()
 	var wg sync.WaitGroup
@@ -101,12 +118,17 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	}
 	rr := &reconsvc.Runner{Store: st, DataDir: dataDir, PublicURL: publicURL, Notifier: alert.Sender{}, Fetcher: &reconsvc.Fetcher{AllowPrivate: reconPrivate}, Log: log}
 	wg.Go(func() { rr.Loop(ctx) })
+	for range max(1, ao.workers) {
+		ar := &auditsvc.Runner{Store: st, Auditor: sc, DataDir: dataDir, AllowPrivate: ao.allowPrivate, Log: log}
+		wg.Go(func() { ar.Loop(ctx) })
+	}
 	sched := &schedule.Scheduler{Store: st, Log: log}
 	wg.Go(func() { sched.Loop(ctx) })
 
 	srv := &http.Server{
-		Addr:              addr,
-		Handler:           (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir}).Handler(),
+		Addr: addr,
+		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
+			PublicAudit: ao.public, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)

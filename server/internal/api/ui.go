@@ -219,9 +219,11 @@ func host(raw string) string {
 }
 
 var funcs = template.FuncMap{
-	"ago":   ago,
-	"clock": clock,
-	"ptr":   func(t time.Time) *time.Time { return &t },
+	"auditgate": gateOfAudit,
+	"areaname":  func(a string) string { return cmp.Or(auditAreas[a], a) },
+	"ago":       ago,
+	"clock":     clock,
+	"ptr":       func(t time.Time) *time.Time { return &t },
 	"dur": func(a, b *time.Time) string {
 		if a == nil || b == nil {
 			return ""
@@ -301,7 +303,8 @@ func (s *Server) render(w http.ResponseWriter, name string, data map[string]any)
 	}
 }
 
-var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued"}
+var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued",
+	"branding": "Report branding saved", "shared": "Share link created", "unshared": "Share link turned off", "audit-deleted": "Audit deleted"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
 
@@ -533,7 +536,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		d["TopRule"] = map[string]any{"Rule": top, "Label": ruleLabel(top), "Count": ruleCount[top], "Projects": len(ruleProjects[top])}
 	}
 	if refresh {
-		d["Refresh"] = 5
+		d["SoftRefresh"] = 5
 	}
 	s.render(w, "projects", d)
 }

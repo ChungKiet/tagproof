@@ -1,0 +1,149 @@
+// Package auditsvc runs queued site audits, reports their progress and removes old public ones.
+package auditsvc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"time"
+
+	"tagproof/server/internal/scanner"
+	"tagproof/server/internal/store"
+)
+
+type Auditor interface {
+	Audit(ctx context.Context, job scanner.AuditJob) (*scanner.AuditReport, error)
+}
+
+type Runner struct {
+	Store   *store.Store
+	Auditor Auditor
+	DataDir string
+	// AllowPrivate lets audits asked for by the owner reach localhost and private networks. Public ones never can.
+	AllowPrivate bool
+	Log          *slog.Logger
+	Poll         time.Duration
+	Keep         time.Duration // how long public audits are kept, default 30 days
+}
+
+// Settings keys for the look of the reports.
+const (
+	BrandName = "brand_name"
+	BrandLogo = "brand_logo" // file name inside BrandDir
+)
+
+func BrandDir(dataDir string) string { return filepath.Join(dataDir, "brand") }
+
+// Dir is where the files of an audit live.
+func Dir(dataDir string, id int64) string { return filepath.Join(dataDir, "audits", fmt.Sprint(id)) }
+
+func (r *Runner) RunNext(ctx context.Context) (bool, error) {
+	a, err := r.Store.ClaimAudit(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, r.process(ctx, a)
+}
+
+func (r *Runner) process(ctx context.Context, a *store.Audit) error {
+	dir := Dir(r.DataDir, a.ID)
+	log := r.Log.With("audit", a.ID, "public", a.Public)
+	log.Info("audit started", "url", a.URL)
+	started := time.Now()
+	job := scanner.AuditJob{URL: a.URL, OutDir: dir, AllowPrivate: r.AllowPrivate && !a.Public}
+	name, err := r.Store.Setting(ctx, BrandName)
+	if err != nil {
+		return err
+	}
+	job.BrandName = name
+	if logo, err := r.Store.Setting(ctx, BrandLogo); err != nil {
+		return err
+	} else if logo != "" {
+		file := filepath.Join(BrandDir(r.DataDir), logo)
+		if _, err := os.Stat(file); err == nil {
+			job.BrandLogo = file
+		} else {
+			log.Warn("logo not found, audit runs without it", "err", err)
+		}
+	}
+	job.Progress = func(p int, msg string) {
+		if err := r.Store.AuditProgress(ctx, a.ID, p, msg); err != nil && ctx.Err() == nil {
+			log.Warn("progress not saved", "err", err)
+		}
+	}
+	rep, err := r.Auditor.Audit(ctx, job)
+	if ctx.Err() != nil {
+		return ctx.Err() // shutting down: RecoverInterruptedAudits marks it on the next start
+	}
+	if err != nil {
+		var cfg *scanner.ConfigError
+		msg := err.Error()
+		if errors.As(err, &cfg) {
+			msg = cfg.Msg // about the site or its address
+		} else if a.Public {
+			msg = "The audit failed because of a problem on this server, not on the site. Please try again later."
+		}
+		log.Warn("audit could not finish", "err", err)
+		return r.Store.FailAudit(ctx, a.ID, msg, dir)
+	}
+	areas := make([]store.AuditArea, len(rep.Areas))
+	for i, x := range rep.Areas {
+		areas[i] = store.AuditArea(x)
+	}
+	log.Info("audit finished", "errors", rep.Summary.Errors, "warnings", rep.Summary.Warnings, "took", time.Since(started).Round(time.Second))
+	return r.Store.CompleteAudit(ctx, a.ID, rep.Summary.Errors, rep.Summary.Warnings, areas, dir)
+}
+
+// Prune deletes public audits, with their files, once they are older than Keep.
+func (r *Runner) Prune(ctx context.Context, now time.Time) error {
+	keep := r.Keep
+	if keep == 0 {
+		keep = 30 * 24 * time.Hour
+	}
+	old, err := r.Store.OldPublicAudits(ctx, now.Add(-keep))
+	if err != nil {
+		return err
+	}
+	for _, a := range old {
+		if _, err := r.Store.DeleteAudit(ctx, a.ID); err != nil {
+			return err
+		}
+		if err := os.RemoveAll(Dir(r.DataDir, a.ID)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Runner) Loop(ctx context.Context) {
+	poll := r.Poll
+	if poll == 0 {
+		poll = 2 * time.Second
+	}
+	var pruned time.Time
+	for ctx.Err() == nil {
+		if now := time.Now(); now.Sub(pruned) > time.Hour {
+			pruned = now
+			if err := r.Prune(ctx, now); err != nil && ctx.Err() == nil {
+				r.Log.Error("removing old audits", "err", err)
+			}
+		}
+		worked, err := r.RunNext(ctx)
+		if err != nil && ctx.Err() == nil {
+			r.Log.Error("audit runner", "err", err)
+		}
+		if worked && err == nil {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(poll):
+		}
+	}
+}

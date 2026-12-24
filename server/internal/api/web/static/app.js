@@ -2,6 +2,19 @@
 (() => {
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
+  // Pages with forms refresh while work is running, but never while somebody is filling something in.
+  const soft = document.querySelector('meta[name=soft-refresh]');
+  if (soft) {
+    let touched = false;
+    document.addEventListener('input', () => { touched = true; });
+    const next = () => setTimeout(() => {
+      const el = document.activeElement;
+      const typing = el && el.matches('input, textarea, select');
+      if (touched || typing || document.hidden) next(); else window.location.replace(window.location.pathname);
+    }, Number(soft.content) * 1000);
+    next();
+  }
+
   // Copy buttons: <button data-copy="#input-id">
   $$('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
     const el = document.querySelector(btn.dataset.copy);

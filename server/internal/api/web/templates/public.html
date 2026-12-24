@@ -1,0 +1,35 @@
+{{define "pubtop"}}{{template "head" .}}<body>
+<div class="pub">
+  <header class="pub-h"><a class="brand" href="/"><span class="logo">{{template "icon" "logo"}}</span>TagProof</a><span class="pub-r">{{template "themetoggle" .}}{{if .Auth}}<a href="/login">Sign in</a>{{end}}</span></header>
+  <main>{{end}}
+{{define "pubbottom"}}</main>
+  <footer class="pub-f">Open source · <a href="https://github.com/ChungKiet/tagproof" rel="noopener"><u>GitHub</u></a> · A technical check, not legal advice.</footer>
+</div>
+</body></html>{{end}}
+
+{{define "public"}}{{template "pubtop" .}}
+  <h1>Is your website's tracking right?</h1>
+  <p class="lede">Type your address. A real browser visits your site, uses the cookie banner and goes through the shop up to the checkout. You get a report in plain words: what is wrong, why it matters and how to fix it.</p>
+  <form class="panel auditbox" method="post" action="/audit">
+    <label class="ab-t" for="audit-url">Website address</label>
+    <div class="ab-row">
+      <input id="audit-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required autofocus value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="audit-err"{{end}}>
+      <button class="btn btn-go" type="submit">Check my site</button>
+    </div>
+    {{with .Error}}<p class="help t-red" id="audit-err" role="alert">{{.}}</p>{{end}}
+    <p class="muted">Free, no account. Usually one to two minutes. No order is placed and no form is sent.</p>
+  </form>
+  <ul class="pub-q">
+    <li><b>Cookie consent</b><span>Do Google, Meta and TikTok wait until the visitor agrees?</span></li>
+    <li><b>Shop events</b><span>Is every step from product to checkout measured, so ads can learn from it?</span></li>
+    <li><b>Data quality</b><span>Are prices and currencies right, and is each event counted once?</span></li>
+    <li><b>Personal data</b><span>Do emails or names leak to advertising tools?</span></li>
+  </ul>
+{{template "pubbottom" .}}{{end}}
+
+{{define "sharedwait"}}{{template "pubtop" .}}
+  <h1>{{host .Audit.URL}}</h1>
+  {{if .Audit.Active}}{{template "auditwait" .}}
+  <p class="muted">Keep this address: it is the only way back to your report.</p>
+  {{else}}<section class="panel verdict-card"><div class="panel-b"><span class="gate-pill gate-error">Could not run</span><p class="vc-say">{{.Audit.Message}}</p>{{if .PublicAudit}}<p style="margin-top:14px"><a class="btn" href="/audit?url={{.Audit.URL}}">Try again</a></p>{{end}}</div></section>{{end}}
+{{template "pubbottom" .}}{{end}}

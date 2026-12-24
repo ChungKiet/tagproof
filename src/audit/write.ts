@@ -23,7 +23,7 @@ export async function writeAudit(report: AuditReport, files: { journeys: string;
   for (const s of report.visits.flatMap((v) => v.steps)) {
     if (s.screenshot) await imageUri(path.join(o.dir, s.screenshot)).then((uri) => screenshots.set(s.screenshot!, uri), () => undefined);
   }
-  const branding: Branding = { name: o.brandName, logo: o.brandLogo ? await imageUri(o.brandLogo) : undefined, screenshots };
+  const branding: Branding = { name: o.brandName, logo: o.brandLogo ? await imageUri(o.brandLogo) : undefined, screenshots, pdf: o.pdf };
   const html = renderAuditHtml(report, branding);
   await put('audit.json', JSON.stringify(report, null, 2));
   await put('audit.html', html);

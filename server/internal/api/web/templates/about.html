@@ -13,6 +13,7 @@
     <section class="panel">
       <div class="panel-h"><h2>What it checks</h2></div>
       <div class="prose">
+        <p><b>Any site, from its address.</b> An <a href="/audits"><u>audit</u></a> visits the site like a shopper, refuses and accepts its cookie banner, and says in plain words what to fix.</p>
         <p><b>Journeys in real browsers.</b> Each project clicks through its journeys on the chosen devices and records every request to GA4, Meta Pixel, TikTok Pixel, Google Ads and the dataLayer.</p>
         <p><b>Against a tracking plan.</b> Events, parameters, types, items, consent rules, duplicates, personal data and agreement between tools are checked at each step.</p>
         <p><b>As a gate.</b> A scan passes or blocks. Each scan is compared with the previous one, so alerts fire on what is new, and on what got fixed.</p>
@@ -23,6 +24,7 @@
       <div class="table-wrap"><table class="t">
         <thead><tr><th>Command</th><th>What it does</th></tr></thead>
         <tbody>
+          <tr><td class="mono">tagproof audit</td><td>Checks a site from its address alone: cookie consent, shop events, data quality, personal data.</td></tr>
           <tr><td class="mono">tagproof run</td><td>One scan of journeys against a plan, with HTML, JSON, Markdown and JUnit reports.</td></tr>
           <tr><td class="mono">tagproof run --gtm</td><td>Replays the GTM container on the recorded timeline and explains why each tag fired or not.</td></tr>
           <tr><td class="mono">tagproof gtm</td><td>Static audit of a GTM container export.</td></tr>
@@ -43,7 +45,7 @@
     <section class="panel">
       <div class="panel-h"><h2>API</h2></div>
       <div class="prose" style="font:12px/20px var(--mono)">
-        <p>GET /api/projects</p><p>POST /api/projects/{id}/scans</p><p>GET /api/scans/{id}?against={id}</p><p>GET /api/projects/{id}/trend</p>
+        <p>POST /api/audits {"url": "…"}</p><p>GET /api/audits/{id}</p><p>GET /api/projects</p><p>POST /api/projects/{id}/scans</p><p>GET /api/scans/{id}?against={id}</p><p>GET /api/projects/{id}/trend</p>
         <p class="faint">Authorization: Bearer &lt;token&gt;</p>
       </div>
     </section>

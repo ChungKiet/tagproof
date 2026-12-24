@@ -5,7 +5,8 @@
 Give it a web address and it checks the site's tracking and cookie consent. Nothing to install on the site, nothing to configure:
 
 ```bash
-npx tagproof audit shop.example.com
+npx github:ChungKiet/tagproof install      # once: the test browser
+npx github:ChungKiet/tagproof audit shop.example.com
 ```
 
 It opens the site as a new visitor, refuses and accepts the cookie banner, puts a product in the cart on a computer and on a phone, opens the checkout, and samples the other pages. You get a report in plain words: what is wrong, why it matters, how to fix it, and the requests that prove it. See [Audit a site from its address](#audit-a-site-from-its-address).
@@ -39,7 +40,7 @@ TagProof turns that manual check into an automated, repeatable test.
 ## Audit a site from its address
 
 ```bash
-npx tagproof audit shop.example.com --pdf --brand-name "Your Agency" --brand-logo logo.png
+npx github:ChungKiet/tagproof audit shop.example.com --pdf --brand-name "Your Agency" --brand-logo logo.png
 ```
 
 | It checks | For example |
@@ -173,7 +174,7 @@ Step actions: `goto`, `click`, `fill`, `select`, `reload`, `wait`. Expectations:
 Most tracking bugs are configuration mistakes you can see without loading the site: a trigger waiting for `Purchase` when the site pushes `purchase`, an old Custom HTML purchase tag still running next to the new one, a Google Ads conversion on All Pages, a Meta Pixel with no consent requirement. `tagproof gtm` reads a container export (GTM → Admin → Export Container) and finds them.
 
 ```bash
-npx tagproof gtm --container gtm-container.json --plan tracking-plan.yaml --out tagproof-report
+npx github:ChungKiet/tagproof gtm --container gtm-container.json --plan tracking-plan.yaml --out tagproof-report
 ```
 
 ![GTM audit](docs/images/gtm-findings.png)
@@ -195,7 +196,7 @@ Tags are understood whatever their implementation: built-in tag types, community
 A scan says *what* is wrong; give it the container too and it says *why*. TagProof records the page's dataLayer and lifecycle during each journey, replays them through the container (GTM's data model merge, trigger conditions, firing options, tag sequences, Consent Mode) and compares what the container should have sent with what actually left the browser.
 
 ```bash
-npx tagproof run --journeys journeys.yaml --plan tracking-plan.yaml --gtm gtm-container.json
+npx github:ChungKiet/tagproof run --journeys journeys.yaml --plan tracking-plan.yaml --gtm gtm-container.json
 ```
 
 ![GTM root cause](docs/images/gtm-root-cause.png)
@@ -212,7 +213,7 @@ Try it on the demo: `npm run demo:gtm-mode` serves the shop with its tracking ru
 Journeys cover the funnel; tracking also breaks on pages nobody tests. `tagproof crawl` visits the site like a first-time visitor: robots.txt and the sitemap, then links, on one origin. Each page gets a fresh browser, so no cookies and no stored consent. Pages are grouped into templates (`/product/123` and `/product/456` are both `/product/:id`) and only a few pages of each template are visited, so a 50,000-page shop is audited in minutes.
 
 ```bash
-npx tagproof crawl --url https://shop.example/ --consent-click "#accept-cookies" --max-pages 200 --per-template 3
+npx github:ChungKiet/tagproof crawl --url https://shop.example/ --consent-click "#accept-cookies" --max-pages 200 --per-template 3
 ```
 
 ![Site crawl audit](docs/images/crawl-audit.png)
@@ -237,7 +238,7 @@ Many shops send each conversion twice: from the pixel in the browser and from th
 `--server-sink` starts a local endpoint that speaks those three APIs. Point the backend's vendor base URL at it (staging, or a server-side GTM container), run the journeys, and every server event is attached to the step that caused it and paired with the browser hits of the same run:
 
 ```bash
-npx tagproof run -j journeys.yaml -p tracking-plan.yaml --server-sink 4199 --server-wait 1500
+npx github:ChungKiet/tagproof run -j journeys.yaml -p tracking-plan.yaml --server-sink 4199 --server-wait 1500
 # then set your backend's vendor base URLs on staging to the sink, e.g. META_GRAPH_URL=http://<runner>:4199  GA4_MP_URL=http://<runner>:4199  TIKTOK_API_URL=http://<runner>:4199
 ```
 
@@ -309,6 +310,10 @@ Open `http://localhost:8080`, sign in with the token (tick *keep me signed in* t
 
 ![Sign in](docs/images/server-login.png)
 
+**Audits in the service.** Type an address on the first page and watch the audit run. The result page lists what to fix in order, and offers three things: a PDF, a **share link** that shows only that report (turn it off any time), and **Check daily**, which makes a project from the audit so the same checks run every morning with history and alerts. Put your own name and logo on the reports under *Audits*.
+
+**A public audit page.** Start the server with `-public-audit` and anyone can type an address at `/audit`, without an account, and gets a private link to the report. Meant for agencies that offer a free check. Each visitor can start 5 audits an hour, 20 can wait at once, private network addresses are always refused, and these reports are deleted after 30 days. Behind a reverse proxy add `-trust-proxy` so the limit counts visitors and not the proxy.
+
 Or create projects from scripts with the API, from the same two YAML files:
 
 ```bash
@@ -337,6 +342,11 @@ What the service does:
 
 | Endpoint | |
 |---|---|
+| `POST /api/audits` `{"url": "shop.example.com"}` | start an audit |
+| `GET /api/audits`, `GET/DELETE /api/audits/{id}` | list; progress, areas and findings of one |
+| `GET /api/audits/{id}/files/{file}` | `audit.html`, `audit.pdf`, `audit.json`, `audit.md`, `journeys.yaml`, `tracking-plan.yaml` |
+| `PUT /api/audits/{id}/share` `{"shared": true}` | turn the share link on or off |
+| `POST /api/audits/{id}/monitor` | make a project that repeats the audit's checks daily |
 | `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}` | manage projects (plan and journeys are validated on save) |
 | `POST /api/projects/{id}/scans` | queue a scan now |
 | `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff |
@@ -346,7 +356,7 @@ What the service does:
 | `PUT /api/projects/{id}/recon/files/{slot}[?filename=…&run=1]` | upload a source file (`orders`, `daily`, `tracked-<tool>`) and optionally queue a run |
 | `POST /api/projects/{id}/recon/runs`, `GET /api/projects/{id}/recon/runs`, `GET /api/recon-runs/{id}` | queue a reconciliation, history, one run with its findings and incidents |
 
-Settings: `-addr` (default `127.0.0.1:8080`), `-data`, `-cli`, `-workers`, `-scan-timeout`, `-public-url` (for links in alerts), `-recon-allow-private` (let reconciliation fetch source URLs on private addresses), and `TAGPROOF_API_TOKEN` (Bearer for the API, the sign-in token for the UI). The server refuses to listen on a non-local address without a token. Storage is a single SQLite file.
+Settings: `-addr` (default `127.0.0.1:8080`), `-data`, `-cli`, `-workers`, `-scan-timeout`, `-public-url` (for links in alerts), `-recon-allow-private` (let reconciliation fetch source URLs on private addresses), `-audit-workers`, `-audit-allow-private` (signed-in users may audit localhost and private networks), `-public-audit`, `-trust-proxy`, and `TAGPROOF_API_TOKEN` (Bearer for the API, the sign-in token for the UI). The server refuses to listen on a non-local address without a token. Storage is a single SQLite file.
 
 ## How much data does tracking lose? Reconciliation
 
@@ -406,6 +416,7 @@ src/rules/     journey, schema, privacy/consent and consistency checks
 src/report/    HTML, Markdown and JUnit output
 src/gtm/       GTM container model, tag classifier, static analysis, data model + trigger simulator, root cause
 src/server/    sink for server-side events (Meta CAPI, GA4 MP, TikTok Events API)
+src/audit/     zero-setup audit: consent banner and shop discovery, findings in plain words, report, monitoring files
 src/crawl/     site crawl: sitemap + link discovery, template sampling, tag library detection, site-wide checks
 server/        Go: tagproof-server (API, queue, workers, scheduler, diff, alerts, web UI, SQLite)
                and tagproof-recon (orders vs tracking reconciliation, anomaly detection, demo data)

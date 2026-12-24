@@ -12,18 +12,18 @@
 </header>
 
 <div class="content">
+{{template "auditbox" .}}
 {{if not .Rows}}
   <section class="panel">
     <div class="empty">
-      <div class="eyebrow">Getting started</div>
-      <h3 style="margin-top:8px;font-size:20px">Set up your first tracking gate</h3>
-      <p>A project is one site, a few user journeys and the tracking plan they must satisfy. Add one per environment.</p>
+      <h3 style="font-size:20px">Or describe your own checks</h3>
+      <p>An audit can be turned into a daily check with one click. Set up a project by hand when you want exact journeys and a tracking plan of your own.</p>
       <ol class="steps-n">
         <li><div><b>Describe the journeys</b><span>The paths to click through: open a product, add to cart, pay, reject cookies.</span></div></li>
         <li><div><b>Write the tracking plan</b><span>What GA4, Meta, TikTok and Google Ads must receive at each step, and in what shape.</span></div></li>
         <li><div><b>Choose when to check</b><span>On a schedule, and after each deploy through the deploy hook. Alerts go to Slack.</span></div></li>
       </ol>
-      <a class="btn btn-ink" href="/projects/new">Create your first project</a>
+      <a class="btn" href="/projects/new">Set up a project by hand</a>
     </div>
   </section>
 {{else}}

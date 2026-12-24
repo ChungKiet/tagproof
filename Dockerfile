@@ -13,7 +13,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/tagproof-server ./
 FROM mcr.microsoft.com/playwright:v1.66.1-noble
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
-RUN npm ci --no-audit --no-fund
+# --ignore-scripts: "prepare" builds from src, which is copied next.
+RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 COPY --from=server /out/tagproof-server /usr/local/bin/tagproof-server
@@ -21,5 +22,6 @@ RUN mkdir -p /data && chown pwuser /data
 ENV TAGPROOF_ADDR=0.0.0.0:8080 TAGPROOF_DATA=/data TAGPROOF_CLI=/app/dist/cli.js
 VOLUME /data
 EXPOSE 8080
+# TAGPROOF_PUBLIC_AUDIT=1 opens /audit to everybody; TAGPROOF_TRUST_PROXY=1 behind a reverse proxy.
 USER pwuser
 CMD ["tagproof-server"]

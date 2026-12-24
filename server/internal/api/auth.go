@@ -76,6 +76,9 @@ func (s *Server) ui(h http.Handler) http.Handler {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			next := r.URL.RequestURI()
 			target := "/login"
+			if next == "/" && s.PublicAudit {
+				target = "/audit"
+			}
 			if next != "/" {
 				target += "?next=" + url.QueryEscape(next)
 			}
@@ -168,6 +171,7 @@ func (s *Server) uiLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	d := s.page(r, "Sign in", "")
+	d["PublicAudit"] = s.PublicAudit
 	d["Next"], d["Error"], d["Host"] = safeNext(r.FormValue("next")), msg, host(s.PublicURL)
 	if sample := buildDeadband(sampleScans(), 20, 680); sample != nil {
 		sample.Link = false

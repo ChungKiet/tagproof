@@ -36,6 +36,7 @@
       </div>
       <label class="check"><input type="checkbox" name="keep" value="1">Keep me signed in on this device for 30 days</label>
       <button class="btn btn-ink btn-block" type="submit">Sign in →</button>
+      {{if .PublicAudit}}<p class="note"><a href="/audit"><u>Audit a site without signing in</u></a></p>{{end}}
       <p class="note">The API and CI use the same token as a Bearer header. Deploy hooks have their own secret per project.</p>
     </form>
   </section>

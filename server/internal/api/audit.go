@@ -1,0 +1,753 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"tagproof/server/internal/auditsvc"
+	"tagproof/server/internal/scanner"
+	"tagproof/server/internal/store"
+)
+
+// Audits: type an address, get a report. Asked for by the owner (UI, API), or by any visitor at
+// /audit when the server runs with -public-audit. A visitor's result has a random link of its own.
+
+const (
+	auditDaily       = "0 6 * * *"
+	publicPerHour    = 5  // audits per visitor and hour
+	publicMaxWaiting = 20 // public audits in the queue
+	maxLogo          = 1 << 20
+	auditReportCSP   = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+
+var reScheme = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://`)
+
+// siteURL accepts what people type ("shop.com") and returns the address to audit.
+// The CLI checks again, after resolving the name; this gives the answer before anything is queued.
+func siteURL(raw string, allowPrivate bool) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", errors.New("Type the address of a site, for example shop.example.com.")
+	}
+	bad := fmt.Errorf("%q is not a web address.", clip(raw, 80))
+	if len(raw) > 2000 || !utf8.ValidString(raw) || strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) {
+		return "", bad
+	}
+	if !reScheme.MatchString(raw) {
+		raw = "https://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return "", bad
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", errors.New("Only http and https addresses can be audited.")
+	}
+	if u.User != nil {
+		return "", errors.New("Leave the user name and password out of the address.")
+	}
+	h := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	ip, ipErr := netip.ParseAddr(h)
+	private := h == "localhost" || strings.HasSuffix(h, ".localhost") || (ipErr == nil && !publicIP(ip))
+	if private && !allowPrivate {
+		return "", errors.New("This address is on a private network. Only sites on the public internet can be audited here.")
+	}
+	if !private && ipErr != nil && !strings.Contains(h, ".") {
+		return "", bad
+	}
+	u.Host = strings.ToLower(u.Host)
+	u.Fragment, u.RawFragment = "", ""
+	return u.String(), nil
+}
+
+func publicIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsGlobalUnicast() && !ip.IsPrivate()
+}
+
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}
+
+// ---------- one audit ----------
+
+type auditView struct {
+	*store.Audit
+	PageURL   string                 `json:"page_url"`
+	ShareURL  string                 `json:"share_url,omitempty"`
+	Files     []string               `json:"files,omitempty"`
+	Platform  string                 `json:"platform,omitempty"`
+	Findings  []scanner.AuditFinding `json:"findings,omitempty"`
+	Limits    []string               `json:"limits,omitempty"`
+	report    *scanner.AuditReport
+	CanFollow bool `json:"can_monitor"`
+}
+
+var auditFiles = []string{"audit.html", "audit.pdf", "audit.json", "audit.md", "journeys.yaml", "tracking-plan.yaml", "audit.log"}
+
+func (s *Server) auditView(a *store.Audit) auditView {
+	v := auditView{Audit: a, PageURL: fmt.Sprintf("%s/audits/%d", s.PublicURL, a.ID), ShareURL: s.shareURL(a)}
+	if a.ReportDir == "" {
+		return v
+	}
+	for _, f := range auditFiles {
+		if _, err := os.Stat(filepath.Join(a.ReportDir, f)); err == nil {
+			v.Files = append(v.Files, f)
+		}
+	}
+	if !a.Done() {
+		return v
+	}
+	if rep, err := scanner.LoadAudit(filepath.Join(a.ReportDir, "audit.json")); err == nil {
+		v.report, v.Findings, v.Limits = rep, rep.Findings, rep.Limits
+		if rep.Platform != nil {
+			v.Platform = *rep.Platform
+		}
+	} else {
+		s.Log.Warn("audit report not readable", "audit", a.ID, "err", err)
+	}
+	v.CanFollow = slices.Contains(v.Files, "journeys.yaml") && slices.Contains(v.Files, "tracking-plan.yaml")
+	return v
+}
+
+func (s *Server) shareURL(a *store.Audit) string {
+	if a.ShareToken == "" {
+		return ""
+	}
+	return s.PublicURL + "/r/" + a.ShareToken + "/"
+}
+
+// monitor turns a finished audit into a project that repeats its checks every day.
+func (s *Server) monitor(ctx context.Context, a *store.Audit) (*store.Project, int, error) {
+	if a.ProjectID != 0 {
+		p, err := s.Store.GetProject(ctx, a.ProjectID)
+		return p, 200, err
+	}
+	if !a.Done() {
+		return nil, 409, errors.New("the audit has not finished")
+	}
+	var text [2]string
+	for i, f := range []string{"journeys.yaml", "tracking-plan.yaml"} {
+		b, err := os.ReadFile(filepath.Join(a.ReportDir, f))
+		if err != nil {
+			return nil, 409, errors.New("this audit found nothing that can be checked again: no tracking tool was seen on the site")
+		}
+		text[i] = string(b)
+	}
+	name := strings.TrimPrefix(host(a.URL), "www.")
+	in := projectInput{Name: clip(name, 100), Journeys: text[0], Plan: text[1], Schedule: auditDaily}
+	p := &store.Project{}
+	if code, err := s.apply(ctx, in, p); err != nil {
+		return nil, code, err
+	}
+	err := s.Store.CreateProject(ctx, p)
+	if isUniqueErr(err) {
+		p.Name = fmt.Sprintf("%s (audit %d)", p.Name, a.ID)
+		err = s.Store.CreateProject(ctx, p)
+	}
+	if err != nil {
+		return nil, 500, err
+	}
+	if err := s.Store.LinkAudit(ctx, a.ID, p.ID); err != nil {
+		return nil, 500, err
+	}
+	return p, 201, nil
+}
+
+func (s *Server) deleteAudit(ctx context.Context, id int64) error {
+	dir, err := s.Store.DeleteAudit(ctx, id)
+	if err != nil {
+		return err
+	}
+	if dir != "" {
+		return os.RemoveAll(dir)
+	}
+	return nil
+}
+
+func (s *Server) auditFile(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	name := r.PathValue("file")
+	if !ok || !slices.Contains(auditFiles, name) {
+		http.NotFound(w, r)
+		return
+	}
+	a, err := s.Store.GetAudit(r.Context(), id)
+	if err != nil || a.ReportDir == "" {
+		http.NotFound(w, r)
+		return
+	}
+	serveAuditFile(w, r, a, name)
+}
+
+func serveAuditFile(w http.ResponseWriter, r *http.Request, a *store.Audit, name string) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Security-Policy", auditReportCSP)
+	switch filepath.Ext(name) {
+	case ".yaml", ".md", ".log":
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	case ".pdf":
+		// The viewer built into browsers needs its own scripts and styles.
+		w.Header().Del("Content-Security-Policy")
+		w.Header().Set("Content-Disposition", `attachment; filename="tracking-audit-`+fileSafe(host(a.URL))+`.pdf"`)
+	}
+	http.ServeFileFS(w, r, os.DirFS(a.ReportDir), name)
+}
+
+func fileSafe(s string) string {
+	return strings.Trim(regexp.MustCompile(`[^A-Za-z0-9.-]+`).ReplaceAllString(s, "-"), "-.")
+}
+
+// ---------- API ----------
+
+func (s *Server) auditFor(w http.ResponseWriter, r *http.Request) *store.Audit {
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, 404, "not found")
+		return nil
+	}
+	a, err := s.Store.GetAudit(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return nil
+	}
+	return a
+}
+
+func (s *Server) apiListAudits(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	as, err := s.Store.ListAudits(r.Context(), limit)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, 200, as)
+}
+
+func (s *Server) apiStartAudit(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		URL string `json:"url"`
+	}
+	if err := decode(r, &in); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	u, err := siteURL(in.URL, s.AuditAllowPrivate)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	a, created, err := s.Store.EnqueueAudit(r.Context(), u)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	code := http.StatusAccepted
+	if !created {
+		code = http.StatusOK
+	}
+	writeJSON(w, code, s.auditView(a))
+}
+
+func (s *Server) apiGetAudit(w http.ResponseWriter, r *http.Request) {
+	if a := s.auditFor(w, r); a != nil {
+		writeJSON(w, 200, s.auditView(a))
+	}
+}
+
+func (s *Server) apiDeleteAudit(w http.ResponseWriter, r *http.Request) {
+	a := s.auditFor(w, r)
+	if a == nil {
+		return
+	}
+	if err := s.deleteAudit(r.Context(), a.ID); errors.Is(err, store.ErrNotFound) {
+		writeErr(w, 409, "the audit is running; wait until it finishes")
+		return
+	} else if err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) apiShareAudit(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Shared bool `json:"shared"`
+	}
+	if err := decode(r, &in); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	a := s.auditFor(w, r)
+	if a == nil {
+		return
+	}
+	if err := s.share(r.Context(), a, in.Shared); err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, 200, s.auditView(a))
+}
+
+// share turns the link on or off. A link that is on already keeps working when asked for again.
+func (s *Server) share(ctx context.Context, a *store.Audit, on bool) error {
+	if on == (a.ShareToken != "") {
+		return nil
+	}
+	token, err := s.Store.ShareAudit(ctx, a.ID, on)
+	a.ShareToken = token
+	return err
+}
+
+func (s *Server) apiMonitorAudit(w http.ResponseWriter, r *http.Request) {
+	a := s.auditFor(w, r)
+	if a == nil {
+		return
+	}
+	p, code, err := s.monitor(r.Context(), a)
+	if err != nil {
+		if code == 500 {
+			s.fail(w, err)
+			return
+		}
+		writeErr(w, code, err.Error())
+		return
+	}
+	writeJSON(w, code, s.view(r.Context(), *p, true))
+}
+
+// ---------- UI ----------
+
+var auditAreas = map[string]string{"consent": "Cookie consent", "shop": "Shop events", "pages": "Every page", "quality": "Data quality", "privacy": "Personal data"}
+
+type auditGate struct{ Class, Label string }
+
+func gateOfAudit(a store.Audit) auditGate {
+	switch {
+	case a.Status == store.AuditQueued:
+		return auditGate{"running", "Waiting"}
+	case a.Status == store.AuditRunning:
+		return auditGate{"running", fmt.Sprintf("Checking %d%%", a.Progress)}
+	case a.Status == store.AuditError:
+		return auditGate{"error", "Could not run"}
+	case a.Errors > 0:
+		return auditGate{"blocked", fmt.Sprintf("%d to fix", a.Errors)}
+	case a.Warnings > 0:
+		return auditGate{"error", fmt.Sprintf("%d to improve", a.Warnings)}
+	}
+	return auditGate{"passing", "No problem found"}
+}
+
+type auditAreaRow struct{ Name, Class, Label, Note string }
+
+func auditAreaRows(as []store.AuditArea) []auditAreaRow {
+	var out []auditAreaRow
+	for _, a := range as {
+		row := auditAreaRow{Name: cmpOr(auditAreas[a.Area], a.Area), Note: a.Note}
+		switch a.Status {
+		case "pass":
+			row.Class, row.Label = "ok", "OK"
+		case "warning":
+			row.Class, row.Label = "warn", "Improve"
+		case "fail":
+			row.Class, row.Label = "bad", "Fix"
+		default:
+			row.Class, row.Label = "none", "Not checked"
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+func (s *Server) auditsPage(w http.ResponseWriter, r *http.Request, code int, typed string, formErr error) {
+	as, err := s.Store.ListAudits(r.Context(), 100)
+	if err != nil {
+		http.Error(w, "internal error", 500)
+		return
+	}
+	d := s.page(r, "Audits", "audits")
+	d["Audits"], d["URL"], d["Error"] = as, typed, formErr
+	for _, a := range as {
+		if a.Active() {
+			d["SoftRefresh"] = 5
+			break
+		}
+	}
+	name, err1 := s.Store.Setting(r.Context(), auditsvc.BrandName)
+	logo, err2 := s.Store.Setting(r.Context(), auditsvc.BrandLogo)
+	if err := errors.Join(err1, err2); err != nil {
+		http.Error(w, "internal error", 500)
+		return
+	}
+	d["BrandName"], d["BrandLogo"], d["PublicAudit"], d["PublicURL"] = name, logo, s.PublicAudit, s.PublicURL
+	w.WriteHeader(code)
+	s.render(w, "audits", d)
+}
+
+// uiAudits also takes ?url= from the browser extension: the address is filled in, never started by a link.
+func (s *Server) uiAudits(w http.ResponseWriter, r *http.Request) {
+	s.auditsPage(w, r, 200, clip(r.URL.Query().Get("url"), 2000), nil)
+}
+
+func (s *Server) uiStartAudit(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	raw := r.PostFormValue("url")
+	u, err := siteURL(raw, s.AuditAllowPrivate)
+	if err != nil {
+		s.auditsPage(w, r, 400, raw, err)
+		return
+	}
+	a, _, err := s.Store.EnqueueAudit(r.Context(), u)
+	if err != nil {
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/audits/%d", a.ID), http.StatusSeeOther)
+}
+
+func (s *Server) uiAudit(w http.ResponseWriter, r *http.Request) { s.auditPage(w, r, 200, nil) }
+
+func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, actErr error) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	a, err := s.Store.GetAudit(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	v := s.auditView(a)
+	d := s.page(r, "Audit of "+host(a.URL), "audits")
+	d["Audit"], d["Gate"], d["Areas"], d["Error"] = v, gateOfAudit(*a), auditAreaRows(a.Areas), actErr
+	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
+	d["HasLog"] = slices.Contains(v.Files, "audit.log")
+	d["Report"] = v.report
+	if a.Active() {
+		d["Refresh"] = 3
+		if a.Status == store.AuditQueued {
+			d["Ahead"], _ = s.Store.AuditsAhead(r.Context(), a)
+		}
+	}
+	if a.ProjectID != 0 {
+		if p, err := s.Store.GetProject(r.Context(), a.ProjectID); err == nil {
+			d["Project"] = p
+		}
+	}
+	w.WriteHeader(code)
+	s.render(w, "audit", d)
+}
+
+// auditPost checks a form post about one audit.
+func (s *Server) auditPost(w http.ResponseWriter, r *http.Request) *store.Audit {
+	id, ok := pathID(r)
+	if !ok || !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil
+	}
+	a, err := s.Store.GetAudit(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return nil
+	}
+	return a
+}
+
+func (s *Server) uiShareAudit(w http.ResponseWriter, r *http.Request) {
+	a := s.auditPost(w, r)
+	if a == nil {
+		return
+	}
+	on := r.PostFormValue("on") == "1"
+	if err := s.share(r.Context(), a, on); err != nil {
+		http.Error(w, "internal error", 500)
+		return
+	}
+	done := "unshared"
+	if on {
+		done = "shared"
+	}
+	http.Redirect(w, r, fmt.Sprintf("/audits/%d?done=%s", a.ID, done), http.StatusSeeOther)
+}
+
+func (s *Server) uiMonitorAudit(w http.ResponseWriter, r *http.Request) {
+	a := s.auditPost(w, r)
+	if a == nil {
+		return
+	}
+	p, code, err := s.monitor(r.Context(), a)
+	if err != nil {
+		if code == 500 {
+			s.Log.Error("audit to project", "audit", a.ID, "err", err)
+			err = errors.New("The project could not be created. Details are in the server log.")
+		}
+		s.auditPage(w, r, code, err)
+		return
+	}
+	if code == 201 {
+		if _, _, err := s.Store.Enqueue(r.Context(), p.ID, "manual", ""); err != nil {
+			s.Log.Error("first scan of an audited site", "project", p.ID, "err", err)
+		}
+	}
+	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=created", p.ID), http.StatusSeeOther)
+}
+
+func (s *Server) uiDeleteAudit(w http.ResponseWriter, r *http.Request) {
+	a := s.auditPost(w, r)
+	if a == nil {
+		return
+	}
+	if err := s.deleteAudit(r.Context(), a.ID); errors.Is(err, store.ErrNotFound) {
+		s.auditPage(w, r, 409, errors.New("The audit is running. Wait until it finishes to delete it."))
+		return
+	} else if err != nil {
+		s.Log.Error("delete audit", "audit", a.ID, "err", err)
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, "/audits?done=audit-deleted", http.StatusSeeOther)
+}
+
+// ---------- branding ----------
+
+// logoExt recognises an image by its content. SVG is left out: it can carry scripts.
+func logoExt(b []byte) string {
+	return map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}[http.DetectContentType(b)]
+}
+
+func (s *Server) uiSaveBranding(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxLogo+64<<10)
+	if err := r.ParseMultipartForm(maxLogo + 64<<10); err != nil {
+		s.auditsPage(w, r, 400, "", errors.New("The logo must be smaller than 1 MB."))
+		return
+	}
+	name := strings.TrimSpace(r.PostFormValue("brand_name"))
+	if len(name) > 200 || utf8.RuneCountInString(name) > 80 || !utf8.ValidString(name) {
+		s.auditsPage(w, r, 400, "", errors.New("The name can have 80 characters at most."))
+		return
+	}
+	err := func() error {
+		file, _, err := r.FormFile("brand_logo")
+		if errors.Is(err, http.ErrMissingFile) {
+			if r.PostFormValue("remove_logo") != "" {
+				return s.Store.SetSetting(r.Context(), auditsvc.BrandLogo, "")
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		b, err := io.ReadAll(io.LimitReader(file, maxLogo+1))
+		if err != nil {
+			return err
+		}
+		ext := logoExt(b)
+		if ext == "" || len(b) > maxLogo {
+			return errBadLogo
+		}
+		dir := auditsvc.BrandDir(s.DataDir)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "logo"+ext), b, 0o644); err != nil {
+			return err
+		}
+		return s.Store.SetSetting(r.Context(), auditsvc.BrandLogo, "logo"+ext)
+	}()
+	if errors.Is(err, errBadLogo) {
+		s.auditsPage(w, r, 400, "", err)
+		return
+	}
+	if err == nil {
+		err = s.Store.SetSetting(r.Context(), auditsvc.BrandName, name)
+	}
+	if err != nil {
+		s.Log.Error("branding", "err", err)
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, "/audits?done=branding", http.StatusSeeOther)
+}
+
+var errBadLogo = errors.New("The logo must be a PNG, JPEG or WebP image smaller than 1 MB.")
+
+func (s *Server) uiBrandLogo(w http.ResponseWriter, r *http.Request) {
+	name, err := s.Store.Setting(r.Context(), auditsvc.BrandLogo)
+	if err != nil || name == "" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeFileFS(w, r, os.DirFS(auditsvc.BrandDir(s.DataDir)), name)
+}
+
+// ---------- public audits and shared reports ----------
+
+// visitRate allows each visitor a number of audits per hour.
+type visitRate struct {
+	mu sync.Mutex
+	m  map[string][]time.Time
+}
+
+func (v *visitRate) allow(key string, now time.Time, max int) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.m == nil {
+		v.m = map[string][]time.Time{}
+	}
+	for k, ts := range v.m {
+		if ts = slices.DeleteFunc(ts, func(t time.Time) bool { return now.Sub(t) >= time.Hour }); len(ts) == 0 {
+			delete(v.m, k)
+		} else {
+			v.m[k] = ts
+		}
+	}
+	if len(v.m[key]) >= max {
+		return false
+	}
+	v.m[key] = append(v.m[key], now)
+	return true
+}
+
+// visitor identifies who asks: the IPv4 address, or the /64 network one IPv6 customer gets.
+func (s *Server) visitor(r *http.Request) string {
+	ip := clientIP(r)
+	if s.TrustProxy {
+		// The last entry was added by our own proxy; earlier ones can be made up by the visitor.
+		if vs := r.Header.Values("X-Forwarded-For"); len(vs) > 0 {
+			parts := strings.Split(vs[len(vs)-1], ",")
+			if last := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(last) != nil {
+				ip = last
+			}
+		}
+	}
+	if a, err := netip.ParseAddr(ip); err == nil {
+		if a = a.Unmap(); a.Is6() {
+			if p, err := a.WithZone("").Prefix(64); err == nil {
+				return p.String()
+			}
+		}
+		return a.String()
+	}
+	return ip
+}
+
+func (s *Server) renderPublicAudit(w http.ResponseWriter, r *http.Request, code int, typed string, err error) {
+	d := s.page(r, "Free tracking and cookie consent audit", "")
+	d["URL"], d["Error"] = typed, err
+	w.WriteHeader(code)
+	s.render(w, "public", d)
+}
+
+func (s *Server) publicAuditForm(w http.ResponseWriter, r *http.Request) {
+	if !s.PublicAudit {
+		http.Redirect(w, r, "/audits", http.StatusSeeOther)
+		return
+	}
+	s.renderPublicAudit(w, r, 200, clip(r.URL.Query().Get("url"), 2000), nil)
+}
+
+func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
+	if !s.PublicAudit {
+		http.NotFound(w, r)
+		return
+	}
+	if !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	raw := r.PostFormValue("url")
+	u, err := siteURL(raw, false)
+	if err != nil {
+		s.renderPublicAudit(w, r, 400, raw, err)
+		return
+	}
+	if !s.visitors.allow(s.visitor(r), time.Now(), publicPerHour) {
+		s.renderPublicAudit(w, r, 429, raw, fmt.Errorf("You have started %d audits in the last hour. Please try again later.", publicPerHour))
+		return
+	}
+	a, err := s.Store.EnqueuePublicAudit(r.Context(), u, publicMaxWaiting)
+	if errors.Is(err, store.ErrQueueFull) {
+		s.renderPublicAudit(w, r, 503, raw, errors.New("Many audits are waiting right now. Please try again in a few minutes."))
+		return
+	}
+	if err != nil {
+		s.Log.Error("public audit", "err", err)
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, "/r/"+a.ShareToken+"/", http.StatusSeeOther)
+}
+
+func (s *Server) sharedFor(w http.ResponseWriter, r *http.Request) *store.Audit {
+	w.Header().Set("X-Robots-Tag", "noindex")
+	a, err := s.Store.AuditByShareToken(r.Context(), r.PathValue("token"))
+	if err != nil {
+		http.NotFound(w, r)
+		return nil
+	}
+	return a
+}
+
+// sharedAudit is the page behind a share link: progress first, then the report itself.
+func (s *Server) sharedAudit(w http.ResponseWriter, r *http.Request) {
+	a := s.sharedFor(w, r)
+	if a == nil {
+		return
+	}
+	if a.Done() {
+		serveAuditFile(w, r, a, "audit.html")
+		return
+	}
+	d := s.page(r, "Audit of "+host(a.URL), "")
+	d["Audit"], d["PublicAudit"] = a, s.PublicAudit
+	if a.Active() {
+		d["Refresh"] = 3
+		if a.Status == store.AuditQueued {
+			d["Ahead"], _ = s.Store.AuditsAhead(r.Context(), a)
+		}
+	}
+	s.render(w, "sharedwait", d)
+}
+
+func (s *Server) sharedAuditPDF(w http.ResponseWriter, r *http.Request) {
+	a := s.sharedFor(w, r)
+	if a == nil {
+		return
+	}
+	if !a.Done() {
+		http.NotFound(w, r)
+		return
+	}
+	serveAuditFile(w, r, a, "audit.pdf")
+}

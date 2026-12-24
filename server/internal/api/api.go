@@ -34,7 +34,15 @@ type Server struct {
 	Ingest    *ingest.Hub // server-side events from the sites' backends; nil turns /ingest off
 	DataDir   string      // uploaded reconciliation files live under it
 
-	attempts limiter // failed UI sign-ins per client address
+	// PublicAudit lets anyone with the address of this server audit a site at /audit, without signing in.
+	PublicAudit bool
+	// AuditAllowPrivate accepts localhost and private addresses in audits asked for by the owner.
+	AuditAllowPrivate bool
+	// TrustProxy reads the visitor's address from the last X-Forwarded-For entry (set by your reverse proxy).
+	TrustProxy bool
+
+	attempts limiter   // failed UI sign-ins per client address
+	visitors visitRate // public audits per client address
 }
 
 func (s *Server) Handler() http.Handler {
@@ -57,6 +65,13 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/projects/{id}/recon/runs", s.apiStartRecon)
 	api.HandleFunc("GET /api/projects/{id}/recon/runs", s.apiListRecon)
 	api.HandleFunc("GET /api/recon-runs/{id}", s.apiReconRun)
+	api.HandleFunc("GET /api/audits", s.apiListAudits)
+	api.HandleFunc("POST /api/audits", s.apiStartAudit)
+	api.HandleFunc("GET /api/audits/{id}", s.apiGetAudit)
+	api.HandleFunc("DELETE /api/audits/{id}", s.apiDeleteAudit)
+	api.HandleFunc("PUT /api/audits/{id}/share", s.apiShareAudit)
+	api.HandleFunc("POST /api/audits/{id}/monitor", s.apiMonitorAudit)
+	api.HandleFunc("GET /api/audits/{id}/files/{file}", s.auditFile)
 	mux.Handle("/api/", s.bearer(api))
 
 	// Deploy webhook: authenticated by the project's own secret token, so CI never needs the admin token.
@@ -66,6 +81,13 @@ func (s *Server) Handler() http.Handler {
 
 	// Public parts of the UI: assets and the sign-in page.
 	mux.HandleFunc("GET /static/", s.staticFile)
+	mux.HandleFunc("GET /audit", s.publicAuditForm)
+	mux.HandleFunc("POST /audit", s.publicAuditStart)
+	mux.HandleFunc("GET /r/{token}/{$}", s.sharedAudit)
+	mux.HandleFunc("GET /r/{token}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/r/"+url.PathEscape(r.PathValue("token"))+"/", http.StatusSeeOther)
+	})
+	mux.HandleFunc("GET /r/{token}/audit.pdf", s.sharedAuditPDF)
 	mux.HandleFunc("GET /login", s.uiLogin)
 	mux.HandleFunc("POST /login", s.uiLoginPost)
 	mux.HandleFunc("POST /logout", s.uiLogout)
@@ -74,6 +96,15 @@ func (s *Server) Handler() http.Handler {
 	ui := http.NewServeMux()
 	ui.HandleFunc("GET /{$}", s.uiProjects)
 	ui.HandleFunc("GET /about", s.uiAbout)
+	ui.HandleFunc("GET /audits", s.uiAudits)
+	ui.HandleFunc("POST /audits", s.uiStartAudit)
+	ui.HandleFunc("POST /audits/branding", s.uiSaveBranding)
+	ui.HandleFunc("GET /audits/{id}", s.uiAudit)
+	ui.HandleFunc("GET /audits/{id}/files/{file}", s.auditFile)
+	ui.HandleFunc("POST /audits/{id}/share", s.uiShareAudit)
+	ui.HandleFunc("POST /audits/{id}/monitor", s.uiMonitorAudit)
+	ui.HandleFunc("POST /audits/{id}/delete", s.uiDeleteAudit)
+	ui.HandleFunc("GET /brand/logo", s.uiBrandLogo)
 	ui.HandleFunc("GET /projects/new", s.uiNewProject)
 	ui.HandleFunc("POST /projects/new", s.uiCreateProject)
 	ui.HandleFunc("GET /projects/{id}", s.uiProject)
