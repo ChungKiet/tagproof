@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "TagProof: check tracking live",
+  "short_name": "TagProof",
+  "version": "0.1.0",
+  "description": "See what a page sends to GA4, Meta Pixel, TikTok Pixel and Google Ads while you use it, and what looks wrong.",
+  "homepage_url": "https://github.com/ChungKiet/tagproof",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Check the tracking of this page" },
+  "background": { "service_worker": "js/extension/background.js", "type": "module" },
+  "permissions": ["activeTab", "sidePanel", "storage", "webRequest"],
+  "host_permissions": [
+    "https://*.google-analytics.com/*",
+    "https://*.analytics.google.com/*",
+    "https://*.googleadservices.com/*",
+    "https://*.doubleclick.net/*",
+    "https://www.google.com/pagead/*",
+    "https://*.facebook.com/tr*",
+    "https://*.tiktok.com/api/*"
+  ],
+  "optional_host_permissions": ["https://*/*", "http://*/*"]
+}

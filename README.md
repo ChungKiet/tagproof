@@ -23,13 +23,15 @@ TagProof runs real user journeys in real browsers (Chrome, Safari/WebKit, mobile
 Each scan writes an HTML report for people, JSON for tools, Markdown for pull requests and JUnit XML for CI. Use it these ways:
 
 - **Audit** (`tagproof audit <url>`): a full check from the address alone, with a report you can hand to a client.
+- **Chrome extension** ([`extension/`](extension/README.md)): see what the page you are on sends, and what looks wrong, while you click through it.
+- **WordPress / WooCommerce plugin** ([`wordpress/`](wordpress/tagproof/readme.txt)): check the shop from the admin area, every day and after each plugin or theme update.
 - **CLI**: one scan on your machine or a staging site.
 - **GTM audit** (`tagproof gtm`): static analysis of a Google Tag Manager container export, before anything reaches the site.
 - **GitHub Action**: fail a pull request when a change breaks tracking, with the findings as a PR comment.
 - **Service** (`tagproof-server`, Go): scheduled and deploy-triggered scans, history, "what changed since the last scan", Slack/webhook alerts and a small web UI.
 - **Reconciliation** (`tagproof-recon`, Go): join real orders with what GA4 and Meta recorded, and measure how much data tracking loses, where, and since when.
 
-![Report summary](docs/images/report-summary.png)
+![Audit result](docs/images/server-audit.png)
 
 ## Why
 
@@ -112,6 +114,20 @@ node dist/cli.js run --journeys journeys.yaml --plan tracking-plan.yaml --out re
 | `--passthrough` | Let hits reach Google/Meta. By default they are answered locally, so test traffic never pollutes your real data. |
 
 `node dist/cli.js validate --plan tracking-plan.yaml --journeys journeys.yaml` checks both files without opening a browser.
+
+## Chrome extension
+
+```bash
+npm ci && npm run build:extension     # then: chrome://extensions, Developer mode, Load unpacked, build/extension
+```
+
+<img src="docs/images/extension.png" width="300" alt="The side panel lists events as they are sent and what is wrong with them">
+
+It asks for access to one site at a time, keeps everything in the browser's memory and sends nothing anywhere. It uses the same decoders as the scanner. [More](extension/README.md)
+
+## WordPress and WooCommerce
+
+Zip the folder `wordpress/tagproof`, upload it under *Plugins*, then open *Tools → TagProof* and enter the address and token of your TagProof server. *Check my shop* runs the audit and lists what to fix. *Check every day and after changes* repeats it daily, and five minutes after a plugin, theme or WordPress update. The plugin adds nothing to the pages your visitors see and sends no customer data.
 
 ## The two files
 
@@ -420,6 +436,8 @@ src/audit/     zero-setup audit: consent banner and shop discovery, findings in 
 src/crawl/     site crawl: sitemap + link discovery, template sampling, tag library detection, site-wide checks
 server/        Go: tagproof-server (API, queue, workers, scheduler, diff, alerts, web UI, SQLite)
                and tagproof-recon (orders vs tracking reconciliation, anomaly detection, demo data)
+extension/     Chrome extension (its code: src/extension/, built by scripts/build-extension.mjs)
+wordpress/     WordPress / WooCommerce plugin (scripts/test-wordpress.mjs runs it in a real WordPress)
 action.yml     GitHub Action
 demo-shop/     offline demo store with eleven switchable tracking bugs, and a GTM mode (minigtm.js runs a container)
 examples/      tracking plan, journeys and GTM containers (broken / fixed) for the demo store
@@ -430,7 +448,7 @@ docs/          design notes and roadmap
 
 ## Roadmap
 
-See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, browser vs server (CAPI / Measurement Protocol / Events API) deduplication in the CLI and the service, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Done too: reconciliation and incidents inside the service (uploads or URL sources, schedules, alerts on new problems). Next: the GA4 Data API and shop APIs as native sources, coverage per segment over time, and more vendors (LinkedIn Insight, Pinterest, Snap).
+See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, browser vs server (CAPI / Measurement Protocol / Events API) deduplication in the CLI and the service, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Done too: reconciliation and incidents inside the service (uploads or URL sources, schedules, alerts on new problems), audit from an address in the CLI and the service with an optional public page, Chrome extension, WordPress plugin. Next: a Shopify app, the GA4 Data API and shop APIs as native sources, coverage per segment over time, and more vendors (LinkedIn Insight, Pinterest, Snap).
 
 ## License
 

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TagProof</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="js/extension/panel.js" type="module"></script>
+</head>
+<body>
+  <main>
+    <section id="none" hidden>
+      <h1>Open a website first</h1>
+      <p>This page is not a website. Go to the site you want to check and click the TagProof icon there.</p>
+    </section>
+
+    <section id="start" hidden>
+      <p class="host" id="host"></p>
+      <h1>Check what this site sends</h1>
+      <p>TagProof reloads the page and shows each event the site sends to GA4, Meta, TikTok and Google Ads, and what looks wrong with it.</p>
+      <p>Chrome will ask for access to this site only. What is recorded stays in your browser and is forgotten when you close it.</p>
+      <button class="go" id="go" type="button">Start checking</button>
+      <p class="bad" id="refused" role="alert" hidden>Without access to the site, its requests cannot be seen.</p>
+    </section>
+
+    <section id="live" hidden>
+      <h1 id="verdict" role="status"></h1>
+      <p class="muted" id="seen"></p>
+      <ul id="findings"></ul>
+      <div class="bar"><h2>Events, newest first</h2><button id="reload" type="button">Reload page</button><button id="clear" type="button">Clear</button></div>
+      <div id="hits"></div>
+    </section>
+  </main>
+
+  <footer>
+    <h2>Full audit</h2>
+    <p>Checks the cookie banner, the way to the checkout on computer and phone, and the other pages, and writes a report.</p>
+    <button id="open-audit" type="button" hidden>Audit this site</button>
+    <div id="by-hand"><p class="muted">On your computer, with Node.js:</p><div class="cmd"><code id="command"></code><button id="copy" type="button">Copy</button></div></div>
+    <details><summary>Use a TagProof server</summary>
+      <label for="server">Server address</label>
+      <input id="server" type="url" placeholder="https://tagproof.example.com" autocomplete="off">
+      <p class="bad" id="server-bad" hidden>Type the full address, with https://</p>
+    </details>
+  </footer>
+</body>
+</html>

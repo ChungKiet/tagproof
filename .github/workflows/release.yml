@@ -1,0 +1,74 @@
+name: Release
+
+# Push a tag like v0.2.0 (the same version as in package.json). It creates a GitHub release with the
+# server for each system, the Chrome extension and the WordPress plugin, and pushes the Docker image
+# to ghcr.io. It publishes to npm only if the repository has an NPM_TOKEN secret.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: write
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: One version everywhere
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          test "$(jq -r .version package.json)" = "$v" || { echo "package.json has another version"; exit 1; }
+          test "$(jq -r .version extension/manifest.json)" = "$v" || { echo "extension/manifest.json has another version"; exit 1; }
+          grep -q "^ \* Version: *$v$" wordpress/tagproof/tagproof.php || { echo "tagproof.php has another version"; exit 1; }
+          grep -q "^Stable tag: $v$" wordpress/tagproof/readme.txt || { echo "readme.txt has another version"; exit 1; }
+      - run: npm ci
+      - run: npm run build:extension
+      - name: Files of the release
+        run: |
+          mkdir out && cp build/tagproof-extension-$VERSION.zip out/
+          (cd wordpress && zip -qr ../out/tagproof-wordpress-$VERSION.zip tagproof)
+          cd server
+          for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do
+            ext=; [ "${t%/*}" = windows ] && ext=.exe
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o ../out/tagproof-server-${t%/*}-${t#*/}$ext ./cmd/tagproof-server
+          done
+          cd ../out && sha256sum * > SHA256SUMS
+      - name: Docker image
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build --build-arg VERSION=$VERSION -t $image:$VERSION -t $image:latest .
+          docker push --all-tags $image
+      - name: npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "No NPM_TOKEN secret: not published to npm."; exit 0; fi
+          npm publish --provenance --access public
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --generate-notes --title "TagProof $VERSION"

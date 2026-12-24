@@ -7,7 +7,8 @@ WORKDIR /src
 COPY server/go.mod server/go.sum ./
 RUN go mod download
 COPY server/ ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/tagproof-server ./cmd/tagproof-server
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/tagproof-server ./cmd/tagproof-server
 
 # The Playwright image ships Node and browsers matching the playwright version in package.json.
 FROM mcr.microsoft.com/playwright:v1.66.1-noble

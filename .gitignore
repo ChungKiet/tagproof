@@ -10,3 +10,4 @@ tagproof-audit/
 *.exe
 recon-report/
 recon-demo/
+build/
