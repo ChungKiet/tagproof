@@ -1,0 +1,62 @@
+# User journeys to run in real browsers. Each step says which events it must (and must not) send.
+base_url: http://127.0.0.1:4173
+devices: [desktop-chrome, iphone]
+settle_ms: 600
+
+journeys:
+  - name: Purchase with cookies accepted
+    steps:
+      - name: Open home page
+        goto: /
+        expect: [ga4.page_view]
+
+      - name: Accept cookies
+        click: "#consent-accept"
+        consent: granted
+        expect: [meta.PageView]
+
+      - name: Open product page
+        click: "[data-testid=product-p1]"
+        expect: [ga4.page_view, ga4.view_item, meta.ViewContent]
+
+      - name: Add to cart
+        click: "[data-testid^=add-to-cart]:visible"
+        expect: [ga4.add_to_cart, meta.AddToCart]
+
+      - name: Open cart
+        click: "[data-testid=go-to-cart]:visible"
+        expect: [ga4.page_view]
+
+      - name: Start checkout
+        click: "[data-testid=checkout]"
+        expect: [ga4.begin_checkout, meta.InitiateCheckout]
+
+      - name: Enter email
+        fill: { selector: "#email", value: "jane.doe@example.com" }
+
+      - name: Enter name
+        fill: { selector: "#name", value: "Jane Doe" }
+
+      - name: Place order
+        click: "[data-testid=place-order]"
+        expect: [ga4.purchase, meta.Purchase, tiktok.CompletePayment, gads.purchase, datalayer.purchase]
+        expect_value:
+          selector: "[data-testid=order-total]"
+          events: [ga4.purchase, meta.Purchase, tiktok.CompletePayment, gads.purchase]
+
+      - name: Reload confirmation page
+        reload: true
+        expect_none: [ga4.purchase, meta.Purchase, tiktok.CompletePayment, gads.purchase]
+
+  - name: Browse with cookies rejected
+    devices: [desktop-chrome]
+    steps:
+      - name: Open home page
+        goto: /
+      - name: Reject cookies
+        click: "#consent-reject"
+        consent: denied
+      - name: Open product page
+        click: "[data-testid=product-p2]"
+        expect: [ga4.view_item]
+        expect_none: [meta.ViewContent, meta.PageView]

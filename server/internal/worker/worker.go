@@ -1,0 +1,170 @@
+// Package worker takes scans off the queue, runs them, stores the results and sends alerts.
+package worker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"time"
+
+	"tagproof/server/internal/alert"
+	"tagproof/server/internal/diff"
+	"tagproof/server/internal/scanner"
+	"tagproof/server/internal/store"
+)
+
+type Notifier interface {
+	Send(ctx context.Context, url string, ev *alert.Event) error
+}
+
+type Worker struct {
+	Name      string
+	Store     *store.Store
+	Scanner   scanner.Scanner
+	Notifier  Notifier
+	DataDir   string // reports are written to <DataDir>/reports/<scan id>
+	PublicURL string // e.g. https://tagproof.example.com, used for links in alerts
+	Log       *slog.Logger
+	Poll      time.Duration // how often to check an empty queue, default 2s
+}
+
+// ReportDir is where the files of a scan live.
+func ReportDir(dataDir string, scanID int64) string {
+	return filepath.Join(dataDir, "reports", fmt.Sprint(scanID))
+}
+
+// RunNext processes one queued scan. It returns false when the queue was empty.
+func (w *Worker) RunNext(ctx context.Context) (bool, error) {
+	sc, err := w.Store.Claim(ctx, w.Name)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, w.process(ctx, sc)
+}
+
+func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
+	p, err := w.Store.GetProject(ctx, sc.ProjectID)
+	if err != nil {
+		return w.Store.FailScan(ctx, sc.ID, "project not found", "")
+	}
+	dir := ReportDir(w.DataDir, sc.ID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return w.Store.FailScan(ctx, sc.ID, err.Error(), "")
+	}
+	log := w.Log.With("scan", sc.ID, "project", p.Name)
+	log.Info("scan started", "trigger", sc.Trigger)
+	started := time.Now()
+
+	rep, runErr := w.Scanner.Run(ctx, scanner.Job{Journeys: p.Journeys, Plan: p.Plan, BaseURL: p.BaseURL, Devices: p.Devices, OutDir: dir})
+	if ctx.Err() != nil {
+		// Shutting down: leave the scan for RecoverInterrupted to mark on next start.
+		return ctx.Err()
+	}
+
+	out := alert.Outcome{Project: p.Name, ScanID: sc.ID, ReportURL: w.reportURL(sc.ID)}
+	prev, prevErr := w.Store.PreviousCompleted(ctx, p.ID, sc.ID)
+	if last, err := w.lastFinishedBefore(ctx, p.ID, sc.ID); err == nil {
+		out.HadPrevious, out.PrevStatus = true, last.Status
+	}
+
+	if runErr != nil {
+		msg := runErr.Error()
+		var cfg *scanner.ConfigError
+		if errors.As(runErr, &cfg) {
+			msg = "invalid configuration: " + cfg.Msg
+		}
+		log.Warn("scan could not run", "err", msg)
+		if err := w.Store.FailScan(ctx, sc.ID, msg, dir); err != nil {
+			return err
+		}
+		out.Status, out.Message, out.ReportURL = store.StatusError, msg, ""
+		w.notify(ctx, p, out)
+		return nil
+	}
+
+	if err := w.Store.CompleteScan(ctx, sc.ID, rep, dir); err != nil {
+		return err
+	}
+	cur, err := w.Store.Findings(ctx, sc.ID)
+	if err != nil {
+		return err
+	}
+	var before []diff.Finding
+	if prevErr == nil {
+		if before, err = w.Store.Findings(ctx, prev.ID); err != nil {
+			return err
+		}
+	}
+	out.Diff = diff.Compare(before, cur)
+	out.Status = store.StatusFailed
+	if rep.Summary.Passed {
+		out.Status = store.StatusPassed
+	}
+	out.Errors, out.Warnings = rep.Summary.Errors, rep.Summary.Warnings
+	log.Info("scan finished", "status", out.Status, "errors", out.Errors, "warnings", out.Warnings,
+		"new", len(out.Diff.New), "resolved", len(out.Diff.Resolved), "took", time.Since(started).Round(time.Second))
+	w.notify(ctx, p, out)
+	return nil
+}
+
+// lastFinishedBefore is the newest scan before this one that ended, including scans that errored,
+// so "could not scan" is reported once and not on every scheduled run.
+func (w *Worker) lastFinishedBefore(ctx context.Context, projectID, scanID int64) (*store.Scan, error) {
+	scans, err := w.Store.ListScans(ctx, projectID, 20)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range scans {
+		if s.ID < scanID && (s.Done() || s.Status == store.StatusError) {
+			return &s, nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+
+func (w *Worker) reportURL(scanID int64) string {
+	if w.PublicURL == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s/scans/%d", w.PublicURL, scanID)
+}
+
+func (w *Worker) notify(ctx context.Context, p *store.Project, out alert.Outcome) {
+	if p.WebhookURL == "" || w.Notifier == nil {
+		return
+	}
+	ev := alert.Decide(out)
+	if ev == nil {
+		return
+	}
+	if err := w.Notifier.Send(ctx, p.WebhookURL, ev); err != nil {
+		w.Log.Warn("alert not delivered", "project", p.Name, "scan", out.ScanID, "err", err)
+	}
+}
+
+// Loop processes scans until ctx is cancelled.
+func (w *Worker) Loop(ctx context.Context) {
+	poll := w.Poll
+	if poll == 0 {
+		poll = 2 * time.Second
+	}
+	for ctx.Err() == nil {
+		worked, err := w.RunNext(ctx)
+		if err != nil && ctx.Err() == nil {
+			w.Log.Error("worker", "err", err)
+		}
+		if worked && err == nil {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(poll):
+		}
+	}
+}

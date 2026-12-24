@@ -1,0 +1,11 @@
+node_modules/
+dist/
+reports/
+test-results/
+*.log
+.env
+tagproof-report/
+tagproof-data/
+*.exe
+recon-report/
+recon-demo/

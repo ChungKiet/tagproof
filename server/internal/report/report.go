@@ -1,0 +1,82 @@
+// Package report reads the report.json written by the TagProof CLI.
+// Only the fields the service needs are decoded; the file itself is kept on disk.
+package report
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+)
+
+type Report struct {
+	Tool      struct{ Name, Version string } `json:"tool"`
+	Plan      string                         `json:"plan"`
+	BaseURL   string                         `json:"baseUrl"`
+	StartedAt string                         `json:"startedAt"`
+	Duration  int64                          `json:"durationMs"`
+	Runs      []Run                          `json:"runs"`
+	Issues    []Issue                        `json:"issues"`
+	Coverage  []struct {
+		PlanEvent string `json:"planEvent"`
+		Observed  int    `json:"observed"`
+	} `json:"coverage"`
+	Summary Summary `json:"summary"`
+}
+
+type Summary struct {
+	Runs     int  `json:"runs"`
+	Hits     int  `json:"hits"`
+	Errors   int  `json:"errors"`
+	Warnings int  `json:"warnings"`
+	Passed   bool `json:"passed"`
+}
+
+type Run struct {
+	Journey string `json:"journey"`
+	Device  string `json:"device"`
+	Browser string `json:"browser"`
+	Hits    []Hit  `json:"hits"`
+}
+
+type Hit struct {
+	Destination string          `json:"destination"`
+	Event       string          `json:"event"`
+	StepIndex   int             `json:"stepIndex"`
+	PageURL     string          `json:"pageUrl"`
+	Params      json.RawMessage `json:"params"`
+}
+
+type Issue struct {
+	Fingerprint string `json:"fingerprint"`
+	Rule        string `json:"rule"`
+	Severity    string `json:"severity"`
+	Message     string `json:"message"`
+	Journey     string `json:"journey"`
+	Device      string `json:"device"`
+	StepIndex   *int   `json:"stepIndex,omitempty"`
+	PlanEvent   string `json:"planEvent,omitempty"`
+}
+
+// Key returns the fingerprint, or a fallback for reports written before fingerprints existed.
+func (i Issue) Key() string {
+	if i.Fingerprint != "" {
+		return i.Fingerprint
+	}
+	step := ""
+	if i.StepIndex != nil {
+		step = fmt.Sprint(*i.StepIndex)
+	}
+	return i.Journey + "|" + i.Device + "|" + i.Rule + "|" + i.PlanEvent + "|" + step
+}
+
+func Load(path string) (*Report, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var r Report
+	if err := json.Unmarshal(b, &r); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	return &r, nil
+}

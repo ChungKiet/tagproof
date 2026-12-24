@@ -1,0 +1,38 @@
+import type { ScanReport } from '../types.js';
+import { RULE_LABELS } from './html.js';
+
+const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+
+/**
+ * Short Markdown summary for CI: GitHub step summaries, PR comments, chat alerts.
+ * Errors first; capped so a broken site does not produce a 60 KB comment.
+ */
+export function renderMarkdown(report: ScanReport, opts: { maxIssues?: number; reportUrl?: string } = {}): string {
+  const max = opts.maxIssues ?? 25;
+  const { summary } = report;
+  const verdict = summary.passed ? '✅ **Tracking checks passed**' : `❌ **Tracking checks failed: ${summary.errors} error(s)**`;
+  const lines = [
+    `### TagProof · ${cell(report.plan)}`,
+    '',
+    `${verdict} · ${summary.warnings} warning(s) · ${summary.runs} run(s) · ${summary.hits} hits · ${report.baseUrl}`,
+    '',
+  ];
+
+  lines.push('| Journey | Device | Hits | Errors |', '|---|---|---:|---:|');
+  for (const run of report.runs) {
+    const errs = report.issues.filter((i) => i.journey === run.journey && i.device === run.device && i.severity === 'error').length;
+    lines.push(`| ${cell(run.journey)} | ${run.device} | ${run.hits.length} | ${errs ? `**${errs}**` : 0} |`);
+  }
+
+  const sorted = [...report.issues].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1));
+  if (sorted.length) {
+    lines.push('', '| | Check | Finding | Where |', '|---|---|---|---|');
+    for (const i of sorted.slice(0, max)) {
+      const where = i.journey === '(all)' ? 'all journeys' : `${i.journey} · ${i.device}${i.stepIndex !== undefined ? ` · step ${i.stepIndex + 1}` : ''}`;
+      lines.push(`| ${i.severity === 'error' ? '🔴' : '🟡'} | ${RULE_LABELS[i.rule] ?? i.rule} | ${cell(i.message)} | ${cell(where)} |`);
+    }
+    if (sorted.length > max) lines.push('', `…and ${sorted.length - max} more in the full report.`);
+  }
+  if (opts.reportUrl) lines.push('', `[Full report](${opts.reportUrl})`);
+  return lines.join('\n') + '\n';
+}

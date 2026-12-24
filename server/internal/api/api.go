@@ -1,0 +1,498 @@
+// Package api serves the JSON API, the deploy webhook, scan report files and the web UI.
+package api
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"tagproof/server/internal/diff"
+	"tagproof/server/internal/scanner"
+	"tagproof/server/internal/schedule"
+	"tagproof/server/internal/store"
+)
+
+type Server struct {
+	Store     *store.Store
+	Scanner   scanner.Scanner
+	Token     string // if set, required for the API (Bearer) and the UI (Basic auth, any user name)
+	PublicURL string
+	Log       *slog.Logger
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
+
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/projects", s.listProjects)
+	api.HandleFunc("POST /api/projects", s.createProject)
+	api.HandleFunc("GET /api/projects/{id}", s.getProject)
+	api.HandleFunc("PUT /api/projects/{id}", s.updateProject)
+	api.HandleFunc("DELETE /api/projects/{id}", s.deleteProject)
+	api.HandleFunc("POST /api/projects/{id}/scans", s.startScan)
+	api.HandleFunc("GET /api/projects/{id}/scans", s.listScans)
+	api.HandleFunc("GET /api/projects/{id}/trend", s.trend)
+	api.HandleFunc("GET /api/scans/{id}", s.getScan)
+	mux.Handle("/api/", s.bearer(api))
+
+	// Deploy webhook: authenticated by the project's own secret token, so CI never needs the admin token.
+	mux.HandleFunc("POST /hooks/deploy/{token}", s.deployHook)
+
+	ui := http.NewServeMux()
+	ui.HandleFunc("GET /{$}", s.uiProjects)
+	ui.HandleFunc("GET /projects/{id}", s.uiProject)
+	ui.HandleFunc("POST /projects/{id}/scan", s.uiStartScan)
+	ui.HandleFunc("GET /scans/{id}", s.uiScan)
+	ui.HandleFunc("GET /scans/{id}/files/{file...}", s.reportFile)
+	mux.Handle("/", s.basic(ui))
+	return securityHeaders(mux)
+}
+
+func securityHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		h.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) tokenOK(given string) bool {
+	return subtle.ConstantTimeCompare([]byte(given), []byte(s.Token)) == 1
+}
+
+func (s *Server) bearer(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.Token != "" {
+			given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if !ok || !s.tokenOK(given) {
+				writeErr(w, http.StatusUnauthorized, "missing or wrong API token")
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) basic(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.Token != "" {
+			_, pass, ok := r.BasicAuth()
+			if !ok || !s.tokenOK(pass) {
+				w.Header().Set("WWW-Authenticate", `Basic realm="TagProof", charset="UTF-8"`)
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// ---- helpers ----
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+func pathID(r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	return id, err == nil && id > 0
+}
+
+func (s *Server) fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	s.Log.Error("request failed", "err", err)
+	writeErr(w, http.StatusInternalServerError, "internal error")
+}
+
+// ---- projects ----
+
+type projectInput struct {
+	Name       string   `json:"name"`
+	BaseURL    string   `json:"base_url"`
+	Devices    []string `json:"devices"`
+	Journeys   string   `json:"journeys"`
+	Plan       string   `json:"plan"`
+	Schedule   string   `json:"schedule"`
+	WebhookURL string   `json:"webhook_url"`
+}
+
+type projectView struct {
+	store.Project
+	DeployURL  string      `json:"deploy_url,omitempty"`
+	LatestScan *store.Scan `json:"latest_scan,omitempty"`
+}
+
+func (s *Server) view(ctx context.Context, p store.Project, withSecret bool) projectView {
+	v := projectView{Project: p}
+	if withSecret {
+		v.DeployURL = s.PublicURL + "/hooks/deploy/" + p.DeployToken
+	} else {
+		v.DeployToken = ""
+	}
+	if sc, err := s.Store.LatestScan(ctx, p.ID); err == nil {
+		v.LatestScan = sc
+	}
+	return v
+}
+
+func checkHTTPURL(field, raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("%s must be an http(s) URL", field)
+	}
+	return nil
+}
+
+// apply validates input and copies it onto p. The plan and journeys are checked by the CLI itself.
+func (s *Server) apply(ctx context.Context, in projectInput, p *store.Project) (int, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" || len(in.Name) > 120 {
+		return 400, errors.New("name is required (max 120 characters)")
+	}
+	if strings.TrimSpace(in.Journeys) == "" || strings.TrimSpace(in.Plan) == "" {
+		return 400, errors.New("journeys and plan (YAML text) are required")
+	}
+	for _, f := range []struct{ name, val string }{{"base_url", in.BaseURL}, {"webhook_url", in.WebhookURL}} {
+		if err := checkHTTPURL(f.name, f.val); err != nil {
+			return 400, err
+		}
+	}
+	for _, d := range in.Devices {
+		if strings.TrimSpace(d) == "" || strings.Contains(d, ",") {
+			return 400, errors.New("devices must be non-empty names without commas")
+		}
+	}
+	next, err := schedule.Next(strings.TrimSpace(in.Schedule), time.Now())
+	if err != nil {
+		return 400, err
+	}
+	if err := s.Scanner.Validate(ctx, in.Journeys, in.Plan); err != nil {
+		var cfg *scanner.ConfigError
+		if errors.As(err, &cfg) {
+			return 422, fmt.Errorf("invalid plan or journeys: %s", cfg.Msg)
+		}
+		return 500, err
+	}
+	p.Name, p.BaseURL, p.Devices = in.Name, in.BaseURL, in.Devices
+	p.Journeys, p.Plan = in.Journeys, in.Plan
+	p.Schedule, p.NextRunAt, p.WebhookURL = strings.TrimSpace(in.Schedule), next, in.WebhookURL
+	return 0, nil
+}
+
+func decode(r *http.Request, v any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, 2<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("invalid JSON body: %w", err)
+	}
+	return nil
+}
+
+func isUniqueErr(err error) bool { return err != nil && strings.Contains(err.Error(), "UNIQUE") }
+
+func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
+	ps, err := s.Store.ListProjects(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	out := make([]projectView, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, s.view(r.Context(), p, false))
+	}
+	writeJSON(w, 200, out)
+}
+
+func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
+	var in projectInput
+	if err := decode(r, &in); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	var p store.Project
+	if code, err := s.apply(r.Context(), in, &p); err != nil {
+		writeErr(w, code, err.Error())
+		return
+	}
+	if err := s.Store.CreateProject(r.Context(), &p); err != nil {
+		if isUniqueErr(err) {
+			writeErr(w, 409, "a project with this name already exists")
+			return
+		}
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, 201, s.view(r.Context(), p, true))
+}
+
+func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, 404, "not found")
+		return
+	}
+	p, err := s.Store.GetProject(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, 200, s.view(r.Context(), *p, true))
+}
+
+func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, 404, "not found")
+		return
+	}
+	p, err := s.Store.GetProject(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var in projectInput
+	if err := decode(r, &in); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if code, err := s.apply(r.Context(), in, p); err != nil {
+		writeErr(w, code, err.Error())
+		return
+	}
+	if err := s.Store.UpdateProject(r.Context(), p); err != nil {
+		if isUniqueErr(err) {
+			writeErr(w, 409, "a project with this name already exists")
+			return
+		}
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, 200, s.view(r.Context(), *p, true))
+}
+
+func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if err := s.Store.DeleteProject(r.Context(), id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- scans ----
+
+func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, projectID int64, trigger, ref string) {
+	if _, err := s.Store.GetProject(r.Context(), projectID); err != nil {
+		s.fail(w, err)
+		return
+	}
+	sc, created, err := s.Store.Enqueue(r.Context(), projectID, trigger, ref)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"scan": sc, "already_queued": !created})
+}
+
+func (s *Server) startScan(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, 404, "not found")
+		return
+	}
+	s.enqueue(w, r, id, "api", "")
+}
+
+func (s *Server) deployHook(w http.ResponseWriter, r *http.Request) {
+	p, err := s.Store.ProjectByToken(r.Context(), r.PathValue("token"))
+	if err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	// Optional body: {"ref": "<commit or release>"}. Anything else is ignored.
+	var body struct {
+		Ref string `json:"ref"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body)
+	if len(body.Ref) > 200 {
+		body.Ref = body.Ref[:200]
+	}
+	s.enqueue(w, r, p.ID, "deploy", body.Ref)
+}
+
+func (s *Server) listScans(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, 404, "not found")
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	scans, err := s.Store.ListScans(r.Context(), id, limit)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if scans == nil {
+		scans = []store.Scan{}
+	}
+	writeJSON(w, 200, scans)
+}
+
+type scanDetail struct {
+	Scan     *store.Scan    `json:"scan"`
+	Findings []diff.Finding `json:"findings"`
+	// Compared against: the previous completed scan, or ?against=<id>.
+	ComparedTo *int64       `json:"compared_to"`
+	Diff       *diff.Result `json:"diff,omitempty"`
+	Files      []string     `json:"files,omitempty"`
+}
+
+var reportFiles = []string{"report.html", "report.json", "report.md", "junit.xml", "scan.log"}
+
+func (s *Server) scanDetail(ctx context.Context, id int64, against int64) (*scanDetail, error) {
+	sc, err := s.Store.GetScan(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	d := &scanDetail{Scan: sc, Findings: []diff.Finding{}}
+	if sc.ReportDir != "" {
+		for _, f := range reportFiles {
+			if _, err := os.Stat(sc.ReportDir + string(os.PathSeparator) + f); err == nil {
+				d.Files = append(d.Files, f)
+			}
+		}
+	}
+	if !sc.Done() {
+		return d, nil
+	}
+	if d.Findings, err = s.Store.Findings(ctx, id); err != nil {
+		return nil, err
+	}
+	if d.Findings == nil {
+		d.Findings = []diff.Finding{}
+	}
+	var base *store.Scan
+	if against > 0 {
+		if base, err = s.Store.GetScan(ctx, against); err != nil {
+			return nil, err
+		}
+		if base.ProjectID != sc.ProjectID || !base.Done() {
+			return nil, store.ErrNotFound
+		}
+	} else if base, err = s.Store.PreviousCompleted(ctx, sc.ProjectID, id); errors.Is(err, store.ErrNotFound) {
+		return d, nil
+	} else if err != nil {
+		return nil, err
+	}
+	prev, err := s.Store.Findings(ctx, base.ID)
+	if err != nil {
+		return nil, err
+	}
+	res := diff.Compare(prev, d.Findings)
+	d.ComparedTo, d.Diff = &base.ID, &res
+	return d, nil
+}
+
+func (s *Server) getScan(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, 404, "not found")
+		return
+	}
+	against, _ := strconv.ParseInt(r.URL.Query().Get("against"), 10, 64)
+	d, err := s.scanDetail(r.Context(), id, against)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, 200, d)
+}
+
+func (s *Server) trend(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if _, err := s.Store.GetProject(r.Context(), id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	scans, err := s.Store.ListScans(r.Context(), id, limit)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	vols, err := s.Store.EventVolumes(r.Context(), id, limit)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	type point struct {
+		ScanID     int64      `json:"scan_id"`
+		Status     string     `json:"status"`
+		FinishedAt *time.Time `json:"finished_at"`
+		Errors     int        `json:"errors"`
+		Warnings   int        `json:"warnings"`
+		Hits       int        `json:"hits"`
+	}
+	pts := []point{}
+	for i := len(scans) - 1; i >= 0; i-- {
+		sc := scans[i]
+		if sc.Done() {
+			pts = append(pts, point{sc.ID, sc.Status, sc.FinishedAt, sc.Errors, sc.Warnings, sc.Hits})
+		}
+	}
+	if vols == nil {
+		vols = []store.EventVolume{}
+	}
+	writeJSON(w, 200, map[string]any{"scans": pts, "event_volumes": vols})
+}
+
+// reportFile serves the files the CLI wrote for a scan (report.html, screenshots, ...).
+func (s *Server) reportFile(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	sc, err := s.Store.GetScan(r.Context(), id)
+	if err != nil || sc.ReportDir == "" {
+		http.NotFound(w, r)
+		return
+	}
+	name := r.PathValue("file")
+	// os.DirFS + ServeFileFS reject "..", absolute paths and backslashes, so this stays inside the scan folder.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'unsafe-inline'")
+	http.ServeFileFS(w, r, os.DirFS(sc.ReportDir), name)
+}

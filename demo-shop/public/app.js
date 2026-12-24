@@ -1,0 +1,153 @@
+(function () {
+  const { ga4, meta, FIXED, consent } = window.track;
+  const PRODUCTS = {
+    p1: { id: 'p1', name: 'Ceramic Mug', price: 24.0, category: 'Kitchen', img: '☕' },
+    p2: { id: 'p2', name: 'Linen Tote Bag', price: 19.5, category: 'Bags', img: '👜' },
+  };
+  const SHIPPING = 5.0;
+  const CURRENCY = 'USD';
+  const money = (n) => '$' + n.toFixed(2);
+  const cart = () => JSON.parse(localStorage.getItem('cart') || '[]');
+  const saveCart = (c) => localStorage.setItem('cart', JSON.stringify(c));
+  const cartLines = () => cart().map((l) => ({ ...PRODUCTS[l.id], qty: l.qty }));
+  const subtotal = () => cartLines().reduce((s, l) => s + l.price * l.qty, 0);
+  const asItem = (p, qty = 1) => ({ item_id: p.id, item_name: p.name, price: p.price, quantity: qty, item_category: p.category });
+  const $ = (s) => document.querySelector(s);
+  const later = (fn) => setTimeout(fn, 150); // give beacons time to leave before navigating
+
+  function header() {
+    const count = cart().reduce((n, l) => n + l.qty, 0);
+    $('#header').innerHTML = `<a href="/" class="logo">TagProof&nbsp;Demo&nbsp;Shop</a><a href="/cart.html" data-testid="cart-link">Cart (${count})</a>`;
+  }
+
+  function banner() {
+    if (consent()) return;
+    const el = document.createElement('div');
+    el.className = 'consent';
+    el.innerHTML = `<p>We use cookies for analytics and ads.</p>
+      <button id="consent-reject" class="secondary">Reject</button>
+      <button id="consent-accept">Accept all</button>`;
+    document.body.appendChild(el);
+    $('#consent-accept').onclick = () => {
+      localStorage.setItem('consent', 'granted');
+      el.remove();
+      if (FIXED) meta('PageView'); // now allowed
+    };
+    $('#consent-reject').onclick = () => { localStorage.setItem('consent', 'denied'); el.remove(); };
+  }
+
+  function pageView() {
+    ga4('page_view');
+    meta('PageView');
+  }
+
+  const pages = {
+    home() {
+      $('#main').innerHTML = `<h1>Handmade goods</h1><div class="grid">${Object.values(PRODUCTS).map((p) => `
+        <a class="card" href="/product.html?id=${p.id}" data-testid="product-${p.id}">
+          <div class="img">${p.img}</div><strong>${p.name}</strong><span>${money(p.price)}</span></a>`).join('')}</div>`;
+    },
+    product() {
+      const p = PRODUCTS[new URLSearchParams(location.search).get('id')] || PRODUCTS.p1;
+      document.title = p.name + ' · TagProof Demo Shop';
+      $('#main').innerHTML = `<div class="product"><div class="img big">${p.img}</div><div>
+        <h1>${p.name}</h1><p class="price">${money(p.price)}</p>
+        <button class="desktop-only" data-testid="add-to-cart">Add to cart</button>
+        <p id="added" hidden>Added! <a href="/cart.html" data-testid="go-to-cart">View cart</a></p></div></div>
+        <div class="sticky mobile-only"><span>${money(p.price)}</span><button data-testid="add-to-cart-mobile">Add to cart</button></div>`;
+      // BUG (view_item): price missing from items, value sent as text instead of a number.
+      if (FIXED) ga4('view_item', { currency: CURRENCY, value: p.price }, [asItem(p)]);
+      else ga4('view_item', { currency: CURRENCY, value: p.price.toFixed(2) }, [{ item_id: p.id, item_name: p.name, quantity: 1 }]);
+      meta('ViewContent', { content_ids: [p.id], content_type: 'product', value: p.price, currency: CURRENCY });
+
+      const add = (tracked) => {
+        const c = cart();
+        const line = c.find((l) => l.id === p.id);
+        if (line) line.qty += 1; else c.push({ id: p.id, qty: 1 });
+        saveCart(c);
+        header();
+        $('#added').hidden = false;
+        document.querySelector('.sticky').innerHTML = `<a href="/cart.html" data-testid="go-to-cart">View cart</a>`;
+        if (tracked) {
+          ga4('add_to_cart', { currency: CURRENCY, value: p.price }, [asItem(p)]);
+          meta('AddToCart', { content_ids: [p.id], content_type: 'product', value: p.price, currency: CURRENCY });
+        }
+      };
+      $('[data-testid=add-to-cart]').onclick = () => add(true);
+      // BUG (mobile): the sticky mobile button was added later and nobody wired the tracking.
+      $('[data-testid=add-to-cart-mobile]').onclick = () => add(FIXED);
+    },
+    cart() {
+      const lines = cartLines();
+      $('#main').innerHTML = `<h1>Your cart</h1>${lines.length ? `<table class="lines">${lines.map((l) => `<tr><td>${l.img} ${l.name}</td><td>× ${l.qty}</td><td>${money(l.price * l.qty)}</td></tr>`).join('')}
+        <tr class="total"><td>Subtotal</td><td></td><td data-testid="subtotal">${money(subtotal())}</td></tr></table>
+        <button data-testid="checkout">Checkout</button>` : '<p>Your cart is empty.</p>'}`;
+      const btn = $('[data-testid=checkout]');
+      if (btn) btn.onclick = () => {
+        ga4('begin_checkout', { currency: CURRENCY, value: subtotal() }, lines.map((l) => asItem(l, l.qty)));
+        meta('InitiateCheckout', { value: subtotal(), currency: CURRENCY, num_items: lines.length });
+        later(() => (location.href = '/checkout.html'));
+      };
+    },
+    checkout() {
+      const total = subtotal() + SHIPPING;
+      $('#main').innerHTML = `<h1>Checkout</h1><form id="form" class="form">
+        <label>Email <input id="email" type="email" required></label>
+        <label>Full name <input id="name" required></label>
+        <table class="lines"><tr><td>Subtotal</td><td>${money(subtotal())}</td></tr><tr><td>Shipping</td><td>${money(SHIPPING)}</td></tr>
+        <tr class="total"><td>Total</td><td data-testid="order-total">${money(total)}</td></tr></table>
+        <button data-testid="place-order" type="submit">Place order</button></form>`;
+      $('#form').onsubmit = (e) => {
+        e.preventDefault();
+        const order = { id: 'ORD-' + Math.floor(100000 + Math.random() * 900000), lines: cartLines(), subtotal: subtotal(), shipping: SHIPPING, total, email: $('#email').value };
+        sessionStorage.setItem('lastOrder', JSON.stringify(order));
+        // BUG (PII): the email is put in the confirmation URL, so every tag on that page sends it.
+        const email = encodeURIComponent($('#email').value);
+        location.href = '/thank-you.html?order=' + order.id + (FIXED ? '' : '&email=' + email);
+      };
+    },
+    thanks() {
+      const order = JSON.parse(sessionStorage.getItem('lastOrder') || 'null');
+      if (!order) { $('#main').innerHTML = '<p>No order found.</p>'; return; }
+      saveCart([]);
+      header();
+      $('#main').innerHTML = `<h1>Thank you!</h1><p>Order <strong>${order.id}</strong> is confirmed.</p>
+        <table class="lines"><tr class="total"><td>Total paid</td><td data-testid="order-total">${money(order.total)}</td></tr></table>`;
+
+      // BUG (reload): no guard, so reloading the page or pressing back re-sends the purchase.
+      const key = 'tracked_' + order.id;
+      if (FIXED && sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+
+      const items = order.lines.map((l) => asItem(l, l.qty));
+      window.dataLayer.push({ event: 'purchase', ecommerce: { transaction_id: order.id, value: order.total, currency: CURRENCY, shipping: order.shipping, items } });
+      // BUG (value): the GA4 tag maps the subtotal, not the amount the customer paid.
+      const sendGa4 = () => ga4('purchase', { transaction_id: order.id, value: FIXED ? order.total : order.subtotal, currency: CURRENCY, shipping: order.shipping }, items);
+      sendGa4();
+      // BUG (duplicate): a second trigger fires the same purchase tag again.
+      if (!FIXED) sendGa4();
+      // BUG (Meta): no currency and no eventID, so Conversions API events cannot be deduplicated.
+      const metaData = { value: order.total, content_ids: items.map((i) => i.item_id), content_type: 'product', order_id: order.id };
+      if (FIXED) metaData.currency = CURRENCY;
+      meta('Purchase', metaData, FIXED ? 'purchase-' + order.id : undefined);
+
+      // BUG (Google Ads): the conversion tag has no transaction_id, so Google Ads cannot drop repeat conversions.
+      window.track.gads('demoPurchase', { value: order.total, currency: CURRENCY, transaction_id: FIXED ? order.id : undefined });
+
+      // BUG (TikTok): advanced matching sends the raw email instead of its SHA-256 hash.
+      const tiktokProps = {
+        value: order.total, currency: CURRENCY, content_type: 'product', order_id: order.id,
+        contents: items.map((i) => ({ content_id: i.item_id, content_name: i.item_name, price: i.price, quantity: i.quantity })),
+      };
+      const sendTikTok = (email) => window.track.tiktok('CompletePayment', tiktokProps, 'purchase-' + order.id, { email });
+      if (FIXED) window.track.sha256(order.email || '').then(sendTikTok);
+      else sendTikTok(order.email || '');
+    },
+  };
+
+  window.dataLayer = window.dataLayer || [];
+  header();
+  banner();
+  pageView();
+  pages[document.body.dataset.page]();
+})();

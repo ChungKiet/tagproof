@@ -1,0 +1,115 @@
+// tagproof-server runs TagProof scans continuously: scheduled and deploy-triggered scans,
+// scan history with diffs, webhook alerts, a JSON API and a small web UI.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"tagproof/server/internal/alert"
+	"tagproof/server/internal/api"
+	"tagproof/server/internal/scanner"
+	"tagproof/server/internal/schedule"
+	"tagproof/server/internal/store"
+	"tagproof/server/internal/worker"
+)
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	addr := flag.String("addr", env("TAGPROOF_ADDR", "127.0.0.1:8080"), "listen address")
+	dataDir := flag.String("data", env("TAGPROOF_DATA", "tagproof-data"), "directory for the database and reports")
+	cli := flag.String("cli", env("TAGPROOF_CLI", filepath.Join("..", "dist", "cli.js")), "path to the TagProof CLI (dist/cli.js)")
+	node := flag.String("node", env("TAGPROOF_NODE", "node"), "node binary")
+	workers := flag.Int("workers", 1, "scans to run in parallel (each opens real browsers)")
+	timeout := flag.Duration("scan-timeout", 15*time.Minute, "maximum duration of one scan")
+	publicURL := flag.String("public-url", env("TAGPROOF_PUBLIC_URL", ""), "external URL of this server, used in alert links and deploy URLs")
+	flag.Parse()
+
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if err := run(log, *addr, *dataDir, *cli, *node, *workers, *timeout, strings.TrimRight(*publicURL, "/")); err != nil {
+		log.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout time.Duration, publicURL string) error {
+	token := os.Getenv("TAGPROOF_API_TOKEN")
+	if host, _, err := net.SplitHostPort(addr); err == nil && token == "" {
+		if ip := net.ParseIP(host); host == "" || (ip != nil && !ip.IsLoopback()) {
+			return errors.New("refusing to listen on a public address without TAGPROOF_API_TOKEN")
+		}
+	}
+	if _, err := os.Stat(cli); err != nil {
+		return fmt.Errorf("TagProof CLI not found at %s (run `npm run build` in the repo root, or pass -cli): %w", cli, err)
+	}
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return err
+	}
+	if publicURL == "" {
+		publicURL = "http://" + addr
+	}
+
+	st, err := store.Open(filepath.Join(dataDir, "tagproof.db"))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if n, err := st.RecoverInterrupted(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		log.Warn("marked interrupted scans as error", "count", n)
+	}
+
+	sc := &scanner.CLI{Node: node, Script: cli, Timeout: timeout}
+	var wg sync.WaitGroup
+	for i := range max(1, workers) {
+		w := &worker.Worker{Name: fmt.Sprintf("w%d", i+1), Store: st, Scanner: sc, Notifier: alert.Sender{}, DataDir: dataDir, PublicURL: publicURL, Log: log}
+		wg.Go(func() { w.Loop(ctx) })
+	}
+	sched := &schedule.Scheduler{Store: st, Log: log}
+	wg.Go(func() { sched.Loop(ctx) })
+
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Log: log}).Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	log.Info("tagproof-server listening", "addr", addr, "data", dataDir, "workers", workers, "auth", token != "")
+
+	select {
+	case err := <-errc:
+		stop()
+		wg.Wait()
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutdownCtx)
+	wg.Wait()
+	return nil
+}

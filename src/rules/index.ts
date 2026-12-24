@@ -1,0 +1,55 @@
+import type { JourneyFile, Plan } from '../config.js';
+import type { Issue, RunResult } from '../types.js';
+import { globToRegex } from '../util.js';
+import { createContext } from './context.js';
+import { checkConsistency, checkJourney } from './journey.js';
+import { checkConsent, checkPii } from './privacy.js';
+import { checkSchema } from './schema.js';
+
+export const RULES = [
+  'step_failed', 'missing_event', 'duplicate_event', 'unexpected_event', 'duplicate_transaction',
+  'value_mismatch', 'value_unreadable', 'cross_tool_mismatch', 'missing_param', 'wrong_type',
+  'invalid_value', 'missing_items', 'item_missing_field', 'item_wrong_type', 'missing_event_id',
+  'pii_leak', 'consent_violation', 'consent_not_updated', 'unplanned_event', 'never_observed',
+] as const;
+
+export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[]) {
+  const issues: Issue[] = [];
+  const ignore = plan.ignore_events.map(globToRegex);
+
+  for (const run of runs) {
+    const journey = journeys.journeys.find((j) => j.name === run.journey)!;
+    const ctx = createContext(plan, journey, run);
+    checkJourney(ctx);
+    checkSchema(ctx);
+    checkConsistency(ctx);
+    checkPii(ctx);
+    checkConsent(ctx);
+
+    if (plan.report_unplanned) {
+      for (const hit of run.hits) {
+        if (ctx.planEventOf(hit) || ignore.some((r) => r.test(hit.event))) continue;
+        ctx.issues.add(`unplanned_event|${hit.destination}|${hit.event}`, {
+          rule: 'unplanned_event', severity: 'warning', stepIndex: hit.stepIndex,
+          message: `${hit.destination} event "${hit.event}" is not in the tracking plan.`,
+        }, hit.id);
+      }
+    }
+    issues.push(...ctx.issues.list);
+  }
+
+  const coverage = plan.events.map((e) => ({
+    planEvent: e.id,
+    observed: runs.reduce((n, r) => n + r.hits.filter((h) => h.destination === e.destination && h.event === e.event).length, 0),
+  }));
+  for (const c of coverage) {
+    if (c.observed === 0) {
+      issues.push({
+        fingerprint: `(all)|(all)|never_observed|${c.planEvent}`,
+        rule: 'never_observed', severity: 'warning', journey: '(all)', device: '(all)', planEvent: c.planEvent,
+        message: `Plan event "${c.planEvent}" was never sent in any journey. Either a journey does not cover it or the tag is broken.`,
+      });
+    }
+  }
+  return { issues, coverage };
+}

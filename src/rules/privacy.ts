@@ -1,0 +1,103 @@
+import type { Hit } from '../types.js';
+import { EMAIL_RE, mask, safeDecode } from '../util.js';
+import { CONSENT_MODE_VENDORS, VENDOR_NAME } from '../vendors.js';
+import type { RuleContext } from './context.js';
+
+/** Every leaf of a JSON value as [dotted.path, string]. */
+function flattenJson(value: unknown, prefix: string, out: [string, string][]): void {
+  if (value === null || value === undefined) return;
+  if (Array.isArray(value)) {
+    value.forEach((v, i) => flattenJson(v, `${prefix}[${i}]`, out));
+  } else if (typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) flattenJson(v, prefix ? `${prefix}.${k}` : k, out);
+  } else {
+    out.push([prefix, String(value)]);
+  }
+}
+
+/** All key/value pairs a vendor hit carries (URL, url-encoded body lines, or a JSON body). */
+function fields(hit: Hit): [string, string][] {
+  const out: [string, string][] = [];
+  try {
+    new URL(hit.request.url).searchParams.forEach((v, k) => out.push([k, v]));
+  } catch { /* ignore */ }
+  const body = (hit.request.body ?? '').trim();
+  if (body.startsWith('{') || body.startsWith('[')) {
+    try { flattenJson(JSON.parse(body), '', out); } catch { /* not JSON after all */ }
+  } else {
+    for (const line of body.split('\n')) {
+      if (line.includes('=')) new URLSearchParams(line).forEach((v, k) => out.push([k, v]));
+    }
+  }
+  // Meta sends hashed user data in ud[...]; hashes are fine. (TikTok's context.user.* is checked:
+  // a SHA-256 hash never matches, a plain email does.)
+  return out.filter(([k]) => !k.startsWith('ud['));
+}
+
+/** Personal data typed into forms (or any email address) must never reach analytics vendors. */
+export function checkPii(ctx: RuleContext): void {
+  const typed = ctx.run.sensitiveValues.map((v) => v.toLowerCase());
+  for (const hit of ctx.run.hits) {
+    if (hit.destination === 'datalayer') continue;
+    for (const [key, raw] of fields(hit)) {
+      const value = safeDecode(raw);
+      const lower = value.toLowerCase();
+      const leaked = typed.find((t) => lower.includes(t)) ?? value.match(EMAIL_RE)?.[0];
+      if (!leaked) continue;
+      const hint = /(^|\.)user\.(email|phone_number)$/.test(key)
+        ? ' TikTok advanced matching expects a SHA-256 hash here, not the raw value.'
+        : '';
+      ctx.issues.add(`pii_leak|${hit.destination}|${key}`, {
+        rule: 'pii_leak', severity: 'error', stepIndex: hit.stepIndex,
+        message: `${VENDOR_NAME[hit.destination]} received personal data (${mask(leaked)}) in "${key}" on event "${hit.event}". Sending PII breaks the vendor's terms and GDPR.${hint}`,
+        details: { field: key, event: hit.event },
+      }, hit.id);
+    }
+  }
+}
+
+/** Tags must respect the cookie banner. */
+export function checkConsent(ctx: RuleContext): void {
+  const policy = ctx.plan.consent;
+  if (!policy.required) return;
+  for (const hit of ctx.run.hits) {
+    if (hit.destination === 'datalayer') continue;
+    const vendor = VENDOR_NAME[hit.destination];
+    const before = hit.userConsent === 'unknown' ? 'before the user answered the cookie banner' : 'after the user rejected cookies';
+
+    if (hit.userConsent !== 'granted') {
+      if (!CONSENT_MODE_VENDORS.has(hit.destination)) {
+        // Ad pixels without a consent signal must not fire at all until the user agrees.
+        ctx.issues.add(`consent_violation|${hit.destination}|${hit.userConsent}|${hit.event}`, {
+          rule: 'consent_violation', severity: 'error', stepIndex: hit.stepIndex,
+          message: `${vendor} sent "${hit.event}" ${before}.`,
+          details: { userConsent: hit.userConsent, event: hit.event },
+        }, hit.id);
+        continue;
+      }
+      const signal = hit.consentSignal;
+      let problem: string | null = null;
+      if (!policy.allow_ga4_cookieless_pings) problem = `${vendor} sent "${hit.event}" ${before}.`;
+      else if (!signal) problem = `${vendor} sent "${hit.event}" ${before} without Consent Mode (no gcs signal), so it is tracked as if the user had agreed.`;
+      else if (signal.analyticsStorage === 'granted' || signal.adStorage === 'granted') {
+        problem = `${vendor} sent "${hit.event}" ${before}, but Consent Mode says storage is granted (gcs=${signal.raw}).`;
+      }
+      if (problem) {
+        ctx.issues.add(`consent_violation|${hit.destination}|${hit.userConsent}|${signal ? 'granted' : 'nosignal'}|${hit.event}`, {
+          rule: 'consent_violation', severity: 'error', stepIndex: hit.stepIndex, message: problem,
+          details: { userConsent: hit.userConsent, gcs: signal?.raw ?? null },
+        }, hit.id);
+      }
+    } else if (hit.destination === 'ga4' && hit.consentSignal?.analyticsStorage === 'denied') {
+      ctx.issues.add('consent_not_updated|ga4', {
+        rule: 'consent_not_updated', severity: 'warning', stepIndex: hit.stepIndex,
+        message: `The user accepted cookies, but GA4 still reports analytics storage as denied (gcs=${hit.consentSignal.raw}). The consent update is not reaching GA4, so data is modelled instead of measured.`,
+      }, hit.id);
+    } else if (hit.destination === 'gads' && hit.consentSignal?.adStorage === 'denied') {
+      ctx.issues.add('consent_not_updated|gads', {
+        rule: 'consent_not_updated', severity: 'warning', stepIndex: hit.stepIndex,
+        message: `The user accepted cookies, but Google Ads still reports ad storage as denied (gcs=${hit.consentSignal.raw}). Conversions are modelled instead of measured.`,
+      }, hit.id);
+    }
+  }
+}

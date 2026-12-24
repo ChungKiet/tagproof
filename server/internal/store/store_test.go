@@ -1,0 +1,120 @@
+package store_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"tagproof/server/internal/report"
+	"tagproof/server/internal/store"
+	"tagproof/server/internal/testutil"
+)
+
+func project(t *testing.T, st *store.Store, name string) *store.Project {
+	t.Helper()
+	p := &store.Project{Name: name, Journeys: "j", Plan: "p", Devices: []string{"desktop-chrome", "iphone"}}
+	if err := st.CreateProject(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestProjectsRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	st := testutil.OpenStore(t)
+	p := project(t, st, "shop")
+	if p.DeployToken == "" {
+		t.Fatal("deploy token not generated")
+	}
+	got, err := st.GetProject(ctx, p.ID)
+	if err != nil || got.Name != "shop" || len(got.Devices) != 2 || got.Devices[1] != "iphone" {
+		t.Fatalf("get: %+v %v", got, err)
+	}
+	if byTok, err := st.ProjectByToken(ctx, p.DeployToken); err != nil || byTok.ID != p.ID {
+		t.Fatalf("by token: %v", err)
+	}
+	if _, err := st.ProjectByToken(ctx, ""); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("empty token must not match")
+	}
+	if err := st.CreateProject(ctx, &store.Project{Name: "shop", Journeys: "j", Plan: "p"}); err == nil {
+		t.Fatal("duplicate name accepted")
+	}
+	if err := st.DeleteProject(ctx, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.GetProject(ctx, p.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("project still there after delete")
+	}
+}
+
+func TestQueue(t *testing.T) {
+	ctx := context.Background()
+	st := testutil.OpenStore(t)
+	a, b := project(t, st, "a"), project(t, st, "b")
+
+	s1, created, _ := st.Enqueue(ctx, a.ID, "api", "")
+	if !created {
+		t.Fatal("first enqueue should create")
+	}
+	if again, created, _ := st.Enqueue(ctx, a.ID, "deploy", "abc"); created || again.ID != s1.ID {
+		t.Fatal("a second queued scan for the same project must be coalesced")
+	}
+	st.Enqueue(ctx, b.ID, "api", "")
+
+	got, err := st.Claim(ctx, "w1")
+	if err != nil || got.ID != s1.ID || got.Status != store.StatusRunning || got.StartedAt == nil {
+		t.Fatalf("claim: %+v %v", got, err)
+	}
+	// While a's scan runs, a deploy should queue a new one (the site changed after the scan started).
+	if _, created, _ := st.Enqueue(ctx, a.ID, "deploy", "def"); !created {
+		t.Fatal("enqueue while running should create a new scan")
+	}
+	st.Claim(ctx, "w1")
+	st.Claim(ctx, "w1")
+	if _, err := st.Claim(ctx, "w1"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("queue should be empty, got %v", err)
+	}
+	n, err := st.RecoverInterrupted(ctx)
+	if err != nil || n != 3 {
+		t.Fatalf("recover: %d %v", n, err)
+	}
+	if sc, _ := st.GetScan(ctx, s1.ID); sc.Status != store.StatusError {
+		t.Fatalf("interrupted scan status %s", sc.Status)
+	}
+}
+
+func TestCompleteScanStoresFindingsAndVolumes(t *testing.T) {
+	ctx := context.Background()
+	st := testutil.OpenStore(t)
+	p := project(t, st, "shop")
+	sc, _, _ := st.Enqueue(ctx, p.ID, "api", "")
+	st.Claim(ctx, "w")
+	step := 3
+	iss := testutil.Issue("fp1", "missing_event", "error")
+	iss.StepIndex = &step
+	legacy := report.Issue{Rule: "never_observed", Severity: "warning", Journey: "(all)", Device: "(all)", PlanEvent: "x"}
+	if err := st.CompleteScan(ctx, sc.ID, testutil.Report(iss, legacy), "dir"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := st.GetScan(ctx, sc.ID)
+	if got.Status != store.StatusFailed || got.Errors != 1 || got.Warnings != 1 || got.Hits != 3 || got.ReportDir != "dir" {
+		t.Fatalf("scan: %+v", got)
+	}
+	fs, _ := st.Findings(ctx, sc.ID)
+	if len(fs) != 2 || fs[0].Fingerprint != "fp1" || fs[1].Fingerprint != "(all)|(all)|never_observed|x|" {
+		t.Fatalf("findings: %+v", fs)
+	}
+	vols, _ := st.EventVolumes(ctx, p.ID, 10)
+	want := map[string]int{"ga4/page_view": 2, "meta/Purchase": 1}
+	if len(vols) != 2 {
+		t.Fatalf("volumes: %+v", vols)
+	}
+	for _, v := range vols {
+		if want[v.Destination+"/"+v.Event] != v.Count {
+			t.Fatalf("volume %+v", v)
+		}
+	}
+	if prev, err := st.PreviousCompleted(ctx, p.ID, sc.ID+1); err != nil || prev.ID != sc.ID {
+		t.Fatalf("previous completed: %v", err)
+	}
+}

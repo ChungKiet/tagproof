@@ -1,0 +1,128 @@
+# Tracking plan for the demo shop: what each tool must receive, and in what shape.
+name: TagProof demo shop
+description: GA4 ecommerce, Meta Pixel, TikTok Pixel and a Google Ads conversion, behind a cookie banner.
+
+consent:
+  required: true                  # nothing may be stored or sent to ad tools before the user accepts
+  allow_ga4_cookieless_pings: true # GA4 may send if Consent Mode says storage is denied (gcs=G100)
+
+ignore_events: ["gtm.*", "gtag.*"]
+
+events:
+  # ---------- GA4 ----------
+  - id: ga4.page_view
+    destination: ga4
+    event: page_view
+    params:
+      page_location: { type: string, required: true }
+
+  - id: ga4.view_item
+    destination: ga4
+    event: view_item
+    params:
+      currency: { type: string, required: true, pattern: "^[A-Z]{3}$" }
+      value: { type: number, required: true, min: 0 }
+    items: { required: true, required_fields: [item_id, item_name, price] }
+
+  - id: ga4.add_to_cart
+    destination: ga4
+    event: add_to_cart
+    params:
+      currency: { type: string, required: true, pattern: "^[A-Z]{3}$" }
+      value: { type: number, required: true, min: 0 }
+    items: { required: true, required_fields: [item_id, item_name, price, quantity] }
+
+  - id: ga4.begin_checkout
+    destination: ga4
+    event: begin_checkout
+    params:
+      currency: { type: string, required: true }
+      value: { type: number, required: true, min: 0 }
+    items: { required: true, required_fields: [item_id, item_name, price, quantity] }
+
+  - id: ga4.purchase
+    destination: ga4
+    event: purchase
+    description: Revenue. Must equal what the customer paid, once per order.
+    params:
+      transaction_id: { type: string, required: true, pattern: "^ORD-\\d+$" }
+      value: { type: number, required: true, min: 0.01 }
+      currency: { type: string, required: true, pattern: "^[A-Z]{3}$" }
+      shipping: { type: number }
+    items: { required: true, required_fields: [item_id, item_name, price, quantity] }
+    unique_by: transaction_id
+
+  # ---------- Meta Pixel ----------
+  - id: meta.PageView
+    destination: meta
+    event: PageView
+
+  - id: meta.ViewContent
+    destination: meta
+    event: ViewContent
+    params:
+      content_ids: { type: array, required: true }
+      value: { type: number, required: true }
+      currency: { type: string, required: true }
+
+  - id: meta.AddToCart
+    destination: meta
+    event: AddToCart
+    params:
+      content_ids: { type: array, required: true }
+      value: { type: number, required: true }
+      currency: { type: string, required: true }
+
+  - id: meta.InitiateCheckout
+    destination: meta
+    event: InitiateCheckout
+    params:
+      value: { type: number, required: true }
+      currency: { type: string, required: true }
+
+  - id: meta.Purchase
+    destination: meta
+    event: Purchase
+    params:
+      value: { type: number, required: true, min: 0.01 }
+      currency: { type: string, required: true, pattern: "^[A-Z]{3}$" }
+      order_id: { type: string, required: true }
+    unique_by: order_id
+    require_event_id: true
+
+  # ---------- TikTok Pixel ----------
+  - id: tiktok.CompletePayment
+    destination: tiktok
+    event: CompletePayment
+    params:
+      value: { type: number, required: true, min: 0.01 }
+      currency: { type: string, required: true, pattern: "^[A-Z]{3}$" }
+      order_id: { type: string, required: true }
+    items: { required: true, required_fields: [item_id, price, quantity] }
+    unique_by: order_id
+    require_event_id: true         # dedup against the Events API
+
+  # ---------- Google Ads ----------
+  # For Google Ads, `event` is the conversion label (gtag send_to: AW-987654321/demoPurchase).
+  - id: gads.purchase
+    destination: gads
+    event: demoPurchase
+    params:
+      value: { type: number, required: true, min: 0.01 }
+      currency: { type: string, required: true, pattern: "^[A-Z]{3}$" }
+      transaction_id: { type: string, required: true }   # lets Google Ads drop repeat conversions
+    unique_by: transaction_id
+
+  # ---------- dataLayer (what the site hands to GTM) ----------
+  - id: datalayer.purchase
+    destination: datalayer
+    event: purchase
+    params:
+      ecommerce.transaction_id: { type: string, required: true }
+      ecommerce.value: { type: number, required: true }
+      ecommerce.currency: { type: string, required: true }
+    items: { required: true, required_fields: [item_id, item_name, price, quantity] }
+
+consistency:
+  - events: [ga4.purchase, meta.Purchase, tiktok.CompletePayment, gads.purchase]
+    fields: [value, currency]

@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '0 3 * * *' # nightly: tracking breaks without code changes (tag managers, vendor scripts)
+
+jobs:
+  scanner:
+    name: Scanner (TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run build
+      - run: npm test
+      - name: Scan the demo shop (broken must fail, fixed must pass)
+        run: node scripts/demo-report.mjs
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tagproof-reports
+          path: reports/
+
+  server:
+    name: Service (Go)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: gofmt
+        working-directory: server
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+        working-directory: server
+      - run: go test ./...
+        working-directory: server
+      - name: Reconciliation demo report
+        working-directory: server
+        run: go run ./cmd/tagproof-recon demo --out ../recon-demo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recon-demo-report
+          path: recon-demo/
+      - name: End-to-end (Go worker + real CLI + demo shop)
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium webkit
+          npm run build
+          cd server && TAGPROOF_E2E=1 go test ./internal/e2e/ -v -count=1
+
+  action:
+    name: GitHub Action on the fixed demo shop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the demo shop with fixed tracking
+        run: |
+          node demo-shop/server.mjs --fixed --port 4173 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+      - uses: ./
+        id: tagproof
+        with:
+          journeys: examples/demo-shop/journeys.yaml
+          plan: examples/demo-shop/tracking-plan.yaml
+          base-url: http://127.0.0.1:4173
+      - run: test "${{ steps.tagproof.outputs.passed }}" = "true"

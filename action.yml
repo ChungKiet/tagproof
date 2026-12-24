@@ -1,0 +1,129 @@
+name: TagProof tracking QA
+description: Run user journeys in real browsers and check GA4, Meta Pixel, TikTok Pixel, Google Ads and dataLayer tracking against a tracking plan.
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  journeys:
+    description: Path to the journeys YAML file.
+    required: true
+  plan:
+    description: Path to the tracking plan YAML file.
+    required: true
+  base-url:
+    description: Override base_url from the journeys file (e.g. the preview deployment of this PR).
+    required: false
+    default: ''
+  devices:
+    description: "Comma-separated devices, e.g. desktop-chrome,iphone (default: the devices in the journeys file)."
+    required: false
+    default: ''
+  fail-on:
+    description: Fail the step on `error` (default), `warning` or `never`.
+    required: false
+    default: error
+  out:
+    description: Directory for report.html, report.json, report.md and junit.xml.
+    required: false
+    default: tagproof-report
+  comment:
+    description: On pull requests, post (and keep updating) one comment with the findings.
+    required: false
+    default: 'true'
+  github-token:
+    description: Token used for the PR comment.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  passed:
+    description: '"true" when there were no errors.'
+    value: ${{ steps.scan.outputs.passed }}
+  errors:
+    description: Number of errors.
+    value: ${{ steps.scan.outputs.errors }}
+  warnings:
+    description: Number of warnings.
+    value: ${{ steps.scan.outputs.warnings }}
+  report:
+    description: Path of the HTML report.
+    value: ${{ steps.scan.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install TagProof
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --no-audit --no-fund
+        npm run build
+        npx playwright install --with-deps chromium webkit
+
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        TP_JOURNEYS: ${{ inputs.journeys }}
+        TP_PLAN: ${{ inputs.plan }}
+        TP_BASE_URL: ${{ inputs.base-url }}
+        TP_DEVICES: ${{ inputs.devices }}
+        TP_OUT: ${{ inputs.out }}
+        TP_CLI: ${{ github.action_path }}/dist/cli.js
+      run: |
+        args=(run -j "$TP_JOURNEYS" -p "$TP_PLAN" -o "$TP_OUT" --fail-on never)
+        [ -n "$TP_BASE_URL" ] && args+=(-b "$TP_BASE_URL")
+        [ -n "$TP_DEVICES" ] && args+=(-d "$TP_DEVICES")
+        node "$TP_CLI" "${args[@]}"
+        cat "$TP_OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
+        node -e '
+          const s = require(require("path").resolve(process.argv[1], "report.json")).summary;
+          const out = require("fs");
+          out.appendFileSync(process.env.GITHUB_OUTPUT, `passed=${s.passed}\nerrors=${s.errors}\nwarnings=${s.warnings}\n`);
+        ' "$TP_OUT"
+        echo "report=$TP_OUT/report.html" >> "$GITHUB_OUTPUT"
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      env:
+        TP_OUT: ${{ inputs.out }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const fs = require('fs');
+          const marker = '<!-- tagproof-report -->';
+          const body = marker + '\n' + fs.readFileSync(`${process.env.TP_OUT}/report.md`, 'utf8');
+          const { owner, repo } = context.repo;
+          const issue_number = context.issue.number;
+          const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+          const mine = comments.find((c) => c.body && c.body.startsWith(marker));
+          try {
+            if (mine) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+          } catch (e) {
+            core.warning(`Could not comment on the pull request (${e.message}). Give the workflow "pull-requests: write" permission.`);
+          }
+
+    - name: Verdict
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+        ERRORS: ${{ steps.scan.outputs.errors }}
+        WARNINGS: ${{ steps.scan.outputs.warnings }}
+        REPORT: ${{ steps.scan.outputs.report }}
+      run: |
+        if [ "$FAIL_ON" = "error" ] && [ "$ERRORS" != "0" ]; then
+          echo "::error::TagProof found $ERRORS tracking error(s). See the job summary and $REPORT."
+          exit 1
+        fi
+        if [ "$FAIL_ON" = "warning" ] && [ "$((ERRORS + WARNINGS))" != "0" ]; then
+          echo "::error::TagProof found $ERRORS error(s) and $WARNINGS warning(s)."
+          exit 1
+        fi
+        echo "TagProof: $ERRORS error(s), $WARNINGS warning(s)."

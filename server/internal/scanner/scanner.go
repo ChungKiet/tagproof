@@ -1,0 +1,142 @@
+// Package scanner runs the TagProof CLI (Node + Playwright) for a project.
+// The Go service owns scheduling and history; the browser work and the rules stay in one place, the CLI.
+package scanner
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"tagproof/server/internal/report"
+)
+
+// Job is what one scan needs.
+type Job struct {
+	Journeys string   // journeys YAML
+	Plan     string   // tracking plan YAML
+	BaseURL  string   // optional override
+	Devices  []string // optional override
+	OutDir   string   // report.html / report.json / report.md / junit.xml / scan.log go here
+}
+
+type Scanner interface {
+	// Validate checks a plan and journeys without opening a browser.
+	Validate(ctx context.Context, journeys, plan string) error
+	// Run executes the scan and returns the parsed report.json.
+	Run(ctx context.Context, job Job) (*report.Report, error)
+}
+
+// ConfigError means the project configuration is invalid (CLI exit code 2).
+type ConfigError struct{ Msg string }
+
+func (e *ConfigError) Error() string { return e.Msg }
+
+// CLI runs `node <cli.js> ...`.
+type CLI struct {
+	Node    string        // node binary, default "node"
+	Script  string        // path to dist/cli.js
+	Timeout time.Duration // per scan, default 15m
+}
+
+func (c *CLI) node() string {
+	if c.Node == "" {
+		return "node"
+	}
+	return c.Node
+}
+
+func writeInputs(dir, journeys, plan string) (string, string, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", "", err
+	}
+	j, p := filepath.Join(dir, "journeys.yaml"), filepath.Join(dir, "tracking-plan.yaml")
+	if err := os.WriteFile(j, []byte(journeys), 0o644); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(p, []byte(plan), 0o644); err != nil {
+		return "", "", err
+	}
+	return j, p, nil
+}
+
+// tail keeps the end of the CLI output for error messages, with the server's working folder
+// removed so messages say "tracking-plan.yaml: ..." and do not reveal server paths.
+func tail(b []byte, n int, dir string) string {
+	s := string(b)
+	for _, d := range []string{dir, filepath.ToSlash(dir)} {
+		s = strings.ReplaceAll(s, d+string(filepath.Separator), "")
+		s = strings.ReplaceAll(s, d+"/", "")
+	}
+	s = strings.TrimSpace(s)
+	if len(s) > n {
+		s = "…" + s[len(s)-n:]
+	}
+	return s
+}
+
+func (c *CLI) Validate(ctx context.Context, journeys, plan string) error {
+	dir, err := os.MkdirTemp("", "tagproof-validate-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	j, p, err := writeInputs(dir, journeys, plan)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, c.node(), c.Script, "validate", "-p", p, "-j", j)
+	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return &ConfigError{Msg: tail(out, 2000, dir)}
+	}
+	return err
+}
+
+func (c *CLI) Run(ctx context.Context, job Job) (*report.Report, error) {
+	j, p, err := writeInputs(job.OutDir, job.Journeys, job.Plan)
+	if err != nil {
+		return nil, err
+	}
+	timeout := c.Timeout
+	if timeout == 0 {
+		timeout = 15 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	args := []string{c.Script, "run", "-j", j, "-p", p, "-o", job.OutDir, "--fail-on", "never"}
+	if job.BaseURL != "" {
+		args = append(args, "-b", job.BaseURL)
+	}
+	if len(job.Devices) > 0 {
+		args = append(args, "-d", strings.Join(job.Devices, ","))
+	}
+	cmd := exec.CommandContext(ctx, c.node(), args...)
+	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	runErr := cmd.Run()
+	_ = os.WriteFile(filepath.Join(job.OutDir, "scan.log"), out.Bytes(), 0o644)
+
+	if ctx.Err() == context.DeadlineExceeded {
+		return nil, fmt.Errorf("scan timed out after %s", timeout)
+	}
+	var exit *exec.ExitError
+	if errors.As(runErr, &exit) && exit.ExitCode() == 2 {
+		return nil, &ConfigError{Msg: tail(out.Bytes(), 2000, job.OutDir)}
+	}
+	if runErr != nil {
+		return nil, fmt.Errorf("tagproof CLI failed: %v: %s", runErr, tail(out.Bytes(), 2000, job.OutDir))
+	}
+	return report.Load(filepath.Join(job.OutDir, "report.json"))
+}

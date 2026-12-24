@@ -1,0 +1,59 @@
+{
+  "name": "tagproof",
+  "version": "0.1.0",
+  "description": "Open-source QA for analytics tracking: run real user journeys, capture GA4 / Meta Pixel / TikTok Pixel / Google Ads / dataLayer hits, validate them against a tracking plan, and catch missing, duplicated, wrong-value, PII-leaking and consent-violating events.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChungKiet/tagproof.git"
+  },
+  "homepage": "https://github.com/ChungKiet/tagproof#readme",
+  "bugs": {
+    "url": "https://github.com/ChungKiet/tagproof/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "tagproof": "dist/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run test/unit",
+    "demo": "node demo-shop/server.mjs",
+    "demo:fixed": "node demo-shop/server.mjs --fixed",
+    "demo:report": "npm run build && node scripts/demo-report.mjs",
+    "demo:gtm": "node scripts/make-demo-gtm.mjs"
+  },
+  "keywords": [
+    "analytics",
+    "ga4",
+    "google-tag-manager",
+    "meta-pixel",
+    "tiktok-pixel",
+    "google-ads",
+    "tracking-plan",
+    "qa",
+    "playwright",
+    "data-quality"
+  ],
+  "dependencies": {
+    "commander": "^15.1.0",
+    "playwright": "^1.66.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ]
+}

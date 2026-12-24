@@ -1,0 +1,196 @@
+import { readFile } from 'node:fs/promises';
+import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
+
+// ---------- Tracking plan ----------
+
+const ParamRule = z.object({
+  type: z.enum(['string', 'number', 'boolean', 'array', 'object']).optional(),
+  required: z.boolean().default(false),
+  enum: z.array(z.union([z.string(), z.number()])).optional(),
+  pattern: z.string().optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+});
+
+const ItemsRule = z.object({
+  required: z.boolean().default(false),
+  min: z.number().int().nonnegative().default(1),
+  required_fields: z.array(z.string()).default([]),
+  numeric_fields: z.array(z.string()).default(['price', 'quantity']),
+});
+
+const PlanEvent = z.object({
+  /** Stable id used in journeys, e.g. `ga4.purchase`. */
+  id: z.string(),
+  destination: z.enum(['ga4', 'meta', 'tiktok', 'gads', 'datalayer']),
+  /**
+   * Google Ads: `event` is the conversion label (the part after the slash in `send_to: AW-123/label`).
+   * TikTok: `event` is the standard or custom event name, e.g. `CompletePayment`.
+   */
+  event: z.string(),
+  description: z.string().optional(),
+  params: z.record(z.string(), ParamRule).default({}),
+  items: ItemsRule.optional(),
+  /** Param that must be unique across the whole run (e.g. transaction_id). */
+  unique_by: z.string().optional(),
+  /** Meta / TikTok: require an event id so browser and server-side (CAPI / Events API) events can be deduplicated. */
+  require_event_id: z.boolean().default(false),
+});
+
+export const PlanSchema = z.object({
+  name: z.string(),
+  description: z.string().optional(),
+  consent: z
+    .object({
+      /** When true, nothing may be sent with granted storage before the user accepts. */
+      required: z.boolean().default(false),
+      /** Google tags (GA4, Google Ads) may still send before consent if Consent Mode marks storage as denied. */
+      allow_ga4_cookieless_pings: z.boolean().default(true),
+    })
+    .default({ required: false, allow_ga4_cookieless_pings: true }),
+  /** Events that are fine to see but are not part of the plan (glob: `gtm.*`). */
+  ignore_events: z.array(z.string()).default([]),
+  /** Report events that are not in the plan. */
+  report_unplanned: z.boolean().default(true),
+  events: z.array(PlanEvent).min(1),
+  /** Events (same step) whose fields must agree, e.g. GA4 vs Meta purchase value. */
+  consistency: z
+    .array(
+      z.object({
+        events: z.array(z.string()).min(2),
+        fields: z.array(z.string()).min(1),
+        tolerance: z.number().default(0.01),
+      }),
+    )
+    .default([]),
+});
+
+export type Plan = z.infer<typeof PlanSchema>;
+export type PlanEventDef = z.infer<typeof PlanEvent>;
+export type ParamRuleDef = z.infer<typeof ParamRule>;
+
+// ---------- Journeys ----------
+
+const Expectation = z.union([
+  z.string(),
+  z.object({
+    event: z.string(),
+    min: z.number().int().nonnegative().default(1),
+    max: z.number().int().nonnegative().optional(),
+  }),
+]);
+
+const Step = z
+  .object({
+    name: z.string().optional(),
+    goto: z.string().optional(),
+    click: z.string().optional(),
+    fill: z.object({ selector: z.string(), value: z.string(), pii: z.boolean().default(true) }).optional(),
+    select: z.object({ selector: z.string(), value: z.string() }).optional(),
+    reload: z.boolean().optional(),
+    wait: z.number().optional(),
+    /** Marks the user's consent choice after this step's action. */
+    consent: z.enum(['granted', 'denied']).optional(),
+    expect: z.array(Expectation).default([]),
+    expect_none: z.array(z.string()).default([]),
+    /** Compare an event's `value` param with a number shown on the page. */
+    expect_value: z
+      .object({
+        selector: z.string(),
+        events: z.array(z.string()).min(1),
+        param: z.string().default('value'),
+        tolerance: z.number().default(0.01),
+      })
+      .optional(),
+  })
+  .refine(
+    (s) => [s.goto, s.click, s.fill, s.select, s.reload, s.wait].filter((v) => v !== undefined).length === 1,
+    { message: 'each step needs exactly one action: goto, click, fill, select, reload or wait' },
+  );
+
+const Journey = z.object({
+  name: z.string(),
+  devices: z.array(z.string()).optional(),
+  steps: z.array(Step).min(1),
+});
+
+export const JourneyFileSchema = z.object({
+  base_url: z.url(),
+  devices: z.array(z.string()).default(['desktop-chrome']),
+  /** Wait after each step so late hits are attributed to it. */
+  settle_ms: z.number().default(800),
+  /** Answer tracking requests locally instead of sending them to Google / Meta. */
+  block_vendor_requests: z.boolean().default(true),
+  screenshots: z.boolean().default(false),
+  journeys: z.array(Journey).min(1),
+});
+
+export type JourneyFile = z.infer<typeof JourneyFileSchema>;
+export type JourneyDef = z.infer<typeof Journey>;
+export type StepDef = z.infer<typeof Step>;
+export type ExpectationDef = z.infer<typeof Expectation>;
+
+function formatZodError(file: string, error: z.ZodError): string {
+  const lines = error.issues.map((i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`);
+  return `Invalid ${file}:\n${lines.join('\n')}`;
+}
+
+function parseWith<T>(file: string, text: string, schema: z.ZodType<T>): T {
+  const parsed = schema.safeParse(parseYaml(text));
+  if (!parsed.success) throw new Error(formatZodError(file, parsed.error));
+  return parsed.data;
+}
+
+export function parsePlan(text: string, file = 'tracking plan'): Plan {
+  const plan = parseWith(file, text, PlanSchema);
+  const ids = new Set<string>();
+  for (const e of plan.events) {
+    if (ids.has(e.id)) throw new Error(`Invalid ${file}: duplicate event id "${e.id}"`);
+    ids.add(e.id);
+  }
+  for (const c of plan.consistency) {
+    for (const id of c.events) {
+      if (!ids.has(id)) throw new Error(`Invalid ${file}: consistency refers to unknown event "${id}"`);
+    }
+  }
+  return plan;
+}
+
+export function parseJourneys(text: string, plan: Plan, file = 'journeys file'): JourneyFile {
+  const journeys = parseWith(file, text, JourneyFileSchema);
+  const ids = new Set(plan.events.map((e) => e.id));
+  for (const j of journeys.journeys) {
+    j.steps.forEach((s, i) => {
+      const refs = [
+        ...s.expect.map((e) => (typeof e === 'string' ? e : e.event)),
+        ...s.expect_none,
+        ...(s.expect_value?.events ?? []),
+      ];
+      for (const r of refs) {
+        if (!ids.has(r)) {
+          throw new Error(`Invalid ${file}: journey "${j.name}" step ${i + 1} refers to unknown plan event "${r}"`);
+        }
+      }
+    });
+  }
+  return journeys;
+}
+
+export async function loadPlan(file: string): Promise<Plan> {
+  return parsePlan(await readFile(file, 'utf8'), file);
+}
+
+export async function loadJourneys(file: string, plan: Plan): Promise<JourneyFile> {
+  return parseJourneys(await readFile(file, 'utf8'), plan, file);
+}
+
+export function stepLabel(step: StepDef, index: number): string {
+  if (step.name) return step.name;
+  if (step.goto) return `goto ${step.goto}`;
+  if (step.click) return `click ${step.click}`;
+  if (step.fill) return `fill ${step.fill.selector}`;
+  if (step.select) return `select ${step.select.selector}`;
+  if (step.reload) return 'reload';
+  return `wait ${step.wait}ms (step ${index + 1})`;
+}

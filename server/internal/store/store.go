@@ -1,0 +1,487 @@
+// Package store keeps projects, the scan queue and scan history in SQLite.
+//
+// SQLite keeps self-hosting to one binary and one file. The queue uses a single
+// UPDATE ... RETURNING to claim work, so several workers never take the same scan.
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"tagproof/server/internal/diff"
+	"tagproof/server/internal/report"
+
+	_ "modernc.org/sqlite"
+)
+
+var ErrNotFound = errors.New("not found")
+
+type Store struct{ db *sql.DB }
+
+type Project struct {
+	ID          int64      `json:"id"`
+	Name        string     `json:"name"`
+	BaseURL     string     `json:"base_url,omitempty"`
+	Devices     []string   `json:"devices,omitempty"`
+	Journeys    string     `json:"journeys"`
+	Plan        string     `json:"plan"`
+	Schedule    string     `json:"schedule,omitempty"`
+	NextRunAt   *time.Time `json:"next_run_at,omitempty"`
+	WebhookURL  string     `json:"webhook_url,omitempty"`
+	DeployToken string     `json:"deploy_token,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+const (
+	StatusQueued  = "queued"
+	StatusRunning = "running"
+	StatusPassed  = "passed"
+	StatusFailed  = "failed"
+	StatusError   = "error" // the scan itself could not run (bad config, timeout, crash)
+)
+
+type Scan struct {
+	ID         int64      `json:"id"`
+	ProjectID  int64      `json:"project_id"`
+	Status     string     `json:"status"`
+	Trigger    string     `json:"trigger"`
+	TriggerRef string     `json:"trigger_ref,omitempty"`
+	QueuedAt   time.Time  `json:"queued_at"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Runs       int        `json:"runs"`
+	Hits       int        `json:"hits"`
+	Errors     int        `json:"errors"`
+	Warnings   int        `json:"warnings"`
+	Message    string     `json:"message,omitempty"`
+	ReportDir  string     `json:"-"`
+}
+
+// Done reports whether the scan produced a result that can be compared.
+func (s Scan) Done() bool { return s.Status == StatusPassed || s.Status == StatusFailed }
+
+const schema = `
+CREATE TABLE IF NOT EXISTS projects (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  base_url TEXT NOT NULL DEFAULT '',
+  devices TEXT NOT NULL DEFAULT '',
+  journeys TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  schedule TEXT NOT NULL DEFAULT '',
+  next_run_at INTEGER,
+  webhook_url TEXT NOT NULL DEFAULT '',
+  deploy_token TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS scans (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  trigger TEXT NOT NULL,
+  trigger_ref TEXT NOT NULL DEFAULT '',
+  queued_at INTEGER NOT NULL,
+  started_at INTEGER,
+  finished_at INTEGER,
+  runs INTEGER NOT NULL DEFAULT 0,
+  hits INTEGER NOT NULL DEFAULT 0,
+  errors INTEGER NOT NULL DEFAULT 0,
+  warnings INTEGER NOT NULL DEFAULT 0,
+  message TEXT NOT NULL DEFAULT '',
+  report_dir TEXT NOT NULL DEFAULT '',
+  worker TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS scans_project ON scans(project_id, id);
+CREATE INDEX IF NOT EXISTS scans_status ON scans(status, id);
+CREATE TABLE IF NOT EXISTS issues (
+  scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+  fingerprint TEXT NOT NULL,
+  rule TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  journey TEXT NOT NULL,
+  device TEXT NOT NULL,
+  step_index INTEGER,
+  plan_event TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS issues_scan ON issues(scan_id);
+-- Event volumes per scan: the history that later drives trend and anomaly views.
+CREATE TABLE IF NOT EXISTS event_counts (
+  scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+  journey TEXT NOT NULL,
+  device TEXT NOT NULL,
+  destination TEXT NOT NULL,
+  event TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (scan_id, journey, device, destination, event)
+);
+`
+
+func Open(path string) (*Store, error) {
+	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)", path)
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	// One connection: SQLite serialises writes anyway, and this keeps the queue claim race-free.
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func unix(t time.Time) int64 { return t.UTC().UnixMilli() }
+
+func fromUnix(v sql.NullInt64) *time.Time {
+	if !v.Valid {
+		return nil
+	}
+	t := time.UnixMilli(v.Int64).UTC()
+	return &t
+}
+
+func nullTime(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return unix(*t)
+}
+
+func NewToken() string {
+	b := make([]byte, 20)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// ---- projects ----
+
+const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, created_at, updated_at`
+
+func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
+	var p Project
+	var devices string
+	var next sql.NullInt64
+	var created, updated int64
+	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &created, &updated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if devices != "" {
+		p.Devices = strings.Split(devices, ",")
+	}
+	p.NextRunAt = fromUnix(next)
+	p.CreatedAt = time.UnixMilli(created).UTC()
+	p.UpdatedAt = time.UnixMilli(updated).UTC()
+	return &p, nil
+}
+
+func (s *Store) CreateProject(ctx context.Context, p *Project) error {
+	now := time.Now()
+	if p.DeployToken == "" {
+		p.DeployToken = NewToken()
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO projects (name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, created_at, updated_at)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, unix(now), unix(now))
+	if err != nil {
+		return err
+	}
+	p.ID, _ = res.LastInsertId()
+	p.CreatedAt, p.UpdatedAt = now.UTC(), now.UTC()
+	return nil
+}
+
+func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
+	p.UpdatedAt = time.Now().UTC()
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, updated_at=? WHERE id=?`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, unix(p.UpdatedAt), p.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) DeleteProject(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM projects WHERE id=?`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) GetProject(ctx context.Context, id int64) (*Project, error) {
+	return scanProject(s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE id=?`, id))
+}
+
+func (s *Store) ProjectByToken(ctx context.Context, token string) (*Project, error) {
+	if token == "" {
+		return nil, ErrNotFound
+	}
+	return scanProject(s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE deploy_token=?`, token))
+}
+
+func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+projectCols+` FROM projects ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Project
+	for rows.Next() {
+		p, err := scanProject(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
+	}
+	return out, rows.Err()
+}
+
+// DueProjects returns scheduled projects whose next run is at or before now.
+func (s *Store) DueProjects(ctx context.Context, now time.Time) ([]Project, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+projectCols+` FROM projects WHERE schedule != '' AND next_run_at IS NOT NULL AND next_run_at <= ?`, unix(now))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Project
+	for rows.Next() {
+		p, err := scanProject(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SetNextRun(ctx context.Context, projectID int64, next *time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE projects SET next_run_at=? WHERE id=?`, nullTime(next), projectID)
+	return err
+}
+
+// ---- scans ----
+
+const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir`
+
+func scanScan(row interface{ Scan(...any) error }) (*Scan, error) {
+	var sc Scan
+	var queued int64
+	var started, finished sql.NullInt64
+	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	sc.QueuedAt = time.UnixMilli(queued).UTC()
+	sc.StartedAt, sc.FinishedAt = fromUnix(started), fromUnix(finished)
+	return &sc, nil
+}
+
+// Enqueue adds a scan unless one is already queued or running for the project
+// (a burst of deploy webhooks should not pile up identical scans).
+// It returns the queued scan and whether it was newly created.
+func (s *Store) Enqueue(ctx context.Context, projectID int64, trigger, ref string) (*Scan, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	defer tx.Rollback()
+	existing, err := scanScan(tx.QueryRowContext(ctx,
+		`SELECT `+scanCols+` FROM scans WHERE project_id=? AND status=? ORDER BY id LIMIT 1`, projectID, StatusQueued))
+	if err == nil {
+		return existing, false, tx.Commit()
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return nil, false, err
+	}
+	now := time.Now()
+	res, err := tx.ExecContext(ctx, `INSERT INTO scans (project_id, status, trigger, trigger_ref, queued_at) VALUES (?,?,?,?,?)`,
+		projectID, StatusQueued, trigger, ref, unix(now))
+	if err != nil {
+		return nil, false, err
+	}
+	id, _ := res.LastInsertId()
+	if err := tx.Commit(); err != nil {
+		return nil, false, err
+	}
+	return &Scan{ID: id, ProjectID: projectID, Status: StatusQueued, Trigger: trigger, TriggerRef: ref, QueuedAt: now.UTC()}, true, nil
+}
+
+// Claim marks the oldest queued scan as running and returns it, or ErrNotFound when the queue is empty.
+func (s *Store) Claim(ctx context.Context, worker string) (*Scan, error) {
+	return scanScan(s.db.QueryRowContext(ctx,
+		`UPDATE scans SET status=?, started_at=?, worker=?
+		 WHERE id = (SELECT id FROM scans WHERE status=? ORDER BY id LIMIT 1)
+		 RETURNING `+scanCols, StatusRunning, unix(time.Now()), worker, StatusQueued))
+}
+
+// RecoverInterrupted fails scans left running by a crashed or restarted server.
+func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message='interrupted: the server stopped while this scan was running' WHERE status=?`,
+		StatusError, unix(time.Now()), StatusRunning)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// FailScan records that a scan could not run.
+func (s *Store) FailScan(ctx context.Context, id int64, msg, reportDir string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message=?, report_dir=? WHERE id=?`,
+		StatusError, unix(time.Now()), msg, reportDir, id)
+	return err
+}
+
+// CompleteScan stores a finished report: summary, findings and event volumes, in one transaction.
+func (s *Store) CompleteScan(ctx context.Context, id int64, rep *report.Report, reportDir string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	status := StatusFailed
+	if rep.Summary.Passed {
+		status = StatusPassed
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, runs=?, hits=?, errors=?, warnings=?, report_dir=?, message='' WHERE id=?`,
+		status, unix(time.Now()), rep.Summary.Runs, rep.Summary.Hits, rep.Summary.Errors, rep.Summary.Warnings, reportDir, id); err != nil {
+		return err
+	}
+	for _, i := range rep.Issues {
+		var step any
+		if i.StepIndex != nil {
+			step = *i.StepIndex
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO issues (scan_id, fingerprint, rule, severity, journey, device, step_index, plan_event, message) VALUES (?,?,?,?,?,?,?,?,?)`,
+			id, i.Key(), i.Rule, i.Severity, i.Journey, i.Device, step, i.PlanEvent, i.Message); err != nil {
+			return err
+		}
+	}
+	for _, run := range rep.Runs {
+		counts := map[[2]string]int{}
+		for _, h := range run.Hits {
+			counts[[2]string{h.Destination, h.Event}]++
+		}
+		for k, n := range counts {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO event_counts (scan_id, journey, device, destination, event, count) VALUES (?,?,?,?,?,?)
+				ON CONFLICT DO UPDATE SET count = count + excluded.count`,
+				id, run.Journey, run.Device, k[0], k[1], n); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) GetScan(ctx context.Context, id int64) (*Scan, error) {
+	return scanScan(s.db.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE id=?`, id))
+}
+
+func (s *Store) ListScans(ctx context.Context, projectID int64, limit int) ([]Scan, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 50
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? ORDER BY id DESC LIMIT ?`, projectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Scan
+	for rows.Next() {
+		sc, err := scanScan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *sc)
+	}
+	return out, rows.Err()
+}
+
+// LatestScan returns the newest scan of a project, or ErrNotFound.
+func (s *Store) LatestScan(ctx context.Context, projectID int64) (*Scan, error) {
+	return scanScan(s.db.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? ORDER BY id DESC LIMIT 1`, projectID))
+}
+
+// PreviousCompleted returns the newest passed/failed scan of the project older than scanID.
+func (s *Store) PreviousCompleted(ctx context.Context, projectID, scanID int64) (*Scan, error) {
+	return scanScan(s.db.QueryRowContext(ctx,
+		`SELECT `+scanCols+` FROM scans WHERE project_id=? AND id<? AND status IN (?,?) ORDER BY id DESC LIMIT 1`,
+		projectID, scanID, StatusPassed, StatusFailed))
+}
+
+func (s *Store) Findings(ctx context.Context, scanID int64) ([]diff.Finding, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT fingerprint, rule, severity, message, journey, device FROM issues WHERE scan_id=? ORDER BY rowid`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []diff.Finding
+	for rows.Next() {
+		var f diff.Finding
+		if err := rows.Scan(&f.Fingerprint, &f.Rule, &f.Severity, &f.Message, &f.Journey, &f.Device); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// EventVolume is how often one event was captured in one scan.
+type EventVolume struct {
+	ScanID      int64  `json:"scan_id"`
+	Destination string `json:"destination"`
+	Event       string `json:"event"`
+	Count       int    `json:"count"`
+}
+
+// EventVolumes returns per-scan event counts for the last `limit` completed scans of a project, oldest first.
+func (s *Store) EventVolumes(ctx context.Context, projectID int64, limit int) ([]EventVolume, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 30
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT e.scan_id, e.destination, e.event, SUM(e.count)
+		FROM event_counts e
+		WHERE e.scan_id IN (SELECT id FROM scans WHERE project_id=? AND status IN (?,?) ORDER BY id DESC LIMIT ?)
+		GROUP BY e.scan_id, e.destination, e.event
+		ORDER BY e.scan_id, e.destination, e.event`, projectID, StatusPassed, StatusFailed, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []EventVolume
+	for rows.Next() {
+		var v EventVolume
+		if err := rows.Scan(&v.ScanID, &v.Destination, &v.Event, &v.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}

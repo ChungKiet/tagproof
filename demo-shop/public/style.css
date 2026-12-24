@@ -1,0 +1,22 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #24231f; background: #faf8f3; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; background: #fff; border-bottom: 1px solid #ebe7dc; }
+header a { color: inherit; text-decoration: none; } .logo { font-weight: 700; letter-spacing: .02em; }
+main { max-width: 880px; margin: 0 auto; padding: 24px; padding-bottom: 120px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.card { display: flex; flex-direction: column; gap: 4px; padding: 16px; background: #fff; border: 1px solid #ebe7dc; border-radius: 12px; color: inherit; text-decoration: none; }
+.img { font-size: 56px; text-align: center; padding: 12px; background: #f3efe4; border-radius: 8px; } .img.big { font-size: 120px; }
+.product { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } .price { font-size: 22px; font-weight: 600; }
+button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 0; background: #2f5d3a; color: #fff; cursor: pointer; }
+button.secondary { background: #e7e2d4; color: #24231f; }
+.lines { width: 100%; border-collapse: collapse; margin: 16px 0; } .lines td { padding: 8px 0; border-bottom: 1px solid #ebe7dc; } .lines td:last-child { text-align: right; }
+.total td { font-weight: 700; }
+.form { display: grid; gap: 12px; max-width: 420px; } .form input { display: block; width: 100%; padding: 8px; font: inherit; border: 1px solid #d8d2c2; border-radius: 6px; }
+.consent { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 14px 18px; background: #fff; border: 1px solid #d8d2c2; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.12); z-index: 10; }
+.consent p { margin: 0; flex: 1; }
+.sticky { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #fff; border-top: 1px solid #ebe7dc; }
+.mobile-only { display: none; }
+@media (max-width: 767px) {
+  .desktop-only { display: none; } .mobile-only { display: flex; }
+  .product { grid-template-columns: 1fr; }
+}

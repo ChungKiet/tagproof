@@ -1,0 +1,292 @@
+# TagProof
+
+**Test your analytics tracking like you test your software.**
+
+TagProof runs real user journeys in real browsers (Chrome, Safari/WebKit, mobile), captures everything your site sends to **GA4**, the **Meta Pixel**, the **TikTok Pixel**, **Google Ads** conversion tags and the **GTM dataLayer**, and checks it against a tracking plan. It finds the bugs that make marketing data untrustworthy:
+
+- a purchase counted twice, or again when the customer reloads the confirmation page
+- revenue that doesn't match what the customer paid
+- events that fire on desktop but not on mobile
+- customer emails leaking to Google, Meta or TikTok, including raw (unhashed) emails in advanced matching
+- tags that ignore the cookie banner
+- parameters with the wrong type, missing items, missing deduplication ids
+
+Each scan writes an HTML report for people, JSON for tools, Markdown for pull requests and JUnit XML for CI. Use it these ways:
+
+- **CLI**: one scan on your machine or a staging site.
+- **GTM audit** (`tagproof gtm`): static analysis of a Google Tag Manager container export, before anything reaches the site.
+- **GitHub Action**: fail a pull request when a change breaks tracking, with the findings as a PR comment.
+- **Service** (`tagproof-server`, Go): scheduled and deploy-triggered scans, history, "what changed since the last scan", Slack/webhook alerts and a small web UI.
+- **Reconciliation** (`tagproof-recon`, Go): join real orders with what GA4 and Meta recorded, and measure how much data tracking loses, where, and since when.
+
+![Report summary](docs/images/report-summary.png)
+
+## Why
+
+Most tracking QA is still done by hand: open Tag Assistant, click through the checkout, eyeball the network tab. Nobody re-checks after every deploy, and tracking breaks quietly. A redesigned button or a new consent banner is enough. Teams find out weeks later when numbers in GA4, Meta and the order database stop agreeing.
+
+TagProof turns that manual check into an automated, repeatable test.
+
+## What it checks
+
+| Check | Example finding |
+|---|---|
+| Event not sent | `add_to_cart` is not sent when tapping the sticky mobile button |
+| Event sent twice | GA4 `purchase` sent 2 times after "Place order" |
+| Event sent when it should not | `purchase` re-sent after reloading the confirmation page |
+| Order counted more than once | `transaction_id` ORD-651987 sent 4 times, revenue counted 4x; a Google Ads conversion without `transaction_id`, so repeats can't be dropped |
+| Value differs from the page | GA4 `purchase` value = 24, but the page shows 29 (shipping left out) |
+| Tools disagree | `value` differs between GA4 `purchase` (24) and Meta `Purchase`, TikTok `CompletePayment` and the Google Ads conversion (29) |
+| Parameter rules | missing / wrong type / not in enum / pattern / min-max; GA4 numbers sent as text (`ep.` instead of `epn.`) |
+| Items | missing items, items without `price`, non-numeric `quantity` |
+| No deduplication id | Meta `Purchase` without `eventID` (or TikTok without `event_id`), so it can't be deduplicated against the Conversions API / Events API |
+| Personal data leaked | the customer's email reaches every tag through the page URL (`dl`); TikTok advanced matching gets the raw email instead of its SHA-256 hash |
+| Ignores cookie consent | Meta or TikTok Pixel fires before the banner is answered or after "Reject"; GA4 or Google Ads sends without Consent Mode |
+| Consent not passed on | user accepted, but GA4 still reports `gcs=G100` (denied) |
+| Not in tracking plan / never observed | events nobody documented; plan events no journey ever triggered |
+
+## Quick start
+
+Requires Node.js 20+.
+
+```bash
+npm install
+npx playwright install chromium webkit
+npm run demo:report        # scans the bundled demo shop, broken and fixed
+```
+
+Open `reports/broken/report.html`. The demo shop ships with eleven planted bugs, one per real-world failure above, and TagProof catches all of them. The same journeys run against the fixed shop with zero errors and zero warnings, which shows the checks don't produce false alarms.
+
+Scan your own site:
+
+```bash
+npm run build
+node dist/cli.js run --journeys journeys.yaml --plan tracking-plan.yaml --out report
+```
+
+| Option | |
+|---|---|
+| `-b, --base-url <url>` | Override `base_url` (e.g. a staging or preview deploy) |
+| `-d, --devices <list>` | `desktop-chrome`, `desktop-safari`, `desktop-firefox`, `iphone`, `android`, `ipad`, or any Playwright device name |
+| `--only <text>` | Run only journeys whose name contains the text |
+| `--fail-on error\|warning\|never` | Exit code policy for CI (default `error`) |
+| `--screenshots` | Save a screenshot after every step |
+| `--headed` | Watch the browser |
+| `--passthrough` | Let hits reach Google/Meta. By default they are answered locally, so test traffic never pollutes your real data. |
+
+`node dist/cli.js validate --plan tracking-plan.yaml --journeys journeys.yaml` checks both files without opening a browser.
+
+## The two files
+
+**Tracking plan**: what each tool must receive ([full example](examples/demo-shop/tracking-plan.yaml)):
+
+```yaml
+name: My shop
+consent: { required: true }
+ignore_events: ["gtm.*", "gtag.*"]
+events:
+  - id: ga4.purchase
+    destination: ga4            # ga4 | meta | datalayer
+    event: purchase
+    params:
+      transaction_id: { type: string, required: true, pattern: "^ORD-\\d+$" }
+      value:          { type: number, required: true, min: 0.01 }
+      currency:       { type: string, required: true, pattern: "^[A-Z]{3}$" }
+    items: { required: true, required_fields: [item_id, item_name, price, quantity] }
+    unique_by: transaction_id   # the same order must never be sent twice
+  - id: meta.Purchase
+    destination: meta
+    event: Purchase
+    params:
+      value:    { type: number, required: true }
+      currency: { type: string, required: true }
+    require_event_id: true
+consistency:
+  - events: [ga4.purchase, meta.Purchase]
+    fields: [value, currency]
+```
+
+**Journeys**: what a user does, and what each step must send ([full example](examples/demo-shop/journeys.yaml)):
+
+```yaml
+base_url: https://staging.my-shop.com
+devices: [desktop-chrome, iphone]
+journeys:
+  - name: Purchase with cookies accepted
+    steps:
+      - goto: /
+      - click: "#consent-accept"
+        consent: granted                 # hits after this carry the user's choice
+      - click: "[data-testid=product-1]"
+        expect: [ga4.view_item, meta.ViewContent]
+      - click: "[data-testid^=add-to-cart]:visible"
+        expect: [ga4.add_to_cart, meta.AddToCart]
+      # ... checkout steps ...
+      - fill: { selector: "#email", value: "test.buyer@example.com" }   # typed values are watched for leaks
+      - click: "[data-testid=place-order]"
+        expect: [ga4.purchase, meta.Purchase]
+        expect_value: { selector: "[data-testid=order-total]", events: [ga4.purchase, meta.Purchase] }
+      - reload: true
+        expect_none: [ga4.purchase, meta.Purchase]
+```
+
+Step actions: `goto`, `click`, `fill`, `select`, `reload`, `wait`. Expectations: `expect` (exactly once by default, or `{ event, min, max }`), `expect_none`, `expect_value`.
+
+## Audit a GTM container
+
+Most tracking bugs are configuration mistakes you can see without loading the site: a trigger waiting for `Purchase` when the site pushes `purchase`, an old Custom HTML purchase tag still running next to the new one, a Google Ads conversion on All Pages, a Meta Pixel with no consent requirement. `tagproof gtm` reads a container export (GTM → Admin → Export Container) and finds them.
+
+```bash
+npx tagproof gtm --container gtm-container.json --plan tracking-plan.yaml --out tagproof-report
+```
+
+![GTM audit](docs/images/gtm-findings.png)
+
+| Area | Checks |
+|---|---|
+| Integrity | `{{variables}}` that don't exist (with a "did you mean"), missing triggers, tag sequences that point nowhere or loop, tags that can never fire, tags blocked by their own trigger, invalid regexes, conditions that can never match (`{{Page Path}}` compared with a full URL, event names with spaces) |
+| Double counting | the same event sent by two tags on the same trigger (including an old Custom HTML version next to a template), a pixel or Google tag loaded twice |
+| Conversions | conversion on every page, conversion on a page-load trigger with no dedup id, GA4 purchase without `transaction_id`, Google Ads without Transaction ID, Meta / TikTok without event id, ecommerce events without items, value without currency |
+| GA4 setup | event tags with no Google tag for their ID, Google tag firing after the events, several measurement IDs, IDs typed by hand, Universal Analytics still running |
+| Consent | Consent Mode defaults set after Consent Initialization, Meta / TikTok tags with no consent requirement (they don't read Consent Mode), no Consent Mode at all when the plan requires it |
+| Privacy | email / phone / name variables mapped into GA4 or sent as plain values to a vendor; advanced matching noted separately |
+| Tracking plan | plan events no tag sends (with a hint when a tag sends a similar name), required parameters a tag does not map, triggers waiting for a dataLayer event the plan doesn't know, tag events missing from the plan |
+
+Tags are understood whatever their implementation: built-in tag types, community templates, and Custom HTML (`fbq`, `ttq`, `gtag` calls are parsed, including their parameters and event ids). Constant variables are resolved, so `{{GA4 ID}}` and `G-ABC123` count as the same property. The demo ships a container with planted mistakes (14 errors, 8 warnings, 7 notes) and the same container fixed; the fixed one produces no findings at all.
+
+## In CI: GitHub Action
+
+```yaml
+# .github/workflows/tracking.yml
+on: pull_request
+permissions: { contents: read, pull-requests: write }
+jobs:
+  tracking:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ChungKiet/tagproof@main   # this repository
+        with:
+          journeys: tracking/journeys.yaml
+          plan: tracking/tracking-plan.yaml
+          base-url: ${{ env.PREVIEW_URL }}   # e.g. the preview deployment of this PR
+          fail-on: error                     # or warning / never
+```
+
+The action installs TagProof and the browsers, writes the Markdown summary to the job page, keeps **one** PR comment up to date with the findings, and sets the outputs `passed`, `errors`, `warnings` and `report`. Upload the `tagproof-report/` folder with `actions/upload-artifact` to keep the HTML report.
+
+Other CI systems: run `node dist/cli.js run ...` and publish `junit.xml`. Each journey step becomes a test case, so tracking failures show up next to your other test results. Add a nightly run as well: tag manager changes and vendor script updates break tracking without any code change.
+
+## As a service: scheduled scans, history and alerts
+
+A one-off scan tells you tracking works today. `tagproof-server` keeps checking: hourly on production, after every deploy on staging, and alerts when something new breaks.
+
+![Scan history](docs/images/server-project.png)
+
+```bash
+npm ci && npm run build                     # the scanner the service runs
+cd server && go build -o tagproof-server ./cmd/tagproof-server
+TAGPROOF_API_TOKEN=change-me ./tagproof-server -cli ../dist/cli.js -data ./tagproof-data
+# or: docker build -t tagproof . && docker run -p 8080:8080 -e TAGPROOF_API_TOKEN=change-me -v tagproof-data:/data tagproof
+```
+
+Create a project from the same two YAML files:
+
+```bash
+curl -X POST localhost:8080/api/projects -H "Authorization: Bearer change-me" -H "Content-Type: application/json" -d @- <<JSON
+{ "name": "Shop (production)",
+  "base_url": "https://shop.example.com",
+  "journeys": $(jq -Rs . < journeys.yaml),
+  "plan": $(jq -Rs . < tracking-plan.yaml),
+  "schedule": "0 * * * *",
+  "webhook_url": "https://hooks.slack.com/services/..." }
+JSON
+```
+
+The response includes a `deploy_url`. Call it from your deploy pipeline (`curl -X POST <deploy_url> -d '{"ref":"v1.4.2"}'`) to scan right after each release. That URL carries its own secret, so CI never needs the admin token.
+
+What the service does:
+
+- **Queue and workers.** Scans run one at a time per worker (each opens real browsers). Deploy bursts are coalesced: if a scan is already waiting, a second webhook joins it instead of queueing a duplicate.
+- **History and diff.** Every finding has a stable fingerprint (journey, device, rule and what it is about, never values), so each scan shows what is **new**, **fixed** and **still open** since the previous one.
+- **Alerts on change, not on every run.** A webhook fires when new errors appear, when a failing project passes again, or when a scan cannot run, not every hour while a known bug stays open. The JSON payload has a `text` field, so Slack incoming webhooks work as they are.
+- **Event volumes per scan** are stored for trends (`GET /api/projects/{id}/trend`).
+- **Web UI** with project list, scan history, and per-scan diff with links to the full HTML report.
+
+![Diff against the previous scan](docs/images/server-scan-diff.png)
+
+| Endpoint | |
+|---|---|
+| `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}` | manage projects (plan and journeys are validated on save) |
+| `POST /api/projects/{id}/scans` | queue a scan now |
+| `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff |
+| `GET /api/projects/{id}/trend` | errors, warnings, hits and event volumes per scan |
+| `POST /hooks/deploy/{token}` | deploy webhook (per-project secret) |
+
+Settings: `-addr` (default `127.0.0.1:8080`), `-data`, `-cli`, `-workers`, `-scan-timeout`, `-public-url` (for links in alerts), and `TAGPROOF_API_TOKEN` (Bearer for the API, Basic-auth password for the UI). The server refuses to listen on a non-local address without a token. Storage is a single SQLite file.
+
+## How much data does tracking lose? Reconciliation
+
+Test journeys prove the tags work for one scripted customer. Real customers use Safari with tracking protection, ad blockers, cookie banners, and the occasional broken deploy. `tagproof-recon` measures the loss on real data: it joins your orders with the purchases each tool recorded, and finds unusual days in event volumes.
+
+```bash
+cd server && go build -o tagproof-recon ./cmd/tagproof-recon
+# orders.csv: Shopify / WooCommerce export, or any CSV with id, date, total
+# ga4_export.jsonl: GA4 BigQuery export; other tools: CSV with transaction_id, value, currency, timestamp
+./tagproof-recon report --orders orders.csv \
+  --tracked ga4=ga4_export.jsonl --tracked meta=meta_purchases.csv --out recon-report
+./tagproof-recon demo --out recon-demo   # sample shop with known problems, no data needed
+```
+
+![Reconciliation summary](docs/images/recon-summary.png)
+
+What it reports, per tool:
+
+- **Coverage:** share of real orders the tool received, and the revenue it never saw.
+- **Duplicates:** orders counted more than once, and the revenue they add.
+- **Wrong values:** purchases whose value differs from the order total (e.g. shipping left out), net difference.
+- **Unknown ids:** tracked purchases matching no order (test orders, or the tag sends something other than the order number).
+- **Where:** the same by device, browser, channel and day. A segment is flagged only when its 95% Wilson interval lies entirely below the tool's overall rate, and a low segment is marked *explained by* another dimension when its mix there predicts its rate (mobile is low only because most mobile orders come from Safari). So the report names the cause, not every symptom.
+
+![Coverage by browser](docs/images/recon-segments.png)
+
+**Unusual days.** Daily event counts (from the GA4 export, or a `date,event,count` CSV) and funnel ratios such as `purchase / begin_checkout` are compared with the same weekday of the previous four weeks. The expected value is corrected for growth, and the spread comes from out-of-sample errors. A day is flagged alone beyond 5 robust standard deviations; three days in a row outside the usual range (±2.5) are flagged together. Ratios matter: a purchase tag broken on mobile for three days barely shows in daily purchases (daily noise is ~15%), but is obvious in purchases per checkout.
+
+![Incident](docs/images/recon-incident.png)
+
+Column names are matched loosely (`Name`/`order_id`/`id`, `Total`/`revenue`/`value`, `Created at`/`date`...). Shopify's one-row-per-line-item exports, `#1001` vs `1001` ids, `1.234,50` amounts and BigQuery's string-encoded integers are handled. The demo generator plants known problems: Safari loss, a three-day mobile outage, shipping missing for email orders, 3% double counting, test purchases and a bot spike. Tests require every one of them to be found, and, across 40 generated shops, no more than 3 false alarms in ~10,000 judged days.
+
+## How it works
+
+![Journey timeline](docs/images/report-timeline.png)
+
+1. **Capture.** Playwright intercepts requests to GA4 (`/g/collect`, including server-side GTM on custom domains), the Meta Pixel (`facebook.com/tr`), the TikTok Pixel (`analytics.tiktok.com/api/v2/pixel`, JSON, batched or single) and Google Ads (`/pagead/conversion/<id>/` and remarketing pings). For Google Ads the plan's `event` is the conversion label from `send_to: AW-<id>/<label>`. An init script wraps `dataLayer.push` before any page script runs, even if the page replaces `window.dataLayer`.
+2. **Decode.** GA4's wire format is unpacked: batched POST bodies (one event per line), `ep.`/`epn.` params, `pr1…` item strings (with custom item params), and the Consent Mode signal `gcs`. Meta's `cd[...]` custom data, `eid` and hashed user data are read the same way.
+3. **Attribute.** Every hit is tied to the journey step that caused it and to the cookie choice the user had made at that moment.
+4. **Check.** Rules run per step (expectations, page values, cross-tool agreement), per hit (schema, PII, consent) and per run (duplicate orders, coverage). Repeats of one problem are merged into a single finding with a count.
+
+## Project layout
+
+```
+src/parsers/   GA4, Meta, TikTok and Google Ads wire-format decoders
+src/runner.ts  Playwright journeys, request capture, dataLayer hook
+src/rules/     journey, schema, privacy/consent and consistency checks
+src/report/    HTML, Markdown and JUnit output
+src/gtm/       GTM container model, tag classifier, static analysis and reports
+server/        Go: tagproof-server (API, queue, workers, scheduler, diff, alerts, web UI, SQLite)
+               and tagproof-recon (orders vs tracking reconciliation, anomaly detection, demo data)
+action.yml     GitHub Action
+demo-shop/     offline demo store with eleven switchable tracking bugs
+examples/      tracking plan, journeys and GTM containers (broken / fixed) for the demo store
+test/          unit tests and end-to-end tests against the demo store
+               (server: go test ./... ; TAGPROOF_E2E=1 runs the Go worker against the real scanner)
+docs/          design notes and roadmap
+```
+
+## Roadmap
+
+See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Next: GTM trigger simulation to explain *why* an event is missing, a site-wide crawl audit, server-side (CAPI / Measurement Protocol) dedup verification, reconciliation and incidents inside the service (scheduled imports, alerts on new incidents), the GA4 Data API as a source, and more vendors (LinkedIn Insight, Pinterest, Snap).
+
+## License
+
+MIT

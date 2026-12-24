@@ -1,0 +1,107 @@
+# TagProof design notes
+
+## Problem
+
+Marketing teams make budget decisions on GA4 and Meta numbers, but nobody tests the tracking that produces them. Typical failures:
+
+- events missing on one device or browser (a new mobile button nobody wired up)
+- purchases counted twice: two triggers, or re-sent on reload or back navigation
+- revenue mapped from the wrong field (subtotal instead of total)
+- personal data in URLs or parameters (email in a confirmation URL)
+- tags ignoring the consent banner, or Consent Mode never updated
+- the browser pixel and the Conversions API sending the same event without a shared `eventID`
+
+Commercial tag-auditing tools exist, but they are expensive and closed. Nothing open source and code-first covers journeys, a tracking plan and consent together.
+
+## Phase 1: scanner (done)
+
+```
+journeys.yaml ─┐
+               ├─> runner (Playwright) ──hits──> rules ──issues──> report.html / report.json / junit.xml
+plan.yaml ─────┘     │  route(): GA4 /g/collect, facebook.com/tr
+                     └  init script: dataLayer.push hook
+```
+
+**Hit model** (`src/types.ts`): destination, event name, normalised params, items, tracking id, Meta `eventID`, decoded GA4 consent signal, raw request, page URL, step index, and the user's consent choice at capture time.
+
+**Attribution.** One context per journey × device. Hits are tagged with the step that is running. After each action the runner waits for `load` plus `settle_ms`, so late beacons land on the step that caused them. A step marked `consent:` updates the user's choice *before* its action, because the click on the banner is the choice.
+
+**Vendor isolation.** Tracking requests are answered locally (204) by default, so test runs never pollute production analytics. `--passthrough` disables this.
+
+**Rules.**
+
+| Scope | Rules |
+|---|---|
+| per step | `missing_event`, `duplicate_event`, `unexpected_event`, `value_mismatch`, `value_unreadable`, `cross_tool_mismatch`, `step_failed` |
+| per hit | `missing_param`, `wrong_type`, `invalid_value`, `missing_items`, `item_missing_field`, `item_wrong_type`, `missing_event_id`, `pii_leak`, `consent_violation`, `consent_not_updated`, `unplanned_event` |
+| per run / scan | `duplicate_transaction`, `never_observed` |
+
+Repeats of the same problem in one run (same rule, event, param) are merged into one issue with an occurrence count and the list of hit ids.
+
+**Self-test.** `demo-shop/` serves the same store in two modes. *Broken* plants eleven bugs; *fixed* has none. The integration test asserts that every bug is found on the right device and that the fixed shop yields zero issues, which guards against false positives.
+
+## Phase 2: service (done)
+
+Goal: continuous monitoring instead of one-off scans.
+
+```
+deploy webhook ─┐                      ┌─> node dist/cli.js run ... (Phase 1 scanner)
+API / UI button ─┼─> scans (queue) ─> worker ─┤
+scheduler (cron)─┘      SQLite          └─> report.json ─> issues, event_counts ─> diff ─> alert
+```
+
+- **Go API + workers** (`server/`). Projects (plan + journeys YAML, base URL, devices, schedule, webhook) and scans live in **SQLite**: one file, no extra services to run. Workers claim work with a single `UPDATE … WHERE id = (SELECT … LIMIT 1) RETURNING`, so two workers never take the same scan. Storage sits behind one package, so PostgreSQL (`FOR UPDATE SKIP LOCKED`) can be added for multi-host setups without touching the worker.
+- **The scanner is not reimplemented.** Workers run the Node CLI with `--fail-on never` and read `report.json`. Rules live in one place; the CLI's exit code 2 (invalid config) becomes a scan *error*, distinct from a *failed* scan.
+- **Scheduler.** Cron expressions or `@every`, minimum interval 5 minutes. The next run time is stored on the project, so restarts neither skip nor repeat runs. Scans left `running` by a crash are marked `error` on start.
+- **Coalescing.** A project has at most one *queued* scan; extra deploy webhooks join it. A deploy during a *running* scan queues a new one, since the site changed after that scan started.
+- **History and diffing.** Each issue carries a `fingerprint` built from journey, device, rule and subject (event, param, field), never from values or counts. Scans are compared by fingerprint: new, fixed, still open; a warning that becomes an error counts as new. The end-to-end test re-scans the same broken site and requires zero new findings, which guards fingerprint stability.
+- **Alerts on state change.** New errors, recovery, or "could not scan" (once, not on every run). The payload is JSON with a Slack-compatible `text` field.
+- **Event volumes** per scan, journey, device and event are stored for trend views and Phase 3 anomaly detection.
+- **Security.** Bearer token for the API, Basic auth for the UI, per-project secret in the deploy URL, constant-time comparison, same-origin check on the UI's only form, report files served from the scan folder only, server paths stripped from error messages, refusal to bind a public address without a token.
+- **GitHub Action** (`action.yml`). Composite action: installs the scanner, runs it, writes the Markdown summary, keeps one PR comment updated (found by a hidden marker), sets outputs, and fails by `fail-on`.
+
+## Phase 3: reconciliation and analytics (done)
+
+Goal: measure how much data is actually lost, not only whether a test journey works. `server/cmd/tagproof-recon`, packages `internal/recon`, `internal/anomaly`, `internal/reconreport`.
+
+**Inputs.** Orders CSV (loose column matching; Shopify line-item rows merged; `#` and case ignored in ids; cancelled/voided/refunded/test excluded). Tracked purchases per tool: GA4 BigQuery export as JSONL (transaction id from `ecommerce` or `event_params`, string-encoded numbers) or a generic CSV. Daily counts from the export or a CSV.
+
+**Reconciliation.** Join on normalised order id. Per tool: coverage (Wilson interval), missing revenue, duplicates and the revenue they add, value mismatches (first hit vs order total, tolerance max(0.01, 0.5%)), missing values, currency mismatches, orphan ids, hits for excluded orders. Breakdowns by device, browser, channel and day.
+
+**Segment flags without false alarms.** A segment is flagged only when its 95% interval excludes the overall rate (and it has at least 30 orders). Confounding is handled by direct standardisation: for a low segment, the expected rate given its mix on each other dimension is computed; if that lies inside the segment's interval, the segment is marked *explained by* that dimension and is not reported as a separate finding. In the demo, Safari loses GA4 purchases; mobile and tablet look low too, but only through their Safari share, and the report says so.
+
+**Anomaly detection.** Per event and per funnel ratio:
+
+- expected = median of the same weekday over the previous 4 weeks (robust to the outliers being looked for), corrected by the median recent out-of-sample error (growth or decline);
+- spread = 1.4826 × MAD of the out-of-sample errors over the last 28 days, with floors (Poisson √n for counts, 5% of level);
+- flagged: one day beyond 5σ, or three consecutive days beyond 2.5σ in the same direction;
+- flagged days are replaced by their expected value before serving as history, so an outage does not create a "spike" one week later;
+- missing days count as zero (a dead tag sends nothing).
+
+The thresholds were set by measurement, not taste: across 100 generated shops, a single-day threshold of 4σ caught every planted incident with 43 false alarms in 24,500 judged series-days; 5σ caught all of them with 5. Three earlier versions of the spread estimate (same-weekday MAD only; pooled residuals against a median that included the day; leave-one-out) underestimated the prediction error and produced 20–58 false alarms on 40–60 shops. `TestCalibrationAcrossSeeds` keeps this from drifting.
+
+**Report.** One self-contained HTML file (inline SVG, hover tooltips, data tables, light and dark palettes validated for colour-vision deficiency) plus JSON. Findings are written as sentences with the numbers a client needs.
+
+**Next.** Run reconciliation inside the service (scheduled imports from BigQuery / the GA4 Data API / shop APIs), alert on new incidents, and track coverage per segment over time.
+
+## Phase 4: audit platform (in progress)
+
+Goal: go from "does this journey send the right hits" to a full tracking audit that explains *why* something is wrong and how to fix it. Four modules, each usable alone:
+
+1. **GTM container analysis** (`tagproof gtm`, done). Static analysis of a Google Tag Manager export: broken references, tags that can never fire, duplicate conversions, conversions on page-view triggers, missing transaction / event ids, ad tags that ignore consent, consent defaults set too late, personal data mapped into GA4, legacy Universal Analytics, and a cross-check against the tracking plan (plan events no tag sends, required params no tag maps).
+2. **Trigger simulation and root cause.** A GTM data-model and trigger evaluator with three-valued logic (true / false / unknown when a condition depends on the DOM or custom JavaScript). Given the dataLayer pushes captured during a journey, it predicts which tags should fire at each step and compares that with the hits actually seen, so a `missing_event` comes with a cause: "trigger *CE - add_to_cart* waits for `add_to_cart`, but the page pushed `addToCart`".
+3. **Site-wide crawl audit.** Crawl every page (sitemap + links, bounded), check that the right container and IDs load once per page, consent before and after the banner, PII in URLs, and tags missing from templates nobody tested.
+4. **Server-side verification.** Capture Measurement Protocol / Conversions API / Events API calls from a backend (local proxy or webhook sink) and measure browser-vs-server deduplication: matching event ids, missing pairs, double counts.
+
+Then: reconciliation inside the service (scheduled imports, incident alerts), and an audit report that merges all modules into one deliverable for a client.
+
+**GTM analysis design notes.** The export is a typed parameter tree; `src/gtm/container.ts` flattens it and extracts `{{Variable}}` references from every string. `classify.ts` maps each tag to *what it does* (vendor, kind, events, ids, parameters, event id, consent defaults) regardless of implementation: built-in types (`googtag`, `gaawe`, `awct`, ...), community templates (recognised from the template's gallery reference and code) and Custom HTML (balanced-brace parsing of `fbq` / `ttq` / `gtag` call arguments; `{{...}}` masked so variables inside objects don't confuse it). Rules then work on that model, so "the same purchase sent twice" is found whether the two tags are a template and a Custom HTML snippet or two built-in tags. Ids are compared after resolving Constant variables; a tag with no readable id (Custom HTML relying on an already loaded gtag) is compatible with any id. Findings are fingerprinted by rule and names, never by tag ids, which change on re-import. False-positive guard: the fixed demo container must produce zero findings, including notes.
+
+## Known limits
+
+- Server-side events (Measurement Protocol, Conversions API calls from a backend) are not visible to a browser. Phase 3 reconciliation covers them indirectly.
+- GA4, Meta Pixel, TikTok Pixel, Google Ads and the dataLayer are decoded. Each vendor is one parser returning the same `ParsedEvent` shape, so rules (schema, duplicates, value, PII, consent) apply to all of them unchanged. LinkedIn, Pinterest and Snap are not decoded yet.
+- Consent is judged per vendor family: Google tags (GA4, Google Ads) carry Consent Mode (`gcs`) and may send cookieless pings while storage is denied; pixels without a consent signal (Meta, TikTok) must not fire at all before the user agrees.
+- The PII check reads URL params, url-encoded bodies and JSON bodies (flattened to dotted paths such as `context.user.email`). Hashed match keys pass because a SHA-256 hash never matches the typed value.
+- Journeys must be able to complete checkout. Production scans need a test payment method or a staging environment.
+- Only scan sites you own or are authorised to test.
