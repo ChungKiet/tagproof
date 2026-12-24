@@ -100,4 +100,22 @@
     confirmInput.addEventListener('input', check);
     check();
   }
+  // Theme toggle: switch in place (no reload, so unsaved form input stays). Without JS the form posts to /theme.
+  const themes = ['system', 'light', 'dark'];
+  document.querySelectorAll('.theme-form').forEach((form) => {
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const t = form.elements.theme.value;
+      const secure = location.protocol === 'https:' ? '; Secure' : '';
+      document.cookie = `tagproof_theme=${t}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+      document.documentElement.dataset.theme = t;
+      const next = themes[(themes.indexOf(t) + 1) % themes.length];
+      document.querySelectorAll('.theme-form').forEach((f) => {
+        f.elements.theme.value = next;
+        const b = f.querySelector('.theme-btn');
+        b.title = `Theme: ${t} · switch to ${next}`;
+        b.setAttribute('aria-label', `Theme: ${t}. Switch to ${next}`);
+      });
+    });
+  });
 })();

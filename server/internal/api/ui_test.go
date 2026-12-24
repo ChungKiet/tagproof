@@ -310,3 +310,55 @@ func TestUIStaticAndHeaders(t *testing.T) {
 		t.Fatalf("csp: %q", csp)
 	}
 }
+
+func TestUIThemeChoice(t *testing.T) {
+	e := newEnv(t)
+	post := func(theme, next, site string) *http.Response {
+		v := url.Values{"theme": {theme}, "next": {next}}
+		req, _ := http.NewRequest("POST", e.srv.URL+"/theme", strings.NewReader(v.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Sec-Fetch-Site", site)
+		resp, _ := e.send(req)
+		return resp
+	}
+	// Default: follow the system setting, the toggle offers "light" next.
+	req, _ := http.NewRequest("GET", e.srv.URL+"/login", nil)
+	if _, body := e.send(req); !strings.Contains(body, `data-theme="system"`) || !strings.Contains(body, `name="theme" value="light"`) {
+		t.Fatal("default theme is not system")
+	}
+	// Choosing dark works on the sign-in page (no session) and goes back there.
+	resp := post("dark", "/login?next=%2F", "same-origin")
+	if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login?next=%2F" {
+		t.Fatalf("theme: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	var c *http.Cookie
+	for _, k := range resp.Cookies() {
+		if k.Name == "tagproof_theme" {
+			c = k
+		}
+	}
+	if c == nil || c.Value != "dark" || c.MaxAge <= 0 {
+		t.Fatalf("theme cookie: %+v", c)
+	}
+	req, _ = http.NewRequest("GET", e.srv.URL+"/login", nil)
+	req.AddCookie(c)
+	if _, body := e.send(req); !strings.Contains(body, `data-theme="dark"`) || !strings.Contains(body, `name="theme" value="system"`) {
+		t.Fatal("dark theme not rendered")
+	}
+	// Unknown values, other sites and off-site redirects are refused.
+	if resp := post("neon", "/", "same-origin"); resp.StatusCode != 400 {
+		t.Fatalf("unknown theme: %d", resp.StatusCode)
+	}
+	if resp := post("dark", "/", "cross-site"); resp.StatusCode != 403 {
+		t.Fatalf("cross-site theme: %d", resp.StatusCode)
+	}
+	if resp := post("light", "//evil.example.com", "same-origin"); resp.Header.Get("Location") != "/" {
+		t.Fatalf("off-site next: %q", resp.Header.Get("Location"))
+	}
+	// A forged cookie value falls back to the system theme.
+	req, _ = http.NewRequest("GET", e.srv.URL+"/login", nil)
+	req.AddCookie(&http.Cookie{Name: "tagproof_theme", Value: `"><script>`})
+	if _, body := e.send(req); !strings.Contains(body, `data-theme="system"`) {
+		t.Fatal("bad cookie not ignored")
+	}
+}

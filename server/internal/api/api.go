@@ -58,6 +58,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /login", s.uiLogin)
 	mux.HandleFunc("POST /login", s.uiLoginPost)
 	mux.HandleFunc("POST /logout", s.uiLogout)
+	mux.HandleFunc("POST /theme", s.uiTheme)
 
 	ui := http.NewServeMux()
 	ui.HandleFunc("GET /{$}", s.uiProjects)

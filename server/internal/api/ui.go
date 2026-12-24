@@ -239,7 +239,9 @@ const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 's
 
 // page fills what every page needs.
 func (s *Server) page(r *http.Request, title, stop string) map[string]any {
-	return map[string]any{"Title": title, "Stop": stop, "Auth": s.Token != "", "Flash": flash(r), "Version": s.version()}
+	theme := themeOf(r)
+	return map[string]any{"Title": title, "Stop": stop, "Auth": s.Token != "", "Flash": flash(r), "Version": s.version(),
+		"Theme": theme, "NextTheme": nextTheme(theme), "Path": r.URL.RequestURI()}
 }
 
 func (s *Server) version() string { return cmp.Or(s.Version, "dev") }

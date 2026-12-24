@@ -14,8 +14,17 @@
   --r: 6px; --r-sm: 4px;
   color-scheme: light;
 }
+/* Theme: data-theme="light" | "dark" is the user's choice; "system" follows the OS. */
+:root[data-theme="dark"] {
+  --canvas: #121213; --panel: #1A1A1C; --sunken: #151517;
+  --ink: #ECEBE6; --ink-2: #A6A6AD; --ink-3: #74747C;
+  --line: #2A2A2E; --dash: #34343A;
+  --red: #EE6A52; --red-tint: #3A1D18; --amber: #E3A43C; --amber-tint: #33270F; --green: #52BD82; --green-tint: #15301F;
+  --accent: #8EA2FF; --on-ink: #121213;
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-theme="system"], :root:not([data-theme]) {
     --canvas: #121213; --panel: #1A1A1C; --sunken: #151517;
     --ink: #ECEBE6; --ink-2: #A6A6AD; --ink-3: #74747C;
     --line: #2A2A2E; --dash: #34343A;
@@ -63,6 +72,12 @@ code, .mono { font-family: var(--mono); font-size: 12px; font-variant-numeric: t
 .signout { width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--sunken); display: grid; place-items: center; color: var(--ink-2); cursor: pointer; }
 .signout:hover { color: var(--red); border-color: var(--red); }
 .signout svg { width: 15px; height: 15px; }
+.theme-form { margin: 0; }
+.theme-btn { width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--sunken); display: grid; place-items: center; color: var(--ink-2); cursor: pointer; padding: 0; }
+.theme-btn:hover { color: var(--ink); border-color: var(--ink-3); }
+.theme-btn svg { width: 15px; height: 15px; display: block; }
+.theme-btn .ti { display: none; }
+:root[data-theme="system"] .ti-system, :root:not([data-theme]) .ti-system, :root[data-theme="light"] .ti-light, :root[data-theme="dark"] .ti-dark { display: block; }
 
 .main { min-width: 0; display: flex; flex-direction: column; }
 .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px 20px; border-bottom: 1px solid var(--line); }
@@ -367,7 +382,8 @@ textarea.code:focus { box-shadow: inset 0 0 0 1px var(--ink); }
 .login-l .preview .mx > div { min-height: 40px; }
 .login-l .foot { font: 11px var(--mono); color: var(--ink-3); }
 .login-l .foot a:hover { color: var(--ink); }
-.login-r { background: var(--panel); border-left: 1px solid var(--line); display: grid; place-items: center; padding: 48px 32px; }
+.login-r { background: var(--panel); border-left: 1px solid var(--line); display: grid; place-items: center; padding: 48px 32px; position: relative; }
+.login-theme { position: absolute; top: 20px; right: 24px; }
 .login-form { width: 100%; max-width: 360px; display: grid; gap: 20px; }
 .login-form h2 { font-size: 24px; font-weight: 600; letter-spacing: -.015em; }
 .pw { position: relative; }
