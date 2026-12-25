@@ -28,7 +28,8 @@ Credential type **Header Auth**. Name: `Authorization`. Value: `Bearer ` followe
 ### Shopify app (workflow 1)
 
 1. In the Shopify Dev Dashboard, create an app with the scope `read_orders` and install it on the shop. The app and the shop must belong to the same organization; a development store has to be created in the Dev Dashboard too.
-2. In n8n, create a credential of type **Custom Auth** with this JSON:
+2. Orders count as protected customer data. In the app, open Settings > Access requests > Protected customer data access, and request access to the data itself. The workflow reads no name, address, email or phone.
+3. In n8n, create a credential of type **Custom Auth** with this JSON:
 
 ```json
 { "body": { "client_id": "your client id", "client_secret": "your client secret" } }
@@ -38,7 +39,7 @@ The workflow asks Shopify for a fresh access token on every run, because these t
 
 ### Google service account (workflows 1 and 3)
 
-1. In a Google Cloud project, turn on the **Google Analytics Data API** and the **Google Sheets API**, create a service account and a JSON key for it.
+1. In a Google Cloud project, turn on the **Google Analytics Data API** and, for workflow 3, the **Google Sheets API** and **Google Drive API**. Create a service account and a JSON key for it.
 2. In n8n, create a credential of type **Google Service Account API** with the email and private key from that file. Turn on *Set up for use in HTTP Request node* and enter the scope `https://www.googleapis.com/auth/analytics.readonly`.
 3. In GA4, open Admin > Property access management and add the service account's email as a viewer.
 4. Share the Google Sheet with the same email as an editor.
