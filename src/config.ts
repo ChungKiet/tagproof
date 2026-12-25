@@ -139,6 +139,11 @@ export const JourneyFileSchema = z.object({
   vendor_scripts: z.enum(['load', 'stub']).default('load'),
   /** When a popup covers an element, click it anyway through the DOM instead of failing the step. */
   click_through_overlays: z.boolean().default(false),
+  /**
+   * Also hold tools the plan cannot describe (Clarity, Hotjar, HubSpot, Pinterest, ...) and tracking cookies to the
+   * visitor's consent choice. Needs `consent.required` in the plan.
+   */
+  other_tools: z.boolean().default(false),
   screenshots: z.boolean().default(false),
   journeys: z.array(Journey).min(1),
 });

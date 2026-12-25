@@ -5,7 +5,8 @@
  * what a new visitor's first page sends. If a consent selector is given, the crawler then clicks it and
  * records the "after consent" phase on the same page.
  */
-import { chromium, type Browser } from 'playwright';
+import type { Browser } from 'playwright';
+import { launchChromium, watchPage, type Watch } from '../browser.js';
 import { isTrackingUrl, parseRequest } from '../parsers/index.js';
 import { DATALAYER_HOOK, dataLayerToHit, onNewDocument, resolveDevice } from '../runner.js';
 import type { Hit } from '../types.js';
@@ -37,6 +38,10 @@ export interface CrawlOptions {
   headed?: boolean;
   /** Visit pages that look untracked a second time, alone and slower, before believing it. */
   recheck?: boolean;
+  /** The site belongs to a stranger: sandbox, memory limit, and an end to pages that run away. */
+  contain?: boolean;
+  /** Start no more pages after this long (ms). */
+  maxMs?: number;
   onPage?: (p: PageVisit, done: number) => void;
 }
 
@@ -69,6 +74,8 @@ export interface CrawlResult {
   /** Pages seen but not visited because their template was sampled enough. */
   skipped: Record<string, number>;
   sitemapUrls: number;
+  /** `maxMs` ran out with pages left to visit. */
+  cutShort?: boolean;
   startedAt: string;
   durationMs: number;
   options: Omit<CrawlOptions, 'onPage' | 'include' | 'exclude' | 'fetchText' | 'proxy'> & { include?: string; exclude?: string };
@@ -137,6 +144,7 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promis
   await context.addInitScript(DATALAYER_HOOK);
 
   const page = await context.newPage();
+  const watch: Watch | undefined = o.contain ? watchPage(context, page) : undefined;
   onNewDocument(page, () => { docs++; });
   page.on('request', (req) => {
     if (req.frame() !== page.mainFrame() && req.resourceType() !== 'script') return;
@@ -180,8 +188,10 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promis
   } catch (err) {
     error = (err instanceof Error ? err.message : String(err)).split('\n')[0];
   }
+  if (watch?.reason) error = `The page ${watch.reason}`;
+  watch?.stop();
   const finalUrl = page.url();
-  await context.close();
+  await context.close().catch(() => undefined);
   return { url, finalUrl, status, title, error, loaders, hits, pageErrors, consentClicked, documents, links: found.length, durationMs: Date.now() - t0, found };
 }
 
@@ -200,7 +210,8 @@ async function recheck(browser: Browser, pages: PageVisit[], o: CrawlOptions): P
   for (const p of good) for (const k of signature(p)) counts.set(k, (counts.get(k) ?? 0) + 1);
   const usual = [...counts].filter(([, n]) => n * 2 >= good.length).map(([k]) => k);
   const lacks = (p: Seen) => usual.filter((k) => !signature(p).has(k)).length;
-  const doubtful = pages.filter((x) => x.error || (good.includes(x) && lacks(x) > 0)).slice(0, 8);
+  // A page that ran away once would only do it again.
+  const doubtful = pages.filter((x) => (x.error && !x.error.startsWith('The page ')) || (good.includes(x) && lacks(x) > 0)).slice(0, 8);
   const one = async (p: PageVisit) => {
     const { found: _found, ...again } = await visit(browser, p.url, { ...o, settleMs: Math.max(o.settleMs * 1.5, 1000) });
     if (!again.error && (p.error || lacks(again) < lacks(p))) Object.assign(p, again, { error: undefined });
@@ -223,10 +234,9 @@ export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
     frontier.offer(urls, 1, 'sitemap');
   }
 
-  const browser = await chromium.launch({
-    headless: !o.headed,
-    ...(o.proxy ? { proxy: { server: o.proxy, bypass: '<-loopback>' }, args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] } : {}),
-  });
+  const browser = await launchChromium(o.headed, { proxy: o.proxy, contain: o.contain });
+  const late = () => o.maxMs !== undefined && Date.now() - started > o.maxMs;
+  let cutShort = false;
   const pages: PageVisit[] = [];
   let active = 0;
   try {
@@ -235,6 +245,7 @@ export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
       const pump = () => {
         let u: string | undefined;
         while (active < o.concurrency && (u = frontier.next())) {
+          if (late()) { cutShort = true; break; }
           const url = u;
           active++;
           visit(browser, url, o).then(({ found, ...v }) => {
@@ -250,14 +261,14 @@ export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
       };
       pump();
     });
-    if (o.recheck) await recheck(browser, pages, o);
+    if (o.recheck && !late()) await recheck(browser, pages, o);
   } finally {
     await browser.close();
   }
   const { onPage: _o, fetchText: _f, proxy: _p, include, exclude, ...rest } = o;
   return {
     origin, startUrl: start, pages: pages.sort((a, b) => a.depth - b.depth || a.url.localeCompare(b.url)),
-    skipped: Object.fromEntries(frontier.skipped), sitemapUrls, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started,
+    skipped: Object.fromEntries(frontier.skipped), sitemapUrls, ...(cutShort ? { cutShort } : {}), startedAt: new Date(started).toISOString(), durationMs: Date.now() - started,
     options: { ...rest, include: include?.source, exclude: exclude?.source },
   };
 }

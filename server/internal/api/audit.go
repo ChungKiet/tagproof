@@ -401,8 +401,7 @@ func (s *Server) auditsPage(w http.ResponseWriter, r *http.Request, code int, ty
 		return
 	}
 	d["BrandName"], d["BrandLogo"], d["PublicAudit"], d["PublicURL"] = name, logo, s.PublicAudit, s.PublicURL
-	w.WriteHeader(code)
-	s.render(w, "audits", d)
+	s.renderCode(w, code, "audits", d)
 }
 
 // uiAudits also takes ?url= from the browser extension: the address is filled in, never started by a link.
@@ -459,8 +458,7 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 			d["Project"] = p
 		}
 	}
-	w.WriteHeader(code)
-	s.render(w, "audit", d)
+	s.renderCode(w, code, "audit", d)
 }
 
 // auditPost checks a form post about one audit.
@@ -665,8 +663,7 @@ func (s *Server) visitor(r *http.Request) string {
 func (s *Server) renderPublicAudit(w http.ResponseWriter, r *http.Request, code int, typed string, err error) {
 	d := s.page(r, "Free tracking and cookie consent audit", "")
 	d["URL"], d["Error"] = typed, err
-	w.WriteHeader(code)
-	s.render(w, "public", d)
+	s.renderCode(w, code, "public", d)
 }
 
 func (s *Server) publicAuditForm(w http.ResponseWriter, r *http.Request) {

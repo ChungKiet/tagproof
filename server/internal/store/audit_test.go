@@ -88,12 +88,17 @@ func TestAuditShareAndRecover(t *testing.T) {
 			t.Fatalf("token %q still opens a report", tok)
 		}
 	}
-	_, _ = st.ClaimAudit(ctx)
-	if n, err := st.RecoverInterruptedAudits(ctx); err != nil || n != 1 {
-		t.Fatal(n, err)
-	}
-	if got, _ := st.GetAudit(ctx, a.ID); got.Status != AuditError || got.Message == "" {
-		t.Fatalf("recovered: %+v", got)
+	// The server stops during the audit: it runs again, but only once.
+	for _, want := range []string{AuditQueued, AuditError} {
+		if c, err := st.ClaimAudit(ctx); err != nil || c.ID != a.ID {
+			t.Fatal(c, err)
+		}
+		if n, err := st.RecoverInterruptedAudits(ctx); err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+		if got, _ := st.GetAudit(ctx, a.ID); got.Status != want || (got.Message == "") != (want == AuditQueued) || (got.FinishedAt == nil) != (want == AuditQueued) {
+			t.Fatalf("recovered: %+v", got)
+		}
 	}
 
 	if v, err := st.Setting(ctx, "k"); v != "" || err != nil {

@@ -2,6 +2,7 @@
  * Finds a shop's path to purchase without being told: a product page, its add-to-cart button, the cart and the
  * checkout button. It stops when checkout opens: no form is ever filled in and no order button is ever clicked.
  */
+import { pause } from '../browser.js';
 import type { StepDef } from '../config.js';
 import type { Session } from '../runner.js';
 import type { StepResult } from '../types.js';
@@ -46,7 +47,7 @@ async function waitFor(s: Session, look: () => Promise<Clickable | null>, ms: nu
   for (;;) {
     const c = await look();
     if (c || Date.now() > until) return c;
-    await s.page.waitForTimeout(400);
+    await pause(400);
   }
 }
 export const findAddToCart = (s: Session, ms = 3000) => waitFor(s, () => find(s, ADD_KNOWN, ADD_TEXT, NEVER), ms);
@@ -159,7 +160,7 @@ export async function scoutProduct(s: Session, home: PageFacts, opts: { product?
   for (const l of listings) {
     const u = new URL(l.href);
     if (!(await s.perform({ goto: u.pathname + u.search, expect: [], expect_none: [] })).ok) continue;
-    await s.page.waitForTimeout(2500);
+    await pause(2500);
     const f = await facts(s);
     priced ||= (f?.links ?? []).filter((x) => x.nearPrice).length >= 3;
     for (const p of rankProductLinks(f?.links ?? []).slice(0, 2)) {
@@ -205,7 +206,7 @@ export interface FunnelOptions {
 }
 
 /** A browser error in words anyone understands. */
-const why = (e?: string) => (!e ? '' : /timeout/i.test(e) ? ': it did not react in time' : /ERR_|net::/.test(e) ? ': the connection failed' : '');
+const why = (e?: string) => (!e ? '' : e.startsWith('RUNAWAY ') ? `: the page ${e.slice(8)}` : /timeout/i.test(e) ? ': it did not react in time' : /ERR_|net::/.test(e) ? ': the connection failed' : '');
 
 /** Items in the cart, for platforms that expose it; null when unknown. */
 async function cartCount(s: Session): Promise<number | null> {

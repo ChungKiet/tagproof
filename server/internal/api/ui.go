@@ -300,9 +300,15 @@ func (s *Server) page(r *http.Request, title, stop string) map[string]any {
 func (s *Server) version() string { return cmp.Or(s.Version, "dev") }
 
 func (s *Server) render(w http.ResponseWriter, name string, data map[string]any) {
+	s.renderCode(w, 200, name, data)
+}
+
+// renderCode sends the headers before the status: set after it, they are lost.
+func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data map[string]any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", csp)
 	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
 	if err := pages.ExecuteTemplate(w, name, data); err != nil {
 		s.Log.Error("render", "page", name, "err", err)
 	}

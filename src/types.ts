@@ -115,7 +115,7 @@ export interface StepResult {
   /** Numbers read from the page for `expect_value` checks. */
   domValues?: Record<string, number | null>;
   screenshot?: string;
-  /** Names of known tracking cookies present after the step (recorded by audits only). */
+  /** Names of known tracking cookies present after the step (recorded by audits, and by journeys with `other_tools`). */
   trackingCookies?: string[];
 }
 

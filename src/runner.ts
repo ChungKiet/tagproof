@@ -1,6 +1,7 @@
-import { chromium, devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page } from 'playwright';
+import { devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { launchChromium, launchOptions, watchPage, type LaunchSettings, type Watch, type WatchLimits } from './browser.js';
 import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
 import type { JourneyDef, JourneyFile, StepDef } from './config.js';
 import { stepLabel } from './config.js';
@@ -129,11 +130,6 @@ export interface RunOptions {
   onStep?: (journey: string, device: string, step: StepResult) => void;
 }
 
-export interface LaunchSettings {
-  /** Send all browser traffic through this proxy (the audit's private-network guard). */
-  proxy?: string;
-}
-
 export class BrowserPool {
   private browsers = new Map<BrowserName, Promise<Browser>>();
   constructor(private headed = false, private launch: LaunchSettings = {}) {}
@@ -141,15 +137,11 @@ export class BrowserPool {
   get(name: BrowserName): Promise<Browser> {
     let b = this.browsers.get(name);
     if (!b) {
-      const type: BrowserType = name === 'webkit' ? webkit : name === 'firefox' ? firefox : chromium;
-      b = type.launch({
-        headless: !this.headed,
-        ...(this.launch.proxy ? {
-          // `<-loopback>`: by default browsers bypass the proxy for localhost, which is what the guard must see.
-          proxy: { server: this.launch.proxy, bypass: '<-loopback>' },
-          ...(name === 'chromium' ? { args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] } : {}),
-        } : {}),
-      });
+      if (name === 'chromium') b = launchChromium(this.headed, this.launch);
+      else {
+        const type: BrowserType = name === 'webkit' ? webkit : firefox;
+        b = type.launch({ ...launchOptions(this.headed, this.launch), args: [] });
+      }
       this.browsers.set(name, b);
     }
     return b;
@@ -173,6 +165,10 @@ export interface SessionOptions {
   recordTrackers?: boolean;
   /** Appended to the browser's user agent, so site owners can recognise and allow the traffic. */
   userAgentSuffix?: string;
+  /** End the visit when the page runs away (never stops, floods windows or requests, eats memory). */
+  watch?: boolean | Partial<WatchLimits>;
+  /** Moment (ms since 1970) after which no further step is started. */
+  deadline?: number;
 }
 
 /**
@@ -195,6 +191,7 @@ export class Session {
   /** Tracking requests the browser refused to send because of the site's own Content-Security-Policy. */
   readonly policyBlocked: { tool: string; host: string }[] = [];
   private counter = 0;
+  private watching?: Watch;
   private context!: BrowserContext;
   private browserName: BrowserName = 'chromium';
 
@@ -274,6 +271,7 @@ export class Session {
     });
     await context.addInitScript(DATALAYER_HOOK);
     this.page = await context.newPage();
+    if (o.watch) this.watching = watchPage(context, this.page, o.watch === true ? {} : o.watch);
     onNewDocument(this.page, () => { this.doc++; });
     if (o.recordTrackers) {
       const site = new URL(o.baseUrl).hostname;
@@ -321,6 +319,8 @@ export class Session {
     const result: StepResult = { index: i, label: stepLabel(step, i), ok: true, url: '', durationMs: 0, at: t0 };
     const base = o.baseUrl.endsWith('/') ? o.baseUrl : `${o.baseUrl}/`;
     try {
+      if (this.watching?.reason) throw new Error(`RUNAWAY ${this.watching.reason}`);
+      if (o.deadline && t0 > o.deadline) throw new Error('RUNAWAY did not get its turn: the site answers too slowly to check everything');
       // The click on a consent banner *is* the user's choice, so hits it triggers carry the new state.
       if (step.consent) this.consent = step.consent;
       if (step.goto !== undefined) {
@@ -346,7 +346,7 @@ export class Session {
       }
     } catch (err) {
       result.ok = false;
-      result.error = (err instanceof Error ? err.message : String(err)).split('\n')[0];
+      result.error = this.watching?.reason ? `RUNAWAY ${this.watching.reason}` : (err instanceof Error ? err.message : String(err)).split('\n')[0];
     }
     result.url = page.url();
     if (o.recordTrackers) {
@@ -363,7 +363,11 @@ export class Session {
     return result;
   }
 
+  /** Why the visit was ended, when its page ran away. */
+  get runaway(): string | undefined { return this.watching?.reason; }
+
   async close(): Promise<void> {
+    this.watching?.stop();
     await this.context.close().catch(() => undefined);
   }
 
@@ -396,6 +400,7 @@ export async function runJourney(
     vendorScripts: file.vendor_scripts,
     settleMs: file.settle_ms,
     clickThroughOverlays: file.click_through_overlays,
+    recordTrackers: file.other_tools,
   });
   try {
     for (let i = 0; i < journey.steps.length; i++) {

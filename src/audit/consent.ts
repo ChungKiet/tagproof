@@ -1,6 +1,7 @@
 /**
  * Cookie banner detection: known consent platforms by their markup, then any banner by what its buttons say.
  */
+import { pause } from '../browser.js';
 import type { Frame, Page } from 'playwright';
 import { findClickable, type Clickable, type FindQuery } from './dom.js';
 
@@ -84,7 +85,7 @@ export async function findBanner(page: Page, waitMs = 6000): Promise<Banner | nu
     const b = await look(page);
     if (b) return b;
     if (Date.now() > until) return null;
-    await page.waitForTimeout(500);
+    await pause(500);
   }
 }
 

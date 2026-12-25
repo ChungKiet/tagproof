@@ -1,3 +1,4 @@
+import { cookieOwner, trackerName } from '../audit/trackers.js';
 import type { Hit } from '../types.js';
 import { EMAIL_RE, mask, safeDecode } from '../util.js';
 import { CONSENT_MODE_VENDORS, VENDOR_NAME } from '../vendors.js';
@@ -100,4 +101,28 @@ export function checkConsent(ctx: RuleContext): void {
       }, hit.id);
     }
   }
+  checkOtherTools(ctx);
+}
+
+/** The same for tools TagProof recognises without reading their events, and for tracking cookies (journeys with `other_tools`). */
+function checkOtherTools({ run, journey, issues }: RuleContext): void {
+  const refusedAt = journey.steps.findIndex((s) => s.consent === 'denied');
+  const chosenAt = journey.steps.findIndex((s) => s.consent);
+  for (const t of run.trackers ?? []) {
+    // A request already on its way when "reject" was clicked is not a violation.
+    if (t.userConsent === 'granted' || t.stepIndex === refusedAt) continue;
+    issues.add(`consent_violation|${t.key}|${t.userConsent}`, {
+      rule: 'consent_violation', severity: 'error', stepIndex: t.stepIndex,
+      message: `${trackerName(t.key)} received data ${t.userConsent === 'unknown' ? 'before the user answered the cookie banner' : 'after the user rejected cookies'}.`,
+      details: { userConsent: t.userConsent, tool: t.key },
+    });
+  }
+  const cookies = (at: number) => (run.steps[at]?.trackingCookies ?? []).map((n) => `${n} (${cookieOwner(n)})`);
+  const report = (stepIndex: number, when: string, state: string, severity: 'error' | 'warning') => {
+    const names = cookies(stepIndex);
+    if (names.length) issues.add(`consent_violation|cookies|${state}`, { rule: 'consent_violation', severity, stepIndex, message: `Tracking cookies are stored ${when}: ${names.join(', ')}.`, details: { userConsent: state, cookies: names.length } });
+  };
+  // The last step before the choice shows everything stored without one. Without a choice in the journey, that is the last step.
+  report((chosenAt < 0 ? run.steps.length : chosenAt) - 1, 'before the user answered the cookie banner', 'unknown', 'error');
+  if (refusedAt >= 0 && run.steps.length - 1 > refusedAt) report(run.steps.length - 1, 'after the user rejected cookies', 'denied', 'warning');
 }

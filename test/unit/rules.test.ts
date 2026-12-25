@@ -197,3 +197,34 @@ describe('fingerprints', () => {
     }
   });
 });
+
+describe('other tools and cookies', () => {
+  const file = parseJourneys(`
+base_url: http://shop.test
+other_tools: true
+journeys:
+  - name: refuse
+    steps:
+      - goto: /
+      - { click: "#no", consent: denied }
+      - goto: /about
+`, plan);
+  const visit = (trackers: RunResult['trackers'], cookies: string[][]): RunResult => ({
+    journey: 'refuse', device: 'desktop-chrome', browser: 'chromium', hits: [], sensitiveValues: [], startedAt: '', durationMs: 0, trackers,
+    steps: cookies.map((trackingCookies, index) => ({ index, label: '', ok: true, url: '', durationMs: 0, trackingCookies })),
+  });
+  const found = (r: RunResult) => evaluate(plan, file, [r]).issues.filter((i) => i.rule === 'consent_violation').map((i) => `${i.severity} ${i.stepIndex} ${i.message}`);
+  const t = (stepIndex: number, userConsent: 'unknown' | 'denied') => ({ key: 'clarity', url: '', stepIndex, userConsent });
+
+  it('holds them to the consent choice', () => {
+    expect(found(visit([t(0, 'unknown'), t(0, 'unknown'), t(2, 'denied')], [['_ttp'], ['_ttp'], ['_ttp']]))).toEqual([
+      'error 0 Microsoft Clarity received data before the user answered the cookie banner.',
+      'error 2 Microsoft Clarity received data after the user rejected cookies.',
+      'error 0 Tracking cookies are stored before the user answered the cookie banner: _ttp (TikTok Pixel).',
+      'warning 2 Tracking cookies are stored after the user rejected cookies: _ttp (TikTok Pixel).',
+    ]);
+  });
+  it('accepts a request under way at the moment of refusing, and clean visits', () => {
+    expect(found(visit([t(1, 'denied')], [[], [], []]))).toEqual([]);
+  });
+});

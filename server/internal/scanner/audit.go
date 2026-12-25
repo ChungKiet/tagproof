@@ -89,9 +89,9 @@ func (c *CLI) Audit(ctx context.Context, job AuditJob) (*AuditReport, error) {
 	if err := os.MkdirAll(job.OutDir, 0o755); err != nil {
 		return nil, err
 	}
-	timeout := c.Timeout
+	timeout := c.AuditTimeout
 	if timeout == 0 {
-		timeout = 15 * time.Minute
+		timeout = 8 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -109,9 +109,7 @@ func (c *CLI) Audit(ctx context.Context, job AuditJob) (*AuditReport, error) {
 	}
 	args = append(args, "--", job.URL)
 
-	cmd := exec.CommandContext(ctx, c.node(), args...)
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
-	cmd.WaitDelay = 10 * time.Second // a browser that outlives node must not keep us waiting on its pipes
+	cmd := c.command(ctx, args...)
 	var log bytes.Buffer
 	pr, pw := io.Pipe()
 	cmd.Stdout = pw
@@ -152,7 +150,7 @@ func (c *CLI) Audit(ctx context.Context, job AuditJob) (*AuditReport, error) {
 	_ = os.WriteFile(filepath.Join(job.OutDir, "audit.log"), log.Bytes(), 0o644)
 
 	if ctx.Err() == context.DeadlineExceeded {
-		return nil, fmt.Errorf("the audit took longer than %s and was stopped", timeout)
+		return nil, &ConfigError{Msg: fmt.Sprintf("The site answered so slowly that the audit was not done after %d minutes. Try again when the site is less busy.", int(timeout.Round(time.Minute).Minutes()))}
 	}
 	var exit *exec.ExitError
 	if errors.As(runErr, &exit) && siteErr != "" {

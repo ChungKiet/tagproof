@@ -59,7 +59,7 @@
       <div class="panel-h"><h2>Check it every day</h2></div>
       <div class="panel-b">
       {{if .Project}}<p>This site is checked by the project <a href="/projects/{{.Project.ID}}"><u>{{.Project.Name}}</u></a>.</p>
-      {{else if $a.CanFollow}}<p>Tracking breaks without warning when a theme, plugin or tag changes. Repeat these checks every morning and see what is new.</p>
+      {{else if $a.CanFollow}}<p>Tracking breaks without warning when a theme, plugin or tag changes. Repeat the visits above every morning (cookie choice, product, cart, checkout) and see what is new.</p>
         <form method="post" action="/audits/{{$a.ID}}/monitor" style="margin-top:14px"><button class="btn btn-go" type="submit">Check daily at 06:00</button></form>
       {{else}}<p>There is nothing to repeat: no tracking tool was seen on this site.</p>{{end}}
       </div>

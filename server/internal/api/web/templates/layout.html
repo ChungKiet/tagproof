@@ -26,11 +26,11 @@
       {{if .Auth}}<form method="post" action="/logout"><button class="signout" type="submit" title="Sign out" aria-label="Sign out">{{template "icon" "logout"}}</button></form>{{end}}
     </div>
   </aside>
-  <div class="main">
+  <main class="main">
 {{end}}
 
 {{define "bottom"}}
-  </div>
+  </main>
 </div>
 {{with .Flash}}<div class="toast" role="status">{{.}}</div>{{end}}
 </body></html>{{end}}

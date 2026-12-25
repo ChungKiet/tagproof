@@ -322,10 +322,12 @@ func TestUIStaticAndHeaders(t *testing.T) {
 	if resp, _ := e.page("/static/nope.js"); resp.StatusCode != 404 {
 		t.Fatalf("missing asset: %d", resp.StatusCode)
 	}
-	resp, _ := e.page("/")
-	csp := resp.Header.Get("Content-Security-Policy")
-	if !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe-inline' 'unsafe-eval") {
-		t.Fatalf("csp: %q", csp)
+	for _, path := range []string{"/", "/audits", "/login", "/projects/new", "/about"} {
+		resp, _ := e.page(path)
+		h := resp.Header
+		if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") || h.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: csp %q, cache %q", path, csp, h.Get("Cache-Control"))
+		}
 	}
 }
 

@@ -233,10 +233,14 @@ func (s *Store) OldPublicAudits(ctx context.Context, before time.Time) ([]Audit,
 	return s.audits(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status IN (?,?) AND finished_at < ? LIMIT 100`, AuditDone, AuditError, unix(before))
 }
 
-// RecoverInterruptedAudits marks audits left running by a stopped server.
+// RecoverInterruptedAudits puts audits left running by a stopped server back in the queue: somebody is waiting for
+// the result. Once only, so that a site that brings the server down does not do it again and again.
 func (s *Store) RecoverInterruptedAudits(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE audits SET status=?, finished_at=?, message='The server stopped during this audit. Run it again.' WHERE status=?`,
-		AuditError, unix(time.Now()), AuditRunning)
+	res, err := s.db.ExecContext(ctx, `UPDATE audits SET restarts=restarts+1, progress=0, stage='',
+		status=CASE WHEN restarts=0 THEN ? ELSE ? END, started_at=CASE WHEN restarts=0 THEN NULL ELSE started_at END,
+		finished_at=CASE WHEN restarts=0 THEN NULL ELSE ? END,
+		message=CASE WHEN restarts=0 THEN '' ELSE 'The server stopped twice during this audit. Run it again later.' END
+		WHERE status=?`, AuditQueued, AuditError, unix(time.Now()), AuditRunning)
 	if err != nil {
 		return 0, err
 	}

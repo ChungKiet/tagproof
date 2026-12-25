@@ -155,26 +155,21 @@ func Open(path string) (*Store, error) {
 
 // addColumns upgrades databases created before a column existed (CREATE TABLE IF NOT EXISTS keeps the old shape).
 func addColumns(db *sql.DB) error {
-	cols := map[string]bool{}
-	rows, err := db.Query(`SELECT name FROM pragma_table_info('projects')`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			rows.Close()
+	for _, c := range []struct{ table, name, def string }{
+		{"projects", "ingest_token", "TEXT NOT NULL DEFAULT ''"},
+		{"audits", "restarts", "INTEGER NOT NULL DEFAULT 0"},
+	} {
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.name).Scan(&n); err != nil {
 			return err
 		}
-		cols[name] = true
-	}
-	rows.Close()
-	if !cols["ingest_token"] {
-		if _, err := db.Exec(`ALTER TABLE projects ADD COLUMN ingest_token TEXT NOT NULL DEFAULT ''`); err != nil {
-			return err
+		if n == 0 {
+			if _, err := db.Exec(`ALTER TABLE ` + c.table + ` ADD COLUMN ` + c.name + ` ` + c.def); err != nil {
+				return err
+			}
 		}
 	}
-	_, err = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != ''`)
+	_, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != ''`)
 	return err
 }
 

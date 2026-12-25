@@ -79,7 +79,7 @@ func (r *Runner) process(ctx context.Context, a *store.Audit) error {
 	}
 	rep, err := r.Auditor.Audit(ctx, job)
 	if ctx.Err() != nil {
-		return ctx.Err() // shutting down: RecoverInterruptedAudits marks it on the next start
+		return ctx.Err() // shutting down: RecoverInterruptedAudits queues it again on the next start
 	}
 	if err != nil {
 		var cfg *scanner.ConfigError

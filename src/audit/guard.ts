@@ -58,10 +58,16 @@ export interface GuardProxy {
   close(): Promise<void>;
 }
 
-export async function startGuardProxy(): Promise<GuardProxy> {
+/** One connection may bring this much; a page that needs more is not a page. */
+const MAX_CONNECTION_BYTES = 200 * 1024 * 1024;
+const CONNECT_MS = 20_000;
+
+export async function startGuardProxy(maxBytes = MAX_CONNECTION_BYTES): Promise<GuardProxy> {
   const refused = new Set<string>();
   const sockets = new Set<net.Socket>();
   const track = (s: net.Socket) => { sockets.add(s); s.on('close', () => sockets.delete(s)); s.on('error', () => s.destroy()); };
+
+  const limit = (from: NodeJS.ReadableStream, stop: () => void) => { let n = 0; from.on('data', (c: Buffer) => { n += c.length; if (n > maxBytes) stop(); }); };
 
   const server = http.createServer((req, res) => {
     let u: URL;
@@ -71,9 +77,12 @@ export async function startGuardProxy(): Promise<GuardProxy> {
       const headers = { ...req.headers };
       delete headers['proxy-connection'];
       const up = http.request({ host: address, port: Number(u.port || 80), method: req.method, path: u.pathname + u.search, headers }, (r) => {
+        up.setTimeout(0);
+        limit(r, () => { up.destroy(); res.destroy(); });
         res.writeHead(r.statusCode ?? 502, r.headers);
         r.pipe(res);
       });
+      up.setTimeout(60_000, () => up.destroy(new Error('no answer')));
       up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
       req.pipe(up);
     }).catch((err) => {
@@ -88,11 +97,14 @@ export async function startGuardProxy(): Promise<GuardProxy> {
     if (!m) { client.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return; }
     resolvePublic(m[1]).then((address) => {
       const up = net.connect(Number(m[2]), address, () => {
+        up.setTimeout(0);
+        limit(up, () => up.destroy());
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
         if (head.length) up.write(head);
         up.pipe(client);
         client.pipe(up);
       });
+      up.setTimeout(CONNECT_MS, () => up.destroy());
       track(up);
       up.on('close', () => client.destroy());
       client.on('close', () => up.destroy());

@@ -531,8 +531,7 @@ func (s *Server) renderRecon(w http.ResponseWriter, r *http.Request, p *store.Pr
 		d["Dests"] = dests
 		break
 	}
-	w.WriteHeader(status)
-	s.render(w, "recon", d)
+	s.renderCode(w, status, "recon", d)
 }
 
 func reconSevRank(s string) int {

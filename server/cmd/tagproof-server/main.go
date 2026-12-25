@@ -106,7 +106,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	if n, err := st.RecoverInterruptedAudits(ctx); err != nil {
 		return err
 	} else if n > 0 {
-		log.Warn("marked interrupted audits as error", "count", n)
+		log.Warn("audits interrupted by the last stop: running them again", "count", n)
 	}
 
 	sc := &scanner.CLI{Node: node, Script: cli, Timeout: timeout}
@@ -130,6 +130,8 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
 			PublicAudit: ao.public, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       5 * time.Minute, // order exports can be large
+		IdleTimeout:       2 * time.Minute,
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()

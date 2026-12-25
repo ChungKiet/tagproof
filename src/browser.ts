@@ -1,0 +1,90 @@
+/**
+ * Browsers for sites nobody has looked at before. An audit opens an address somebody typed; that page may loop
+ * forever, open window after window or eat memory, by mistake or on purpose. It must cost us one failed step, not the machine.
+ */
+import { chromium, type Browser, type BrowserContext, type LaunchOptions, type Page } from 'playwright';
+
+export interface LaunchSettings {
+  /** Send all browser traffic through this proxy (the audit's private-network guard). */
+  proxy?: string;
+  /** The sites are strangers': run Chromium in its own sandbox where the system allows it, and with a memory limit per page. */
+  contain?: boolean;
+}
+
+/** Playwright options for these settings; `args` only fit Chromium. */
+export function launchOptions(headed: boolean | undefined, o: LaunchSettings): LaunchOptions & { args: string[] } {
+  return {
+    headless: !headed,
+    // `<-loopback>`: by default browsers bypass the proxy for localhost, which is what the guard must see.
+    ...(o.proxy ? { proxy: { server: o.proxy, bypass: '<-loopback>' } } : {}),
+    args: [
+      ...(o.proxy ? ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] : []),
+      ...(o.contain ? ['--js-flags=--max-old-space-size=768'] : []),
+    ],
+  };
+}
+
+export async function launchChromium(headed: boolean | undefined, o: LaunchSettings): Promise<Browser> {
+  const options = launchOptions(headed, o);
+  if (o.contain) {
+    // Containers and some Linux systems do not allow the sandbox (see "Hosting" in the README): then go on without it.
+    try { return await chromium.launch({ ...options, chromiumSandbox: true }); } catch { /* below */ }
+  }
+  return chromium.launch(options);
+}
+
+export interface WatchLimits {
+  /** A page that answers nothing for this long is stuck. */
+  silentMs: number;
+  popups: number;
+  /** Requests of one document. Heavy real pages stay far below 1,000. */
+  requests: number;
+}
+const LIMITS: WatchLimits = { silentMs: 30_000, popups: 10, requests: 3_000 };
+
+export interface Watch {
+  /** Why the visit was ended, in words that follow "the page". */
+  reason?: string;
+  stop(): void;
+}
+
+/**
+ * Ends a visit whose page runs away, by closing its context: every pending call on the page then fails at once,
+ * including the ones Playwright has no timeout for (reading the page while its script loops).
+ */
+export function watchPage(context: BrowserContext, page: Page, limits: Partial<WatchLimits> = {}): Watch {
+  const l = { ...LIMITS, ...limits };
+  let popups = 0;
+  let requests = 0;
+  let stopped = false;
+  let timer: NodeJS.Timeout | undefined;
+  const watch: Watch = { stop() { stopped = true; clearTimeout(timer); } };
+  const end = (reason: string) => {
+    if (stopped) return;
+    watch.reason = reason;
+    watch.stop();
+    context.close().catch(() => undefined);
+  };
+  context.on('page', (p) => {
+    if (p === page) return;
+    if (++popups > l.popups) end('keeps opening new windows');
+  });
+  page.on('crash', () => end('uses more memory than a browser allows'));
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) requests = 0; });
+  context.on('request', () => { if (++requests > l.requests) end('sends thousands of requests without stopping'); });
+  const beat = () => {
+    if (stopped) return;
+    const late = setTimeout(() => end('stops responding: a script on it never finishes'), l.silentMs);
+    timer = late;
+    // An error (the page is just changing) is an answer too.
+    page.evaluate('1').catch(() => undefined).then(() => {
+      clearTimeout(late);
+      if (!stopped) timer = setTimeout(beat, Math.min(3_000, l.silentMs));
+    });
+  };
+  timer = setTimeout(beat, Math.min(3_000, l.silentMs));
+  context.on('close', () => watch.stop());
+  return watch;
+}
+
+export const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

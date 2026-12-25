@@ -180,8 +180,7 @@ func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int,
 	if r.URL.Query().Get("done") == "signedout" {
 		d["Notice"] = "Signed out."
 	}
-	w.WriteHeader(status)
-	s.render(w, "login", d)
+	s.renderCode(w, status, "login", d)
 }
 
 func (s *Server) uiLoginPost(w http.ResponseWriter, r *http.Request) {

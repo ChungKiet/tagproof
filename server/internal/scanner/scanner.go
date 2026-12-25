@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,6 +46,21 @@ type CLI struct {
 	Node    string        // node binary, default "node"
 	Script  string        // path to dist/cli.js
 	Timeout time.Duration // per scan, default 15m
+	// AuditTimeout ends an audit that hangs, default 8m. The CLI itself starts nothing new after 5m.
+	AuditTimeout time.Duration
+}
+
+// command prepares a run of the CLI. Browsers under it open strangers' pages, so they do not get our secrets,
+// and when time is up the CLI is asked to stop first: it closes its browsers, which killing it would leave behind.
+func (c *CLI) command(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, c.node(), args...)
+	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "TAGPROOF_API_TOKEN=") }), "NO_COLOR=1", "TAGPROOF_PARENT_PIPE=1")
+	// Nothing is ever written to this pipe. The CLI sees it close when this server is killed, and stops too,
+	// instead of working on as an orphan. Wait closes it.
+	_, _ = cmd.StdinPipe()
+	cmd.Cancel = func() error { return stop(cmd.Process) }
+	cmd.WaitDelay = 10 * time.Second
+	return cmd
 }
 
 func (c *CLI) node() string {
@@ -95,8 +111,7 @@ func (c *CLI) Validate(ctx context.Context, journeys, plan string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, c.node(), c.Script, "validate", "-p", p, "-j", j)
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	cmd := c.command(ctx, c.Script, "validate", "-p", p, "-j", j)
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
@@ -127,8 +142,7 @@ func (c *CLI) Run(ctx context.Context, job Job) (*report.Report, error) {
 	if job.ServerRelay != "" {
 		args = append(args, "--server-relay", job.ServerRelay)
 	}
-	cmd := exec.CommandContext(ctx, c.node(), args...)
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	cmd := c.command(ctx, args...)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	runErr := cmd.Run()

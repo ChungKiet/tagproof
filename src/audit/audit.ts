@@ -45,6 +45,9 @@ export interface AuditOptions {
 /** The site could not be audited: the message is for the person who typed the address. */
 export class AuditError extends Error {}
 
+/** After this long no new step or page is started: a slow site gets a report about what was seen, not an error. */
+const BUDGET_MS = 5 * 60_000;
+
 export const USER_AGENT_SUFFIX = 'TagProof/1.0 (+https://github.com/ChungKiet/tagproof)';
 
 /** Links that change something (log out, add to cart, delete) or lead into private areas are never followed. */
@@ -66,6 +69,9 @@ export function parseSiteUrl(raw: string): URL {
 }
 
 function friendly(err: string, host: string): string {
+  if (err.startsWith('RUNAWAY ')) return `The page of ${host} ${err.slice(8)}, so it could not be checked.`;
+  if (/ERR_TOO_MANY_REDIRECTS/.test(err)) return `${host} sends visitors in circles: its redirects never reach a page.`;
+  if (/Download is starting/.test(err)) return `${host} offers a file to download instead of a web page.`;
   if (/ERR_NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN/.test(err)) return `${host} was not found on the internet. Check the spelling.`;
   if (/ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|ERR_TUNNEL|ERR_PROXY|ERR_CONNECTION_CLOSED/.test(err)) return `${host} did not accept the connection.`;
   if (/Timeout|ERR_TIMED_OUT|ERR_CONNECTION_TIMED_OUT/i.test(err)) return `${host} took too long to answer.`;
@@ -86,7 +92,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     }
     guard = await startGuardProxy();
   }
-  const pool = new BrowserPool(o.headed, { proxy: guard?.url });
+  const pool = new BrowserPool(o.headed, { proxy: guard?.url, contain: true });
   const open: Session[] = [];
   try {
     const settleMs = o.settleMs ?? 5500;
@@ -94,7 +100,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const session = async (device: string, extra: Partial<SessionOptions> = {}) => {
       const s = await Session.open(pool, device, {
         baseUrl: start.origin, blockHits: true, vendorScripts: o.stubLibraries ? 'stub' : 'load', settleMs, clickThroughOverlays: true,
-        recordTrackers: true, userAgentSuffix: USER_AGENT_SUFFIX, ...extra,
+        recordTrackers: true, watch: true, deadline: started + BUDGET_MS, userAgentSuffix: USER_AGENT_SUFFIX, ...extra,
       });
       open.push(s);
       return s;
@@ -120,16 +126,21 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       if (guard?.refused.size) throw new AuditError(`${[...guard.refused][0]} is a private or local address and cannot be audited.`);
       throw new AuditError(friendly(res.error ?? 'unknown error', start.hostname));
     }
+    const landed = new URL(first.page.url()).hostname;
+    if (guard?.refused.has(landed)) throw new AuditError(`${start.hostname} forwards visitors to ${landed}, a private or local address that cannot be audited.`);
     const home = await facts(first);
+    if (first.runaway) throw new AuditError(friendly(`RUNAWAY ${first.runaway}`, start.hostname));
     if (!home || home.challenge || [401, 403, 429, 503].includes(status)) {
       throw new AuditError(`${start.hostname} does not let automated visitors in${status >= 400 ? ` (HTTP ${status})` : ''}. If it is your site, allow the user agent "TagProof" in its bot protection and try again.`);
     }
     if (status >= 400) throw new AuditError(`${start.href} answers with HTTP ${status}. Check the address.`);
+    const type = await first.page.evaluate(() => document.contentType).catch(() => 'text/html');
+    if (!/html/.test(type)) throw new AuditError(`${start.hostname} did not answer with a web page (${type}). Check the address.`);
     // The site decides its real address (www, https, language folder).
     start = new URL(first.page.url());
     start.hash = '';
     if (!/^https?:$/.test(start.protocol)) throw new AuditError(`${o.url} did not open a web page.`);
-    if (/\/password\/?$/.test(start.pathname) && home.platform === 'Shopify') throw new AuditError('The shop is protected by a password. Remove the password page, or audit it after launch.');
+    if (/\/password\/?$/.test(start.pathname) && (home.platform === 'Shopify' || await first.page.locator('form[action$="/password"]').count().catch(() => 0))) throw new AuditError('The shop is protected by a password. Remove the password page, or audit it after launch.');
     const movedTo = start.hostname.replace(/^www\./, '') !== asked.replace(/^www\./, '') ? start.hostname : null;
     refuse.steps[0].goto = pathOf(start);
 
@@ -151,7 +162,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const crawling = maxPages < 1 ? Promise.resolve() : crawl({
       url: start.href, maxPages, perTemplate: 2, maxDepth: 3, concurrency: 3, settleMs: Math.min(settleMs, 4000), device: 'desktop-chrome',
       consentClick: banner?.accept?.selector, sitemap: true, stubLibraries: o.stubLibraries, proxy: guard?.url, fetchText,
-      userAgentSuffix: USER_AGENT_SUFFIX, headed: o.headed, exclude: CRAWL_EXCLUDE, recheck: true,
+      userAgentSuffix: USER_AGENT_SUFFIX, headed: o.headed, exclude: CRAWL_EXCLUDE, recheck: true, contain: true, maxMs: BUDGET_MS / 2,
       onPage: () => { pagesDone++; progress(30 + Math.round((pagesDone / maxPages) * 55), `Checked ${pagesDone} page${pagesDone > 1 ? 's' : ''}`); },
     }).then((r) => { crawled = r; });
     // A failure is handled where it is awaited, below.
@@ -198,6 +209,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const crawlInput = crawled ? { result: crawled, audit: auditCrawl(crawled, { consentRequired: !!banner?.accept }) } : undefined;
     const a = analyse({ origin: start.origin, banner, visits: visitData, refuse: refuseData, crawl: crawlInput, isShop, productFound: !!productPath, price, policyBlocked: [refuse.session, ...visits.map((v) => v.session)].flatMap((s) => s.policyBlocked), crawlFailed: maxPages > 0 && !crawled?.pages.some((p) => !p.error),
       unknown: [...new Set(refuse.session.unknown.filter((x) => refuse.roles[x.stepIndex] === 'home').map((x) => x.host))].sort() });
+    if (crawled?.cutShort) a.limits.push(`The site answers slowly, so only ${crawled.pages.length} of its pages were opened.`);
     if (movedTo) a.limits.unshift(`${asked} forwards visitors to ${movedTo}, so ${movedTo} was checked.`);
     const files = monitorFiles({
       origin: start.origin, title: home.title, settleMs, hasBanner: !!banner?.accept,

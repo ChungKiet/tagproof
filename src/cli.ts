@@ -48,6 +48,13 @@ function printSummary(report: ScanReport): void {
   );
 }
 
+if (process.env.TAGPROOF_PARENT_PIPE) {
+  // tagproof-server holds the other end: it closes when the server is gone, and nobody waits for the result any more.
+  const orphaned = () => process.exit(3);
+  process.stdin.on('end', orphaned).on('error', orphaned).resume();
+  (process.stdin as typeof process.stdin & { unref?: () => void }).unref?.();
+}
+
 const program = new Command();
 program.name('tagproof').description('QA for analytics tracking: GA4, Meta Pixel, TikTok Pixel, Google Ads and the dataLayer.').version(VERSION);
 

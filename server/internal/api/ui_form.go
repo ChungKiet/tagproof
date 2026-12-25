@@ -154,8 +154,7 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 	} else if formErr != nil {
 		d["Error"], d["PlanError"], d["JourneyError"] = errText, planErr, journeyErr
 	}
-	w.WriteHeader(status)
-	s.render(w, "form", d)
+	s.renderCode(w, status, "form", d)
 }
 
 func cmpOr(a, b string) string {

@@ -56,6 +56,7 @@ export function monitorFiles(input: MonitorInput): { journeys: string; plan: str
     settle_ms: input.settleMs,
     vendor_scripts: 'load',
     click_through_overlays: true,
+    other_tools: true,
     journeys: [
       ...input.visits.filter((v) => v.reached.has('home')).map((v) => ({
         name: `Visit on a ${v.label}`,

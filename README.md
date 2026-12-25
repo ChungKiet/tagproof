@@ -326,9 +326,25 @@ Open `http://localhost:8080`, sign in with the token (tick *keep me signed in* t
 
 ![Sign in](docs/images/server-login.png)
 
-**Audits in the service.** Type an address on the first page and watch the audit run. The result page lists what to fix in order, and offers three things: a PDF, a **share link** that shows only that report (turn it off any time), and **Check daily**, which makes a project from the audit so the same checks run every morning with history and alerts. Put your own name and logo on the reports under *Audits*.
+**Audits in the service.** Type an address on the first page and watch the audit run. The result page lists what to fix in order, and offers three things: a PDF, a **share link** that shows only that report (turn it off any time), and **Check daily**, which makes a project from the audit so its visits (cookie choice, other tools and tracking cookies included, product, cart, checkout) are repeated every morning with history and alerts. The look at the site's other pages is not part of the daily check; run the audit again, or `tagproof crawl`, for that. Put your own name and logo on the reports under *Audits*.
 
 **A public audit page.** Start the server with `-public-audit` and anyone can type an address at `/audit`, without an account, and gets a private link to the report. Meant for agencies that offer a free check. Each visitor can start 5 audits an hour, 20 can wait at once, private network addresses are always refused, and these reports are deleted after 30 days. Behind a reverse proxy add `-trust-proxy` so the limit counts visitors and not the proxy.
+
+**Hosting it for strangers.** People will type addresses of slow, broken and hostile sites. What the service does about it:
+
+- A page that never stops its scripts, opens window after window, sends requests without end or eats memory is closed, and the visitor reads why. A slow site gets a report about what was seen within about 5 minutes; after 8 minutes an audit is stopped in any case.
+- Browsers reach the internet only through a proxy that refuses private addresses, also after a redirect or a DNS change, and they never see the API token.
+- An audit interrupted by a restart runs again by itself, once.
+
+What is left to you: put a reverse proxy with HTTPS in front, and give the container limits. In our tests one audit used 0.5 to 1 GB of memory, and a page made to be huge up to 3 GB, so plan about 3 GB for each `-audit-workers`:
+
+```bash
+docker run -d --init --memory 4g --shm-size 1g --restart unless-stopped -p 127.0.0.1:8080:8080 \
+  -e TAGPROOF_API_TOKEN=change-me -e TAGPROOF_PUBLIC_AUDIT=1 -e TAGPROOF_TRUST_PROXY=1 \
+  -v tagproof-data:/data tagproof tagproof-server -public-url https://audit.example.com
+```
+
+Audits also turn on Chromium's own sandbox where the system allows it. Docker's default rules do not; add `--security-opt seccomp=seccomp_profile.json` with the [profile from Playwright](https://playwright.dev/docs/docker) to allow it.
 
 Or create projects from scripts with the API, from the same two YAML files:
 
