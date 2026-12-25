@@ -1,7 +1,7 @@
-import { devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page } from 'playwright';
+import { devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page, type Route } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { launchChromium, launchOptions, watchPage, type LaunchSettings, type Watch, type WatchLimits } from './browser.js';
+import { isBotCheck, launchChromium, launchOptions, moveMouse, onDocument, tagClock, watchPage, type LaunchSettings, type Watch, type WatchLimits } from './browser.js';
 import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
 import type { JourneyDef, JourneyFile, StepDef } from './config.js';
 import { stepLabel } from './config.js';
@@ -191,8 +191,11 @@ export class Session {
   /** Tracking requests the browser refused to send because of the site's own Content-Security-Policy. */
   readonly policyBlocked: { tool: string; host: string }[] = [];
   private counter = 0;
+  /** HTTP status of the bot check or refusal shown instead of the page, or 0. */
+  private turnedAway = 0;
   private watching?: Watch;
   private context!: BrowserContext;
+  private clock!: ReturnType<typeof tagClock>;
   private browserName: BrowserName = 'chromium';
 
   private constructor(readonly device: string, private o: SessionOptions) {}
@@ -270,9 +273,12 @@ export class Session {
       if (source.frame === source.page?.mainFrame()) this.timeline.push({ kind: 'push', hitId: hit.id, stepIndex, consent });
     });
     await context.addInitScript(DATALAYER_HOOK);
+    this.clock = tagClock(context);
     this.page = await context.newPage();
     if (o.watch) this.watching = watchPage(context, this.page, o.watch === true ? {} : o.watch);
     onNewDocument(this.page, () => { this.doc++; });
+    // On a stranger's site a refusal is an answer to the audit, not to a visitor.
+    onDocument(this.page, (r) => { this.turnedAway = isBotCheck(r) || (o.watch && [403, 429, 503].includes(r.status())) ? r.status() : 0; });
     if (o.recordTrackers) {
       const site = new URL(o.baseUrl).hostname;
       this.page.on('request', (r) => {
@@ -293,10 +299,27 @@ export class Session {
     }
   }
 
+  /**
+   * Cut the page off from the outside: nothing it sends arrives anywhere (tracking hits are still recorded).
+   * `attempts` counts what it tried to send or open meanwhile.
+   */
+  async seal(): Promise<{ attempts: () => number; open: () => Promise<void> }> {
+    let n = 0;
+    const handler = async (route: Route) => {
+      const r = route.request();
+      if (isTrackingUrl(r.url()) || trackerOf(new URL(r.url()))) return route.fallback();
+      if (r.isNavigationRequest() || r.method() !== 'GET' || /^(xhr|fetch|ping)$/.test(r.resourceType())) n++;
+      await route.abort('aborted').catch(() => undefined);
+    };
+    await this.context.route('**/*', handler);
+    return { attempts: () => n, open: () => this.context.unroute('**/*', handler) };
+  }
+
   /** Go to a page. A page whose `load` never fires (a hanging image, a chat widget) still counts once its DOM is ready. */
   private async navigate(go: (o: { waitUntil: 'domcontentloaded' }) => Promise<unknown>): Promise<void> {
     await go({ waitUntil: 'domcontentloaded' });
     await this.page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
+    await moveMouse(this.page);
   }
 
   private async click(selector: string): Promise<void> {
@@ -339,7 +362,8 @@ export class Session {
         await page.waitForTimeout(step.wait);
       }
       await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
-      await page.waitForTimeout(o.settleMs);
+      await this.clock.settle(page, o.settleMs);
+      if (this.turnedAway) throw new Error(`BOTCHECK ${this.turnedAway}`);
       if (step.expect_value) {
         const text = await page.locator(step.expect_value.selector).first().textContent({ timeout: 5_000 }).catch(() => null);
         result.domValues = { [step.expect_value.selector]: text === null ? null : parseMoney(text) };
@@ -362,6 +386,9 @@ export class Session {
     this.steps.push(result);
     return result;
   }
+
+  /** More time for the tags of the page that is open; what they send still belongs to the last step. */
+  settle(): Promise<void> { return this.clock.settle(this.page, this.o.settleMs); }
 
   /** Why the visit was ended, when its page ran away. */
   get runaway(): string | undefined { return this.watching?.reason; }

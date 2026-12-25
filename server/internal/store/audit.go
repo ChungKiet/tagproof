@@ -62,6 +62,8 @@ type Audit struct {
 	Errors     int         `json:"errors"`
 	Warnings   int         `json:"warnings"`
 	Areas      []AuditArea `json:"areas"`
+	TestLead   bool        `json:"test_lead,omitempty"` // the owner asked to send one enquiry through the contact form
+	Seen       []string    `json:"seen,omitempty"`      // facts known while the audit still runs
 	ShareToken string      `json:"-"`
 	ProjectID  int64       `json:"project_id,omitempty"`
 	ReportDir  string      `json:"-"`
@@ -74,15 +76,15 @@ type Audit struct {
 func (a Audit) Active() bool { return a.Status == AuditQueued || a.Status == AuditRunning }
 func (a Audit) Done() bool   { return a.Status == AuditDone }
 
-const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at`
+const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen`
 
 func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	var a Audit
-	var areas string
+	var areas, seen string
 	var queued int64
 	var project, started, finished sql.NullInt64
 	err := row.Scan(&a.ID, &a.URL, &a.Status, &a.Public, &a.Progress, &a.Stage, &a.Message, &a.Errors, &a.Warnings, &areas,
-		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished)
+		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -90,6 +92,9 @@ func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(areas), &a.Areas); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(seen), &a.Seen); err != nil {
 		return nil, err
 	}
 	a.ProjectID = project.Int64
@@ -100,14 +105,19 @@ func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 // EnqueueAudit queues an audit. The same address waiting already is returned instead of queued twice,
 // except for public audits: each visitor gets a private link of their own.
 func (s *Store) EnqueueAudit(ctx context.Context, url string) (*Audit, bool, error) {
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE url=? AND status=? AND public=0 ORDER BY id LIMIT 1`, url, AuditQueued))
+	return s.EnqueueOwnAudit(ctx, url, false)
+}
+
+// EnqueueOwnAudit is EnqueueAudit for a signed-in user, who may also ask to send one test enquiry.
+func (s *Store) EnqueueOwnAudit(ctx context.Context, url string, testLead bool) (*Audit, bool, error) {
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE url=? AND status=? AND public=0 AND test_lead=? ORDER BY id LIMIT 1`, url, AuditQueued, testLead))
 	if err == nil {
 		return a, false, nil
 	}
 	if !errors.Is(err, ErrNotFound) {
 		return nil, false, err
 	}
-	a, err = scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at) VALUES (?,?,?) RETURNING `+auditCols, url, AuditQueued, unix(time.Now())))
+	a, err = scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at, test_lead) VALUES (?,?,?,?) RETURNING `+auditCols, url, AuditQueued, unix(time.Now()), testLead))
 	return a, err == nil, err
 }
 
@@ -133,6 +143,57 @@ func (s *Store) ClaimAudit(ctx context.Context) (*Audit, error) {
 func (s *Store) AuditProgress(ctx context.Context, id int64, progress int, stage string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE audits SET progress=?, stage=? WHERE id=? AND status=?`, progress, stage, id, AuditRunning)
 	return err
+}
+
+// AuditSeen adds a fact to a running audit, for the person who waits.
+func (s *Store) AuditSeen(ctx context.Context, id int64, fact string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE audits SET seen=json_insert(seen, '$[#]', ?) WHERE id=? AND status=?`, fact, id, AuditRunning)
+	return err
+}
+
+// AuditDuration is how long recent audits took on average; 90 seconds when there are none yet.
+func (s *Store) AuditDuration(ctx context.Context) (time.Duration, error) {
+	var ms float64
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(avg(d), 90000) FROM (SELECT finished_at - started_at AS d FROM audits
+		WHERE status=? AND started_at IS NOT NULL AND finished_at > started_at ORDER BY id DESC LIMIT 20)`, AuditDone).Scan(&ms)
+	return time.Duration(ms) * time.Millisecond, err
+}
+
+// RecentPublicAudit finds a finished public audit of the same address that is younger than since.
+func (s *Store) RecentPublicAudit(ctx context.Context, url string, since time.Time) (*Audit, error) {
+	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status=? AND rtrim(url, '/')=rtrim(?, '/') AND finished_at > ?
+		ORDER BY finished_at DESC LIMIT 1`, AuditDone, url, unix(since)))
+}
+
+// AddPublicCopy records a finished audit for another visitor, with a private link of its own. copyFiles gets the new
+// id and returns the report folder; when it fails nothing is kept.
+func (s *Store) AddPublicCopy(ctx context.Context, from *Audit, copyFiles func(id int64) (string, error)) (*Audit, error) {
+	areas, err := json.Marshal(from.Areas)
+	if err != nil {
+		return nil, err
+	}
+	var started, finished any
+	if from.StartedAt != nil {
+		started = unix(*from.StartedAt)
+	}
+	if from.FinishedAt != nil {
+		finished = unix(*from.FinishedAt)
+	}
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, progress, errors, warnings, areas, share_token, queued_at, started_at, finished_at)
+		VALUES (?,?,1,100,?,?,?,?,?,?,?) RETURNING `+auditCols, from.URL, AuditDone, from.Errors, from.Warnings, string(areas), NewToken(), unix(time.Now()), started, finished))
+	if err != nil {
+		return nil, err
+	}
+	dir, err := copyFiles(a.ID)
+	if err == nil {
+		_, err = s.db.ExecContext(ctx, `UPDATE audits SET report_dir=? WHERE id=?`, dir, a.ID)
+	}
+	if err != nil {
+		_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM audits WHERE id=?`, a.ID)
+		return nil, err
+	}
+	a.ReportDir = dir
+	return a, nil
 }
 
 func (s *Store) FailAudit(ctx context.Context, id int64, msg, dir string) error {
@@ -235,8 +296,9 @@ func (s *Store) OldPublicAudits(ctx context.Context, before time.Time) ([]Audit,
 
 // RecoverInterruptedAudits puts audits left running by a stopped server back in the queue: somebody is waiting for
 // the result. Once only, so that a site that brings the server down does not do it again and again.
+// A test enquiry may have been sent already, so the second run sends none.
 func (s *Store) RecoverInterruptedAudits(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE audits SET restarts=restarts+1, progress=0, stage='',
+	res, err := s.db.ExecContext(ctx, `UPDATE audits SET restarts=restarts+1, progress=0, stage='', seen='[]', test_lead=0,
 		status=CASE WHEN restarts=0 THEN ? ELSE ? END, started_at=CASE WHEN restarts=0 THEN NULL ELSE started_at END,
 		finished_at=CASE WHEN restarts=0 THEN NULL ELSE ? END,
 		message=CASE WHEN restarts=0 THEN '' ELSE 'The server stopped twice during this audit. Run it again later.' END

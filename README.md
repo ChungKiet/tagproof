@@ -9,7 +9,7 @@ npx github:ChungKiet/tagproof install      # once: the test browser
 npx github:ChungKiet/tagproof audit shop.example.com
 ```
 
-It opens the site as a new visitor, refuses and accepts the cookie banner, puts a product in the cart on a computer and on a phone, opens the checkout, and samples the other pages. You get a report in plain words: what is wrong, why it matters, how to fix it, and the requests that prove it. See [Audit a site from its address](#audit-a-site-from-its-address).
+It opens the site as a new visitor, refuses and accepts the cookie banner, puts a product in the cart on a computer and on a phone, opens the checkout, and samples the other pages. On a site that sells a service, it follows the path of an enquiry instead: phone number, contact form, booking tool. You get a report in plain words: what is wrong, why it matters, how to fix it, and the requests that prove it. See [Audit a site from its address](#audit-a-site-from-its-address).
 
 TagProof runs real user journeys in real browsers (Chrome, Safari/WebKit, mobile), captures everything your site sends to **GA4**, the **Meta Pixel**, the **TikTok Pixel**, **Google Ads** conversion tags and the **GTM dataLayer**, and checks it against a tracking plan. It finds the bugs that make marketing data untrustworthy:
 
@@ -49,19 +49,24 @@ npx github:ChungKiet/tagproof audit shop.example.com --pdf --brand-name "Your Ag
 |---|---|
 | Cookie consent | tags that run before the visitor answers the banner, or after they refuse; tracking cookies stored without a choice; accepting that never reaches Google Consent Mode; no reject button |
 | Shop events | product view, add to cart and checkout, in GA4, Meta Pixel and TikTok Pixel, on a computer and on a phone |
+| Enquiries | a phone tap, a form or a booking that no tool is told about; a "lead" counted when the form is merely opened, or sent empty; an enquiry counted twice |
 | Data quality | the same event sent twice, a value without a currency, no product in the event, tools that receive different amounts |
 | Every page | page types without tracking, with another GA4 property, or with a missing container; pages that move visitors on by script after the tags have run; tools blocked by the site's own Content-Security-Policy |
 | Personal data | email addresses in page addresses or requests |
 
 It writes `audit.html`, `audit.pdf` (with `--pdf`), `audit.md`, `audit.json`, and two files, `journeys.yaml` and `tracking-plan.yaml`, that repeat the same visits with `tagproof run` whenever you want.
 
-**What it never does.** It never fills in or sends a form, places an order or clicks a pay button. Requests to the tracking tools it knows are recorded and not delivered, so these visits do not appear in their reports. Servers it does not know are contacted as in any visit, and the report names them. It does not get around bot protection: if a site turns it away, it says so. Its user agent contains `TagProof`, so site owners can allow or block it.
+**Proven, or worth a look.** Every finding says which of the two it is. *Proven* means the recorded requests show it; something missing on the phone only, or on the computer only, is looked at a second time first. *Check* means the signs point to a problem, but there may be a good explanation that is not visible from outside, such as a server that sends the event itself; the report then says how to find out. Only proven findings can be errors.
 
-**What it cannot see.** Purchases (it never buys), forms, and how the banner behaves in other countries. Each report lists what was not checked. A step it could not reach is reported as "not checked", never as a tracking bug.
+**What it never does.** It never places an order or clicks a pay button, and no form is sent unless you ask for it. To see whether a site counts unsent forms as leads, it presses the send button of the *empty* contact form once, in a browser whose connection to the internet has been cut. Requests to the tracking tools it knows are recorded and not delivered, so these visits do not appear in their reports. Servers it does not know are contacted as in any visit, and the report names them. It does not get around bot protection: if a site turns it away, it says so. Its user agent contains `TagProof`, so site owners can allow or block it.
 
-**How it finds its way.** The banner is recognised by the markup of 20 consent tools (OneTrust, Cookiebot, CookieYes, Didomi, Usercentrics, Complianz and others) and otherwise by what its buttons say, in 15 languages, also inside iframes and shadow DOM. Products come from the public catalogue of Shopify, Haravan and WooCommerce shops, and from links, product cards and structured data elsewhere. Sizes and colours are chosen from lists, radio buttons or plain buttons, and the cart may be a page or a drawer. If it picks the wrong thing, `--product`, `--accept` and `--reject` tell it.
+**Your own site: one real enquiry.** `--test-lead` fills in the contact form and sends it once, as "TagProof Test", to see whether the enquiry is counted, and counted once. Your team receives that message. Use it only on your own site or with the owner's permission. It stops at a captcha.
 
-**How it is tested.** [Ten small sites with known bugs](test/fixtures/stores.ts) plus the demo shop, broken and fixed. The tests compare the complete list of findings, so a false alarm fails them just like a missed bug. In December 2026 the results were also compared with an [independent recorder](scripts/record-requests.mjs) on ten public sites (Shopify, BigCommerce, Magento PWA, Saleor and Haravan storefronts, and sites with up to 19 trackers). That comparison found and fixed several false alarms; expect that your site can still show new ones, and please [report them](https://github.com/ChungKiet/tagproof/issues).
+**What it cannot see.** Purchases (it never buys), enquiries sent through a form (without `--test-lead`), and how the banner behaves in other countries. Each report lists what was not checked. A step it could not reach is reported as "not checked", never as a tracking bug.
+
+**How it finds its way.** The banner is recognised by the markup of 20 consent tools (OneTrust, Cookiebot, CookieYes, Didomi, Usercentrics, Complianz and others) and otherwise by what its buttons say, in 15 languages, also inside iframes and shadow DOM. Products come from the public catalogue of Shopify, Haravan and WooCommerce shops, and from links, product cards and structured data elsewhere. Sizes and colours are chosen from lists, radio buttons or plain buttons, and the cart may be a page or a drawer. If it picks the wrong thing, `--product`, `--form-page`, `--accept` and `--reject` tell it.
+
+**How it is tested.** [Ten small sites with known bugs](test/fixtures/stores.ts) plus the demo shop, broken and fixed. The tests compare the complete list of findings, so a false alarm fails them just like a missed bug. In December 2026 the results were also compared with an [independent recorder](scripts/record-requests.mjs) on ten public sites (Shopify, BigCommerce, Magento PWA, Saleor and Haravan storefronts, and sites with up to 19 trackers). A second round on 13 other sites, shops and service companies, checked the findings marked as proven against the raw requests. It uncovered more false alarms, now fixed and covered by [a test site full of such traps](test/fixtures/stores.ts): tags that wait for the first mouse movement, bot checks answered in place of a page, a checkout that is still loading. Six more sites could not be audited: five turned automated visitors away and one did not answer. Expect that your site can still show new ones, and please [report them](https://github.com/ChungKiet/tagproof/issues).
 
 For a site on your own machine or network add `--allow-private`. Without it, private addresses are refused, also when a public page or redirect points to one.
 
@@ -326,7 +331,7 @@ Open `http://localhost:8080`, sign in with the token (tick *keep me signed in* t
 
 ![Sign in](docs/images/server-login.png)
 
-**Audits in the service.** Type an address on the first page and watch the audit run. The result page lists what to fix in order, and offers three things: a PDF, a **share link** that shows only that report (turn it off any time), and **Check daily**, which makes a project from the audit so its visits (cookie choice, other tools and tracking cookies included, product, cart, checkout) are repeated every morning with history and alerts. The look at the site's other pages is not part of the daily check; run the audit again, or `tagproof crawl`, for that. Put your own name and logo on the reports under *Audits*.
+**Audits in the service.** Type an address on the first page and watch the audit run. The result page lists what to fix in order, and offers three things: a PDF, a **share link** that shows only that report (turn it off any time), and **Check daily**, which makes a project from the audit so its visits (cookie choice, other tools and tracking cookies included, product, cart, checkout, contact page and phone tap) are repeated every morning with history and alerts. The look at the site's other pages is not part of the daily check; run the audit again, or `tagproof crawl`, for that. Put your own name and logo on the reports under *Audits*. For your own site, tick *send one test enquiry* to have the contact form tried for real.
 
 **A public audit page.** Start the server with `-public-audit` and anyone can type an address at `/audit`, without an account, and gets a private link to the report. Meant for agencies that offer a free check. Each visitor can start 5 audits an hour, 20 can wait at once, private network addresses are always refused, and these reports are deleted after 30 days. Behind a reverse proxy add `-trust-proxy` so the limit counts visitors and not the proxy.
 
@@ -334,7 +339,8 @@ Open `http://localhost:8080`, sign in with the token (tick *keep me signed in* t
 
 - A page that never stops its scripts, opens window after window, sends requests without end or eats memory is closed, and the visitor reads why. A slow site gets a report about what was seen within about 5 minutes; after 8 minutes an audit is stopped in any case.
 - Browsers reach the internet only through a proxy that refuses private addresses, also after a redirect or a DNS change, and they never see the API token.
-- An audit interrupted by a restart runs again by itself, once.
+- An audit interrupted by a restart runs again by itself, once, and never sends a test enquiry a second time.
+- Audits wait in a queue, so many visitors make the wait longer, not the pages slower. The visitor sees the place in the queue and about how long it takes, then what is known so far. A site that was checked in the last 30 minutes is not visited again: the next visitor gets a private copy of that report, with a link to ask for a new check. The size of a shop hardly matters, because a sample of pages is visited.
 
 What is left to you: put a reverse proxy with HTTPS in front, and give the container limits. In our tests one audit used 0.5 to 1 GB of memory, and a page made to be huge up to 3 GB, so plan about 3 GB for each `-audit-workers`:
 
@@ -374,7 +380,7 @@ What the service does:
 
 | Endpoint | |
 |---|---|
-| `POST /api/audits` `{"url": "shop.example.com"}` | start an audit |
+| `POST /api/audits` `{"url": "shop.example.com"}` | start an audit; `"test_lead": true` sends one test enquiry through the contact form (your own site only) |
 | `GET /api/audits`, `GET/DELETE /api/audits/{id}` | list; progress, areas and findings of one |
 | `GET /api/audits/{id}/files/{file}` | `audit.html`, `audit.pdf`, `audit.json`, `audit.md`, `journeys.yaml`, `tracking-plan.yaml` |
 | `PUT /api/audits/{id}/share` `{"shared": true}` | turn the share link on or off |

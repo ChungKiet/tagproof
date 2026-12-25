@@ -116,9 +116,10 @@ type Auditor struct {
 const auditJSON = `{"url":"https://mine.example/","title":"Mine","platform":"Shopify","isShop":true,"banner":{"found":true,"cmp":null},
 "tools":[{"key":"ga4","name":"Google Analytics 4","ids":["G-TEST1"],"hits":3}],
 "findings":[{"id":"consent-ga4","area":"consent","severity":"error","title":"Google Analytics runs before consent","what":"w","impact":"i","fix":"<b>fix</b>","evidence":["home page: page_view"]},
-{"id":"q","area":"quality","severity":"warning","title":"Price sent as text","what":"w","impact":"i","fix":"f","evidence":[]}],
+{"id":"q","area":"quality","severity":"warning","title":"Price sent as text","what":"w","impact":"i","fix":"f","evidence":[],"certainty":"check","verify":"Look in GA4 first"}],
+"leads":[{"kind":"phone","name":"Phone number","result":"not_measured","note":"No tool was told"}],
 "areas":[{"area":"consent","status":"fail","note":"1 tool ignores it"},{"area":"quality","status":"warning","note":"n"}],
-"pages":{"visited":7},"limits":["Payment was not tested."],"summary":{"errors":1,"warnings":1,"passed":false}}`
+"pages":{"visited":7},"limits":["Payment was not tested."],"summary":{"errors":1,"warnings":1,"checks":1,"passed":false}}`
 
 func (a *Auditor) Audit(ctx context.Context, job scanner.AuditJob) (*scanner.AuditReport, error) {
 	a.Jobs = append(a.Jobs, job)
@@ -126,6 +127,9 @@ func (a *Auditor) Audit(ctx context.Context, job scanner.AuditJob) (*scanner.Aud
 		return nil, err
 	}
 	job.Progress(50, "Checked 3 pages")
+	if job.Seen != nil {
+		job.Seen("Cookie banner: OneTrust")
+	}
 	if a.During != nil {
 		a.During()
 	}

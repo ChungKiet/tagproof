@@ -4,13 +4,14 @@
  */
 import { pause } from '../browser.js';
 import type { StepDef } from '../config.js';
+import { fillForm, findContactLink, formSelector, holdContactLinks, readLeads, submitSelector, watchForThanks, type LeadForm } from './leads.js';
 import type { Session } from '../runner.js';
 import type { StepResult } from '../types.js';
 import { findBanner } from './consent.js';
 import { countButtons, findClickable, missingOptions, nextButtonOption, platformProducts, readPage, type Clickable, type PageFacts } from './dom.js';
 
 /** Part of the visit a step belongs to; findings and the generated plan are written in these terms. */
-export type Role = 'home' | 'accept' | 'reject' | 'product' | 'option' | 'add_to_cart' | 'cart' | 'checkout' | 'browse';
+export type Role = 'home' | 'accept' | 'reject' | 'product' | 'option' | 'add_to_cart' | 'cart' | 'checkout' | 'browse' | 'contact' | 'call' | 'chat' | 'empty_form' | 'test_lead' | 'thanks';
 
 const ADD_KNOWN = [
   'form[action*="/cart/add"] [type=submit][name=add]', 'form[action*="/cart/add"] button[type=submit]', '.single_add_to_cart_button',
@@ -181,6 +182,18 @@ export interface Visit {
   /** Proof that the product is in the cart: without it, a missing add_to_cart event may be our failed click. */
   addConfirmed: boolean;
   stopped?: string;
+  leads?: LeadVisit;
+}
+
+/** What a visit learned about the ways to get in touch. */
+export interface LeadVisit {
+  forms: (Pick<LeadForm, 'kind' | 'fields' | 'captcha'> & { path: string })[];
+  booking: string[];
+  callTracking: string | null;
+  /** The empty form: refused by the page itself, or passed on (then a tag that counts it may be right). */
+  empty?: 'refused' | 'passed';
+  /** The test enquiry: did the site confirm it? */
+  test?: { path: string; sent: 'yes' | 'unclear' | 'no'; why?: string; moved: boolean };
 }
 
 export async function step(v: Visit, role: Role, def: Partial<StepDef>, shots?: { dir: string; prefix: string }): Promise<StepResult> {
@@ -199,6 +212,8 @@ export interface FunnelOptions {
   productPath: string | null;
   /** Cart page linked from the start page, for product pages that do not link to it. */
   cartPath?: string;
+  /** Look for phone links, forms and booking pages (sites that sell by contact rather than by cart). */
+  leads?: { contactPath?: string; tryEmptyForm: boolean };
   /** Another page to open when there is no product, so more than the homepage is seen. */
   otherPath?: string;
   shots?: { dir: string; prefix: string };
@@ -206,7 +221,7 @@ export interface FunnelOptions {
 }
 
 /** A browser error in words anyone understands. */
-const why = (e?: string) => (!e ? '' : e.startsWith('RUNAWAY ') ? `: the page ${e.slice(8)}` : /timeout/i.test(e) ? ': it did not react in time' : /ERR_|net::/.test(e) ? ': the connection failed' : '');
+const why = (e?: string) => (!e ? '' : e.startsWith('BOTCHECK ') ? ': the site turned the audit away as an automated visitor' : e.startsWith('RUNAWAY ') ? `: the page ${e.slice(8)}` : /timeout/i.test(e) ? ': it did not react in time' : /ERR_|net::/.test(e) ? ': the connection failed' : '');
 
 /** Items in the cart, for platforms that expose it; null when unknown. */
 async function cartCount(s: Session): Promise<number | null> {
@@ -232,7 +247,12 @@ export async function walk(session: Session, o: FunnelOptions): Promise<Visit> {
     if (visible) await go('accept', { name: 'Accept cookies', click: accept, consent: 'granted' });
   }
   if (!o.productPath) {
-    if (o.otherPath) await go('browse', { name: 'Open another page', goto: o.otherPath });
+    if (o.leads) {
+      const at = o.leads.contactPath;
+      if (at) await noteLeads(v);
+      if (!at || (await go('contact', { name: 'Open the contact page', goto: at })).ok) await tryLeads(v, go, o.leads.tryEmptyForm);
+    }
+    if (o.otherPath && !o.leads?.contactPath) await go('browse', { name: 'Open another page', goto: o.otherPath });
     return v;
   }
   const product = await go('product', { name: 'Open a product', goto: o.productPath });
@@ -287,6 +307,80 @@ export async function walk(session: Session, o: FunnelOptions): Promise<Visit> {
   const paying = await session.page.locator('input[autocomplete^="cc-"], input[name*="cardnumber" i], iframe[src*="js.stripe.com"][title*="card" i]').first().isVisible().catch(() => false);
   if (paying) { v.reached.add('checkout'); return v; }
   const res = await go('checkout', { name: 'Go to checkout', click: checkout.selector });
-  if (!res.ok) v.stopped = `The checkout button could not be clicked${why(res.error)}`;
+  if (!res.ok) v.stopped = `The checkout ${res.error?.startsWith('BOTCHECK ') ? 'did not open' : 'button could not be clicked'}${why(res.error)}`;
+  else if (!(await checkoutLoaded(session))) {
+    v.reached.delete('checkout');
+    v.stopped = 'The checkout did not finish loading, so what it sends was not judged';
+  }
+  return v;
+}
+
+/** Checkouts are often an empty frame first, and announce themselves to the tools only once they are filled. */
+async function checkoutLoaded(session: Session): Promise<boolean> {
+  const filled = () => session.page.evaluate(() => {
+    const shown = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
+    return [...document.querySelectorAll('input:not([type=hidden]), select, textarea, button, iframe')].some(shown) || (document.body?.innerText ?? '').trim().length > 80;
+  }).catch(() => false);
+  if (await filled()) return true;
+  for (const until = Date.now() + 15_000; Date.now() < until;) {
+    await pause(300);
+    if (await filled()) { await session.settle(); return true; }
+  }
+  return false;
+}
+
+type Go = (role: Role, def: Partial<StepDef>) => Promise<StepResult>;
+
+/** Remember the forms and booking pages of the page that is open. */
+async function noteLeads(v: Visit): Promise<LeadForm[]> {
+  const { forms, booking, callTracking } = await readLeads(v.session.page);
+  const l = v.leads ?? { forms: [], booking: [], callTracking: null };
+  const u = new URL(v.session.page.url());
+  const path = u.pathname;
+  for (const f of forms) if (!l.forms.some((x) => x.path === path && x.kind === f.kind && x.fields === f.fields)) l.forms.push({ path, kind: f.kind, fields: f.fields, captcha: f.captcha });
+  v.leads = { ...l, booking: [...new Set([...l.booking, ...booking])], callTracking: l.callTracking ?? callTracking };
+  return forms;
+}
+
+/** Click the phone and chat links, and press the send button of the empty form while nothing can leave the browser. */
+async function tryLeads(v: Visit, go: Go, tryEmptyForm: boolean): Promise<void> {
+  const { page } = v.session;
+  const forms = await noteLeads(v);
+  await holdContactLinks(page);
+  const phone = await findContactLink(page, 'phone');
+  if (phone) await go('call', { name: 'Click the phone number', click: phone });
+  const chat = await findContactLink(page, 'chat');
+  if (chat) await go('chat', { name: 'Click the chat link', click: chat });
+  // Without a required field, "empty" could be a valid message.
+  const form = forms.find((f) => f.submit >= 0 && f.required > 0 && !f.captcha);
+  if (!tryEmptyForm || !form) return;
+  const seal = await v.session.seal();
+  try {
+    const r = await go('empty_form', { name: 'Press send on the empty form', click: submitSelector(form) });
+    if (r.ok) v.leads!.empty = seal.attempts() ? 'passed' : 'refused';
+  } finally { await seal.open(); }
+}
+
+/** Asked for by the owner of the site: fill in the contact form once, send it, and open the thank-you page again. */
+export async function sendTestLead(session: Session, o: { homePath: string; formPath: string; acceptSelector?: string; shots?: FunnelOptions['shots'] }): Promise<Visit> {
+  const v: Visit = { session, steps: [], roles: [], reached: new Set(), addConfirmed: false };
+  const go: Go = (role, def) => step(v, role, def, o.shots);
+  const not = (why: string) => { v.leads = { ...(v.leads ?? { forms: [], booking: [], callTracking: null }), test: { path: o.formPath, sent: 'no', why, moved: false } }; return v; };
+  if (!(await go('home', { name: 'Open the start page', goto: o.homePath })).ok) return not('the start page did not open');
+  const accept = o.acceptSelector ?? (await findBanner(session.page, 4000))?.accept?.selector;
+  if (accept && await session.page.locator(accept).first().isVisible().catch(() => false)) await go('accept', { name: 'Accept cookies', click: accept, consent: 'granted' });
+  if (o.formPath !== o.homePath && !(await go('contact', { name: 'Open the page with the form', goto: o.formPath })).ok) return not('the page with the form did not open');
+  const form = (await noteLeads(v))[0];
+  if (!form) return not('no contact form was found on the page');
+  await session.page.locator(formSelector(form)).first().scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => undefined);
+  const why = await fillForm(session, form);
+  if (why) return not(why);
+  const outcome = await watchForThanks(session, form);
+  const r = await go('test_lead', { name: 'Send the form', click: submitSelector(form) });
+  if (!r.ok) return not('the send button could not be clicked');
+  const { sent, moved } = await outcome();
+  v.leads!.test = { path: o.formPath, sent, moved };
+  const at = new URL(session.page.url());
+  if (moved && at.origin === new URL(r.url).origin && sent === 'yes') await go('thanks', { name: 'Open the thank-you page again', goto: at.pathname + at.search });
   return v;
 }

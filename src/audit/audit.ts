@@ -11,11 +11,15 @@ import { crawl, type CrawlResult } from '../crawl/crawler.js';
 import { normalizeUrl } from '../crawl/discover.js';
 import { BrowserPool, Session, type SessionOptions } from '../runner.js';
 import { VERSION } from '../scan.js';
+import { VENDOR_NAME } from '../vendors.js';
 import { findBanner, type Banner } from './consent.js';
-import { analyse, type VisitData } from './findings.js';
-import { cartLink, facts, scoutProduct, step, walk, type Visit } from './funnel.js';
+import { analyse, buildMatrix, type VisitData } from './findings.js';
+import { cartLink, facts, scoutProduct, sendTestLead, step, walk, type Visit } from './funnel.js';
 import { guardedFetchText, PrivateAddressError, resolvePublic, startGuardProxy, type GuardProxy } from './guard.js';
+import { contactPath } from './leads.js';
+import { SHOP_VENDORS } from './events.js';
 import { monitorFiles } from './monitor.js';
+import { trackerName } from './trackers.js';
 import type { AuditReport, VisitSummary } from './types.js';
 
 export interface AuditOptions {
@@ -39,6 +43,15 @@ export interface AuditOptions {
   /** Answer vendor libraries locally (offline fixtures). */
   stubLibraries?: boolean;
   headed?: boolean;
+  /**
+   * Fill in the contact form and send it once, as "TagProof Test". Only for your own site, or with the owner's
+   * permission: the message really arrives.
+   */
+  testLead?: boolean;
+  /** Page with the form, when the automatic search picks the wrong one. */
+  formPage?: string;
+  /** Something is certain already, long before the report is ready. */
+  onSeen?: (fact: string) => void;
   onProgress?: (percent: number, message: string) => void;
 }
 
@@ -70,6 +83,7 @@ export function parseSiteUrl(raw: string): URL {
 
 function friendly(err: string, host: string): string {
   if (err.startsWith('RUNAWAY ')) return `The page of ${host} ${err.slice(8)}, so it could not be checked.`;
+  if (err.startsWith('BOTCHECK ')) return `${host} does not let automated visitors in (HTTP ${err.slice(9)}). If it is your site, allow the user agent "TagProof" in its bot protection and try again.`;
   if (/ERR_TOO_MANY_REDIRECTS/.test(err)) return `${host} sends visitors in circles: its redirects never reach a page.`;
   if (/Download is starting/.test(err)) return `${host} offers a file to download instead of a web page.`;
   if (/ERR_NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN/.test(err)) return `${host} was not found on the internet. Check the spelling.`;
@@ -82,6 +96,7 @@ function friendly(err: string, host: string): string {
 export async function audit(o: AuditOptions): Promise<{ report: AuditReport; files: { journeys: string; plan: string } | null }> {
   const started = Date.now();
   const progress = (p: number, m: string) => o.onProgress?.(p, m);
+  const seen = (fact: string) => o.onSeen?.(fact);
   let start = parseSiteUrl(o.url);
   const asked = start.hostname;
   let guard: GuardProxy | undefined;
@@ -151,6 +166,10 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const reject = given(o.reject, found?.reject ?? null);
     const banner: Banner | null = found || accept || reject ? { cmp: found?.cmp ?? null, accept, reject } : null;
 
+    seen(banner ? `Cookie banner: ${banner.cmp ?? 'found'}${banner.accept && !banner.reject ? ', without a visible reject button' : ''}` : 'Cookie banner: none seen');
+    const early = [...new Set([...first.hits.filter((h) => h.destination !== 'datalayer').map((h) => VENDOR_NAME[h.destination]), ...first.trackers.map((t) => trackerName(t.key))])];
+    if (early.length) seen(`Active on the first page: ${early.slice(0, 6).join(', ')}${early.length > 6 ? ` and ${early.length - 6} more` : ''}`);
+
     // ---- 2. The other pages, and a product ----
     const sameSite = [...new Set(home.links.map((l) => normalizeUrl(l.href, start.origin)).filter((x): x is string => !!x))]
       .map((x) => pathOf(new URL(x))).filter((p) => p !== pathOf(start) && !CRAWL_EXCLUDE.test(p));
@@ -192,24 +211,49 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       progress(30, productPath ? 'Found a product. Walking to the checkout on each device' : isShop ? 'No product to add to the cart was found' : 'Not an online shop. Checking pages');
     }
 
+    const formPath = o.formPage ? pathOf(new URL(o.formPage, start.origin)) : contactPath(home.links, pathOf(start));
+    seen(productPath ? `Online shop${home.platform ? ` (${home.platform})` : ''}. Product used for the check: ${productPath.slice(0, 80)}` : isShop ? 'Online shop, but no product that can be put in the cart' : `Not an online shop${home.platform ? ` (${home.platform})` : ''}. Checking how visitors get in touch`);
+
     // ---- 3. Accept cookies and walk to the checkout ----
-    const walks = devices.map(async (device) => {
+    const go = async (device: string, i: number, prefix = '') => {
       const s = await session(device);
-      return walk(s, { homePath: pathOf(start), acceptSelector: o.accept, productPath, cartPath: cartLink(home.links), otherPath: sameSite[0], shots: shots(deviceLabel(device).replace(/\W+/g, '-')) });
-    });
-    const visits = await Promise.all(walks);
+      return walk(s, { leads: isShop ? undefined : { contactPath: formPath, tryEmptyForm: i === 0 }, homePath: pathOf(start), acceptSelector: o.accept, productPath, cartPath: cartLink(home.links), otherPath: sameSite[0], shots: shots(prefix + deviceLabel(device).replace(/\W+/g, '-')) });
+    };
+    const testing = o.testLead ? session('desktop-chrome').then((s) => sendTestLead(s, { homePath: pathOf(start), formPath: formPath ?? pathOf(start), acceptSelector: o.accept, shots: shots('enquiry') })) : undefined;
+    testing?.catch(() => undefined);
+    const visits = await Promise.all(devices.map((d, i) => go(d, i)));
+    const asData = (v: Visit, label: string): VisitData => ({ label, run: v.session.result(label), roles: v.roles, reached: v.reached, addConfirmed: v.addConfirmed, stopped: v.stopped, leads: v.leads });
+    // A step that one device reports and the other does not is looked at twice before anybody is told about it.
+    const repeated: string[] = [];
+    const gaps = (vs: Visit[]) => {
+      const cells = buildMatrix(vs.map((v, i) => asData(v, deviceLabel(devices[i]))), SHOP_VENDORS).filter((c) => c.stage !== 'page');
+      return cells.filter((c) => c.count === 0 && cells.some((x) => x.vendor === c.vendor && x.stage === c.stage && x.count));
+    };
+    const doubtful = [...new Set(gaps(visits).map((c) => c.device))];
+    if (doubtful.length && Date.now() - started < BUDGET_MS * 0.6) {
+      progress(80, `Looking again at the ${doubtful.join(' and the ')}: a step was not reported there`);
+      await Promise.all(doubtful.map(async (label) => {
+        const i = devices.findIndex((d) => deviceLabel(d) === label);
+        const again = await go(devices[i], i, 'again-');
+        if (again.steps.length < visits[i].steps.length || again.stopped) return; // got less far: proves nothing
+        repeated.push(label);
+        const swapped = visits.map((v, j) => (j === i ? again : v));
+        if (gaps(swapped).filter((c) => c.device === label).length < gaps(visits).filter((c) => c.device === label).length) visits[i] = again;
+      }));
+    }
+    const lead = await testing;
     await refusing;
     await crawling.catch(() => undefined);
 
     // ---- 4. Findings ----
     progress(92, 'Writing the report');
-    const data = (v: Visit, label: string): VisitData => ({ label, run: v.session.result(label), roles: v.roles, reached: v.reached, addConfirmed: v.addConfirmed, stopped: v.stopped });
-    const visitData = visits.map((v, i) => data(v, deviceLabel(devices[i])));
-    const refuseData = data(refuse, 'computer');
+    const visitData = visits.map((v, i) => asData(v, deviceLabel(devices[i])));
+    const leadData = lead && asData(lead, 'computer');
+    const refuseData = asData(refuse, 'computer');
     const crawlInput = crawled ? { result: crawled, audit: auditCrawl(crawled, { consentRequired: !!banner?.accept }) } : undefined;
-    const a = analyse({ origin: start.origin, banner, visits: visitData, refuse: refuseData, crawl: crawlInput, isShop, productFound: !!productPath, price, policyBlocked: [refuse.session, ...visits.map((v) => v.session)].flatMap((s) => s.policyBlocked), crawlFailed: maxPages > 0 && !crawled?.pages.some((p) => !p.error),
+    const a = analyse({ origin: start.origin, banner, visits: visitData, refuse: refuseData, lead: leadData, repeated, crawl: crawlInput, isShop, productFound: !!productPath, price, policyBlocked: [refuse.session, ...visits.map((v) => v.session), ...(lead ? [lead.session] : [])].flatMap((s) => s.policyBlocked), crawlFailed: maxPages > 0 && !crawled?.pages.some((p) => !p.error),
       unknown: [...new Set(refuse.session.unknown.filter((x) => refuse.roles[x.stepIndex] === 'home').map((x) => x.host))].sort() });
-    if (crawled?.cutShort) a.limits.push(`The site answers slowly, so only ${crawled.pages.length} of its pages were opened.`);
+    if (crawled?.cutShort) a.limits.push(crawled.pages.some((p) => /bot check/.test(p.error ?? '')) ? 'The site started to ask for a bot check, so the audit stopped opening more of its pages.' : `The site answers slowly, so only ${crawled.pages.length} of its pages were opened.`);
     if (movedTo) a.limits.unshift(`${asked} forwards visitors to ${movedTo}, so ${movedTo} was checked.`);
     const files = monitorFiles({
       origin: start.origin, title: home.title, settleMs, hasBanner: !!banner?.accept,
@@ -230,11 +274,11 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       url: start.href, origin: start.origin, title: home.title, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started,
       platform: home.platform, isShop,
       banner: { found: !!banner, cmp: banner?.cmp ?? null, accept: banner?.accept?.selector ?? null, reject: banner?.reject?.selector ?? null, acceptText: banner?.accept?.text ?? null, rejectText: banner?.reject?.text ?? null },
-      tools: a.tools, findings: a.findings, areas: a.areas, matrix: a.matrix, devices: visitData.map((v) => v.label),
-      visits: [...visitData.map((v) => summary(v, banner?.accept ? 'Accepts cookies' : 'Visits the site')), summary(refuseData, banner?.reject ? 'Refuses cookies' : 'Does not answer')],
+      tools: a.tools, findings: a.findings, areas: a.areas, matrix: a.matrix, leads: a.leads, devices: visitData.map((v) => v.label),
+      visits: [...visitData.map((v) => summary(v, banner?.accept ? 'Accepts cookies' : 'Visits the site')), summary(refuseData, banner?.reject ? 'Refuses cookies' : 'Does not answer'), ...(leadData ? [summary(leadData, 'Sends one test enquiry')] : [])],
       pages: { visited: crawled?.pages.length ?? 0, templates: crawlInput?.audit.templates.length ?? 0, skipped: Object.values(crawled?.skipped ?? {}).reduce((n, x) => n + x, 0) },
       limits: a.limits,
-      summary: { errors, warnings: a.findings.length - errors, passed: errors === 0 },
+      summary: { errors, warnings: a.findings.length - errors, checks: a.findings.filter((f) => f.certainty === 'check').length, passed: errors === 0 },
     };
     progress(100, 'Done');
     return { report, files };

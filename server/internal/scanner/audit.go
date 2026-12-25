@@ -21,6 +21,10 @@ type AuditJob struct {
 	BrandName    string
 	BrandLogo    string // image file
 	AllowPrivate bool   // let the browser reach localhost and private networks
+	// TestLead fills in the site's contact form and sends it once. Only when the owner of the site asked for it.
+	TestLead bool
+	// Seen is called with facts that are certain while the audit still runs.
+	Seen func(fact string)
 	// Progress is called with 0-100 and a sentence saying what is happening.
 	Progress func(percent int, message string)
 }
@@ -35,6 +39,20 @@ type AuditFinding struct {
 	Impact   string   `json:"impact"`
 	Fix      string   `json:"fix"`
 	Evidence []string `json:"evidence"`
+	// Certainty is "confirmed" or "check": a sign that needs a look, never an error. Empty in reports of older versions.
+	Certainty string `json:"certainty,omitempty"`
+	Verify    string `json:"verify,omitempty"` // how to see it with one's own eyes
+}
+
+// NeedsLook says the audit could not prove this finding.
+func (f AuditFinding) NeedsLook() bool { return f.Certainty == "check" }
+
+// AuditLead is one way to get in touch, and whether a tool learns when somebody uses it.
+type AuditLead struct {
+	Kind   string `json:"kind"` // phone | chat | form | booking
+	Name   string `json:"name"`
+	Result string `json:"result"` // measured | not_measured | not_tested
+	Note   string `json:"note"`
 }
 
 type AuditArea struct {
@@ -61,6 +79,7 @@ type AuditReport struct {
 	} `json:"tools"`
 	Findings []AuditFinding `json:"findings"`
 	Areas    []AuditArea    `json:"areas"`
+	Leads    []AuditLead    `json:"leads"`
 	Pages    struct {
 		Visited int `json:"visited"`
 	} `json:"pages"`
@@ -68,6 +87,7 @@ type AuditReport struct {
 	Summary struct {
 		Errors   int  `json:"errors"`
 		Warnings int  `json:"warnings"`
+		Checks   int  `json:"checks"` // of the warnings: how many need a look first
 		Passed   bool `json:"passed"`
 	} `json:"summary"`
 }
@@ -107,6 +127,9 @@ func (c *CLI) Audit(ctx context.Context, job AuditJob) (*AuditReport, error) {
 	if job.AllowPrivate {
 		args = append(args, "--allow-private")
 	}
+	if job.TestLead {
+		args = append(args, "--test-lead")
+	}
 	args = append(args, "--", job.URL)
 
 	cmd := c.command(ctx, args...)
@@ -126,10 +149,18 @@ func (c *CLI) Audit(ctx context.Context, job AuditJob) (*AuditReport, error) {
 				Progress *int   `json:"progress"`
 				Message  string `json:"message"`
 				Error    string `json:"error"`
+				Seen     string `json:"seen"`
 			}
 			isJSON := json.Unmarshal(sc.Bytes(), &p) == nil
 			if isJSON && p.Error != "" {
 				siteErr = p.Error
+			}
+			if isJSON && p.Seen != "" {
+				fmt.Fprintf(&log, "     %s\n", p.Seen)
+				if job.Seen != nil {
+					job.Seen(p.Seen)
+				}
+				continue
 			}
 			if isJSON && p.Progress != nil {
 				fmt.Fprintf(&log, "%3d%% %s\n", *p.Progress, p.Message)

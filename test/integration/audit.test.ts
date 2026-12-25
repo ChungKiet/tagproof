@@ -11,14 +11,14 @@ import type { AuditReport } from '../../src/audit/types.js';
 import { writeAudit } from '../../src/audit/write.js';
 import { loadJourneys, loadPlan } from '../../src/config.js';
 import { scan } from '../../src/scan.js';
-import { botWall, cartRefuses, cartUpdate, germanIframe, headless, leadGen, noTags, shopify, soldOut, strictPolicy, wooVi, type Store } from '../fixtures/stores.js';
+import { botWall, cartRefuses, cartUpdate, germanIframe, headless, leadGen, noTags, roofer, shopify, soldOut, strictPolicy, traps, wooVi, type Store } from '../fixtures/stores.js';
 // @ts-expect-error plain JS module
 import { startServer } from '../../demo-shop/server.mjs';
 
 const open: { close: () => Promise<void> }[] = [];
 afterAll(async () => { await Promise.all(open.map((s) => s.close())); });
 
-async function run(start: Promise<Store>, o: Partial<AuditOptions> = {}) {
+async function run<S extends Store>(start: Promise<S>, o: Partial<AuditOptions> = {}) {
   const store = await start;
   open.push(store);
   const out = await audit({ url: store.url, allowPrivate: true, stubLibraries: true, settleMs: 350, bannerWaitMs: 1000, maxPages: 8, ...o });
@@ -36,7 +36,7 @@ describe('audit from an address alone', () => {
     expect(report.banner.cmp).toBe('OneTrust');
     expect(roles(report, 'phone')).toEqual(['home', 'accept', 'product', 'option', 'add_to_cart', 'cart', 'checkout']);
     expect(report.matrix.every((c) => c.count)).toBe(true);
-    expect(report.areas.map((a) => a.status)).toEqual(['pass', 'pass', 'pass', 'pass', 'pass']);
+    expect(report.areas.map((a) => a.status)).toEqual(['pass', 'pass', 'skipped', 'pass', 'pass', 'pass']);
     expect(store.danger).toEqual([]);
   }, 60_000);
 
@@ -88,6 +88,47 @@ describe('audit from an address alone', () => {
     expect(ids(report)).toEqual(['consent-not-updated', 'no-reject']);
     expect(area(report, 'shop')).toBe('skipped');
   }, 60_000);
+
+  it('is not fooled by what real sites do: late tags, bot checks, text files, conversions that are page views', async () => {
+    const { report } = await run(traps());
+    expect(report.findings.map((f) => `${f.id}: ${f.what} ${f.evidence}`)).toEqual([]);
+    expect(report.tools.map((t) => t.key).slice(0, 3)).toEqual(['gtm', 'ga4', 'gads']);
+    expect(report.pages.visited).toBe(5); // not the text file
+    expect(report.limits.join()).toContain('1 page(s) refused the audit');
+  }, 60_000);
+
+  it('tries phone, chat and the empty form without leaving a lead behind', async () => {
+    const { report, store } = await run(roofer());
+    expect(ids(report)).toEqual([]);
+    expect(roles(report, 'computer')).toEqual(['home', 'accept', 'contact', 'call', 'chat', 'empty_form']);
+    expect(report.leads.map((l) => [l.kind, l.result])).toEqual([['phone', 'measured'], ['chat', 'measured'], ['form', 'not_tested'], ['booking', 'not_tested']]);
+    expect(report.leads[2].note).toContain('Contact Form 7 form on /contact-us. The empty form is not counted');
+    expect(area(report, 'leads')).toBe('pass');
+    expect(store.sent).toEqual([]);
+    expect(store.danger).toEqual([]);
+  }, 60_000);
+
+  it('finds leads that are counted too early, and clicks nobody hears of', async () => {
+    const { report, store } = await run(roofer({ onOpen: true, onButton: true, deafLinks: true }));
+    expect(ids(report)).toEqual(['lead-click', 'lead-empty-form', 'lead-on-open-ga4', 'lead-on-open-meta']);
+    expect(report.findings.find((f) => f.id === 'lead-click')).toMatchObject({ severity: 'warning', certainty: 'check' });
+    expect(report.summary).toMatchObject({ errors: 3, warnings: 1, checks: 1 });
+    expect(store.sent).toEqual([]);
+  }, 60_000);
+
+  it('sends one test enquiry when the owner asks for it', async () => {
+    const [good, bad, mute, puzzle] = await Promise.all([run(roofer(), { testLead: true }), run(roofer({ double: true, leak: true }), { testLead: true }), run(roofer({ silent: true }), { testLead: true }), run(roofer({ captcha: true }), { testLead: true })]);
+    expect(ids(good.report)).toEqual([]);
+    expect(good.store.sent).toEqual(['tagproof-test@example.com']);
+    expect(good.report.leads.find((l) => l.kind === 'form')).toMatchObject({ result: 'measured' });
+    expect(ids(bad.report)).toEqual(['lead-again', 'lead-double', 'lead-email']);
+    expect(bad.report.findings.find((f) => f.id === 'lead-double')!.evidence).toEqual(['GA4 received "generate_lead" 2 times for G-FIX1']);
+    expect(bad.store.sent).toHaveLength(1);
+    expect(ids(mute.report)).toEqual(['lead-missing']);
+    expect(ids(puzzle.report)).toEqual([]);
+    expect(puzzle.store.sent).toEqual([]);
+    expect(puzzle.report.leads.find((l) => l.kind === 'form')!.note).toContain('prove that a person');
+  }, 120_000);
 
   it('finds a tool that the site itself blocks, and does not say that it tracks', async () => {
     const { report } = await run(strictPolicy());

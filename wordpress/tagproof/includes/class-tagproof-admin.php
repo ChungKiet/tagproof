@@ -238,8 +238,8 @@ class TagProof_Admin {
 		if ( ! empty( $a['findings'] ) && is_array( $a['findings'] ) ) {
 			echo '<table class="widefat striped" style="max-width:960px"><thead><tr><th style="width:80px"></th><th>' . esc_html__( 'What is wrong', 'tagproof' ) . '</th><th>' . esc_html__( 'How to fix it', 'tagproof' ) . '</th></tr></thead><tbody>';
 			foreach ( $a['findings'] as $f ) {
-				echo '<tr><td>' . esc_html( 'error' === ( $f['severity'] ?? '' ) ? __( 'Fix', 'tagproof' ) : __( 'Improve', 'tagproof' ) ) . '</td>';
-				echo '<td><strong>' . esc_html( $f['title'] ?? '' ) . '</strong><br>' . esc_html( $f['impact'] ?? '' ) . '</td><td>' . esc_html( $f['fix'] ?? '' ) . '</td></tr>';
+				echo '<tr><td>' . esc_html( 'error' === ( $f['severity'] ?? '' ) ? __( 'Fix', 'tagproof' ) : ( 'check' === ( $f['certainty'] ?? '' ) ? __( 'Check', 'tagproof' ) : __( 'Improve', 'tagproof' ) ) ) . '</td>';
+				echo '<td><strong>' . esc_html( $f['title'] ?? '' ) . '</strong><br>' . esc_html( $f['impact'] ?? '' ) . '</td><td>' . esc_html( 'check' === ( $f['certainty'] ?? '' ) && ! empty( $f['verify'] ) ? $f['verify'] . ' ' . ( $f['fix'] ?? '' ) : ( $f['fix'] ?? '' ) ) . '</td></tr>';
 			}
 			echo '</tbody></table>';
 		}

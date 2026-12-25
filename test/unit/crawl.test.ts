@@ -89,6 +89,18 @@ describe('site audit', () => {
     expect(rules).toEqual(['container_missing:/old', 'ga4_id_drift:/old', 'no_tracking:/bare', 'unexpected_container:/old']);
   });
 
+  it('calls missing tags proven only after a second look, on a site that writes them into its pages', () => {
+    const src = { inSource: ['GTM-MAIN'] };
+    const sure = (bare: Partial<PageVisit>, others: Partial<PageVisit> = src) => auditCrawl(result([
+      ...['/', '/a', '/b'].map((p) => page(p, [pv()], others)), page('/bare', [], { rechecked: true, inSource: [], ...bare }),
+    ]), { consentRequired: false }).findings.find((f) => f.rule === 'no_tracking')!.sure;
+    expect(sure({})).toBe(true);
+    expect(sure({ rechecked: false })).toBe(false);
+    expect(sure({ inSource: ['GTM-MAIN'] })).toBe(false); // it is there, only late or held back
+    expect(sure({ refusedScripts: 2 })).toBe(false);
+    expect(sure({}, { inSource: [] })).toBe(false); // the tags come with a script: the source says nothing
+  });
+
   it('merges a problem shared by every template into one site-wide finding', () => {
     const meta = () => hit('meta', 'PageView', '1', { consentSignal: undefined });
     const a = auditCrawl(result(['/', '/a', '/b', '/c/1'].map((p) => page(p, [pv(), meta()]))), { consentRequired: true });
@@ -111,6 +123,8 @@ describe('site audit', () => {
     expect(rules(page('/', [pv(), meta('1'), meta('1')]))).toEqual(['duplicate_page_view']);
     expect(rules(page('/', [pv()], { loaders: [gtm, { ...gtm, frame: true }] }))).toEqual([]);
     expect(rules(page('/', [pv()], { loaders: [gtm, gtm] }))).toEqual(['loaded_twice']);
+    const gtag = loaderOf('https://www.googletagmanager.com/gtag/js?id=G-MAIN')!;
+    expect(rules(page('/', [pv()], { loaders: [gtag, loaderOf('https://www.googletagmanager.com/gtag/js?id=G-MAIN&cx=c')!] }))).toEqual([]);
     // The page reloads: one finding with the real cause, not three with wrong ones.
     expect(rules(page('/', [{ ...pv(), doc: 1 }, { ...pv(), doc: 2 }], { loaders: [{ ...gtm, doc: 1 }, { ...gtm, doc: 2 }], documents: [O + '/', O + '/'] }))).toEqual(['page_reloads']);
     // Moved on before any tag ran: nothing is counted twice.

@@ -9,7 +9,7 @@
 /** Query parameters that never change what the page is (campaign tags, click ids). */
 const NOISE_PARAMS = /^(utm_[a-z]+|gclid|gbraid|wbraid|fbclid|ttclid|msclkid|_ga|_gl|mc_[a-z]+|ref)$/i;
 /** Links that are files, not pages. */
-const FILE_EXT = /\.(pdf|zip|jpe?g|png|gif|webp|svg|ico|css|js|json|xml|txt|mp4|mp3|woff2?|ttf|csv|xlsx?|docx?)$/i;
+const FILE_EXT = /\.(pdf|zip|jpe?g|png|gif|webp|svg|ico|css|js|json|xml|txt|md|mp4|mp3|woff2?|ttf|csv|xlsx?|docx?)$/i;
 
 /** Canonical form of a URL for de-duplication: no hash, no campaign params, sorted query. Null if off-site or not a page. */
 export function normalizeUrl(raw: string, origin: string, base?: string): string | null {

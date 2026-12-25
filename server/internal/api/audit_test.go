@@ -93,7 +93,7 @@ func TestAuditFromTheUI(t *testing.T) {
 
 	e.work()
 	_, body = e.page("/audits/1")
-	mustContain(t, body, "1 to fix", "Google Analytics runs before consent", "Cookie consent", "Check daily", "Create a share link", "Payment was not tested.", "&lt;b&gt;fix&lt;/b&gt;", "Shopify")
+	mustContain(t, body, "1 to fix", "Google Analytics runs before consent", "Cookie consent", "Check daily", "Create a share link", "Payment was not tested.", "1 proven problem to fix", "1 point needs a look", "Look in GA4 first", "From visitor to enquiry", "No tool was told", "&lt;b&gt;fix&lt;/b&gt;", "Shopify")
 	if strings.Contains(body, `http-equiv="refresh"`) {
 		t.Error("a finished audit must not refresh")
 	}
@@ -262,7 +262,7 @@ func TestPublicAudit(t *testing.T) {
 		t.Fatal("no progress page")
 	}
 	e.work()
-	if _, body := e.anon("GET", link, nil); !strings.HasPrefix(body, "<html>audit report") || !strings.Contains(body, `<a href="/audit?url=https%3A%2F%2Fa.example`) {
+	if _, body := e.anon("GET", link, nil); !strings.HasPrefix(body, "<html>audit report") || !strings.Contains(body, `<a href="/audit?fresh=1&amp;url=https%3A%2F%2Fa.example`) {
 		t.Fatal("the report, with a way to check again:", body)
 	}
 	if resp, body := e.anon("GET", "/audit/example", nil); resp.StatusCode != 200 || !strings.Contains(body, "This is an example") || strings.Contains(body, "<script") {
@@ -291,6 +291,69 @@ func TestPublicAudit(t *testing.T) {
 	}
 	if c := post("x.example", "203.0.113.9"); c != 303 {
 		t.Fatalf("another visitor: %d", c)
+	}
+}
+
+// A link shared with many people opens the site once; everybody gets a private copy, and can still ask for a new look.
+func TestPublicAuditIsReused(t *testing.T) {
+	e := newAuditEnv(t, func(s *api.Server) { s.PublicAudit = true })
+	ask := func(form url.Values) string {
+		resp, _ := e.anon("POST", "/audit", form)
+		return resp.Header.Get("Location")
+	}
+	first := ask(url.Values{"url": {"a.example"}})
+	e.work()
+	second := ask(url.Values{"url": {"https://A.example/"}})
+	if second == first || !strings.HasPrefix(second, "/r/") {
+		t.Fatal("a link of one's own:", first, second)
+	}
+	if _, body := e.anon("GET", second, nil); !strings.Contains(body, "audit report") || strings.Contains(body, "Waiting to start") {
+		t.Fatal(body)
+	}
+	if n := len(e.aud.Jobs); n != 1 {
+		t.Fatalf("%d visits to the site", n)
+	}
+	// The copy lives on when the first one is deleted.
+	if resp, _ := e.do("DELETE", "/api/audits/1", "", true); resp.StatusCode != 204 {
+		t.Fatal(resp.StatusCode)
+	}
+	if resp, _ := e.anon("GET", second+"audit.pdf", nil); resp.StatusCode != 200 {
+		t.Fatal(resp.StatusCode)
+	}
+	if _, body := e.anon("GET", ask(url.Values{"url": {"a.example"}, "fresh": {"1"}}), nil); !strings.Contains(body, "Waiting to start") || !strings.Contains(body, "in about 1 minute.") && !strings.Contains(body, "in about 2 minutes.") {
+		t.Fatal("a fresh audit, with its waiting time:", body)
+	}
+}
+
+// Only a signed-in user can have an enquiry sent, and an audit that is interrupted never sends a second one.
+func TestAuditTestEnquiry(t *testing.T) {
+	ctx := context.Background()
+	e := newAuditEnv(t, func(s *api.Server) { s.PublicAudit = true })
+	e.anon("POST", "/audit", url.Values{"url": {"a.example"}, "test_lead": {"1"}})
+	e.work()
+	e.form("/audits", url.Values{"url": {"mine.example"}, "test_lead": {"1"}}, "same-origin")
+	e.do("POST", "/api/audits", `{"url":"mine.example"}`, true) // without: another audit
+	e.aud.During = func() {
+		_, body := e.page("/audits/2")
+		mustContain(t, body, "Known so far", "Cookie banner: OneTrust")
+	}
+	e.work()
+	e.aud.During = nil
+	e.work()
+	var got []bool
+	for _, j := range e.aud.Jobs {
+		got = append(got, j.TestLead)
+	}
+	if fmt.Sprint(got) != "[false true false]" {
+		t.Fatal(got)
+	}
+	_, _, _ = e.st.EnqueueOwnAudit(ctx, "https://b.example", true)
+	if a, _ := e.st.ClaimAudit(ctx); !a.TestLead {
+		t.Fatal("not asked for")
+	}
+	_, _ = e.st.RecoverInterruptedAudits(ctx)
+	if a, _ := e.st.ClaimAudit(ctx); a.TestLead {
+		t.Fatal("the enquiry would be sent twice")
 	}
 }
 

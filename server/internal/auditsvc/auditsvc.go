@@ -56,7 +56,7 @@ func (r *Runner) process(ctx context.Context, a *store.Audit) error {
 	log := r.Log.With("audit", a.ID, "public", a.Public)
 	log.Info("audit started", "url", a.URL)
 	started := time.Now()
-	job := scanner.AuditJob{URL: a.URL, OutDir: dir, AllowPrivate: r.AllowPrivate && !a.Public}
+	job := scanner.AuditJob{URL: a.URL, OutDir: dir, AllowPrivate: r.AllowPrivate && !a.Public, TestLead: a.TestLead && !a.Public}
 	name, err := r.Store.Setting(ctx, BrandName)
 	if err != nil {
 		return err
@@ -75,6 +75,11 @@ func (r *Runner) process(ctx context.Context, a *store.Audit) error {
 	job.Progress = func(p int, msg string) {
 		if err := r.Store.AuditProgress(ctx, a.ID, p, msg); err != nil && ctx.Err() == nil {
 			log.Warn("progress not saved", "err", err)
+		}
+	}
+	job.Seen = func(fact string) {
+		if err := r.Store.AuditSeen(ctx, a.ID, fact); err != nil && ctx.Err() == nil {
+			log.Warn("early result not saved", "err", err)
 		}
 	}
 	rep, err := r.Auditor.Audit(ctx, job)

@@ -58,7 +58,7 @@ interface Def {
   head?: string;
   item: { id: string; price: number; currency: string };
   /** Path → body HTML (tracking is added). `event` fires on load. */
-  pages: Record<string, { body: string; event?: 'view_item'; head?: string; status?: number; plain?: boolean; /** Answer this late (ms). */ delay?: number }>;
+  pages: Record<string, { body: string; event?: 'view_item'; head?: string; status?: number; plain?: boolean; /** Answer this late (ms). */ delay?: number; type?: string; headers?: Record<string, string> }>;
   api?: (req: IncomingMessage, path: string, state: { cart: number }) => unknown;
 }
 
@@ -67,13 +67,13 @@ function serve(def: Def): Promise<Store> {
   const state = { cart: 0 };
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const u = new URL(req.url ?? '/', 'http://x');
-    const send = (code: number, type: string, body: string) => { setTimeout(() => res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }).end(body), def.pages[u.pathname]?.delay ?? 0); };
+    const send = (code: number, type: string, body: string) => { setTimeout(() => res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...def.pages[u.pathname]?.headers }).end(body), def.pages[u.pathname]?.delay ?? 0); };
     if (/^\/(place-order|pay|buy-now|subscribe|login)/.test(u.pathname)) danger.push(`${req.method} ${u.pathname}`);
     const json = def.api?.(req, u.pathname, state);
     if (json !== undefined) return send(200, 'application/json', JSON.stringify(json));
     const page = def.pages[u.pathname];
     if (!page) return send(404, 'text/html', '<title>404</title>Not found');
-    if (page.plain) return send(page.status ?? 200, 'text/html; charset=utf-8', page.body);
+    if (page.plain) return send(page.status ?? 200, page.type ?? 'text/html; charset=utf-8', page.body.replaceAll('<loc>/', `<loc>http://${req.headers.host}/`));
     const item = JSON.stringify(def.item);
     send(page.status ?? 200, 'text/html; charset=utf-8', `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Store</title>${def.head ?? ''}${page.head ?? ''}${tracker(def.bugs ?? {}, !!def.banner)}</head><body>
       <nav><a href="/">Home</a> <a href="/about-us">About</a></nav>${page.body}
@@ -143,6 +143,34 @@ export const germanIframe = () => serve({
   },
 });
 
+/**
+ * A site where all is well, but that looks broken to a careless visitor. Seen on real sites in December 2026: tags that
+ * start with the first mouse movement, Google's tag fetching itself again, a text file in the sitemap, a firewall that
+ * answers some pages with a bot check, page views sent as Google Ads "conversions", Microsoft Ads told of the refusal.
+ */
+export const traps = () => {
+  const tags = `<script>
+    const lib = (u) => document.head.append(Object.assign(document.createElement('script'), { src: 'https://www.googletagmanager.com/' + u }));
+    const send = (u) => { new Image().src = u; };
+    let done; addEventListener('mousemove', () => { if (done) return; done = true; setTimeout(() => {
+      const yes = localStorage.getItem('c') === 'yes', gcs = yes ? 'G111' : 'G100';
+      lib('gtm.js?id=GTM-LAZY1'); lib('gtag/js?id=G-LAZY123'); lib('gtag/js?id=G-LAZY123&cx=c&gtm=1');
+      send('https://www.google-analytics.com/g/collect?v=2&tid=G-LAZY123&cid=1.1&en=page_view&gcs=' + gcs + '&dl=' + encodeURIComponent(location.href));
+      send('https://www.googleadservices.com/pagead/conversion/123456789/?label=AbCdEfGhIjKlMnOpQr&en=page_view&gcs=' + gcs);
+      send('https://bat.bing.com/action/0?ti=1&evt=pageLoad&asc=' + (yes ? 'G' : 'D'));
+    }, 500); });
+    function choose(v) { localStorage.setItem('c', v); document.querySelector('.cookie-ui').remove(); }</script>`;
+  const page = (title: string) => ({ plain: true, body: `<!doctype html><title>${title}</title>${tags}<h1>${title}</h1><a href="/a">A</a> <a href="/b">B</a> <a href="/c">C</a>
+    <div class="cookie-ui" style="position:fixed;bottom:0"><p>We use cookies.</p><button onclick="choose('yes')">Accept all</button> <button onclick="choose('no')">Reject all</button></div>
+    <script>if (localStorage.getItem('c')) document.querySelector('.cookie-ui').remove();</script>` });
+  return serve({ item: { id: '', price: 0, currency: '' }, pages: {
+    '/': page('Home'), '/a': page('A'), '/b': page('B'), '/c': page('C'),
+    '/agents': { plain: true, type: 'text/markdown', body: '# For machines' },
+    '/guarded': { plain: true, status: 202, headers: { 'x-amzn-waf-action': 'challenge' }, body: '<title></title><script>AwsWafIntegration.checkForceRefresh()</script>' },
+    '/sitemap.xml': { plain: true, type: 'application/xml', body: '<urlset><url><loc>/agents</loc></url><url><loc>/guarded</loc></url></urlset>' },
+  } });
+};
+
 /** Company site without a shop; the banner lives in a shadow root, has no reject button, and the consent update is lost. */
 export const leadGen = () => serve({
   bugs: { forgetConsent: true }, item: { id: '-', price: 0, currency: 'USD' },
@@ -193,7 +221,9 @@ export const headless = () => serve({
         <script>const pick = {}; for (const b of document.querySelectorAll('.s,.c')) b.onclick = () => { pick[b.className[0]] = 1; b.setAttribute('aria-pressed', 'true'); if (pick.s && pick.c) { add.disabled = false; add.textContent = 'Add to bag'; } };
         f.onsubmit = (e) => { e.preventDefault(); t('add_to_cart', ITEM); bag.innerHTML = '<span>1 item in cart, view bag</span>'; };</script>`,
     },
-    '/checkout/start': { body: '<h1>Contact</h1><button onclick="location=\'/place-order\'">Pay now</button><script>addEventListener("DOMContentLoaded", () => t("begin_checkout", ITEM));</script>' },
+    '/checkout/start': { body: '<h1>Contact</h1><button onclick="location=\'/place-order\'">Pay now</button><script>addEventListener("DOMContentLoaded", () => {' +
+      '      /* An empty frame first; the checkout, and its event, come much later than the usual wait. */' +
+      '      const all = [...document.body.children].filter((e) => e.tagName !== "SCRIPT"); all.forEach((e) => e.remove()); setTimeout(() => { document.body.append(...all); t("begin_checkout", ITEM); }, 2500); });</script>' },
     ...about,
   },
 });
@@ -237,3 +267,32 @@ export const strictPolicy = () => serve({
 
 /** A plain site without any tracking. */
 export const noTags = () => serve({ item: { id: '', price: 0, currency: '' }, pages: { '/': { plain: true, body: '<title>Hello</title><h1>Hello</h1><a href="/b">B</a>' }, '/b': { plain: true, body: '<title>B</title>B' } } });
+
+interface LeadBugs { /** Meta Lead as soon as the contact page opens. */ onOpen?: boolean; /** Lead on the click, whatever the form says. */ onButton?: boolean; /** generate_lead by a plugin and by the tag manager. */ double?: boolean;
+  /** Calls and messages are not measured. */ deafLinks?: boolean; /** Nothing is sent for an accepted form. */ silent?: boolean; /** The typed address ends up in the address of the thank-you page. */ leak?: boolean; captcha?: boolean }
+/** A roofer: phone number, WhatsApp, a contact form with a thank-you page, Calendly. `sent` counts the enquiries that arrive. */
+export async function roofer(bugs: LeadBugs = {}): Promise<Store & { sent: string[] }> {
+  const sent: string[] = [];
+  const s = await serve({
+    item: { id: '-', price: 0, currency: 'USD' },
+    banner: showOnce('<p>We use cookies.</p><button onclick="choose(true); t(\'page_view\')">Accept all</button><button onclick="choose(false)">Reject all</button>'),
+    head: `<script>const L = ${JSON.stringify(bugs)};
+      function lead(id) { if (!agreed()) return; for (let i = 0; i < (L.double ? 2 : 1); i++) fetch('https://www.google-analytics.com/g/collect?v=2&tid=G-FIX1&cid=1.1&gcs=G111&en=generate_lead&dl=' + encodeURIComponent(location.href), { method: 'POST', mode: 'no-cors', keepalive: true });
+        new Image().src = 'https://www.facebook.com/tr/?id=999&ev=Lead&eid=' + id + '&dl=' + encodeURIComponent(location.href); }
+      function tap(what) { if (!L.deafLinks && agreed()) fetch('https://www.google-analytics.com/g/collect?v=2&tid=G-FIX1&cid=1.1&gcs=G111&en=' + what + '&dl=' + encodeURIComponent(location.href), { method: 'POST', mode: 'no-cors', keepalive: true }); }</script>`,
+    pages: {
+      '/': { body: '<h1>We fix roofs</h1><p>Plans from $99 a month.</p><a href="/services">Services</a> <a href="/contact-us">Contact us</a>' }, '/services': { body: '<h1>Services</h1>' },
+      '/contact-us': { body: `<h1>Contact</h1><a href="tel:+12025550100" onclick="tap('phone_click')">(202) 555-0100</a> <a href="https://wa.me/12025550100" target="_blank" onclick="tap('whatsapp_click')">WhatsApp</a>
+        <a href="https://calendly.com/roofer/visit">Book a visit</a>
+        <form id="q" class="wpcf7-form"><label>Your name <input name="your-name" required></label><label>Email <input name="your-email" type="email" required></label><label>Phone <input name="your-phone" type="tel"></label>
+        <select name="service" required><option value="">Choose</option><option value="r">Repair</option></select><textarea name="msg"></textarea><label><input type="checkbox" name="ok" required> I agree to be contacted</label>
+        ${bugs.captcha ? '<div class="h-captcha">puzzle</div>' : ''}<button ${bugs.onButton ? 'onclick="lead(1)"' : ''}>Send</button></form>
+        <script>${bugs.onOpen ? 'lead(7);' : ''} q.onsubmit = async (e) => { e.preventDefault(); const d = new FormData(q); await fetch('/api/enquiry', { method: 'POST', headers: { who: d.get('your-email') } });
+          sessionStorage.fresh = 1; location = '/thank-you' + (L.leak ? '?email=' + d.get('your-email') : ''); };</script>` },
+      '/thank-you': { body: `<h1>Thank you</h1><p>We will call you back.</p><script>${bugs.silent || bugs.onButton ? '' : bugs.double || bugs.leak ? 'lead(Math.random());' : 'if (sessionStorage.fresh) { delete sessionStorage.fresh; lead(3); }'}</script>` },
+      ...about,
+    },
+    api: (req, p) => { if (p === '/api/enquiry') { sent.push(String(req.headers.who)); return {}; } return undefined; },
+  });
+  return { ...s, sent };
+}

@@ -36,6 +36,8 @@ type Server struct {
 
 	// PublicAudit lets anyone with the address of this server audit a site at /audit, without signing in.
 	PublicAudit bool
+	// AuditWorkers is how many audits run at once, to tell people how long they will wait.
+	AuditWorkers int
 	// AuditAllowPrivate accepts localhost and private addresses in audits asked for by the owner.
 	AuditAllowPrivate bool
 	// TrustProxy reads the visitor's address from the last X-Forwarded-For entry (set by your reverse proxy).

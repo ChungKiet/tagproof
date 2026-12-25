@@ -5,7 +5,7 @@ import { AuditError, parseSiteUrl } from '../../src/audit/audit.js';
 import { consentText } from '../../src/audit/consent.js';
 import { rankProductLinks } from '../../src/audit/funnel.js';
 import { guardedFetchText, isPublicAddress, resolvePublic, startGuardProxy } from '../../src/audit/guard.js';
-import { cookieOwner, trackerOf, unknownReceiver } from '../../src/audit/trackers.js';
+import { cookieOwner, recognises, trackerOf, unknownReceiver } from '../../src/audit/trackers.js';
 import { parseRequest } from '../../src/parsers/index.js';
 import { BrowserPool } from '../../src/runner.js';
 
@@ -105,6 +105,15 @@ describe('other tools and cookies', () => {
     expect(f.refused!('https://ad.doubleclick.net/activity;src=1;gcd=13q3q3q3q5', '')).toBe(true);
     expect(f.refused!('https://ad.doubleclick.net/activity;src=1;gcs=G111;gcd=13t3t3t3t5', '')).toBe(false);
     expect(f.refused!('https://ad.doubleclick.net/activity;src=1;gcd=13l3l3l3l1l1', '')).toBe(false);
+  });
+  it('knows Microsoft Ads told of a refusal, its library, and tools that count without recognising anybody', () => {
+    const uet = trackerOf(new URL('https://bat.bing.com/action/0?ti=1'))!;
+    expect(uet.refused!('https://bat.bing.com/action/0?ti=1&asc=D&evt=pageLoad', '')).toBe(true);
+    expect(uet.refused!('https://bat.bing.com/action/0?ti=1&asc=G&evt=pageLoad', '')).toBe(false);
+    expect(trackerOf(new URL('https://bat.bing.com/p/action/123.js'))).toBeUndefined();
+    expect(recognises('clarity', ['_ga'])).toBe(false);
+    expect(recognises('clarity', ['_clck'])).toBe(true);
+    expect(recognises('reddit', [])).toBe(true);
   });
   it('names servers of unknown tools, but not the site itself, images or consent tools', () => {
     const who = (u: string, type: string, method = 'GET') => unknownReceiver(new URL(u), type, method, 'www.shop.co.uk');

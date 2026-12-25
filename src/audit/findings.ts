@@ -10,10 +10,11 @@ import { LOADER_NAME } from '../crawl/loaders.js';
 import type { Hit, RunResult, Severity, VendorDestination } from '../types.js';
 import { gcdDenied } from '../parsers/ga4.js';
 import { CONSENT_MODE_VENDORS, VENDOR_NAME } from '../vendors.js';
-import { cookieOwner, trackerName } from './trackers.js';
+import { cookieOwner, recognises, trackerName } from './trackers.js';
 import { EVENTS, isEvent, SHOP_VENDORS, STAGES, stageOf, type FunnelStage, type ShopVendor } from './events.js';
-import type { Role } from './funnel.js';
-import { AREAS, type Area, type AreaResult, type AuditFinding, type AuditTool, type MatrixCell } from './types.js';
+import type { LeadVisit, Role } from './funnel.js';
+import { leadEvent, noticed, TEST_LEAD, timesCounted } from './leads.js';
+import { AREAS, type Area, type AreaResult, type AuditFinding, type AuditTool, type LeadChannel, type MatrixCell } from './types.js';
 
 /** One recorded visit, without the browser. */
 export interface VisitData {
@@ -24,6 +25,7 @@ export interface VisitData {
   reached: Set<Role>;
   addConfirmed: boolean;
   stopped?: string;
+  leads?: LeadVisit;
 }
 
 export interface AnalysisInput {
@@ -34,6 +36,10 @@ export interface AnalysisInput {
   /** The visit that refuses cookies: home, reject, then more pages. Without a reject button it only has the start page. */
   refuse: VisitData;
   crawl?: { result: CrawlResult; audit: CrawlAudit };
+  /** The visit that sent a test enquiry, when the owner asked for one. */
+  lead?: VisitData;
+  /** Devices whose walk was repeated to confirm a gap that only they showed. */
+  repeated?: string[];
   isShop: boolean;
   productFound: boolean;
   price: number | null;
@@ -49,6 +55,7 @@ export interface Analysis {
   findings: AuditFinding[];
   areas: AreaResult[];
   matrix: MatrixCell[];
+  leads: LeadChannel[];
   tools: AuditTool[];
   limits: string[];
 }
@@ -71,6 +78,12 @@ function googleProblem(h: Hit): string | null {
 /** Google Ads conversions are identified by a label that says nothing to a reader. */
 const eventText = (h: Hit) => (h.destination === 'gads' && /[A-Z0-9]/.test(h.event) && h.event.length > 12 ? `a conversion (label ${h.event})` : `"${h.event}"`);
 
+/** The step in which cookies were refused, if a page could be opened after it: only that page shows what a refusal is worth. */
+const refusedAt = (v: VisitData): number => {
+  const at = v.roles.indexOf('reject');
+  return at >= 0 && v.run.steps.some((s, i) => i > at && s.ok) ? at : -1;
+};
+
 interface Offence { tool: string; google: boolean; text: string }
 
 /** Everything that tracks the visitor in the given steps although they have not agreed. */
@@ -85,7 +98,7 @@ function offences(v: VisitData, steps: (i: number) => boolean): Offence[] {
     if (!out.has(key)) out.set(key, { tool: nameOf(h), google, text: `${nameOf(h)} sent ${eventText(h)}${h.trackingId ? ` to ${h.trackingId}` : ''}${why ? `: ${why}` : ''} (${v.label})` });
   }
   for (const t of v.run.trackers ?? []) {
-    if (!steps(t.stepIndex) || t.userConsent === 'granted' || out.has(t.key)) continue;
+    if (!steps(t.stepIndex) || t.userConsent === 'granted' || out.has(t.key) || !recognises(t.key, cookiesAt(v, t.stepIndex))) continue;
     out.set(t.key, { tool: trackerName(t.key), google: false, text: `${trackerName(t.key)} received data (${v.label})` });
   }
   return [...out.values()];
@@ -139,7 +152,7 @@ function toolsOf(input: AnalysisInput): AuditTool[] {
     for (const l of p.loaders) if (l.kind === 'gtm') add('gtm', 'Google Tag Manager', l.id, 0);
     for (const h of p.hits) if (isVendor(h)) add(h.destination, nameOf(h), h.trackingId, 0);
   }
-  for (const v of [...input.visits, input.refuse]) {
+  for (const v of [...input.visits, input.refuse, ...(input.lead ? [input.lead] : [])]) {
     for (const h of v.run.hits) if (isVendor(h)) add(h.destination, nameOf(h), h.trackingId, 1);
     for (const t of v.run.trackers ?? []) add(t.key, trackerName(t.key), undefined, 1);
   }
@@ -147,15 +160,38 @@ function toolsOf(input: AnalysisInput): AuditTool[] {
   return [...tools.values()].sort((a, b) => (order.indexOf(a.key) + 1 || 99) - (order.indexOf(b.key) + 1 || 99) || a.name.localeCompare(b.name));
 }
 
+type Draft = Omit<AuditFinding, 'certainty' | 'verify'> & { check?: string };
+
+const FILTER: Record<string, string> = { ga4: 'g/collect', meta: 'facebook.com/tr', tiktok: 'analytics.tiktok.com', gads: 'pagead' };
+/** For confirmed findings: how to see the same with the browser's own tools. */
+function seeIt(id: string, area: Area): string {
+  const vendor = Object.keys(FILTER).find((v) => id.split('-').includes(v));
+  const network = `press F12, open "Network" and type ${vendor ? `"${FILTER[vendor]}"` : '"collect" (Google) or "facebook.com/tr" (Meta)'} in the filter`;
+  if (id === 'consent-before') return `Open the site in a private window, ${network}, and reload without touching the banner. The requests are there already.`;
+  if (id.startsWith('consent') || id === 'cookies-after-reject') return `Open the site in a private window, ${network}, answer the banner and open another page. For Google, "gcs=G111" in the address means agreed, "gcs=G100" refused. Cookies are listed under "Application".`;
+  if (id === 'policy-blocks') return 'Open the site, press F12 and open "Console": the browser lists what the Content-Security-Policy blocked.';
+  if (id === 'crawl-http_error') return 'Open the addresses below.';
+  if (area === 'privacy') return 'Open the pages below and read the address bar, or the requests under F12, "Network".';
+  return `On the site, ${network}, then do the same step yourself. Each line is one message to the tool.`;
+}
+const IN_TOOL: Record<ShopVendor, string> = {
+  ga4: 'In GA4, open Admin, "DebugView" or "Realtime", and do the step yourself.',
+  meta: 'In Meta Events Manager, open the pixel and look at the event: if it arrives with "Server" as its source, all is well.',
+  tiktok: 'In TikTok Events Manager, look at the event: if it arrives through the Events API, all is well.',
+};
+
 export function analyse(input: AnalysisInput): Analysis {
   const { visits, refuse, banner, crawl } = input;
   const findings: AuditFinding[] = [];
   const limits: string[] = [];
-  const add = (f: AuditFinding) => findings.push({ ...f, evidence: uniq(f.evidence) });
+  /** `check` says what the audit cannot rule out, and where to look: such a finding is never called an error. */
+  const add = ({ check, ...f }: Draft) => findings.push({
+    ...f, evidence: uniq(f.evidence), severity: check ? 'warning' : f.severity, certainty: check ? 'check' : 'confirmed', verify: check ?? seeIt(f.id, f.area),
+  });
   const tools = toolsOf(input);
 
   // ---------- Consent ----------
-  const all = [...visits, refuse];
+  const all = [...visits, refuse, ...(input.lead ? [input.lead] : [])];
   const homeOffences = all.flatMap((v) => offences(v, (i) => v.roles[i] === 'home'));
   const homeCookies = uniq(all.flatMap((v) => v.roles.flatMap((r, i) => (r === 'home' ? cookiesAt(v, i) : [])))).sort();
   const consentTools = uniq(homeOffences.map((o) => o.tool));
@@ -175,7 +211,7 @@ export function analyse(input: AnalysisInput): Analysis {
         evidence: [...mergeDevices(homeOffences.map((o) => o.text)), ...(homeCookies.length ? [cookieText(homeCookies)] : [])],
       });
     }
-    const rejectAt = refuse.roles.indexOf('reject');
+    const rejectAt = refusedAt(refuse);
     if (rejectAt >= 0 && refuse.run.steps[rejectAt]?.ok) {
       // Only pages opened after the refusal: a request already on its way when the button was clicked is not a violation.
       const after = offences(refuse, (i) => i > rejectAt);
@@ -201,7 +237,7 @@ export function analyse(input: AnalysisInput): Analysis {
           evidence: [cookieText(cookies)],
         });
       }
-    } else if (banner.reject) limits.push('The reject button could not be used, so what happens after a refusal was not checked.');
+    } else if (banner.reject) limits.push(`${refuse.run.steps[refuse.roles.indexOf('reject')]?.ok ? 'After refusing cookies no other page could be opened' : 'The reject button could not be used'}, so what happens after a refusal was not checked.`);
     if (banner.accept && !banner.reject) {
       add({
         id: 'no-reject', area: 'consent', severity: 'warning',
@@ -210,6 +246,7 @@ export function analyse(input: AnalysisInput): Analysis {
         impact: 'EU and UK regulators expect refusing to be as easy as accepting.',
         fix: 'Turn on the "Reject all" button in the settings of your cookie banner.',
         evidence: [banner.cmp ? `Banner: ${banner.cmp}` : 'Banner made for this site or by an unknown tool'],
+        check: 'Open the site in a private window and look at the banner. A refusal that is worded unusually, or is shown as a small link, may have been overlooked.',
       });
       limits.push('Without a reject button, what happens after a refusal could not be checked.');
     }
@@ -243,6 +280,7 @@ export function analyse(input: AnalysisInput): Analysis {
         impact: 'Visitors there are not asked, and tags that wait for an answer never run.',
         fix: 'Open the site in a private window on that device and check the banner\'s display rules.',
         evidence: without.map((v) => `No banner within a few seconds (${v.label})`),
+        check: 'Open the site in a private window on that device. A banner that comes late may have been missed.',
       });
     }
   } else if (homeOffences.length || homeCookies.length) {
@@ -254,6 +292,7 @@ export function analyse(input: AnalysisInput): Analysis {
       impact: 'If you have visitors from the EU, the UK or other places that require consent, they must be asked first. If the banner is only shown there, this is fine: the audit saw the site from where it ran.',
       fix: 'Show a cookie banner to visitors from those places, connected to Google Consent Mode.',
       evidence: [...mergeDevices(homeOffences.map((o) => o.text)), ...(homeCookies.length ? [cookieText(homeCookies)] : [])],
+      check: 'Do you have visitors from places where consent comes first? Then open the site from there (a VPN will do). If a banner appears, all is well.',
     });
   }
 
@@ -273,6 +312,7 @@ export function analyse(input: AnalysisInput): Analysis {
         impact: 'Your reports and ad platforms receive no data from this site.',
         fix: 'Check that the container is published with a working Google tag, and that its triggers and consent settings let it run.',
         evidence: loaded,
+        check: 'Open Realtime in GA4, visit the site on your phone, and see if you appear. Data that your own server sends cannot be seen from a browser.',
       });
     } else if (!loaded.length && !otherTrackers) {
       const ownStats = homeCookies.some((c) => cookieOwner(c) === 'Shopify analytics');
@@ -283,6 +323,7 @@ export function analyse(input: AnalysisInput): Analysis {
         impact: 'You cannot see where visitors come from or which ads lead to sales.',
         fix: 'If you want these numbers, install Google Analytics 4, for example through Google Tag Manager.',
         evidence: [`${crawl?.result.pages.length ?? visits[0]?.run.steps.length ?? 0} page(s) checked`],
+        check: 'Ask whoever built the site. A tool TagProof does not know, or one that runs only on your server, is not seen.',
       });
     }
   } else if (accepted) {
@@ -296,6 +337,7 @@ export function analyse(input: AnalysisInput): Analysis {
         impact: 'Unless it is set up to report purchases only, which the audit cannot see, it has no data from this site and its audiences never fill.',
         fix: 'Check the id, and that the tag starts and sends a page view after consent. If the tool is no longer used, remove it.',
         evidence: dead,
+        check: 'Look in the tool itself: if it shows visits from today, they come from your server and all is well.',
       });
     }
   }
@@ -340,6 +382,7 @@ export function analyse(input: AnalysisInput): Analysis {
             ? 'In Google Tag Manager, add a GA4 event tag triggered by these data layer events, with "Send ecommerce data" turned on.'
             : vendor === 'ga4' ? 'Turn on ecommerce tracking in your shop\'s Google app or plugin, or add the GA4 ecommerce events in Google Tag Manager.' : `Use the official ${name === 'Meta Pixel' ? 'Meta' : 'TikTok'} app or plugin of your shop platform, or add the standard events in Google Tag Manager.`,
           evidence: checked.map((s) => `No ${EVENTS[vendor][s.stage]} when a visitor ${s.action}`),
+          check: pushed.length ? undefined : `${IN_TOOL[vendor]} Events sent by the shop's server cannot be seen from a browser.`,
         });
         continue;
       }
@@ -351,6 +394,8 @@ export function analyse(input: AnalysisInput): Analysis {
         const ev = EVENTS[vendor][s.stage];
         const works = seen.filter((x) => x.stage !== s.stage).map((x) => EVENTS[vendor][x.stage]);
         const inLayer = vendor === 'ga4' && pushes(s.stage);
+        // Proof needs a comparison: the other device sent it, or the shop itself announced the step to GA4.
+        const proven = partly ? missing.every((d) => input.repeated?.includes(d)) : inLayer;
         add({
           id: `shop-missing-${vendor}-${s.stage}`, area: 'shop', severity: 'error',
           title: partly ? `${name} misses "${s.label.toLowerCase()}" on the ${list(missing)}` : `${name} is not told when a visitor ${s.action}`,
@@ -363,11 +408,159 @@ export function analyse(input: AnalysisInput): Analysis {
           fix: partly ? `The ${list(missing)} layout probably has its own button or template. Attach the ${ev} event to it as well.`
             : inLayer ? `In Google Tag Manager, check the trigger of the ${ev} tag: the data layer event exists, but the tag does not run or is not published.`
               : `Add the ${ev} event for this step in Google Tag Manager or in your shop's ${name} app.`,
-          evidence: cells.map((c) => `${ev}: ${c.count ? `sent ${c.count === 1 ? 'once' : `${c.count} times`}` : 'not sent'} (${c.device})`),
+          evidence: cells.map((c) => `${ev}: ${c.count ? `sent ${c.count === 1 ? 'once' : `${c.count} times`}` : 'not sent'} (${c.device})${partly && c.count === 0 && input.repeated?.includes(c.device) ? ', on two visits' : ''}`),
+          check: proven ? undefined : `${IN_TOOL[vendor]} ${partly ? 'On the other device it was seen, so this may also have been a slow moment.' : 'Events sent by the shop\'s server cannot be seen from a browser.'}`,
         });
       }
     }
   }
+
+  // ---------- Leads ----------
+  const leads: LeadChannel[] = [];
+  const toolsSend = everyHit.some(isVendor);
+  const leadVisits = [...visits, ...(input.lead ? [input.lead] : [])];
+  // A lead event on a page that was only opened. Pages after a form was sent are not among these steps.
+  const onOpen = new Map<string, { sure: boolean; vendor: VendorDestination; lines: string[] }>();
+  for (const v of visits) for (const h of v.run.hits) {
+    if (!isVendor(h) || !['home', 'contact', 'browse'].includes(v.roles[h.stepIndex]) || leadEvent(h) !== 'standard' || /thank|success|confirm/i.test(h.pageUrl)) continue;
+    // A conversion for a page view, and "Contact" for the contact page, may be what somebody wanted.
+    const sure = h.destination !== 'gads' && !/^(contact|sign_up)$/i.test(h.event);
+    const k = `${h.destination}|${sure}`;
+    const e = onOpen.get(k) ?? { sure, vendor: h.destination as VendorDestination, lines: [] };
+    e.lines.push(`${nameOf(h)} received ${eventText(h)} at "${v.run.steps[h.stepIndex].label}", before anything was clicked or sent (${v.label})`);
+    onOpen.set(k, e);
+  }
+  for (const e of onOpen.values()) {
+    const name = VENDOR_NAME[e.vendor];
+    add({
+      id: `lead-on-open-${e.vendor}${e.sure ? '' : '-check'}`, area: 'leads', severity: 'error',
+      title: e.sure ? `${name} counts a lead every time the page is opened` : `${name} counts a conversion every time the page is opened`,
+      what: `The page was only opened: no form was sent and nothing was clicked. ${e.sure ? 'The tool was told that somebody got in touch.' : 'The tool still received a conversion.'}`,
+      impact: e.sure ? `${name} reports far more leads than you receive, and its ads learn to find people who open the page instead of people who get in touch.` : `If your ads optimise for this conversion, ${name} learns to find people who open the page instead of people who get in touch.`,
+      fix: 'Tie the event to the moment the form has been accepted, or to the thank-you page that only follows a sent form.',
+      evidence: mergeDevices(uniq(e.lines)),
+      check: e.sure ? undefined : `In ${name}, look up what this conversion stands for. If it is meant to count page views, keep it out of the conversions your ads optimise for.`,
+    });
+  }
+  // Phone and chat links.
+  const silent: { name: string; lines: string[] }[] = [];
+  const callTracking = visits.map((v) => v.leads?.callTracking).find(Boolean);
+  for (const [role, kind, name] of [['call', 'phone', 'Phone number'], ['chat', 'chat', 'Chat link (WhatsApp, Zalo, Messenger)']] as const) {
+    const tried = visits.flatMap((v) => v.roles.flatMap((r, i) => (r === role && v.run.steps[i]?.ok ? [{ v, hits: v.run.hits.filter((h) => h.stepIndex === i && noticed(h)) }] : [])));
+    if (!tried.length) continue;
+    const told = uniq(tried.flatMap((t) => t.hits.map((h) => `${nameOf(h)} (${h.event})`)));
+    if (told.length) leads.push({ kind, name, result: 'measured', note: `A click is reported to ${list(told)}.` });
+    else if (kind === 'phone' && callTracking) leads.push({ kind, name, result: 'measured', note: `Calls are counted by ${callTracking}.` });
+    else {
+      leads.push({ kind, name, result: 'not_measured', note: 'Clicked during the audit; no tool was told.' });
+      silent.push({ name: kind === 'phone' ? 'call' : 'open the chat', lines: tried.map((t) => `${kind === 'phone' ? 'Phone' : 'Chat'} link clicked: no event sent (${t.v.label})`) });
+    }
+  }
+  if (silent.length && toolsSend && accepted) {
+    add({
+      id: 'lead-click', area: 'leads', severity: 'warning',
+      title: `No tool learns when visitors ${silent.map((x) => x.name).join(' or ')}`,
+      what: `The audit clicked the ${silent.length > 1 ? 'phone and chat links' : silent[0].name === 'call' ? 'phone number' : 'chat link'} like a visitor. Your analytics and ad tools received nothing.`,
+      impact: 'For a business that lives from calls and messages, these are the customers. Without them you cannot tell which ads or pages bring people in.',
+      fix: 'In Google Tag Manager, add a trigger for clicks on addresses that start with "tel:" (or contain "wa.me") and send an event to GA4, Google Ads and Meta with it.',
+      evidence: mergeDevices(silent.flatMap((x) => x.lines)),
+      check: 'Ask whoever runs your ads whether calls are counted another way, for example by the phone provider or by call ads in Google Ads.',
+    });
+  }
+  // The empty form.
+  const refused = visits.filter((v) => v.leads?.empty === 'refused');
+  const early = refused.flatMap((v) => v.run.hits.filter((h) => isVendor(h) && v.roles[h.stepIndex] === 'empty_form' && leadEvent(h)).map((h) => ({ v, h })));
+  if (early.length) {
+    const sure = early.some((e) => leadEvent(e.h) === 'standard');
+    add({
+      id: 'lead-empty-form', area: 'leads', severity: 'error',
+      title: `${list(uniq(early.map((e) => nameOf(e.h))))} ${uniq(early.map((e) => nameOf(e.h))).length > 1 ? 'count' : 'counts'} a lead when the form is empty`,
+      what: 'The audit pressed the send button without filling anything in. The page refused, and nothing was sent to you, but the tools were told about a lead.',
+      impact: 'Every mistyped or abandoned form counts as a lead. This is a common reason why ads report more enquiries than arrive.',
+      fix: 'Do not fire the tag on the click of the button. Fire it when the form reports success, or on the thank-you page.',
+      evidence: mergeDevices(early.map((e) => `${nameOf(e.h)} received ${eventText(e.h)}, although the form was refused (${e.v.label})`)),
+      check: sure ? undefined : 'The event has a name of its own. If it is marked as a key event or conversion, it counts leads that do not exist; if it only counts clicks, it is fine.',
+    });
+  }
+  // The test enquiry.
+  const test = input.lead?.leads?.test;
+  if (input.lead && test) {
+    const v = input.lead;
+    const at = v.roles.indexOf('test_lead');
+    const hits = v.run.hits.filter((h) => h.stepIndex === at && isVendor(h));
+    const told = hits.filter((h) => leadEvent(h));
+    const by = group(told, (h) => `${h.destination}|${h.event}|${h.trackingId ?? ''}`);
+    if (test.sent === 'yes') {
+      const silentTools = active.filter((d) => !told.some((h) => h.destination === d));
+      const layer = v.run.hits.some((h) => h.destination === 'datalayer' && h.stepIndex === at && /lead|submit|form|sent/i.test(h.event));
+      if (!told.length && toolsSend) {
+        add({
+          id: 'lead-missing', area: 'leads', severity: 'error',
+          title: 'Your website tells no tool about a sent enquiry',
+          what: `The form was filled in and sent, and the site confirmed it. No tool received an event that says so${layer ? ', although the site announces it in its data layer' : ''}.`,
+          impact: 'Unless your CRM reports enquiries to them from its own server, you cannot see which ads, searches or pages bring them, and ads cannot learn.',
+          fix: layer ? 'In Google Tag Manager, add a trigger for this data layer event, and send generate_lead to GA4 and a conversion to your ad tools with it.' : 'Send generate_lead to GA4, Lead to Meta and a conversion to Google Ads when the form has been accepted.',
+          evidence: [`Sent on ${test.path}; ${hits.length ? `only ${list(uniq(hits.map((h) => `${nameOf(h)} ${h.event}`)))} followed` : 'nothing followed'}`],
+        });
+      } else for (const d of silentTools) {
+        add({
+          id: `lead-missing-${d}`, area: 'leads', severity: 'warning',
+          title: `${VENDOR_NAME[d]} is not told about a sent enquiry`,
+          what: `${list(uniq(told.map((h) => `${nameOf(h)} (${h.event})`)))} received it; ${VENDOR_NAME[d]} did not.`,
+          impact: d === 'ga4' ? 'Your reports do not show where enquiries come from.' : 'Ads there cannot learn from enquiries.',
+          fix: `Send ${d === 'ga4' ? 'generate_lead' : d === 'meta' ? 'Lead' : 'SubmitForm'} at the same moment as the other tool.`,
+          evidence: [`No lead event for ${VENDOR_NAME[d]} after sending the form on ${test.path}`],
+          check: `${IN_TOOL[d]} A CRM can report enquiries from its server, which a browser does not see.`,
+        });
+      }
+    }
+    const twice = [...by.values()].filter((g) => timesCounted(g) > 1);
+    if (twice.length) {
+      add({
+        id: 'lead-double', area: 'leads', severity: 'error',
+        title: `${list(uniq(twice.map((g) => nameOf(g[0]))))} ${uniq(twice.map((g) => nameOf(g[0]))).length > 1 ? 'count' : 'counts'} one enquiry more than once`,
+        what: 'The form was sent once. The same event arrived several times in the same account.',
+        impact: 'Reports show more leads than you receive, and the cost per lead looks lower than it is.',
+        fix: 'Usually a plugin and Google Tag Manager, or the button and the thank-you page, both send it. Keep one.',
+        evidence: twice.map((g) => `${nameOf(g[0])} received ${eventText(g[0])} ${timesCounted(g)} times${g[0].trackingId ? ` for ${g[0].trackingId}` : ''}`),
+      });
+    }
+    const thanks = v.roles.indexOf('thanks');
+    const again = thanks < 0 ? [] : v.run.hits.filter((h) => h.stepIndex === thanks && isVendor(h) && leadEvent(h)
+      // The same id or order number again is recognised as a copy.
+      && !told.some((x) => x.destination === h.destination && ((h.eventId && x.eventId === h.eventId) || (h.params.transaction_id && x.params.transaction_id === h.params.transaction_id))));
+    if (again.length) {
+      add({
+        id: 'lead-again', area: 'leads', severity: 'warning',
+        title: 'Opening the thank-you page again counts another lead',
+        what: 'The thank-you page was opened a second time without sending the form. The tools counted one more lead.',
+        impact: 'Everybody who reloads the page, goes back to it or finds it in a search adds a lead that does not exist.',
+        fix: 'Send the event when the form is accepted, or give every enquiry an id (event_id, transaction_id) so that the tools can drop copies. Keep the page out of search engines.',
+        evidence: uniq(again.map((h) => `${nameOf(h)} received ${eventText(h)} on the second visit`)),
+      });
+    }
+    const leak = v.run.hits.filter((h) => { const t = `${h.request.url} ${h.request.body ?? ''}`.toLowerCase(); return isVendor(h) && (t.includes(TEST_LEAD.email) || t.includes(encodeURIComponent(TEST_LEAD.email))); });
+    if (leak.length) {
+      add({
+        id: 'lead-email', area: 'privacy', severity: 'error',
+        title: `${list(uniq(leak.map(nameOf)))} ${uniq(leak.map(nameOf)).length > 1 ? 'receive' : 'receives'} the email address typed into your form`,
+        what: 'The address of the test enquiry was found, readable, in requests to these tools.',
+        impact: 'Google and Meta forbid sending readable email addresses, and doing it without a legal basis breaks privacy law.',
+        fix: 'Keep form fields out of page addresses and tag parameters. For ad matching, send only the SHA-256 hash.',
+        evidence: uniq(leak.map((h) => `${nameOf(h)}, ${eventText(h)}: contains the typed email address`)),
+      });
+    }
+    leads.push({
+      kind: 'form', name: 'Contact form', result: test.sent === 'yes' ? (told.length ? 'measured' : 'not_measured') : 'not_tested',
+      note: test.sent === 'yes' ? (told.length ? `One test enquiry was sent and reported to ${list(uniq(told.map((h) => `${nameOf(h)} (${h.event})`)))}.` : 'One test enquiry was sent; no tool was told.')
+        : test.sent === 'unclear' ? 'A test enquiry was sent, but the site did not visibly confirm it, so its tracking was not judged.' : `No test enquiry was sent: ${test.why}.`,
+    });
+    if (test.sent === 'yes') limits.push(`One test enquiry (name "${TEST_LEAD.name}", ${TEST_LEAD.email}) was sent through the form on ${test.path}. Whether it reached your inbox or CRM is for you to check.`);
+  }
+  const forms = uniq(leadVisits.flatMap((v) => v.leads?.forms ?? []).map((f) => `${f.kind ? `${f.kind} form` : 'form'} on ${f.path}`));
+  if (forms.length && !test) leads.push({ kind: 'form', name: 'Contact form', result: 'not_tested', note: `Found: ${list(forms.slice(0, 3))}. ${early.length ? 'The empty form is counted as a lead.' : refused.length ? 'The empty form is not counted, as it should be.' : ''} Sending it needs the owner's permission.`.replace(/ {2,}/g, ' ') });
+  const booking = uniq(visits.flatMap((v) => v.leads?.booking ?? []));
+  if (booking.length) leads.push({ kind: 'booking', name: 'Online booking', result: 'not_tested', note: `${list(booking)} found. No appointment was booked, so book one yourself with the TagProof extension open.` });
 
   // ---------- Data quality ----------
   const dupes = new Map<string, { vendor: string; event: string; stage: FunnelStage; lines: string[]; only?: string }>();
@@ -380,7 +573,7 @@ export function analyse(input: AnalysisInput): Analysis {
     p.lines.push(line);
     problems.set(k, p);
   };
-  const GOTO: Role[] = ['home', 'product', 'cart', 'browse'];
+  const GOTO: Role[] = ['home', 'product', 'cart', 'browse', 'contact'];
   for (const v of visits) {
     v.run.steps.forEach((s, i) => {
       if (!s.ok) return;
@@ -524,13 +717,19 @@ export function analyse(input: AnalysisInput): Analysis {
   }
 
   // ---------- All pages (crawl) ----------
-  const crawlFindings: AuditFinding[] = [];
+  const crawlFindings: Draft[] = [];
   if (crawl) for (const f of crawl.audit.findings) {
     const mapped = mapCrawl(f, new URL(input.origin).hostname);
     if (!mapped) continue;
     crawlFindings.push(mapped);
   }
   // Ten broken links, or one double installation seen on ten kinds of page, are one job and not ten findings.
+  // What is proven on one page and only likely on another stays apart.
+  const doubled = findings.some((f) => f.id.startsWith('duplicate-')) || crawlFindings.some((f) => f.id === 'crawl-duplicate_page_view');
+  for (const f of crawlFindings) {
+    if (f.id === 'crawl-loaded_twice' && !doubled) f.check = 'Nothing was counted twice during this audit, so it may do no harm. Ask whoever manages the tags why the library is there twice.';
+    if (f.check && crawlFindings.some((x) => x.id === f.id && !x.check)) f.id += '-check';
+  }
   for (const same of group(crawlFindings, (f) => f.id).values()) {
     if (same.length === 1) { add(same[0]); continue; }
     add({
@@ -548,7 +747,7 @@ export function analyse(input: AnalysisInput): Analysis {
     const unsure = visits.filter((v) => v.reached.has('add_to_cart') && !v.addConfirmed && !v.stopped);
     if (unsure.length) limits.push(`It could not be confirmed that the product reached the cart (${unsure.map((v) => v.label).join(', ')}).`);
   }
-  limits.push('Forms were not filled in, so personal data sent from forms was not checked.');
+  if (!test) limits.push('No form was filled in or sent, so enquiries and personal data from forms were not checked. On your own site, ask for a test enquiry to check them.');
   limits.push('The site was seen from the place where the audit ran. A cookie banner can behave differently in other countries.');
   const unknown = input.unknown ?? [];
   if (unknown.length) limits.push(`Before any choice, the start page also contacted servers TagProof does not know: ${unknown.slice(0, 8).join(', ')}${unknown.length > 8 ? ` and ${unknown.length - 8} more` : ''}. Whether they track visitors was not judged; ask whoever added them.`);
@@ -557,24 +756,27 @@ export function analyse(input: AnalysisInput): Analysis {
   if (failed) limits.push(`${failed} page(s) refused the audit or did not load, and were left out.`);
 
   findings.sort((a, b) => (a.severity === b.severity ? order(a.area) - order(b.area) : a.severity === 'error' ? -1 : 1));
+  // Proven things first; what needs a look comes last.
+  findings.sort((a, b) => Number(a.certainty === 'check') - Number(b.certainty === 'check'));
   const areas = (Object.keys(AREAS) as Area[]).map((area): AreaResult => {
     const own = findings.filter((f) => f.area === area);
     const errors = own.filter((f) => f.severity === 'error').length;
     if (errors) return { area, status: 'fail', note: `${errors} problem${errors > 1 ? 's' : ''}` };
     if (own.length) return { area, status: 'warning', note: `${own.length} thing${own.length > 1 ? 's' : ''} to improve` };
     if (area === 'shop' && !shopChecked) return { area, status: 'skipped', note: !input.isShop ? 'Not an online shop' : !active.length ? 'No tool to check' : 'Not checked' };
+    if (area === 'leads' && !leads.some((l) => l.result !== 'not_tested')) return { area, status: 'skipped', note: leads.length ? `Found, but not tested: ${list(leads.map((l) => l.name.toLowerCase()))}` : input.isShop ? 'Online shop: the checkout was tested instead' : 'No phone link, chat link or form was found' };
     if (area === 'quality' && !active.length) return { area, status: 'skipped', note: 'No events to check' };
     if (area === 'consent' && banner && !tools.some((t) => t.key !== 'gtm') && !homeCookies.length) return { area, status: 'skipped', note: 'Banner found, but no known tracking tool that has to wait for it' };
     if (area === 'consent' && !banner) return { area, status: 'pass', note: 'No banner, and no known tracking tool runs' };
-    if (area === 'consent' && refuse.roles.indexOf('reject') < 0) return { area, status: 'pass', note: 'Tags wait for the choice' };
+    if (area === 'consent' && refusedAt(refuse) < 0) return { area, status: 'pass', note: 'Tags wait for the choice' };
     if (area === 'privacy') return { area, status: 'pass', note: 'No email address in any page address or request' };
     if (area === 'pages' && !crawl) return { area, status: 'skipped', note: 'Not checked' };
-    return { area, status: 'pass', note: area === 'consent' ? 'Tags wait for the choice and respect a refusal' : area === 'shop' ? 'All checked steps are tracked' : area === 'pages' ? `Same tracking on ${crawl!.result.pages.length} pages` : 'No problem found' };
+    return { area, status: 'pass', note: area === 'consent' ? 'Tags wait for the choice and respect a refusal' : area === 'leads' ? 'What was tested is measured' : area === 'shop' ? 'All checked steps are tracked' : area === 'pages' ? `Same tracking on ${crawl!.result.pages.length} pages` : 'No problem found' };
   });
-  return { findings, areas, matrix, tools, limits };
+  return { findings, areas, matrix, leads, tools, limits };
 }
 
-const order = (a: Area) => ['consent', 'privacy', 'shop', 'quality', 'pages'].indexOf(a);
+const order = (a: Area) => ['consent', 'privacy', 'shop', 'leads', 'quality', 'pages'].indexOf(a);
 
 function group<T>(xs: T[], key: (x: T) => string): Map<string, T[]> {
   const m = new Map<string, T[]>();
@@ -582,22 +784,22 @@ function group<T>(xs: T[], key: (x: T) => string): Map<string, T[]> {
   return m;
 }
 
-const CRAWL_TEXT: Record<string, Pick<AuditFinding, 'title' | 'impact' | 'fix'> & { area?: Area; severity?: Severity }> = {
-  no_tracking: { title: 'Some pages have no tracking at all', impact: 'Visits and sales that start on these pages are missing from your reports and ad audiences.', fix: 'Add the same tag code to this page template as on the rest of the site.' },
-  container_missing: { title: 'Some pages miss your tag container', impact: 'Every tag managed in the container is silent on these pages.', fix: 'Add the container code to this page template.' },
-  unexpected_container: { title: 'Some pages load a container the rest of the site does not', impact: 'An old or test container can send its own data that nobody checks.', fix: 'Remove it from the template if it is not needed.' },
+const CRAWL_TEXT: Record<string, Pick<AuditFinding, 'title' | 'impact' | 'fix'> & { check?: string; unsure?: string; area?: Area; severity?: Severity }> = {
+  no_tracking: { title: 'Some pages have no tracking at all', impact: 'Visits and sales that start on these pages are missing from your reports and ad audiences.', fix: 'Add the same tag code to this page template as on the rest of the site.', unsure: 'Open one of the pages with F12, "Network", and type "collect" in the filter. The tags may only have been late during this audit.' },
+  container_missing: { title: 'Some pages miss your tag container', impact: 'Every tag managed in the container is silent on these pages.', fix: 'Add the container code to this page template.', unsure: 'Open one of the pages with F12, "Network", and type "gtm.js" in the filter. The container may only have been late during this audit.' },
+  unexpected_container: { title: 'Some pages load a container the rest of the site does not', impact: 'An old or test container can send its own data that nobody checks.', fix: 'Remove it from the template if it is not needed.', check: 'Ask whoever manages the tags whether this container is there on purpose.' },
   loaded_twice: { title: 'A tag library loads twice', severity: 'warning', impact: 'Tags in it can run twice, which doubles page views and conversions.', fix: 'Keep one copy: often a theme, a plugin and a tag manager each add their own.' },
   page_reloads: { title: 'Some pages load twice, or move visitors on after their tags have run', impact: 'The tags run on both loads, so one visit counts as two page views, and visitors wait longer.', fix: 'Let the server redirect old addresses (301) instead of a script, and remove scripts that reload a page.', area: 'quality' },
-  ga4_id_drift: { title: 'Some pages send to another GA4 property', impact: 'Their visits are missing from the reports you look at.', fix: 'Change the measurement id in this template to the one used on the rest of the site.' },
-  no_page_view: { title: 'Some pages send no page view to GA4', impact: 'These pages are missing from page and landing page reports.', fix: 'Make the Google tag run on these pages too.' },
+  ga4_id_drift: { title: 'Some pages send to another GA4 property', impact: 'Their visits are missing from the reports you look at.', fix: 'Change the measurement id in this template to the one used on the rest of the site.', check: 'A separate property for a part of the site can be intended. If not, compare the measurement ids below with the one in GA4 under Admin, "Data streams".' },
+  no_page_view: { title: 'Some pages send no page view to GA4', impact: 'These pages are missing from page and landing page reports.', fix: 'Make the Google tag run on these pages too.', check: 'Open one of the pages with GA4 Realtime next to it. Some sites send this from the server.' },
   duplicate_page_view: { title: 'Page views are counted more than once', area: 'quality', impact: 'Page views are inflated and engagement numbers are wrong.', fix: 'Two installations are active, for example a theme or plugin and Google Tag Manager. Keep one.' },
-  consent_banner_missing: { title: 'Some pages do not show the cookie banner', area: 'consent', impact: 'Visitors who land there are not asked, and tags that wait for an answer never run.', fix: 'Load the cookie banner on every page template.' },
+  consent_banner_missing: { title: 'Some pages do not show the cookie banner', area: 'consent', impact: 'Visitors who land there are not asked, and tags that wait for an answer never run.', fix: 'Load the cookie banner on every page template.', check: 'Open one of the pages in a private window. A banner that comes late may have been missed.' },
   pii_in_url: { title: 'A page address contains an email address', area: 'privacy', impact: 'Analytics and ad tools receive page addresses, so they receive the email address too. Google and Meta forbid this, and it breaks privacy law.', fix: 'Remove the address from the link; use a code instead.' },
-  pii_leak: { title: 'An email address is sent to a tracking tool', area: 'privacy', severity: 'warning', impact: 'If it belongs to a customer, this breaks privacy law and the tool\'s terms.', fix: 'Check whose address it is and remove it from the tag.' },
+  pii_leak: { title: 'An email address is sent to a tracking tool', area: 'privacy', severity: 'warning', impact: 'If it belongs to a customer, this breaks privacy law and the tool\'s terms.', fix: 'Check whose address it is and remove it from the tag.', check: 'Look at the address: is it the shop\'s own, or a customer\'s?' },
   http_error: { title: 'Broken pages', impact: 'Visitors and ad clicks that land here are lost.', fix: 'Fix or redirect the address, and remove it from links and the sitemap.' },
 };
 
-function mapCrawl(f: CrawlFinding, host: string): AuditFinding | null {
+function mapCrawl(f: CrawlFinding, host: string): Draft | null {
   const t = CRAWL_TEXT[f.rule];
   if (!t) return null; // consent is judged from the visits; JavaScript errors are too common to be a finding here
   if (f.rule === 'http_error' && /HTTP (401|403|429|503)/.test(f.message)) return null;
@@ -608,7 +810,7 @@ function mapCrawl(f: CrawlFinding, host: string): AuditFinding | null {
   }
   return {
     id: `crawl-${f.rule}`, area: t.area ?? 'pages', severity: t.severity ?? f.severity, title: t.title,
-    what: plain(f.message), impact: t.impact, fix: t.fix, evidence: f.pages.slice(0, 8).map(cleanUrl),
+    what: plain(f.message), impact: t.impact, fix: t.fix, check: t.check ?? (f.sure === false ? t.unsure : undefined), evidence: f.pages.slice(0, 8).map(cleanUrl),
   };
 }
 

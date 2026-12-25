@@ -69,6 +69,8 @@ program
   .option('-d, --devices <list>', 'devices for the visit to the checkout', 'desktop-chrome,android')
   .option('--max-pages <n>', 'pages to sample across the site', '15')
   .option('--product <url>', 'product page to use, if the audit picks none or the wrong one')
+  .option('--test-lead', 'fill in the contact form and send it ONCE, as "TagProof Test". Only on your own site or with the owner\'s permission')
+  .option('--form-page <url>', 'page with the contact form, if the audit picks none or the wrong one')
   .option('--accept <selector>', 'CSS selector of the banner\'s accept button, if it is not found')
   .option('--reject <selector>', 'CSS selector of the banner\'s reject button, if it is not found')
   .option('--no-funnel', 'do not put a product in the cart')
@@ -87,6 +89,8 @@ program
     const { report, files } = await audit({
       url, outDir, devices: String(o.devices).split(',').map((s: string) => s.trim()).filter(Boolean), maxPages: num(o.maxPages, 'max-pages'), funnel: o.funnel,
       accept: o.accept, reject: o.reject, product: o.product, allowPrivate: o.allowPrivate, settleMs: num(o.settle, 'settle'), stubLibraries: o.stubLibraries, headed: o.headed,
+      testLead: o.testLead, formPage: o.formPage,
+      onSeen: (fact) => console.log(o.progressJson ? JSON.stringify({ seen: fact }) : dim(`       ${fact}`)),
       onProgress: (p, message) => {
         last = Math.max(last, p); // parallel work reports out of order
         if (o.progressJson) console.log(JSON.stringify({ progress: last, message }));
@@ -97,12 +101,13 @@ program
     if (!o.progressJson) {
       console.log('');
       for (const f of report.findings) {
-        console.log(`${f.severity === 'error' ? red('FIX    ') : yellow('IMPROVE')} ${bold(f.title)}`);
-        console.log(dim(`        ${f.fix}`));
+        console.log(`${f.severity === 'error' ? red('FIX    ') : f.certainty === 'check' ? dim('CHECK  ') : yellow('IMPROVE')} ${bold(f.title)}`);
+        console.log(dim(`        ${f.certainty === 'check' ? f.verify : f.fix}`));
       }
-      const { errors, warnings } = report.summary;
+      const { errors, checks } = report.summary;
+      const warnings = report.summary.warnings - checks;
       console.log('');
-      console.log((errors ? red(`${errors} to fix, ${warnings} to improve`) : green(`Nothing to fix · ${warnings} to improve`)) + dim(` · ${report.pages.visited} pages`));
+      console.log((errors ? red(`${errors} to fix, ${warnings} to improve, ${checks} to check`) : green(`Nothing to fix · ${warnings} to improve · ${checks} to check`)) + dim(` · ${report.pages.visited} pages`));
       console.log(dim(`Report: ${path.join(outDir, 'audit.html')}`));
       if (written.includes('journeys.yaml')) console.log(dim(`Repeat these checks any time: tagproof run -j ${path.join(o.out, 'journeys.yaml')} -p ${path.join(o.out, 'tracking-plan.yaml')}`));
     }

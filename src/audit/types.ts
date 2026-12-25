@@ -1,11 +1,12 @@
 import type { Severity } from '../types.js';
 import type { FunnelStage, ShopVendor } from './events.js';
 
-export type Area = 'consent' | 'shop' | 'pages' | 'quality' | 'privacy';
+export type Area = 'consent' | 'shop' | 'leads' | 'pages' | 'quality' | 'privacy';
 
 export const AREAS: Record<Area, { name: string; question: string }> = {
   consent: { name: 'Cookie consent', question: 'Do tags wait for the visitor\'s choice?' },
   shop: { name: 'Shop events', question: 'Is each step to checkout tracked?' },
+  leads: { name: 'Leads', question: 'Are calls, chats and forms measured, and counted right?' },
   pages: { name: 'Every page', question: 'Is the same tracking on all kinds of pages?' },
   quality: { name: 'Data quality', question: 'Are values right and counted once?' },
   privacy: { name: 'Personal data', question: 'Do tools receive email addresses?' },
@@ -24,7 +25,17 @@ export interface AuditFinding {
   fix: string;
   /** Observations that prove it: which device, step and request. */
   evidence: string[];
+  /**
+   * `confirmed`: the recorded requests prove it. `check`: the audit saw a sign of it, but something it cannot see from
+   * a browser (data sent by your server, visitors in another country) could explain it. Never an error.
+   */
+  certainty: 'confirmed' | 'check';
+  /** How the reader can see it with their own eyes. */
+  verify: string;
 }
+
+/** One way to get in touch, and whether a tool learns about it. */
+export interface LeadChannel { kind: 'phone' | 'chat' | 'form' | 'booking'; name: string; result: 'measured' | 'not_measured' | 'not_tested'; note: string }
 
 export interface AreaResult { area: Area; status: 'pass' | 'warning' | 'fail' | 'skipped'; note: string }
 
@@ -53,10 +64,11 @@ export interface AuditReport {
   findings: AuditFinding[];
   areas: AreaResult[];
   matrix: MatrixCell[];
+  leads: LeadChannel[];
   devices: string[];
   visits: VisitSummary[];
   pages: { visited: number; templates: number; skipped: number };
   /** What this audit could not or did not check, said openly. */
   limits: string[];
-  summary: { errors: number; warnings: number; passed: boolean };
+  summary: { errors: number; warnings: number; /** Of the warnings: how many need a look first. */ checks: number; passed: boolean };
 }

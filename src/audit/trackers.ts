@@ -16,6 +16,8 @@ export interface Tracker {
   silent?: boolean;
   /** Does this request itself say that the visitor refused (Consent Mode)? Then it is allowed, and not reported. */
   refused?: (url: string, body: string) => boolean;
+  /** This tool can count without recognising anybody: it only tracks a visitor when one of its cookies is stored. */
+  cookie?: RegExp;
 }
 
 export const TRACKERS: Tracker[] = [
@@ -27,15 +29,17 @@ export const TRACKERS: Tracker[] = [
   { key: 'shopify', name: 'Shopify analytics', category: 'analytics', silent: true, hit: /^monorail-edge\.shopifysvc\.com\// },
   { key: 'haravan', name: 'Haravan analytics', category: 'analytics', silent: true, hit: /^stats\.hstatic\.net\/analytics/ },
   { key: 'ua', name: 'Universal Analytics (retired by Google)', category: 'analytics', hit: /(^|\.)google-analytics\.com\/([jr]\/)?collect$/ },
-  { key: 'bing', name: 'Microsoft Ads (UET)', category: 'ads', hit: /^bat\.bing\.(com|net)\/(action|p\/action|actionp)/ },
-  { key: 'clarity', name: 'Microsoft Clarity', category: 'session', hit: /(^|\.)clarity\.ms\/(collect|c\.gif)/ },
+  { key: 'bing', name: 'Microsoft Ads (UET)', category: 'ads', hit: /^bat\.bing\.(com|net)\/actionp?\//,
+    // asc: ad_storage consent, G(ranted) or D(enied).
+    refused: (url) => /[?&]asc=D/.test(url) },
+  { key: 'clarity', name: 'Microsoft Clarity', category: 'session', hit: /(^|\.)clarity\.ms\/(collect|c\.gif)/, cookie: /^_clck$/ },
   { key: 'hotjar', name: 'Hotjar', category: 'session', hit: /^(in|ws|surveystats|metrics|content|events)[\w-]*\.hotjar\.(com|io)\// },
   { key: 'fullstory', name: 'FullStory', category: 'session', hit: /^(rs|edge)\.fullstory\.com\/(rec|s\/page)/ },
   { key: 'linkedin', name: 'LinkedIn Insight', category: 'ads', hit: /^px\d?\.ads\.linkedin\.com\// },
   { key: 'pinterest', name: 'Pinterest Tag', category: 'ads', hit: /^ct\.pinterest\.com\/(v3|user|md)/ },
   { key: 'snap', name: 'Snap Pixel', category: 'ads', hit: /^tr\d?\.snapchat\.com\// },
   { key: 'x', name: 'X (Twitter) Pixel', category: 'ads', hit: /^(analytics\.twitter\.com|analytics\.x\.com|t\.co)\/(1\/)?i\/adsct/ },
-  { key: 'reddit', name: 'Reddit Pixel', category: 'ads', hit: /^alb\.reddit\.com\// },
+  { key: 'reddit', name: 'Reddit Pixel', category: 'ads', hit: /^alb\.reddit\.com\//, refused: (url) => /[?&]opt_out=1/.test(url) },
   { key: 'criteo', name: 'Criteo', category: 'ads', hit: /^(sslwidget|widget|dis|gum)[\w.-]*\.criteo\.com\/(event|dis|sync)/ },
   { key: 'taboola', name: 'Taboola', category: 'ads', hit: /^trc(-events)?\.taboola\.com\// },
   { key: 'outbrain', name: 'Outbrain', category: 'ads', hit: /^tr\.outbrain\.com\// },
@@ -53,7 +57,7 @@ export const TRACKERS: Tracker[] = [
   { key: 'spotify', name: 'Spotify Pixel', category: 'ads', hit: /^pixels\.spotify\.com\/v1\/ingest/ },
   { key: 'openai', name: 'OpenAI Ads pixel', category: 'ads', hit: /^bzr\.openai\.com\/v1\/sdk\/events/ },
   { key: 'sixsense', name: '6sense', category: 'ads', hit: /^b\.6sc\.co\/v1\/beacon/ },
-  { key: 'matomo', name: 'Matomo', category: 'analytics', hit: /\/(matomo|piwik)\.php$/ },
+  { key: 'matomo', name: 'Matomo', category: 'analytics', hit: /\/(matomo|piwik)\.php$/, cookie: /^_pk_id/ },
   { key: 'adobe', name: 'Adobe Analytics', category: 'analytics', hit: /\/b\/ss\/[^/]+\// },
 ];
 
@@ -61,6 +65,12 @@ export function trackerOf(url: URL): Tracker | undefined {
   const target = url.hostname + url.pathname;
   return TRACKERS.find((t) => t.hit.test(target));
 }
+
+/** Does the tool recognise this visitor, given the names of the cookies in the browser? */
+export const recognises = (key: string, cookies: string[]): boolean => {
+  const re = TRACKERS.find((t) => t.key === key)?.cookie;
+  return !re || cookies.some((c) => re.test(c));
+};
 
 export const trackerName = (key: string): string => TRACKERS.find((t) => t.key === key)?.name ?? key;
 

@@ -6,7 +6,7 @@
  * records the "after consent" phase on the same page.
  */
 import type { Browser } from 'playwright';
-import { launchChromium, watchPage, type Watch } from '../browser.js';
+import { isBotCheck, launchChromium, moveMouse, onDocument, tagClock, watchPage, type Watch } from '../browser.js';
 import { isTrackingUrl, parseRequest } from '../parsers/index.js';
 import { DATALAYER_HOOK, dataLayerToHit, onNewDocument, resolveDevice } from '../runner.js';
 import type { Hit } from '../types.js';
@@ -65,6 +65,14 @@ export interface PageVisit {
   documents?: string[];
   links: number;
   durationMs: number;
+  /** Ids of tags (GTM-, G-, AW-, GT-) written in the page as the server sent it. */
+  inSource?: string[];
+  /** Lacked something most other pages have, and still did when visited again alone, with more time. */
+  rechecked?: boolean;
+  /** Scripts of the page that the server refused (too many requests, bot protection) or that never arrived: what it lacks proves nothing. */
+  refusedScripts?: number;
+  /** A file that is not a web page (text, a feed): nothing to track. */
+  notHtml?: boolean;
 }
 
 export interface CrawlResult {
@@ -81,6 +89,9 @@ export interface CrawlResult {
   options: Omit<CrawlOptions, 'onPage' | 'include' | 'exclude' | 'fetchText' | 'proxy'> & { include?: string; exclude?: string };
 }
 
+/** Starts like the message of a page that was closed, so it is not visited a second time. */
+const BOT_CHECK = 'The page asked for a bot check';
+
 async function fetchText(url: string): Promise<string | null> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(10_000), redirect: 'follow' });
@@ -91,15 +102,15 @@ async function fetchText(url: string): Promise<string | null> {
 }
 
 /** A page that breaks (or takes the browser with it) is one failed page, never the end of the crawl. */
-async function visit(browser: Browser, url: string, o: CrawlOptions): ReturnType<typeof visitPage> {
+async function visit(browser: Browser, url: string, o: CrawlOptions, usual?: string[]): ReturnType<typeof visitPage> {
   const t0 = Date.now();
-  return visitPage(browser, url, o).catch((err: unknown) => ({
+  return visitPage(browser, url, o, usual).catch((err: unknown) => ({
     url, finalUrl: url, status: null, title: '', error: (err instanceof Error ? err.message : String(err)).split('\n')[0],
     loaders: [], hits: [], pageErrors: [], consentClicked: false, links: 0, durationMs: Date.now() - t0, found: [],
   }));
 }
 
-async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promise<Omit<PageVisit, 'template' | 'depth' | 'source'> & { found: string[] }> {
+async function visitPage(browser: Browser, url: string, o: CrawlOptions, usual: string[] = []): Promise<Omit<PageVisit, 'template' | 'depth' | 'source'> & { found: string[] }> {
   const profile = resolveDevice(o.device);
   const context = await browser.newContext({
     ...profile.options, ignoreHTTPSErrors: true,
@@ -143,6 +154,7 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promis
   });
   await context.addInitScript(DATALAYER_HOOK);
 
+  const clock = tagClock(context);
   const page = await context.newPage();
   const watch: Watch | undefined = o.contain ? watchPage(context, page) : undefined;
   onNewDocument(page, () => { docs++; });
@@ -151,6 +163,11 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promis
     const l = loaderOf(req.url());
     if (l) loaders.push({ ...l, doc: docs, ...(req.frame() !== page.mainFrame() ? { frame: true } : {}) });
   });
+  let refusedScripts = 0;
+  let botCheck = false;
+  onDocument(page, (r) => { botCheck = isBotCheck(r); });
+  page.on('response', (r) => { if (r.request().resourceType() === 'script' && [403, 429, 500, 502, 503, 504].includes(r.status())) refusedScripts++; });
+  page.on('requestfailed', (r) => { if (r.resourceType() === 'script' && !/aborted|csp|blocked/i.test(r.failure()?.errorText ?? '')) refusedScripts++; });
   page.on('pageerror', (err) => pageErrors.push(err.message.split('\n')[0]));
 
   let status: number | null = null;
@@ -158,18 +175,30 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promis
   let title = '';
   let found: string[] = [];
   let consentClicked = false;
+  let inSource: string[] | undefined;
+  let notHtml = false;
   try {
     const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
     status = res?.status() ?? null;
-    await page.waitForTimeout(o.settleMs);
+    const type = res?.headers()['content-type'];
+    notHtml = !!type && !/html/i.test(type);
+    const source = await res?.text().catch(() => undefined);
+    if (source !== undefined) inSource = [...new Set(source.match(/\b(?:GTM-[A-Z0-9]{4,10}|(?:G|AW|GT)-[A-Z0-9]{6,12})\b/g) ?? [])];
+    await moveMouse(page);
+    await clock.settle(page, o.settleMs);
+    // Second look: as long as something is missing that other pages have, give it time.
+    const until = Date.now() + 10_000;
+    const missing = () => { const s = signature({ loaders, hits, consentClicked }); return usual.some((k) => k !== 'banner' && !s.has(k)); };
+    while (!botCheck && missing() && Date.now() < until) await page.waitForTimeout(250);
+    if (botCheck) throw new Error(BOT_CHECK);
     title = await page.title().catch(() => '');
     found = await page.$$eval('a[href]', (as) => as.map((a) => (a as HTMLAnchorElement).href)).catch(() => []);
     // A library included twice is often fetched once (the second copy comes from cache), so count script elements too.
     // Scripts a consent tool holds back (type="text/plain") do not run and do not count.
     const srcs = await page.$$eval('script[src]', (ss) => (ss as HTMLScriptElement[]).filter((x) => !x.type || /javascript|module/i.test(x.type)).map((x) => x.src)).catch(() => [] as string[]);
     const fromDom = srcs.map(loaderOf).filter((l): l is Loader => !!l);
-    const key = (l: Loader) => `${l.kind}|${l.id}`;
+    const key = (l: Loader) => `${l.kind}|${l.id}|${l.auto ?? ''}`;
     for (const k of new Set(fromDom.map(key))) {
       const dom = fromDom.filter((l) => key(l) === k);
       const net = loaders.filter((l) => key(l) === k && !l.frame && l.doc === docs).length;
@@ -182,7 +211,7 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promis
         phase = 1;
         await btn.click({ timeout: 5_000 });
         consentClicked = true;
-        await page.waitForTimeout(o.settleMs);
+        await clock.settle(page, o.settleMs);
       }
     }
   } catch (err) {
@@ -192,7 +221,7 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promis
   watch?.stop();
   const finalUrl = page.url();
   await context.close().catch(() => undefined);
-  return { url, finalUrl, status, title, error, loaders, hits, pageErrors, consentClicked, documents, links: found.length, durationMs: Date.now() - t0, found };
+  return { url, finalUrl, status, title, error, loaders, hits, pageErrors, consentClicked, documents, inSource, ...(refusedScripts ? { refusedScripts } : {}), ...(notHtml ? { notHtml } : {}), links: found.length, durationMs: Date.now() - t0, found };
 }
 
 type Seen = Pick<PageVisit, 'loaders' | 'hits' | 'consentClicked'>;
@@ -204,20 +233,21 @@ const signature = (p: Seen) =>
  * A slow page can end its visit before its tags load, which looks exactly like a page without tags. Pages that
  * lack something most others have are visited again on their own; what either visit saw counts as present.
  */
-async function recheck(browser: Browser, pages: PageVisit[], o: CrawlOptions): Promise<void> {
+async function recheck(browser: Browser, pages: PageVisit[], o: CrawlOptions, late: () => boolean): Promise<void> {
   const good = pages.filter((p) => (p.status ?? 200) < 400 && !p.error);
   const counts = new Map<string, number>();
   for (const p of good) for (const k of signature(p)) counts.set(k, (counts.get(k) ?? 0) + 1);
   const usual = [...counts].filter(([, n]) => n * 2 >= good.length).map(([k]) => k);
   const lacks = (p: Seen) => usual.filter((k) => !signature(p).has(k)).length;
   // A page that ran away once would only do it again.
-  const doubtful = pages.filter((x) => (x.error && !x.error.startsWith('The page ')) || (good.includes(x) && lacks(x) > 0)).slice(0, 8);
+  const doubtful = pages.filter((x) => (x.error && !x.error.startsWith('The page ')) || (good.includes(x) && lacks(x) > 0));
   const one = async (p: PageVisit) => {
-    const { found: _found, ...again } = await visit(browser, p.url, { ...o, settleMs: Math.max(o.settleMs * 1.5, 1000) });
+    const { found: _found, ...again } = await visit(browser, p.url, { ...o, settleMs: Math.max(o.settleMs * 1.5, 1000) }, usual);
     if (!again.error && (p.error || lacks(again) < lacks(p))) Object.assign(p, again, { error: undefined });
+    if (!again.error) p.rechecked = true;
   };
   // Two at a time: gentler than the crawl, without making a slow site wait for minutes.
-  await Promise.all([0, 1].map(async () => { for (let p = doubtful.shift(); p; p = doubtful.shift()) await one(p); }));
+  await Promise.all([0, 1].map(async () => { for (let p = doubtful.shift(); p && !late(); p = doubtful.shift()) await one(p); }));
 }
 
 export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
@@ -237,6 +267,7 @@ export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
   const browser = await launchChromium(o.headed, { proxy: o.proxy, contain: o.contain });
   const late = () => o.maxMs !== undefined && Date.now() - started > o.maxMs;
   let cutShort = false;
+  let turnedAway = 0;
   const pages: PageVisit[] = [];
   let active = 0;
   try {
@@ -245,12 +276,14 @@ export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
       const pump = () => {
         let u: string | undefined;
         while (active < o.concurrency && (u = frontier.next())) {
-          if (late()) { cutShort = true; break; }
+          // A firewall that has started to ask for proof is not worn down: stop asking.
+          if (late() || turnedAway >= 3) { cutShort = true; break; }
           const url = u;
           active++;
           visit(browser, url, o).then(({ found, ...v }) => {
             const p: PageVisit = { ...v, template: templateOf(url), depth: frontier.depthOf(url), source: frontier.sourceOf(url) ?? 'start' };
-            pages.push(p);
+            if (v.error === BOT_CHECK) turnedAway++;
+            if (!v.notHtml) pages.push(p);
             if (!v.error && (v.status ?? 200) < 400) frontier.offer(found, p.depth + 1, url);
             o.onPage?.(p, pages.length);
             active--;
@@ -261,7 +294,7 @@ export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
       };
       pump();
     });
-    if (o.recheck && !late()) await recheck(browser, pages, o);
+    if (o.recheck && !late()) await recheck(browser, pages, o, late);
   } finally {
     await browser.close();
   }

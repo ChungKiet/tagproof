@@ -32,7 +32,7 @@ func TestAuditFromAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, _ = st.GetAudit(ctx, a.ID)
-	if !a.Done() || a.Errors < 3 || len(a.Areas) != 5 {
+	if !a.Done() || a.Errors < 3 || len(a.Areas) != 6 {
 		t.Fatalf("audit of the broken shop: %+v", a)
 	}
 	for _, f := range []string{"audit.html", "audit.pdf", "audit.json", "audit.log", "journeys.yaml", "tracking-plan.yaml"} {

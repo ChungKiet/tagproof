@@ -2,11 +2,12 @@
 <section class="panel auditbox" id="audit">
   <form method="post" action="/audits">
     <label class="ab-t" for="audit-url">Check a website</label>
-    <p class="muted">Type its address. TagProof visits it in a real browser and tells you what is wrong with the tracking and the cookie consent. Nothing to install, usually one to two minutes.</p>
+    <p class="muted">Type its address. TagProof visits it in a real browser and tells you what is wrong with the tracking and the cookie consent. Nothing to install, usually one to three minutes.</p>
     <div class="ab-row">
       <input id="audit-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="audit-err"{{end}}>
       <button class="btn btn-go" type="submit">Start the audit</button>
     </div>
+    <label class="check" style="margin-top:12px"><input type="checkbox" name="test_lead" value="1"><span>Also send <b>one test enquiry</b> through the contact form, to see how it is counted. It really arrives, as "TagProof Test", so tick this only for your own site or with the owner's permission.</span></label>
     {{with .Error}}<p class="help t-red" id="audit-err" role="alert">{{.}}</p>{{end}}
   </form>
 </section>
@@ -65,11 +66,12 @@
 <section class="panel">
   <div class="panel-h"><h2>{{if eq .Audit.Status "queued"}}Waiting to start{{else}}Checking the site{{end}}</h2><span class="meta">this page updates by itself</span></div>
   <div class="panel-b">
-    {{if eq .Audit.Status "queued"}}<p class="vc-say" style="margin:0">{{if .Ahead}}{{.Ahead}} {{plural .Ahead "audit" "audits"}} before this one.{{else}}Starting in a moment.{{end}}</p>
+    {{if eq .Audit.Status "queued"}}<p class="vc-say" style="margin:0">{{if .Ahead}}{{.Ahead}} {{plural .Ahead "audit" "audits"}} before this one.{{else}}Starting in a moment.{{end}}{{if .WaitMinutes}} Your report should be ready in about {{.WaitMinutes}} {{plural .WaitMinutes "minute" "minutes"}}.{{end}}</p>
     {{else}}<p class="vc-say" style="margin:0" role="status">{{.Audit.Stage}}</p>
     <div class="meter" role="progressbar" aria-label="Audit progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Audit.Progress}}"><i style="width:{{.Audit.Progress}}%"></i></div>
     <p class="mono muted">{{.Audit.Progress}}%</p>{{end}}
-    <p class="muted" style="margin-top:10px">A real browser looks for the cookie banner, refuses and accepts it, puts a product in the cart, goes as far as the checkout and never orders. You can close this page and come back.</p>
+    {{with .Audit.Seen}}<p style="margin-top:16px"><b>Known so far</b></p><ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    <p class="muted" style="margin-top:10px">A real browser refuses and accepts cookies, then walks to the checkout of a shop, or tries the phone number and contact form of other sites. It never orders{{if not .Audit.TestLead}} and sends no form{{end}}. You can close this page and come back.</p>
   </div>
 </section>
 {{end}}

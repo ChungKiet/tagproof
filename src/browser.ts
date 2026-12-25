@@ -2,7 +2,7 @@
  * Browsers for sites nobody has looked at before. An audit opens an address somebody typed; that page may loop
  * forever, open window after window or eat memory, by mistake or on purpose. It must cost us one failed step, not the machine.
  */
-import { chromium, type Browser, type BrowserContext, type LaunchOptions, type Page } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type LaunchOptions, type Page, type Request, type Response } from 'playwright';
 
 export interface LaunchSettings {
   /** Send all browser traffic through this proxy (the audit's private-network guard). */
@@ -88,3 +88,48 @@ export function watchPage(context: BrowserContext, page: Page, limits: Partial<W
 }
 
 export const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Many sites load their tags only when the visitor first moves the mouse or touches the page, to look faster.
+ * A visitor who does nothing at all does not exist, so every page gets a small mouse movement. No click and no
+ * scrolling: some cookie banners take a scroll for an answer.
+ */
+export async function moveMouse(page: Page): Promise<void> {
+  const { width, height } = page.viewportSize() ?? { width: 800, height: 600 };
+  await page.mouse.move(Math.round(width * 0.4), Math.round(height * 0.55)).catch(() => undefined);
+  await page.mouse.move(Math.round(width * 0.45), Math.round(height * 0.6), { steps: 3 }).catch(() => undefined);
+}
+
+const TAG_LIBRARY = /\/gtm\.js|\/gtag\/(js|destination)|\/fbevents\.js|\/signals\/config\/|\/pixel\/(events\.js|static\/)/;
+/**
+ * Waits until the tags of a page have had their time. On a slow site, or a busy machine, a library can arrive after
+ * any fixed wait has ended, and a page whose tags are late looks exactly like a page without tags.
+ */
+export function tagClock(context: BrowserContext): { settle: (page: Page, ms: number) => Promise<void> } {
+  const open = new Set<Request>();
+  let last = 0;
+  context.on('request', (r) => { if (TAG_LIBRARY.test(r.url())) open.add(r); });
+  const done = (r: Request) => { if (open.delete(r)) last = Date.now(); };
+  context.on('requestfinished', done);
+  context.on('requestfailed', done);
+  return {
+    async settle(page, ms) {
+      const t0 = Date.now();
+      await page.waitForTimeout(ms);
+      while ((open.size > 0 || Date.now() - last < ms) && Date.now() - t0 < ms + 10_000) await page.waitForTimeout(100);
+    },
+  };
+}
+
+/** Is this answer a firewall's bot check instead of the page? Such a page has no tags, which says nothing about the site. */
+export function isBotCheck(r: Response): boolean {
+  const h = r.headers();
+  return h['cf-mitigated'] === 'challenge' || /challenge|captcha/.test(h['x-amzn-waf-action'] ?? '');
+}
+/** Calls back with every answer to a navigation of the page itself, redirects left out: the last one is the page the visitor sees. */
+export function onDocument(page: Page, seen: (r: Response) => void): void {
+  page.on('response', (r) => {
+    if (!r.request().isNavigationRequest() || (r.status() >= 300 && r.status() < 400)) return;
+    try { if (r.frame() === page.mainFrame()) seen(r); } catch { /* a page that is already gone */ }
+  });
+}

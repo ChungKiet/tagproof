@@ -9,8 +9,9 @@
 
 {{define "public"}}{{template "pubtop" .}}
   <h1>Is your website's tracking right?</h1>
-  <p class="lede">Type your address. A real browser visits your site, uses the cookie banner and goes through the shop up to the checkout. You get a report in plain words: what is wrong, why it matters and how to fix it.</p>
+  <p class="lede">Type your address. A real browser visits your site, uses the cookie banner and then walks through your shop up to the checkout, or tries your phone number and contact form without sending anything. You get a report in plain words: what is proven wrong, what is worth a look, and how to fix it.</p>
   <form class="panel auditbox" method="post" action="/audit">
+    {{if .Fresh}}<input type="hidden" name="fresh" value="1">{{end}}
     <label class="ab-t" for="audit-url">Website address</label>
     <div class="ab-row">
       <input id="audit-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required autofocus value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="audit-err"{{end}}>
@@ -23,6 +24,7 @@
   <ul class="pub-q">
     <li><b>Cookie consent</b><span>Do Google, Meta, TikTok and other trackers wait until the visitor agrees?</span></li>
     <li><b>Shop events</b><span>Is every step from product to checkout measured, so ads can learn from it?</span></li>
+    <li><b>Leads</b><span>Are calls and WhatsApp clicks measured, and are leads counted that never happened?</span></li>
     <li><b>Data quality</b><span>Are prices and currencies right, and is each event counted once?</span></li>
     <li><b>Personal data</b><span>Do email addresses leak to analytics or advertising tools?</span></li>
   </ul>

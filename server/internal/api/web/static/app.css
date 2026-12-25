@@ -379,6 +379,7 @@ table.reg { width: 100%; border-collapse: collapse; }
 .fcard > summary::-webkit-details-marker { display: none; }
 .fcard > summary:hover { background: var(--sunken); }
 .fcard .eb { display: flex; justify-content: space-between; gap: 12px; font: 11px/16px var(--pixel); letter-spacing: .04em; text-transform: uppercase; color: var(--red); }
+.fcard.look .dot { background: var(--ink-3); }
 .fcard.warning .eb { color: var(--amber); }
 .fcard .eb .tog { color: var(--ink-3); white-space: nowrap; }
 .fcard[open] .eb .tog .more, .fcard:not([open]) .eb .tog .less { display: none; }
@@ -703,9 +704,9 @@ details.files > summary { cursor: pointer; font-size: 13px; font-weight: 500; te
 .ab-row .btn { height: 46px; padding: 0 20px; flex: none; }
 .meter { height: 10px; border: 1px solid var(--ink); margin: 16px 0 6px; }
 .meter i { display: block; height: 100%; background: var(--ink); transition: width .4s; }
-.areas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+.areas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); }
 .areas li { padding: 14px 16px 16px; display: grid; gap: 2px; align-content: start; }
-.areas li + li { border-left: 1px solid var(--line); }
+.areas li { border-left: 1px solid var(--line); border-top: 1px solid var(--line); margin: -1px 0 0 -1px; }
 .areas b { font-size: 13px; font-weight: 600; } .areas span { font-weight: 600; } .areas small { font-size: 12.5px; line-height: 17px; color: var(--ink-2); overflow-wrap: anywhere; }
 .areas .ok b { color: var(--green); } .areas .warn b { color: var(--amber); } .areas .bad b { color: var(--red); } .areas .none b { color: var(--ink-2); font-weight: 400; }
 .pbody.af > p { margin: 8px 0 0; line-height: 21px; max-width: 76ch; overflow-wrap: anywhere; }

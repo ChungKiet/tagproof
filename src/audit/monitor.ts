@@ -62,7 +62,7 @@ export function monitorFiles(input: MonitorInput): { journeys: string; plan: str
         name: `Visit on a ${v.label}`,
         devices: [v.device],
         steps: v.steps.flatMap((step, i) => {
-          if (!v.run.steps[i]?.ok) return [];
+          if (!v.run.steps[i]?.ok || ['chat', 'empty_form', 'test_lead', 'thanks'].includes(v.roles[i])) return [];
           // Expect each shop event at the step that triggers it, on every device: a gap on one device is a bug.
           const stage = STAGES.find((s) => s.stage !== 'page' && s.stage === v.roles[i]);
           const expect = stage ? [...seen].filter(([, e]) => e.stage === stage.stage && inStep(input.visits, e, i, v)).map(([id]) => ({ event: id, min: 1 })) : [];

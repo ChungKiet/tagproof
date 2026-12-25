@@ -20,6 +20,8 @@ export interface CrawlFinding {
   template?: string;
   /** Visited pages where it was seen. */
   pages: string[];
+  /** Something missing: false when the audit could not rule out that it was only late, or added another way. */
+  sure?: boolean;
   details?: Record<string, unknown>;
 }
 
@@ -110,9 +112,18 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
   const siteSendsPageView = tracked.some((p) => vendorHits(p).some((h) => h.destination === 'ga4' && h.event === 'page_view'));
 
   // Raw per-page problems, merged below by (rule, key, template).
-  interface Raw { rule: string; severity: Severity; key: string; page: PageVisit; text: (scope: string) => string; details?: Record<string, unknown>; perUrl?: boolean }
+  interface Raw { rule: string; severity: Severity; key: string; page: PageVisit; text: (scope: string) => string; details?: Record<string, unknown>; perUrl?: boolean; sure?: boolean }
   const raw: Raw[] = [];
   const add = (r: Raw) => raw.push(r);
+
+  // "Missing" is only proven on a page that was looked at twice, whose source does not mention the tag either, on a
+  // site that writes its tag into the page. Most pages lacking it says more about this visit than about the site.
+  const lacking = (id: string | null) => good.filter((p) => (id ? !containers(p).includes(id) : !p.loaders.length && !vendorHits(p).length));
+  const proven = (p: PageVisit, id: string | null) => {
+    const there = (x: PageVisit) => (id ? !!x.inSource?.includes(id) : !!x.inSource?.length);
+    const having = good.filter((x) => !lacking(id).includes(x));
+    return !!p.rechecked && !p.refusedScripts && !!p.inSource && !there(p) && lacking(id).length * 2 < good.length && having.filter(there).length * 2 > having.length;
+  };
 
   for (const p of visited) {
     if (p.error) {
@@ -128,12 +139,12 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
     const hasTracking = p.loaders.length > 0 || vendorHits(p).length > 0;
     if (!hasTracking) {
       if (tracked.length) {
-        add({ rule: 'no_tracking', severity: 'error', key: '', page: p,
+        add({ rule: 'no_tracking', severity: 'error', key: '', page: p, sure: proven(p, null),
           text: (scope) => `No tag library loads and no hit is sent ${scope}, while the rest of the site loads ${baseline.containers.length ? baseline.containers.join(', ') : baseline.gtag.length ? `gtag.js ${baseline.gtag.join(', ')}` : 'its tags'}. Visits, conversions and ad audiences from these pages are lost: the template is missing the tag snippet.` });
       }
     } else {
       for (const id of baseline.containers.filter((c) => !containers(p).includes(c))) {
-        add({ rule: 'container_missing', severity: 'error', key: id, page: p,
+        add({ rule: 'container_missing', severity: 'error', key: id, page: p, sure: proven(p, id),
           text: (scope) => `${id}, the container the rest of the site loads, is missing ${scope}. Every tag managed in it is silent there.` });
       }
       for (const id of containers(p).filter((c) => !baseline.containers.includes(c))) {
@@ -155,7 +166,7 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
 
     // The same library twice in one document. A copy in an iframe belongs to another page, and a reload loads everything anew.
     const loads = new Map<string, number>();
-    const perDoc = countBy(p.loaders.filter((l) => !l.frame), (l) => `${l.kind}|${l.id}\u0000${l.doc ?? 0}`);
+    const perDoc = countBy(p.loaders.filter((l) => !l.frame && !l.auto), (l) => `${l.kind}|${l.id}\u0000${l.doc ?? 0}`);
     for (const [k, n] of perDoc) { const id = k.split('\u0000')[0]; loads.set(id, Math.max(n, loads.get(id) ?? 0)); }
     for (const [k, n] of loads) {
       if (n < 2) continue;
@@ -177,7 +188,10 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
     // page view only once the visitor accepts.
     const pageViews = (d: Hit['destination'], name: string) => {
       const out = new Map<string, number>();
-      const n = countBy(vendorHits(p).filter((h) => h.destination === d && h.event.toLowerCase() === name.toLowerCase()), (h) => `${h.trackingId ?? ''}\u0000${h.stepIndex}|${h.doc ?? 0}`);
+      // Copies with the same event id are one event for Meta and TikTok.
+      const ids = new Set<string>();
+      const fresh = (h: Hit) => { if (d === 'ga4' || !h.eventId) return true; const k = `${h.trackingId}|${h.eventId}`; return ids.has(k) ? false : !!ids.add(k); };
+      const n = countBy(vendorHits(p).filter((h) => h.destination === d && h.event.toLowerCase() === name.toLowerCase() && fresh(h)), (h) => `${h.trackingId ?? ''}\u0000${h.stepIndex}|${h.doc ?? 0}`);
       for (const [k, c] of n) { const id = k.split('\u0000')[0]; out.set(id, Math.max(c, out.get(id) ?? 0)); }
       return out;
     };
@@ -269,7 +283,7 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
       findings.push({
         fingerprint: `crawl|${k}`, rule: r.rule, severity: r.severity,
         message: r.text(`on every page template (${ts.size} of ${trackedTemplates.size} templates, ${pages.length} pages visited)`),
-        pages, details: { ...r.details, templates: [...ts].sort(), siteWide: true },
+        pages, ...(r.sure === undefined ? {} : { sure: rs.every((x) => x.sure) }), details: { ...r.details, templates: [...ts].sort(), siteWide: true },
       });
       continue;
     }
@@ -281,7 +295,7 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
       : `on ${rs.length} of ${all.length} visited page(s) of template ${template}${skipped ? ` (${skipped} more not visited)` : ''}`;
     findings.push({
       fingerprint: `crawl|${k}`, rule: r.rule, severity: r.severity, message: r.text(scope),
-      template: r.perUrl ? undefined : template, pages: uniq(rs.map((x) => x.page.url)),
+      template: r.perUrl ? undefined : template, pages: uniq(rs.map((x) => x.page.url)), ...(r.sure === undefined ? {} : { sure: rs.every((x) => x.sure) }),
       details: { ...r.details, ...(r.perUrl ? {} : { visited: all.length, skipped }) },
     });
   }

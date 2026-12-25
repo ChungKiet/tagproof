@@ -22,25 +22,36 @@ const hostOf = (r: AuditReport) => new URL(r.url).hostname.replace(/^www\./, '')
 const toolName = (key: string) => (VENDOR_NAME as Record<string, string>)[key] ?? trackerName(key);
 
 export function verdict(r: AuditReport): { tone: 'bad' | 'warn' | 'good'; title: string; text: string } {
-  const { errors, warnings } = r.summary;
-  if (errors) return { tone: 'bad', title: `${plural(errors, 'problem')} to fix`, text: `${warnings ? `And ${plural(warnings, 'thing')} to improve. ` : ''}Start with number 1: the list is in order of importance.` };
-  if (warnings) return { tone: 'warn', title: 'No serious problem found', text: `${plural(warnings, 'thing')} could be better.` };
+  const { errors, checks } = r.summary;
+  const warnings = r.summary.warnings - checks;
+  const look = checks ? `${plural(checks, 'point')} ${checks > 1 ? 'need' : 'needs'} a look from you.` : '';
+  if (errors) return { tone: 'bad', title: `${plural(errors, 'problem')} to fix`, text: `${warnings ? `And ${plural(warnings, 'thing')} to improve. ` : ''}${look ? `${look} ` : ''}Start with number 1: the list is in order of importance.` };
+  if (warnings || checks) return { tone: 'warn', title: 'No proven problem to fix', text: [warnings ? `${plural(warnings, 'thing')} could be better.` : '', look].filter(Boolean).join(' ') };
   return { tone: 'good', title: 'No problem found', text: 'Everything that was checked works as it should.' };
 }
 
 const STATUS: Record<AreaResult['status'], [string, string]> = { pass: ['OK', 'good'], warning: ['Improve', 'warn'], fail: ['Fix', 'bad'], skipped: ['Not checked', 'none'] };
 
 function finding(f: AuditFinding, n: number): string {
-  return `<article class="finding ${f.severity}">
+  const check = f.certainty === 'check';
+  const [tone, word] = f.severity === 'error' ? ['bad', 'Fix'] : check ? ['none', 'Check'] : ['warn', 'Improve'];
+  return `<article class="finding ${check ? 'check' : f.severity}">
     <div class="n">${n}</div>
     <div>
-      <div class="kicker"><span class="tag ${f.severity === 'error' ? 'bad' : 'warn'}">${f.severity === 'error' ? 'Fix' : 'Improve'}</span> ${esc(AREAS[f.area].name)}</div>
+      <div class="kicker"><span class="tag ${tone}">${word}</span> ${esc(AREAS[f.area].name)}</div>
       <h3>${esc(f.title)}</h3>
       <p>${esc(f.what)}</p>
-      <dl><dt>Why it matters</dt><dd>${esc(f.impact)}</dd><dt>How to fix it</dt><dd>${esc(f.fix)}</dd></dl>
-      ${f.evidence.length ? `<details><summary>Evidence (${f.evidence.length})</summary><ul>${f.evidence.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></details>` : ''}
+      <dl><dt>Why it matters</dt><dd>${esc(f.impact)}</dd>${check ? `<dt>Check first</dt><dd><strong>${esc(f.verify)}</strong></dd><dt>If it is true</dt>` : '<dt>How to fix it</dt>'}<dd>${esc(f.fix)}</dd></dl>
+      ${f.evidence.length ? `<details><summary>Evidence (${f.evidence.length})${check ? '' : ' and how to see it yourself'}</summary><ul>${f.evidence.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>${check ? '' : `<p class="see">${esc(f.verify)}</p>`}</details>` : ''}
     </div>
   </article>`;
+}
+
+const RESULT = { measured: ['✓ measured', 'good'], not_measured: ['✗ not measured', 'bad'], not_tested: ['not tested', 'none'] } as const;
+function leads(r: AuditReport): string {
+  if (!r.leads.length) return '';
+  return `<section><h2>From visitor to enquiry</h2><p class="muted">The ways to get in touch that the audit found, and whether a tool learns when somebody uses them.</p>
+    <div class="scroll"><table><thead><tr><th>Way</th><th>Result</th><th>What happened</th></tr></thead><tbody>${r.leads.map((l) => `<tr><td><strong>${esc(l.name)}</strong></td><td class="${RESULT[l.result][1]}">${RESULT[l.result][0]}</td><td>${esc(l.note)}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
 
 function matrix(r: AuditReport): string {
@@ -73,6 +84,7 @@ function visits(r: AuditReport, shots?: Map<string, string>): string {
 
 export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   const v = verdict(r);
+  const proven = r.findings.filter((f) => f.certainty === 'confirmed'), open = r.findings.filter((f) => f.certainty === 'check');
   const date = new Date(r.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
@@ -87,11 +99,11 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   h2 { font-size:20px; letter-spacing:-.02em; margin:40px 0 12px; } h3 { font-size:17px; line-height:1.35; margin:4px 0 6px; overflow-wrap:anywhere; }
   .verdict { background:var(--card); border:1px solid var(--ink); border-left-width:8px; padding:20px 24px; } .verdict.bad { border-left-color:var(--bad); } .verdict.warn { border-left-color:var(--warn); } .verdict.good { border-left-color:var(--good); }
   .verdict strong { display:block; font-size:24px; letter-spacing:-.02em; }
-  .areas { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); margin-top:16px; }
+  .areas { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); margin-top:16px; }
   .areas > div { background:var(--card); padding:14px 16px; } .areas h3 { font-size:14px; margin:8px 0 2px; } .areas p { font-size:13px; line-height:1.4; }
   .tag { display:inline-block; font-size:12px; line-height:18px; font-weight:600; padding:1px 8px; } .tag.bad { background:var(--bad-bg); color:var(--bad); } .tag.warn { background:var(--warn-bg); color:var(--warn); } .tag.good { background:var(--good-bg); color:var(--good); } .tag.none { background:var(--bg); color:var(--muted); }
   .finding { display:grid; grid-template-columns:36px minmax(0,1fr); gap:12px; background:var(--card); border:1px solid var(--line); padding:20px 24px 20px 16px; margin-bottom:10px; break-inside:avoid; }
-  .finding .n { width:30px; height:30px; display:grid; place-items:center; font-weight:700; color:#fff; background:var(--bad); } .finding.warning .n { background:var(--warn); }
+  .finding .n { width:30px; height:30px; display:grid; place-items:center; font-weight:700; color:#fff; background:var(--bad); } .finding.warning .n { background:var(--warn); } .finding.check .n { background:var(--muted); } .finding .see { font-size:13px; margin-top:8px; }
   .kicker { font-size:13px; color:var(--muted); } dl { display:grid; grid-template-columns:120px minmax(0,1fr); gap:6px 16px; margin:12px 0 10px; } dt { font-weight:600; font-size:13px; padding-top:1px; }
   details summary { cursor:pointer; font-size:13px; font-weight:600; } .finding ul { padding-left:18px; margin-top:6px; font:12px/1.6 "JetBrains Mono",ui-monospace,Consolas,monospace; color:var(--muted); overflow-wrap:anywhere; }
   .scroll { overflow-x:auto; margin-top:12px; } table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); font-size:14px; } th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; } th { font-size:13px; } th.sub { font-weight:400; color:var(--muted); } td.good { color:var(--good); } td.bad { color:var(--bad); font-weight:600; background:var(--bad-bg); } td.none { color:var(--muted); font-size:13px; }
@@ -112,13 +124,14 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
 </header>
 <div class="verdict ${v.tone}"><strong>${esc(v.title)}</strong>${esc(v.text)}</div>
 <div class="areas">${r.areas.map((a) => `<div><span class="tag ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span><h3>${esc(AREAS[a.area].name)}</h3><p class="muted">${esc(a.note)}</p></div>`).join('')}</div>
-${r.findings.length ? `<section><h2>What to do, in order</h2>${r.findings.map((f, i) => finding(f, i + 1)).join('')}</section>` : ''}
-${matrix(r)}
+${proven.length ? `<section><h2>What to do, in order</h2><p class="muted" style="margin-bottom:12px">Proven: the audit recorded each of these.</p>${proven.map((f, i) => finding(f, i + 1)).join('')}</section>` : ''}
+${open.length ? `<section><h2>Worth a look</h2><p class="muted" style="margin-bottom:12px">Signs, not proof: something the audit cannot see from a browser could explain them. Each says how to find out.</p>${open.map((f, i) => finding(f, proven.length + i + 1)).join('')}</section>` : ''}
+${matrix(r)}${leads(r)}
 <section><h2>Tools on this site</h2>${r.tools.length ? `<div class="scroll"><table><thead><tr><th>Tool</th><th>Account</th></tr></thead><tbody>${r.tools.map((t) => `<tr><td>${esc(t.name)}</td><td class="mono">${t.ids.length ? esc(t.ids.join(', ')) : '<span class="muted">not shown in its requests</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No analytics or advertising tool was seen.</p>'}
 <p class="muted" style="margin-top:10px">${r.banner.found ? `Cookie banner: ${esc(r.banner.cmp ?? 'found, tool not recognised')}${r.banner.reject ? '' : ', without a reject button'}.` : 'Cookie banner: none seen.'}</p></section>
 <section><h2>What was not checked</h2><ul class="limits">${r.limits.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>
 ${visits(r, b.screenshots)}
-<footer>The audit only reads: requests to the tracking tools it knows were recorded and not delivered, so they leave nothing in your reports. No form was sent and no order placed. It is a technical check, not legal advice.${b.name ? '' : ` Made with <a href="https://github.com/ChungKiet/tagproof">TagProof</a> ${esc(r.tool.version)}.`}</footer>
+<footer>The audit only reads: requests to the tracking tools it knows were recorded and not delivered, so they leave nothing in your reports. ${r.visits.some((x) => x.steps.some((s) => s.role === 'test_lead')) ? 'One test enquiry was sent, as asked, and no order was placed.' : 'No form was sent and no order placed.'} It is a technical check, not legal advice.${b.name ? '' : ` Made with <a href="https://github.com/ChungKiet/tagproof">TagProof</a> ${esc(r.tool.version)}.`}</footer>
 </main></body></html>`;
 }
 
@@ -128,7 +141,7 @@ export function renderAuditMarkdown(r: AuditReport): string {
   const v = verdict(r);
   const out = [`# Tracking audit of ${hostOf(r)}`, '', `**${v.title}.** ${v.text}`, '', '| Area | Result | |', '|---|---|---|',
     ...r.areas.map((a) => `| ${AREAS[a.area].name} | ${STATUS[a.status][0]} | ${md(a.note)} |`), ''];
-  r.findings.forEach((f, i) => out.push(`## ${i + 1}. ${md(f.title)}`, '', `*${f.severity === 'error' ? 'Fix' : 'Improve'} · ${AREAS[f.area].name}*`, '', md(f.what), '', `**Why it matters:** ${md(f.impact)}`, '', `**How to fix it:** ${md(f.fix)}`, '', ...f.evidence.map((e) => `- ${md(e)}`), ''));
+  r.findings.forEach((f, i) => out.push(`## ${i + 1}. ${md(f.title)}`, '', `*${f.severity === 'error' ? 'Fix' : f.certainty === 'check' ? 'Check' : 'Improve'} · ${AREAS[f.area].name}*`, '', md(f.what), '', `**Why it matters:** ${md(f.impact)}`, '', ...(f.certainty === 'check' ? [`**Check first:** ${md(f.verify)}`, ''] : []), `**${f.certainty === 'check' ? 'If it is true' : 'How to fix it'}:** ${md(f.fix)}`, '', ...f.evidence.map((e) => `- ${md(e)}`), ''));
   out.push('## What was not checked', '', ...r.limits.map((l) => `- ${md(l)}`), '');
   return out.join('\n');
 }

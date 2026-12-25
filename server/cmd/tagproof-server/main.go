@@ -128,7 +128,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	srv := &http.Server{
 		Addr: addr,
 		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
-			PublicAudit: ao.public, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy}).Handler(),
+			PublicAudit: ao.public, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute, // order exports can be large
 		IdleTimeout:       2 * time.Minute,

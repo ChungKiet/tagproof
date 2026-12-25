@@ -31,8 +31,9 @@ import (
 
 const (
 	auditDaily       = "0 6 * * *"
-	publicPerHour    = 5  // audits per visitor and hour
-	publicMaxWaiting = 20 // public audits in the queue
+	publicPerHour    = 5                // audits per visitor and hour
+	publicMaxWaiting = 20               // public audits in the queue
+	publicReuse      = 30 * time.Minute // the same site asked for again gets the report that is there
 	maxLogo          = 1 << 20
 	auditReportCSP   = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
@@ -100,6 +101,7 @@ type auditView struct {
 	Platform  string                 `json:"platform,omitempty"`
 	Findings  []scanner.AuditFinding `json:"findings,omitempty"`
 	Limits    []string               `json:"limits,omitempty"`
+	Leads     []scanner.AuditLead    `json:"leads,omitempty"`
 	report    *scanner.AuditReport
 	CanFollow bool `json:"can_monitor"`
 }
@@ -120,7 +122,7 @@ func (s *Server) auditView(a *store.Audit) auditView {
 		return v
 	}
 	if rep, err := scanner.LoadAudit(filepath.Join(a.ReportDir, "audit.json")); err == nil {
-		v.report, v.Findings, v.Limits = rep, rep.Findings, rep.Limits
+		v.report, v.Findings, v.Limits, v.Leads = rep, rep.Findings, rep.Limits, rep.Leads
 		if rep.Platform != nil {
 			v.Platform = *rep.Platform
 		}
@@ -247,7 +249,8 @@ func (s *Server) apiListAudits(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiStartAudit(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		URL string `json:"url"`
+		URL      string `json:"url"`
+		TestLead bool   `json:"test_lead"`
 	}
 	if err := decode(r, &in); err != nil {
 		writeErr(w, 400, err.Error())
@@ -258,7 +261,7 @@ func (s *Server) apiStartAudit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	a, created, err := s.Store.EnqueueAudit(r.Context(), u)
+	a, created, err := s.Store.EnqueueOwnAudit(r.Context(), u, in.TestLead)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -339,7 +342,7 @@ func (s *Server) apiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 
 // ---------- UI ----------
 
-var auditAreas = map[string]string{"consent": "Cookie consent", "shop": "Shop events", "pages": "Every page", "quality": "Data quality", "privacy": "Personal data"}
+var auditAreas = map[string]string{"consent": "Cookie consent", "shop": "Shop events", "leads": "Leads", "pages": "Every page", "quality": "Data quality", "privacy": "Personal data"}
 
 type auditGate struct{ Class, Label string }
 
@@ -420,7 +423,7 @@ func (s *Server) uiStartAudit(w http.ResponseWriter, r *http.Request) {
 		s.auditsPage(w, r, 400, raw, err)
 		return
 	}
-	a, _, err := s.Store.EnqueueAudit(r.Context(), u)
+	a, _, err := s.Store.EnqueueOwnAudit(r.Context(), u, r.PostFormValue("test_lead") == "1")
 	if err != nil {
 		http.Error(w, "internal error", 500)
 		return
@@ -447,10 +450,13 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
 	d["HasLog"] = slices.Contains(v.Files, "audit.log")
 	d["Report"] = v.report
+	if v.report != nil {
+		d["Look"], d["Improve"] = v.report.Summary.Checks, a.Warnings-v.report.Summary.Checks
+	}
 	if a.Active() {
 		d["Refresh"] = 3
 		if a.Status == store.AuditQueued {
-			d["Ahead"], _ = s.Store.AuditsAhead(r.Context(), a)
+			d["Ahead"], d["WaitMinutes"] = s.queueTime(r.Context(), a)
 		}
 	}
 	if a.ProjectID != 0 {
@@ -459,6 +465,18 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 		}
 	}
 	s.renderCode(w, code, "audit", d)
+}
+
+// queueTime says how many audits come first and in about how many minutes the result will be there.
+func (s *Server) queueTime(ctx context.Context, a *store.Audit) (ahead, minutes int) {
+	ahead, err1 := s.Store.AuditsAhead(ctx, a)
+	each, err2 := s.Store.AuditDuration(ctx)
+	if err := errors.Join(err1, err2); err != nil {
+		s.Log.Warn("waiting time", "err", err)
+		return ahead, 0
+	}
+	rounds := ahead/max(s.AuditWorkers, 1) + 1
+	return ahead, int((time.Duration(rounds)*each + time.Minute - 1) / time.Minute)
 }
 
 // auditPost checks a form post about one audit.
@@ -662,7 +680,7 @@ func (s *Server) visitor(r *http.Request) string {
 
 func (s *Server) renderPublicAudit(w http.ResponseWriter, r *http.Request, code int, typed string, err error) {
 	d := s.page(r, "Free tracking and cookie consent audit", "")
-	d["URL"], d["Error"] = typed, err
+	d["URL"], d["Error"], d["Fresh"] = typed, err, r.FormValue("fresh") == "1"
 	s.renderCode(w, code, "public", d)
 }
 
@@ -694,6 +712,12 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 		s.renderPublicAudit(w, r, 429, raw, fmt.Errorf("You have started %d audits in the last hour. Please try again later.", publicPerHour))
 		return
 	}
+	if r.PostFormValue("fresh") != "1" {
+		if a := s.reusePublicAudit(r.Context(), u); a != nil {
+			http.Redirect(w, r, "/r/"+a.ShareToken+"/", http.StatusSeeOther)
+			return
+		}
+	}
 	a, err := s.Store.EnqueuePublicAudit(r.Context(), u, publicMaxWaiting)
 	if errors.Is(err, store.ErrQueueFull) {
 		s.renderPublicAudit(w, r, 503, raw, errors.New("Many audits are waiting right now. Please try again in a few minutes."))
@@ -705,6 +729,31 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/r/"+a.ShareToken+"/", http.StatusSeeOther)
+}
+
+// reusePublicAudit answers with a copy of a report made a moment ago, so that a link shared with many people does not
+// open the same shop again and again. Every visitor still gets a private link. nil: a new audit is needed.
+func (s *Server) reusePublicAudit(ctx context.Context, u string) *store.Audit {
+	from, err := s.Store.RecentPublicAudit(ctx, u, time.Now().Add(-publicReuse))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err == nil {
+		var a *store.Audit
+		a, err = s.Store.AddPublicCopy(ctx, from, func(id int64) (string, error) {
+			dir := auditsvc.Dir(s.DataDir, id)
+			if err := os.CopyFS(dir, os.DirFS(from.ReportDir)); err != nil {
+				os.RemoveAll(dir)
+				return "", err
+			}
+			return dir, nil
+		})
+		if err == nil {
+			return a
+		}
+	}
+	s.Log.Warn("recent audit not reused", "err", err)
+	return nil
 }
 
 func (s *Server) sharedFor(w http.ResponseWriter, r *http.Request) *store.Audit {
@@ -736,7 +785,7 @@ func (s *Server) sharedAudit(w http.ResponseWriter, r *http.Request) {
 	if a.Active() {
 		d["Refresh"] = 3
 		if a.Status == store.AuditQueued {
-			d["Ahead"], _ = s.Store.AuditsAhead(r.Context(), a)
+			d["Ahead"], d["WaitMinutes"] = s.queueTime(r.Context(), a)
 		}
 	}
 	s.render(w, "sharedwait", d)
@@ -749,8 +798,13 @@ func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.A
 		http.NotFound(w, r)
 		return
 	}
+	again := "/audit?fresh=1&amp;url=" + url.QueryEscape(a.URL)
+	if a.FinishedAt != nil && a.QueuedAt.After(*a.FinishedAt) {
+		page = bytes.Replace(page, []byte("</header>"), fmt.Appendf(nil, `</header><p style="margin:-12px 0 20px">This site was checked %d minutes ago; this is that report. Changed something since? <a href="%s">Check it again now</a>.</p>`,
+			max(1, int(time.Since(*a.FinishedAt).Minutes())), again), 1)
+	}
 	// Everything from the audited site is escaped in the report, so the first "<footer>" is its own.
-	page = bytes.Replace(page, []byte("<footer>"), []byte(`<p style="margin-top:40px">Fixed something? <a href="/audit?url=`+url.QueryEscape(a.URL)+`">Check this site again</a>, or <a href="/audit">check another site</a>. This page is kept for 30 days.</p><footer>`), 1)
+	page = bytes.Replace(page, []byte("<footer>"), []byte(`<p style="margin-top:40px">Fixed something? <a href="`+again+`">Check this site again</a>, or <a href="/audit">check another site</a>. This page is kept for 30 days.</p><footer>`), 1)
 	writeReport(w, page)
 }
 

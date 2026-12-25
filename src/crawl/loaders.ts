@@ -14,6 +14,8 @@ export interface Loader {
   firstParty: boolean;
   /** Loaded inside an iframe: another page's tag, not a second copy in this one. */
   frame?: boolean;
+  /** Fetched by Google's own tag for an account it is connected to, not installed on the page. */
+  auto?: boolean;
   /** Which document of the visit loaded it (a page may reload or redirect itself). */
   doc?: number;
 }
@@ -36,7 +38,7 @@ export function loaderOf(raw: string): Loader | null {
     return { kind: 'gtm', id: id.toUpperCase(), url: raw, firstParty: !/(^|\.)googletagmanager\.com$/.test(host) };
   }
   if (/\/gtag\/js$/.test(u.pathname) && /^(G|AW|GT|DC)-[A-Z0-9]+$/i.test(id)) {
-    return { kind: 'gtag', id: id.toUpperCase(), url: raw, firstParty: !/(^|\.)googletagmanager\.com$/.test(host) };
+    return { kind: 'gtag', id: id.toUpperCase(), url: raw, firstParty: !/(^|\.)googletagmanager\.com$/.test(host), ...(u.searchParams.get('cx') === 'c' ? { auto: true } : {}) };
   }
   if (/(^|\.)facebook\.net$/.test(host)) {
     const cfg = /\/signals\/config\/(\d+)/.exec(u.pathname);

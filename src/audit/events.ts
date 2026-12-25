@@ -7,7 +7,7 @@ export type FunnelStage = 'page' | 'product' | 'add_to_cart' | 'checkout';
 export interface StageEvent { event: string; stage: FunnelStage }
 
 export const STAGES: { stage: FunnelStage; label: string; action: string; roles: Role[] }[] = [
-  { stage: 'page', label: 'Page view', action: 'opens a page', roles: ['home', 'accept', 'product', 'option', 'cart', 'browse'] },
+  { stage: 'page', label: 'Page view', action: 'opens a page', roles: ['home', 'accept', 'product', 'option', 'cart', 'browse', 'contact'] },
   { stage: 'product', label: 'Product view', action: 'opens a product', roles: ['product', 'option'] },
   // Some shops send the event from the page the button leads to.
   { stage: 'add_to_cart', label: 'Add to cart', action: 'adds a product to the cart', roles: ['add_to_cart', 'cart'] },
