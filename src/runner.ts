@@ -6,6 +6,7 @@ import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
 import type { JourneyDef, JourneyFile, Plan, PlanEventDef, StepDef } from './config.js';
 import { stepLabel, valueChecks } from './config.js';
 import { isVendorScript, loaderOf } from './crawl/loaders.js';
+import { dropWhenClosing, holdNextPage, type Leaving } from './leaving.js';
 import { isTrackingUrl, parseRequest } from './parsers/index.js';
 import type { ConsentState, Destination, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
 import { parseMoney } from './util.js';
@@ -204,6 +205,11 @@ export class Session {
   private watching?: Watch;
   private context!: BrowserContext;
   private clock!: ReturnType<typeof tagClock>;
+  private leaving!: Leaving;
+  /** Step whose events are still in the queue while the page that a later step opened is held back. */
+  private queuedFrom?: number;
+  /** The running step opens a page itself (goto, reload) instead of clicking something on the open one. */
+  private opening = false;
   private browserName: BrowserName = 'chromium';
 
   private constructor(readonly device: string, private o: SessionOptions) {}
@@ -220,7 +226,7 @@ export class Session {
   }
 
   private push(partial: Omit<Hit, 'id' | 'stepIndex' | 'userConsent' | 'timestamp'>): Hit {
-    const hit: Hit = { ...partial, id: `h${++this.counter}`, stepIndex: this.stepIndex, userConsent: this.consent, timestamp: Date.now(), doc: this.doc };
+    const hit: Hit = { ...partial, id: `h${++this.counter}`, stepIndex: this.queuedFrom ?? this.stepIndex, userConsent: this.consent, timestamp: Date.now(), doc: this.doc };
     this.hits.push(hit);
     return hit;
   }
@@ -273,6 +279,7 @@ export class Session {
       }
       const parsed = dataLayerToHit(entry);
       if (!parsed) return;
+      this.leaving.active();
       const hit = this.push({
         destination: 'datalayer',
         ...parsed,
@@ -281,6 +288,9 @@ export class Session {
       });
       if (source.frame === source.page?.mainFrame()) this.timeline.push({ kind: 'push', hitId: hit.id, stepIndex, consent });
     });
+    // Registered last, so it sees a page change first.
+    this.leaving = await holdNextPage(context, () => this.page, (holding) => { this.queuedFrom = holding && this.opening ? Math.max(0, this.stepIndex - 1) : undefined; });
+    if (o.blockHits) await context.addInitScript(dropWhenClosing(!!o.recordTrackers));
     await context.addInitScript(DATALAYER_HOOK);
     this.clock = tagClock(context);
     this.page = await context.newPage();
@@ -333,13 +343,16 @@ export class Session {
 
   private async click(selector: string): Promise<void> {
     const target = this.page.locator(selector).first();
+    this.leaving.active();
     try {
-      await target.click({ timeout: this.o.clickThroughOverlays ? 5_000 : 10_000 });
+      // Without waiting for a page it opens: that one may be held back longer than a click may take.
+      await target.click({ timeout: this.o.clickThroughOverlays ? 5_000 : 10_000, noWaitAfter: true });
     } catch (err) {
       // Something (a newsletter popup, a chat bubble) covers the element: the page still handles a DOM click.
       if (!this.o.clickThroughOverlays || !(await target.isVisible().catch(() => false))) throw err;
       await target.evaluate((el) => (el as HTMLElement).click());
     }
+    this.leaving.active();
   }
 
   /** Perform one journey step and record its outcome. */
@@ -347,6 +360,7 @@ export class Session {
     const { page, o } = this;
     const i = this.steps.length;
     this.stepIndex = i;
+    this.opening = step.goto !== undefined || !!step.reload;
     const t0 = Date.now();
     const result: StepResult = { index: i, label: stepLabel(step, i), ok: true, url: '', durationMs: 0, at: t0 };
     const base = o.baseUrl.endsWith('/') ? o.baseUrl : `${o.baseUrl}/`;
@@ -370,8 +384,14 @@ export class Session {
       } else if (step.wait !== undefined) {
         await page.waitForTimeout(step.wait);
       }
-      await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
-      await this.clock.settle(page, o.settleMs);
+      this.opening = false;
+      // A page change can begin a moment after the action, and one page can lead straight to the next.
+      for (let seen = -1, n = 0; seen !== this.leaving.count && n < 5; n++) {
+        seen = this.leaving.count;
+        await this.leaving.done();
+        await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
+        await this.clock.settle(page, o.settleMs);
+      }
       if (this.turnedAway) throw new Error(`BOTCHECK ${this.turnedAway}`);
       if (awaited) await this.awaitEvents(i, awaited);
       for (const { selector } of valueChecks(step)) {

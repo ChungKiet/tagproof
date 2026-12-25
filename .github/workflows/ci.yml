@@ -65,7 +65,7 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium webkit
           npm run build
-          cd server && TAGPROOF_E2E=1 go test ./internal/e2e/ -v -count=1
+          cd server && TAGPROOF_E2E=1 go test ./internal/e2e/ -v -count=1 -timeout 25m
 
   wordpress:
     name: WordPress plugin (PHP ${{ matrix.php }}, WordPress ${{ matrix.wp }})

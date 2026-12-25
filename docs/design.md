@@ -26,6 +26,8 @@ plan.yaml ─────┘     │  route(): GA4 /g/collect, facebook.com/tr
 
 **Attribution.** One context per journey × device. Hits are tagged with the step that is running. After each action the runner waits for `load` plus `settle_ms`, so late beacons land on the step that caused them. If an event the step expects is still absent, the runner waits up to `late_events_ms` (5 s) more before it is called missing; an unexpected event that comes that late can still be seen in the next step, or not at all after the last one. A step that names an order event always stays the full time, because the second copy of an order often comes late. A step marked `consent:` updates the user's choice *before* its action, because the click on the banner is the choice.
 
+**Leaving a page.** GA4 queues events for up to five seconds and sends the rest while the page closes, where Playwright can neither see nor stop a request. `src/leaving.ts` therefore holds the next document back until five seconds after the last click or push, on pages that load Google's tag; the queue then goes out by itself. Events that were still waiting when a `goto` or `reload` starts belong to the step before. What a page sends to a tracking tool from `pagehide` on is dropped inside the page.
+
 **Vendor isolation.** Tracking requests are answered locally (204) by default, so test runs never pollute production analytics. `--passthrough` disables this. The vendors' libraries themselves do load: without gtm.js no tag managed in GTM would ever fire. `vendor_scripts: stub` (or `--stub-libraries`) answers them with an empty file, for sites that send hits without them.
 
 **Rules.**

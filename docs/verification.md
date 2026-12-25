@@ -75,6 +75,7 @@ applied right, not that every real shop is read right.
 |---|---|---|
 | Finds the twelve planted mistakes of the demo shop, and reports nothing on the repaired one | `test/integration/demo-shop.test.ts` | our own shop |
 | Purchase sent twice, or again on reload | control set *Repeated orders* and *Missing or late*; `rules.test.ts` | a repeat more than five seconds later is not seen. It reports what was **sent**. What GA4, Meta or Google Ads counted is not visible in a browser |
+| An event of a click that opens the next page is seen, counts for the right step and does not reach the vendor | `test/integration/leaving.test.ts` (a tag that queues like GA4, Chromium and WebKit) | what a tool sends in the very moment a page closes is dropped and not reported, for example GA4's own `user_engagement` |
 | Purchase value differs from the page or includes shipping | control set *Order value*; `rules.test.ts` | the page comparison needs a selector in the journey |
 | Works on desktop and on phone | `demo-shop.test.ts` (Chromium and WebKit) | emulated phones |
 | Ignored cookie choice | control set *Cookie choice*; `audit.test.ts` | technical check, not legal advice. How the banner behaves in other countries is not seen |
@@ -92,6 +93,11 @@ applied right, not that every real shop is read right.
 | Orders against exports, segments, unusual days | ten orders by hand; `TestReconcileFindsPlantedProblems`; `TestCalibrationAcrossSeeds` (40 generated shops) | generated data; no real shop has been compared yet |
 | Slow, broken and hostile sites are survived | `test/integration/hostile.test.ts`; `TestHangingAuditIsStopped` | |
 | Chrome extension, WordPress plugin, GitHub Action, Docker image, n8n workflows | `extension.test.ts`; CI jobs `wordpress`, `action`, `docker`; `scripts/test-n8n.mjs` (outside services simulated; run by hand, not in CI) | not published in a store yet |
+
+Found with the first test order on our own Shopify store, 25 December 2026: GA4 holds events for up to five seconds and
+sends the rest while the page closes. Until then TagProof did not see those: a button that sent `add_to_cart` and opened
+the next page at once could be reported as *not sent*, and that request reached Google although hits are answered
+locally. Results of earlier versions about such buttons and forms are worth running again.
 
 Taken back while this table was written: that a repeated purchase multiplies revenue, that a purchase sent by gtag and by
 the Measurement Protocol always counts as two, and that a shop of 50,000 pages is audited in minutes (never measured).
