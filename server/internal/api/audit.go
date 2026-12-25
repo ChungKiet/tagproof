@@ -389,6 +389,11 @@ func gateOfAudit(a store.Audit) auditGate {
 	case a.Warnings > 0:
 		return auditGate{"error", fmt.Sprintf("%d to improve", a.Warnings)}
 	}
+	for _, x := range a.Areas {
+		if x.Status == "partial" {
+			return auditGate{"error", "Not fully checked"}
+		}
+	}
 	return auditGate{"passing", "No problem found"}
 }
 
@@ -405,6 +410,8 @@ func auditAreaRows(as []store.AuditArea) []auditAreaRow {
 			row.Class, row.Label = "warn", "Improve"
 		case "fail":
 			row.Class, row.Label = "bad", "Fix"
+		case "partial":
+			row.Class, row.Label = "warn", "Not fully checked"
 		default:
 			row.Class, row.Label = "none", "Not checked"
 		}

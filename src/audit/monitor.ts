@@ -63,9 +63,7 @@ export function monitorFiles(input: MonitorInput): { journeys: string; plan: str
         devices: [v.device],
         steps: v.steps.flatMap((step, i) => {
           if (!v.run.steps[i]?.ok || ['chat', 'empty_form', 'test_lead', 'thanks'].includes(v.roles[i])) return [];
-          // Expect each shop event at the step that triggers it, on every device: a gap on one device is a bug.
-          const stage = STAGES.find((s) => s.stage !== 'page' && s.stage === v.roles[i]);
-          const expect = stage ? [...seen].filter(([, e]) => e.stage === stage.stage && inStep(input.visits, e, i, v)).map(([id]) => ({ event: id, min: 1 })) : [];
+          const expect = [...seen].filter(([, e]) => expectedSteps(input.visits, e, v).has(i)).map(([id]) => ({ event: id, min: 1 }));
           return [clean(step, expect)];
         }),
       })),
@@ -80,9 +78,21 @@ export function monitorFiles(input: MonitorInput): { journeys: string; plan: str
   return { journeys: stringify(journeys, { lineWidth: 0 }), plan: stringify(plan, { lineWidth: 0 }) };
 }
 
-/** Does this event come with the step itself (not one step later, from the cart page)? */
-function inStep(visits: MonitorInput['visits'], e: { vendor: ShopVendor; stage: FunnelStage }, _i: number, _v: VisitData): boolean {
-  return visits.some((v) => v.run.hits.some((h) => isEvent(h, e.vendor, e.stage) && v.roles[h.stepIndex] === e.stage));
+/**
+ * The steps of a visit that must send this event again. Page views: every step that sent one, so a tag that waits for
+ * consent is expected after the choice and not before. Shop events: the first step that sent it, which may be the cart
+ * page instead of the button. A device that never sent it is held to the steps of the others: a gap there is a bug.
+ */
+function expectedSteps(visits: MonitorInput['visits'], e: { vendor: ShopVendor; stage: FunnelStage }, v: VisitData): Set<number> {
+  const { roles } = STAGES.find((s) => s.stage === e.stage)!;
+  const sentAt = (x: VisitData) => {
+    const at = [...new Set(x.run.hits.filter((h) => isEvent(h, e.vendor, e.stage) && roles.includes(x.roles[h.stepIndex])).map((h) => h.stepIndex))].sort((a, b) => a - b);
+    return e.stage === 'page' ? at : at.slice(0, 1);
+  };
+  const own = sentAt(v);
+  if (own.length) return new Set(own);
+  const elsewhere = new Set(visits.flatMap((x) => sentAt(x).map((i) => x.roles[i])));
+  return new Set(v.roles.flatMap((role, i) => (elsewhere.has(role) ? [i] : [])));
 }
 
 function clean(step: StepDef, expect: { event: string; min: number }[]): Record<string, unknown> {

@@ -34,11 +34,12 @@
     <section class="panel verdict-card">
       <div class="panel-b">
         {{template "gatepill" .Gate}}
-        <p class="vc-say">{{if $s.Errors}}{{$s.Errors}} {{plural $s.Errors "problem" "problems"}} block this release{{with .Kinds}}, of {{.}} {{plural . "kind" "kinds"}}{{end}}.{{else if $s.Warnings}}No blocking problem. {{$s.Warnings}} {{plural $s.Warnings "warning" "warnings"}} to review.{{else}}Every journey sent what the tracking plan expects.{{end}}</p>
+        <p class="vc-say">{{if eq $s.Status "incomplete"}}{{$s.Errors}} {{plural $s.Errors "step" "steps"}} could not run, so the steps after {{plural $s.Errors "it" "them"}} were not checked. No tracking error in the part that ran. See if the shop changed or kept the scan out, then run it again.{{else if $s.Errors}}{{$s.Errors}} {{plural $s.Errors "problem" "problems"}} block this release{{with .Kinds}}, of {{.}} {{plural . "kind" "kinds"}}{{end}}.{{else if $s.Warnings}}No blocking problem. {{$s.Warnings}} {{plural $s.Warnings "warning" "warnings"}} to review.{{else}}Every journey sent what the tracking plan expects.{{end}}</p>
         {{with .Diff}}<p class="vc-diff">
           <a href="?tab=new#problems" class="{{if .New}}bad{{end}}"><b>{{len .New}}</b> new</a>
           <a href="?tab=open#problems"><b>{{len .Persisting}}</b> still open</a>
           <a href="?tab=fixed#problems" class="{{if .Resolved}}ok{{end}}"><b>{{len .Resolved}}</b> fixed</a>
+          {{with .Unverified}}<span title="The journey stopped before the step where they were found"><b>{{len .}}</b> not checked again</span>{{end}}
           <span class="muted">since scan <a href="/scans/{{$.ComparedTo}}">#{{$.ComparedTo}}</a></span>
         </p>{{end}}
         {{with .FixFirst}}

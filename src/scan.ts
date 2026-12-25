@@ -39,15 +39,17 @@ export function attachServerHits(run: RunResult, received: ReceivedEvent[], cons
 }
 
 export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions = {}): Promise<ScanReport> {
+  // A filter that matches nothing must not look like a scan that found nothing.
+  const wanted = journeys.journeys.filter((j) => !opts.only || j.name.toLowerCase().includes(opts.only.toLowerCase()));
+  if (!wanted.length) throw new Error(`No journey has "${opts.only}" in its name, so there is nothing to check. Journeys: ${journeys.journeys.map((j) => j.name).join(', ')}`);
   const started = Date.now();
   const pool = new BrowserPool(opts.headed);
   const runs: RunResult[] = [];
   try {
-    for (const journey of journeys.journeys) {
-      if (opts.only && !journey.name.toLowerCase().includes(opts.only.toLowerCase())) continue;
+    for (const journey of wanted) {
       for (const device of opts.devices ?? journey.devices ?? journeys.devices) {
         await opts.server?.sink.drain(); // late events of an earlier run or of no run at all
-        const run = await runJourney(journeys, journey, device, pool, opts);
+        const run = await runJourney(journeys, journey, device, pool, { ...opts, plan });
         if (opts.server) {
           if (opts.server.waitMs) await new Promise((r) => setTimeout(r, opts.server!.waitMs));
           run.serverHits = attachServerHits(run, await opts.server.sink.drain(), journey.steps.map((s) => s.consent));
@@ -66,6 +68,9 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
     gtm = { container: opts.gtm.publicId, version: opts.gtm.versionId, simulatedRuns: simulated };
   }
   const errors = issues.filter((i) => i.severity === 'error').length;
+  const stepsNotRun = runs.reduce((n, r) => n + wanted.find((j) => j.name === r.journey)!.steps.length - r.steps.filter((s) => s.ok).length, 0);
+  const trackingErrors = issues.some((i) => i.severity === 'error' && i.rule !== 'step_failed');
+  const status = trackingErrors ? 'failed' : stepsNotRun || !runs.length ? 'incomplete' : 'passed';
   return {
     tool: { name: 'tagproof', version: VERSION },
     plan: plan.name,
@@ -88,7 +93,9 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
       hits: runs.reduce((n, r) => n + r.hits.length, 0),
       errors,
       warnings: issues.length - errors,
-      passed: errors === 0,
+      passed: status === 'passed',
+      status,
+      stepsNotRun,
     },
   };
 }

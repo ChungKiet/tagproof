@@ -13,11 +13,17 @@ type Finding struct {
 	Device      string `json:"device"`
 }
 
+// StepFailed is the rule of a journey step that could not run; the steps after it are not checked.
+const StepFailed = "step_failed"
+
 type Result struct {
 	// New: found now, not in the previous scan (or there it was only a warning and is now an error).
 	New []Finding `json:"new"`
 	// Resolved: in the previous scan, gone now.
 	Resolved []Finding `json:"resolved"`
+	// Unverified: in the previous scan and not seen now, but the journey stopped early on that device,
+	// so it may well still be there.
+	Unverified []Finding `json:"unverified,omitempty"`
 	// Persisting: in both scans.
 	Persisting []Finding `json:"persisting"`
 }
@@ -42,9 +48,13 @@ func Compare(prev, cur []Finding) Result {
 		before[f.Fingerprint] = f
 	}
 	now := make(map[string]bool, len(cur))
+	stopped := map[[2]string]bool{} // journey, device
 	var r Result
 	for _, f := range cur {
 		now[f.Fingerprint] = true
+		if f.Rule == StepFailed {
+			stopped[[2]string{f.Journey, f.Device}] = true
+		}
 		old, seen := before[f.Fingerprint]
 		switch {
 		case !seen:
@@ -56,11 +66,15 @@ func Compare(prev, cur []Finding) Result {
 		}
 	}
 	for _, f := range prev {
-		if !now[f.Fingerprint] {
+		switch {
+		case now[f.Fingerprint]:
+		case f.Rule != StepFailed && (stopped[[2]string{f.Journey, f.Device}] || f.Journey == "(all)" && len(stopped) > 0):
+			r.Unverified = append(r.Unverified, f)
+		default:
 			r.Resolved = append(r.Resolved, f)
 		}
 	}
-	for _, s := range [][]Finding{r.New, r.Resolved, r.Persisting} {
+	for _, s := range [][]Finding{r.New, r.Resolved, r.Unverified, r.Persisting} {
 		sort.SliceStable(s, func(i, j int) bool { return s[i].Severity == "error" && s[j].Severity != "error" })
 	}
 	return r

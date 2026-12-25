@@ -80,7 +80,7 @@ export function serverCalls(fixed, e, ua) {
       event_source_url: e.url,
       // BUG (CAPI hashing): the email goes out as typed, not SHA-256 hashed.
       user_data: user({ em: [fixed ? sha256(o.email) : String(o.email).toLowerCase()] }),
-      // BUG (CAPI value): the backend reports the subtotal; the pixel reports what was paid.
+      // BUG (CAPI value): the backend reports the subtotal; the pixel reports the order total.
       custom_data: { value: fixed ? o.total : o.subtotal, currency: 'USD', order_id: o.id, content_ids: o.lines.map((l) => l.id), content_type: 'product' },
     });
     calls.push({
@@ -100,14 +100,14 @@ export function serverCalls(fixed, e, ua) {
       },
     });
     // BUG (MP): an old integration also sends the purchase through the Measurement Protocol, with a client id of
-    // its own and a millisecond timestamp, so GA4 counts the order twice and as a new user without a source.
+    // its own and a millisecond timestamp, so GA4 cannot match the two copies and sees a new user without a source.
     if (!fixed) {
       calls.push({
         path: `/mp/collect?measurement_id=${GA4_ID}&api_secret=demo-secret`,
         body: {
           client_id: `${Math.floor(Math.random() * 1e9)}.${Math.floor(now / 1000)}`,
           timestamp_micros: now,
-          events: [{ name: 'purchase', params: { transaction_id: o.id, value: o.total, currency: 'USD' } }],
+          events: [{ name: 'purchase', params: { transaction_id: o.id, value: o.subtotal, currency: 'USD' } }],
         },
       });
     }

@@ -187,6 +187,9 @@ class TagProof_Admin {
 				/* translators: %d: number of problems */
 				$text = sprintf( _n( 'The last check found %d problem.', 'The last check found %d problems.', $errors, 'tagproof' ), $errors );
 				break;
+			case 'incomplete':
+				$text = __( 'The last check could not get to the end of the shop, so it was not fully checked.', 'tagproof' );
+				break;
 			case 'error':
 				$text = __( 'The last check could not run.', 'tagproof' );
 				break;

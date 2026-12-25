@@ -44,6 +44,8 @@ function printSummary(report: ScanReport): void {
   console.log(
     summary.passed
       ? green(`PASSED · ${summary.runs} runs · ${summary.hits} hits · ${summary.warnings} warning(s)`)
+      : summary.status === 'incomplete'
+      ? yellow(`NOT FULLY CHECKED · ${summary.stepsNotRun} step(s) did not run, no tracking error in the rest · ${summary.runs} runs · ${summary.hits} hits`)
       : red(`FAILED · ${summary.errors} error(s), ${summary.warnings} warning(s) · ${summary.runs} runs · ${summary.hits} hits`),
   );
 }
@@ -97,7 +99,9 @@ program
         else console.log(dim(`  ${String(last).padStart(3)}% ${message}`));
       },
     });
-    const written = await writeAudit(report, files, { dir: outDir, brandName: o.brandName, brandLogo: o.brandLogo, pdf: o.pdf });
+    const kept: { file: string; proposal: string; changes: string[] }[] = [];
+    // The service gives every audit a directory of its own; a person may have edited the files of the last one.
+    const written = await writeAudit(report, files, { dir: outDir, brandName: o.brandName, brandLogo: o.brandLogo, pdf: o.pdf, ...(o.progressJson ? {} : { onKept: (k) => kept.push(k) }) });
     if (!o.progressJson) {
       console.log('');
       for (const f of report.findings) {
@@ -107,9 +111,15 @@ program
       const { errors, checks } = report.summary;
       const warnings = report.summary.warnings - checks;
       console.log('');
-      console.log((errors ? red(`${errors} to fix, ${warnings} to improve, ${checks} to check`) : green(`Nothing to fix · ${warnings} to improve · ${checks} to check`)) + dim(` · ${report.pages.visited} pages`));
+      console.log((errors ? red(`${errors} to fix, ${warnings} to improve, ${checks} to check`) : report.summary.complete ? green(`Nothing to fix · ${warnings} to improve · ${checks} to check`) : yellow(`Not fully checked · nothing to fix in the rest · ${warnings} to improve · ${checks} to check`)) + dim(` · ${report.pages.visited} pages`));
       console.log(dim(`Report: ${path.join(outDir, 'audit.html')}`));
-      if (written.includes('journeys.yaml')) console.log(dim(`Repeat these checks any time: tagproof run -j ${path.join(o.out, 'journeys.yaml')} -p ${path.join(o.out, 'tracking-plan.yaml')}`));
+      if (!report.summary.complete) for (const a of report.areas) if (a.status === 'partial') console.log(yellow(`Not fully checked: ${a.note}`));
+      for (const k of kept) {
+        console.log(yellow(`${k.file} was already there and stays as it is. This audit would change ${k.changes.length} line${k.changes.length === 1 ? '' : 's'} (all in ${k.proposal}; rename it to use it):`));
+        for (const line of k.changes.slice(0, 20)) console.log(line.startsWith('+') ? green(`  ${line}`) : red(`  ${line}`));
+        if (k.changes.length > 20) console.log(dim(`  … and ${k.changes.length - 20} more`));
+      }
+      if (files) console.log(dim(`Repeat these checks any time: tagproof run -j ${path.join(o.out, 'journeys.yaml')} -p ${path.join(o.out, 'tracking-plan.yaml')}`));
     }
     const fail = o.failOn === 'never' ? false : o.failOn === 'warning' ? report.findings.length > 0 : !report.summary.passed;
     process.exitCode = fail ? 1 : 0;

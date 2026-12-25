@@ -9,7 +9,7 @@ import { checkServer } from './server.js';
 
 export const RULES = [
   'step_failed', 'missing_event', 'duplicate_event', 'unexpected_event', 'duplicate_transaction',
-  'value_mismatch', 'value_unreadable', 'cross_tool_mismatch', 'missing_param', 'wrong_type',
+  'value_mismatch', 'value_with_shipping', 'value_unreadable', 'cross_tool_mismatch', 'missing_param', 'wrong_type',
   'invalid_value', 'missing_items', 'item_missing_field', 'item_wrong_type', 'missing_event_id',
   'pii_leak', 'consent_violation', 'consent_not_updated', 'unplanned_event', 'never_observed',
   'gtm_tag_not_sent', 'hit_outside_gtm',
@@ -46,12 +46,15 @@ export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[]) {
     issues.push(...ctx.issues.list);
   }
 
+  // Once a journey stops early, not having seen an event proves nothing.
+  const stopped = runs.some((r) => r.steps.some((x) => !x.ok));
   const coverage = plan.events.map((e) => ({
     planEvent: e.id,
     observed: runs.reduce((n, r) => n + r.hits.filter((h) => h.destination === e.destination && h.event === e.event).length, 0),
   }));
-  for (const c of coverage) {
-    if (c.observed === 0) {
+  const result = coverage.map((c) => (stopped && c.observed === 0 ? { ...c, notChecked: true } : c));
+  for (const c of result) {
+    if (c.observed === 0 && !('notChecked' in c)) {
       issues.push({
         fingerprint: `(all)|(all)|never_observed|${c.planEvent}`,
         rule: 'never_observed', severity: 'warning', journey: '(all)', device: '(all)', planEvent: c.planEvent,
@@ -59,5 +62,5 @@ export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[]) {
       });
     }
   }
-  return { issues, coverage };
+  return { issues, coverage: result };
 }

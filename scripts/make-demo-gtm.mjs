@@ -34,7 +34,8 @@ function build(fixed) {
   const PIXEL_ID = variable('Meta Pixel ID', 'c', [T('value', '1234567890')]);
   const dlv = (key) => variable(`DLV - ${key}`, 'v', [{ type: 'INTEGER', key: 'dataLayerVersion', value: '2' }, B('setDefaultValue', false), T('name', key)]);
   const TXN = dlv('ecommerce.transaction_id');
-  const VALUE = dlv('ecommerce.value');
+  const VALUE = dlv('ecommerce.value'); // goods only, as GA4 defines it
+  const TOTAL = dlv('order_total'); // what the customer paid, for the ad tools
   const CURRENCY = dlv('ecommerce.currency');
   const ITEMS = dlv('ecommerce.items');
   const CONTENT_IDS = variable('JS - content_ids', 'jsm', [T('javascript', 'function(){ var i = {{DLV - ecommerce.items}} || []; return i.map(function(x){ return x.item_id; }); }')]);
@@ -90,7 +91,7 @@ function build(fixed) {
     // BUG: the customer's email is sent to GA4.
     fixed ? [] : [{ name: 'customer_email', value: EMAIL }]);
   if (!fixed) {
-    // BUG: an old Custom HTML purchase tag was never removed, so purchases are counted twice.
+    // BUG: an old Custom HTML purchase tag was never removed, so every purchase is sent twice.
     tag('GA4 - purchase (old gtag)', 'html', html(
       `<script>gtag('event', 'purchase', { transaction_id: ${TXN}, value: ${VALUE}, currency: ${CURRENCY}, items: ${ITEMS} });</script>`,
     ), [CE_PURCHASE]);
@@ -105,7 +106,7 @@ function build(fixed) {
   // ---------- Google Ads ----------
   tag('Conversion Linker', 'gclidw', [], [ALL_PAGES]);
   tag('Google Ads - purchase', 'awct', [
-    T('conversionId', '987654321'), T('conversionLabel', 'demoPurchase'), T('conversionValue', VALUE), T('currencyCode', CURRENCY),
+    T('conversionId', '987654321'), T('conversionLabel', 'demoPurchase'), T('conversionValue', TOTAL), T('currencyCode', CURRENCY),
     ...(fixed ? [T('orderId', TXN)] : []), // BUG: no transaction id
   ], [fixed ? CE_PURCHASE : ALL_PAGES]); // BUG: fires on every page
 
@@ -125,15 +126,15 @@ function build(fixed) {
   metaEvent('Meta - AddToCart', 'AddToCart', CE_CART, `{ content_ids: ${CONTENT_IDS}, content_type: 'product', value: ${VALUE}, currency: ${CURRENCY} }`);
   metaEvent('Meta - InitiateCheckout', 'InitiateCheckout', CE_CHECKOUT, `{ value: ${VALUE}, currency: ${CURRENCY} }`);
   if (fixed) {
-    metaEvent('Meta - Purchase', 'Purchase', CE_PURCHASE_META, `{ value: ${VALUE}, currency: ${CURRENCY}, order_id: ${TXN} }`, `'purchase-' + ${TXN}`);
+    metaEvent('Meta - Purchase', 'Purchase', CE_PURCHASE_META, `{ value: ${TOTAL}, currency: ${CURRENCY}, order_id: ${TXN} }`, `'purchase-' + ${TXN}`);
   } else {
     // BUG: no currency, no eventID (no dedup with the Conversions API), no consent requirement.
-    metaEvent('Meta - Purchase', 'Purchase', CE_PURCHASE_META, `{ value: ${VALUE}, order_id: ${TXN} }`, null, false);
+    metaEvent('Meta - Purchase', 'Purchase', CE_PURCHASE_META, `{ value: ${TOTAL}, order_id: ${TXN} }`, null, false);
   }
 
   // ---------- TikTok ----------
   tag('TikTok - CompletePayment', 'html', html(
-    `<script>ttq.load('CDEMO0TIKTOK0PIXEL0');\nttq.track('CompletePayment', { value: ${VALUE}, currency: ${CURRENCY}, order_id: ${TXN}, content_type: 'product', contents: ${CONTENTS} }, { event_id: 'purchase-' + ${TXN} });</script>`,
+    `<script>ttq.load('CDEMO0TIKTOK0PIXEL0');\nttq.track('CompletePayment', { value: ${TOTAL}, currency: ${CURRENCY}, order_id: ${TXN}, content_type: 'product', contents: ${CONTENTS} }, { event_id: 'purchase-' + ${TXN} });</script>`,
   ), [fixed ? CE_PURCHASE : PV_THANKS_OLD], metaConsent(true)); // BUG (broken): trigger can never match
 
   if (!fixed) {

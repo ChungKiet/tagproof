@@ -20,7 +20,7 @@ import (
 // Event is the structured payload. `text` makes it readable in Slack-compatible chats as is.
 type Event struct {
 	Text    string `json:"text"`
-	Kind    string `json:"kind"` // new_errors | recovered | scan_error | recon_new | recon_error | test | request
+	Kind    string `json:"kind"` // new_errors | recovered | incomplete | scan_error | recon_new | recon_error | test | request
 	Project string `json:"project"`
 	ScanID  int64  `json:"scan_id,omitempty"`
 	// ReconRunID is set on reconciliation alerts.
@@ -40,7 +40,7 @@ type Event struct {
 type Outcome struct {
 	Project     string
 	ScanID      int64
-	Status      string // passed | failed | error
+	Status      string // passed | failed | incomplete | error
 	Errors      int
 	Warnings    int
 	Message     string
@@ -66,6 +66,27 @@ func Decide(o Outcome) *Event {
 		}
 		ev.Kind, ev.Message = "scan_error", o.Message
 		ev.Text = fmt.Sprintf("⚠️ TagProof could not scan *%s* (scan #%d): %s", o.Project, o.ScanID, firstLine(o.Message))
+	case o.Status == "incomplete":
+		// Reported once, and apart from tracking errors: the shop may have changed, or it kept the scan out.
+		if o.HadPrevious && o.PrevStatus == "incomplete" {
+			return nil
+		}
+		for _, f := range errorsOnly(append(append([]diff.Finding{}, o.Diff.New...), o.Diff.Persisting...)) {
+			if f.Rule == diff.StepFailed {
+				ev.New = append(ev.New, f)
+			}
+		}
+		ev.Kind = "incomplete"
+		ev.Text = fmt.Sprintf("⚠️ *%s* could not be checked to the end in scan #%d. No tracking error in the part that ran.%s", o.Project, o.ScanID, link)
+		if o.After != "" {
+			ev.Text += "\nFirst scan after: " + o.After
+		}
+		for i, l := range messages(ev.New) {
+			if i == 5 {
+				break
+			}
+			ev.Text += "\n• " + l
+		}
 	case o.Diff.NewErrors() > 0:
 		ev.Kind = "new_errors"
 		ev.New = errorsOnly(o.Diff.New)

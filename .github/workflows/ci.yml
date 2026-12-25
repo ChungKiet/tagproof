@@ -22,6 +22,8 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run build
       - run: npm test
+      - name: Control set (answers written first)
+        run: node scripts/control-set.mjs
       - name: Scan the demo shop (broken must fail, fixed must pass)
         run: node scripts/demo-report.mjs
       - name: Upload reports

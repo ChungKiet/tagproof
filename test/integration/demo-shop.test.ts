@@ -5,6 +5,8 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseJourneys, parsePlan } from '../../src/config.js';
+import { renderHtml } from '../../src/report/html.js';
+import { renderJunit } from '../../src/report/junit.js';
 import { scan } from '../../src/scan.js';
 import type { ScanReport } from '../../src/types.js';
 // @ts-expect-error plain JS module
@@ -16,6 +18,7 @@ const servers: Server[] = [];
 async function scanShop(fixed: boolean): Promise<ScanReport> {
   const server: Server = await startServer({ port: 0, fixed });
   servers.push(server);
+  if (fixed) fixedUrl = server.url;
   const plan = parsePlan(await readFile('examples/demo-shop/tracking-plan.yaml', 'utf8'));
   const journeys = parseJourneys(await readFile('examples/demo-shop/journeys.yaml', 'utf8'), plan);
   journeys.base_url = server.url;
@@ -25,6 +28,7 @@ async function scanShop(fixed: boolean): Promise<ScanReport> {
 
 let broken: ScanReport;
 let fixed: ScanReport;
+let fixedUrl = '';
 
 beforeAll(async () => {
   [broken, fixed] = await Promise.all([scanShop(false), scanShop(true)]);
@@ -36,6 +40,23 @@ afterAll(async () => {
 
 const find = (r: ScanReport, rule: string, where: Partial<{ device: string; planEvent: string; journey: string }> = {}) =>
   r.issues.filter((i) => i.rule === rule && Object.entries(where).every(([k, v]) => (i as unknown as Record<string, unknown>)[k] === v));
+
+describe('a step that cannot run', () => {
+  it('is neither a pass nor a tracking error', async () => {
+    const plan = parsePlan(await readFile('examples/demo-shop/tracking-plan.yaml', 'utf8'));
+    const journeys = parseJourneys(await readFile('examples/demo-shop/journeys.yaml', 'utf8'), plan);
+    Object.assign(journeys, { base_url: fixedUrl, settle_ms: 300, devices: ['desktop-chrome'] });
+    journeys.journeys = [journeys.journeys[0]];
+    journeys.journeys[0].steps[3].click = '#sold-out';
+    const r = await scan(plan, journeys);
+    expect(r.summary).toMatchObject({ passed: false, status: 'incomplete', stepsNotRun: 7, errors: 1 });
+    expect(r.issues.map((i) => i.rule)).toEqual(['step_failed']);
+    expect(r.coverage.find((c) => c.planEvent === 'ga4.purchase')).toMatchObject({ observed: 0, notChecked: true });
+    expect(renderJunit(r).match(/<skipped/g)).toHaveLength(6);
+    expect(renderHtml(r)).toContain('NOT FULLY CHECKED');
+    await expect(scan(plan, journeys, { only: 'no such journey' })).rejects.toThrow(/nothing to check/);
+  }, 60_000);
+});
 
 describe('fixed demo shop', () => {
   it('passes with no errors and no warnings', () => {
@@ -63,12 +84,12 @@ describe('broken demo shop: each planted bug is caught', () => {
   it('purchase is sent twice, and again on reload', () => {
     expect(find(broken, 'duplicate_event', { planEvent: 'ga4.purchase' }).length).toBeGreaterThan(0);
     expect(find(broken, 'unexpected_event', { planEvent: 'ga4.purchase' }).length).toBeGreaterThan(0);
-    expect(find(broken, 'duplicate_transaction', { planEvent: 'ga4.purchase' })[0].message).toMatch(/sent 4 times/);
+    expect(find(broken, 'duplicate_transaction', { planEvent: 'ga4.purchase' })[0].message).toMatch(/sent 4 times .*GA4 normally keeps one purchase per transaction_id/);
   });
 
-  it('GA4 purchase value excludes shipping', () => {
+  it('GA4 purchase value includes shipping, and one ad tool reports another amount', () => {
     const [issue] = find(broken, 'value_mismatch', { device: 'desktop-chrome', planEvent: 'ga4.purchase' });
-    expect(issue.details).toMatchObject({ sent: 24, shown: 29 });
+    expect(issue.details).toMatchObject({ sent: 29, shown: 24 });
     expect(find(broken, 'cross_tool_mismatch').length).toBeGreaterThan(0);
   });
 

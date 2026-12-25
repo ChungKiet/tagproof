@@ -33,8 +33,8 @@
       <div class="sc-top">
         <div>
           {{template "gatepill" $.Gate}}
-          <p class="vc-say">{{if $bad}}Scan #{{$l.ID}} found {{$l.Errors}} {{plural $l.Errors "problem" "problems"}}{{if $.Affected}} in {{$.Affected}} of {{len $.JourneyStats}} {{plural (len $.JourneyStats) "journey" "journeys"}}{{end}}.{{else}}Scan #{{$l.ID}} passed{{if $l.Warnings}} with {{$l.Warnings}} {{plural $l.Warnings "warning" "warnings"}}{{end}}.{{end}}</p>
-          <p class="muted">{{ago $l.FinishedAt}}{{with $.Since}}{{if ne .ID $l.ID}} · {{if $bad}}blocked{{else}}passing{{end}} since scan #{{.ID}} ({{$.Streak}} scans){{end}}{{end}}</p>
+          <p class="vc-say">{{if eq $l.Status "incomplete"}}Scan #{{$l.ID}} could not finish: a step did not run, so the steps after it were not checked.{{else if $bad}}Scan #{{$l.ID}} found {{$l.Errors}} {{plural $l.Errors "problem" "problems"}}{{if $.Affected}} in {{$.Affected}} of {{len $.JourneyStats}} {{plural (len $.JourneyStats) "journey" "journeys"}}{{end}}.{{else}}Scan #{{$l.ID}} passed{{if $l.Warnings}} with {{$l.Warnings}} {{plural $l.Warnings "warning" "warnings"}}{{end}}.{{end}}</p>
+          <p class="muted">{{ago $l.FinishedAt}}{{with $.Since}}{{if ne .ID $l.ID}} · {{if $bad}}blocked{{else if eq $l.Status "incomplete"}}not fully checked{{else}}passing{{end}} since scan #{{.ID}} ({{$.Streak}} scans){{end}}{{end}}</p>
         </div>
         <div class="sc-act">
           {{if $bad}}{{with $.Since}}{{if ne .ID $l.ID}}<a class="btn" href="/scans/{{.ID}}?tab=new">What broke in #{{.ID}}</a>{{end}}{{end}}{{end}}

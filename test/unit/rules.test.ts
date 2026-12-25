@@ -106,6 +106,36 @@ describe('rules', () => {
     expect(rules([ga4, goodMeta()])).toEqual(['cross_tool_mismatch', 'value_mismatch']);
   });
 
+  it('accepts and explains the GA4 value: goods 24, shipping 5, paid 29', () => {
+    const lone = (params: Record<string, number>, items: { price?: number; quantity?: number }[]) =>
+      evaluate({ ...plan, consistency: [] }, { ...journeys, journeys: [{ ...journeys.journeys[0], steps: journeys.journeys[0].steps.map((s) => ({ ...s, expect_value: undefined })) }] },
+        [run([{ ...goodGa4(), params: { transaction_id: 'T1', currency: 'USD', ...params }, items: items.map((i) => ({ item_id: 'p', ...i })) }, goodMeta()])]).issues.map((i) => i.rule);
+    expect(lone({ value: 24, shipping: 5 }, [{ price: 24 }])).toEqual([]);
+    expect(lone({ value: 29, shipping: 5 }, [{ price: 24, quantity: 1 }])).toEqual(['value_with_shipping']);
+    expect(lone({ value: 55.5, shipping: 5, tax: 2.5 }, [{ price: 12, quantity: 3 }, { price: 12 }])).toEqual(['value_with_shipping']); // 48 + 7.50
+    expect(lone({ value: 48, shipping: 5, tax: 2.5 }, [{ price: 12, quantity: 3 }, { price: 12 }])).toEqual([]);
+    expect(lone({ value: 43.2, shipping: 5 }, [{ price: 12, quantity: 4 }])).toEqual([]); // an order discount: not our business
+    expect(lone({ value: 29 }, [{ price: 24 }])).toEqual([]); // nothing says where the 5 comes from
+    expect(lone({ value: 0.3, shipping: 0 }, [{ price: 0.1, quantity: 3 }])).toEqual([]); // rounding
+  });
+
+  it('says what was sent, not that revenue was multiplied', () => {
+    const text = (hits: Hit[]) => evaluate({ ...plan, events: plan.events.map((e) => (e.id === 'meta.Purchase' ? { ...e, unique_by: 'order_id' } : e)) }, journeys, [run(hits)]).issues.filter((i) => i.rule === 'duplicate_transaction').map((i) => i.message).join();
+    expect(text([goodGa4(), goodGa4(), goodGa4(), goodGa4(), goodMeta()])).toMatch(/sent 4 times .*GA4 normally keeps one purchase per transaction_id and user/);
+    const meta = (eventId?: string) => ({ ...goodMeta(), eventId, params: { value: 29, order_id: 'T1' } });
+    expect(text([goodGa4(), meta('e1'), meta('e1')])).toMatch(/same event id/);
+    expect(text([goodGa4(), meta('e1'), meta('e2')])).toMatch(/do not share an event id/);
+    for (const t of [text([goodGa4(), goodGa4()]), text([meta(), meta()])]) expect(t).not.toMatch(/counted \d+x/);
+  });
+
+  it('a step that could not run leaves events unchecked, not missing', () => {
+    const steps = [{ index: 0, label: 'goto /checkout', ok: false, error: 'BOTCHECK 403', url: '', durationMs: 1 }];
+    const r = evaluate(plan, journeys, [run([], { steps })]);
+    expect(r.issues.map((i) => i.rule)).toEqual(['step_failed']);
+    expect(r.issues[0].message).toContain('Not checked: ga4.purchase, meta.Purchase.');
+    expect(r.coverage.every((c) => c.notChecked)).toBe(true);
+  });
+
   it('warns when a Meta purchase has no event id', () => {
     const meta = goodMeta();
     delete meta.eventId;
@@ -166,7 +196,7 @@ describe('rules', () => {
     const steps = run([]).steps.slice(0, 2);
     steps[1] = { ...steps[1], ok: false, error: 'Timeout' };
     const issues = evaluate(plan, journeys, [run([hit({ destination: 'datalayer', event: 'gtm.load' })], { steps })]).issues;
-    expect(issues.map((i) => i.rule)).toEqual(['step_failed', 'never_observed', 'never_observed']);
+    expect(issues.map((i) => i.rule)).toEqual(['step_failed']);
   });
 });
 

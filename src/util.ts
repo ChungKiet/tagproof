@@ -23,6 +23,21 @@ export function globToRegex(glob: string): RegExp {
   return new RegExp(`^${escaped}$`);
 }
 
+/** The lines that differ between two texts, in order: `- ` only in the old one, `+ ` only in the new one. */
+export function lineDiff(before: string, after: string): string[] {
+  const [a, b] = [before, after].map((t) => t.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n'));
+  // Length of the longest common part from line i of a and line j of b on.
+  const len = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) len[i][j] = a[i] === b[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+  const out: string[] = [];
+  for (let i = 0, j = 0; i < a.length || j < b.length;) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; }
+    else if (j >= b.length || (i < a.length && len[i + 1][j] >= len[i][j + 1])) out.push(`- ${a[i++]}`);
+    else out.push(`+ ${b[j++]}`);
+  }
+  return out;
+}
+
 export function safeDecode(s: string): string {
   try {
     return decodeURIComponent(s.replace(/\+/g, ' '));

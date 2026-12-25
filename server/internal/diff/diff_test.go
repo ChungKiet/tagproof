@@ -37,6 +37,19 @@ func TestCompare(t *testing.T) {
 	}
 }
 
+// A journey that stopped early proves nothing about the steps after it.
+func TestCompareStoppedJourney(t *testing.T) {
+	at := func(fp, rule, journey, device string) Finding {
+		return Finding{Fingerprint: fp, Severity: "error", Rule: rule, Journey: journey, Device: device}
+	}
+	prev := []Finding{at("a", "duplicate_event", "buy", "iphone"), at("b", "duplicate_event", "buy", "desktop"), at("c", "never_observed", "(all)", "(all)")}
+	r := Compare(prev, []Finding{at("s", StepFailed, "buy", "iphone")})
+	eq(t, "unverified", r.Unverified, "a", "c")
+	eq(t, "resolved", r.Resolved, "b")
+	r = Compare([]Finding{at("s", StepFailed, "buy", "iphone")}, []Finding{at("s2", StepFailed, "buy", "iphone")})
+	eq(t, "a step that runs again is resolved", r.Resolved, "s")
+}
+
 func TestCompareFirstScan(t *testing.T) {
 	r := Compare(nil, []Finding{f("a", "error")})
 	eq(t, "new", r.New, "a")

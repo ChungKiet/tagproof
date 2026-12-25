@@ -147,6 +147,8 @@ describe('audit from an address alone', () => {
     const [sold, bare] = await Promise.all([run(soldOut()), run(noTags())]);
     expect(ids(sold.report)).toEqual(['no-banner']);
     expect(sold.report.limits.join(' ')).toContain('No product page');
+    expect(sold.report.summary).toMatchObject({ errors: 0, complete: false, passed: false });
+    expect(sold.report.areas.find((a) => a.area === 'shop')!.status).toBe('partial');
     expect(ids(bare.report)).toEqual(['no-tracking']);
   }, 60_000);
 
@@ -163,7 +165,7 @@ describe('audit from an address alone', () => {
     const [broken, fixed] = await Promise.all([run(startServer({ port: 0 }), { maxPages: 15 }), run(startServer({ port: 0, fixed: true }), { maxPages: 15 })]);
     expect(ids(broken.report)).toEqual(expect.arrayContaining(['consent-before', 'consent-after-reject', 'shop-missing-ga4-add_to_cart', 'shop-missing-meta-add_to_cart', 'params-ga4-warning', 'crawl-pii_in_url', 'crawl-http_error']));
     expect(broken.report.findings.map((f) => f.title)).toEqual(expect.arrayContaining(['Page views are counted more than once', 'Some pages have no tracking at all', 'Some pages send to another GA4 property']));
-    expect(fixed.report.summary.errors).toBe(0);
+    expect(fixed.report.summary).toMatchObject({ errors: 0, complete: true, passed: true });
     expect(ids(fixed.report)).toEqual(['silent-tool']); // the demo's TikTok pixel reports purchases only
   }, 90_000);
 

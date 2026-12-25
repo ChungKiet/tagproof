@@ -43,7 +43,7 @@ events:
   - id: ga4.purchase
     destination: ga4
     event: purchase
-    description: Revenue. Must equal what the customer paid, once per order.
+    description: Sales of goods, sent once per order. Google defines value as price x quantity, without shipping and tax.
     params:
       transaction_id: { type: string, required: true, pattern: "^ORD-\\d+$" }
       value: { type: number, required: true, min: 0.01 }
@@ -151,6 +151,7 @@ events:
     destination: datalayer
     event: purchase
     params:
+      order_total: { type: number, required: true }     # what the customer paid; the ad tools use it
       ecommerce.transaction_id: { type: string, required: true }
       ecommerce.value: { type: number, required: true }
       ecommerce.currency: { type: string, required: true }
@@ -158,4 +159,7 @@ events:
 
 consistency:
   - events: [ga4.purchase, meta.Purchase, tiktok.CompletePayment, gads.purchase]
-    fields: [value, currency]
+    fields: [currency]
+  # GA4 is left out here: its value has no shipping, the ad tools report the order total.
+  - events: [meta.Purchase, tiktok.CompletePayment, gads.purchase]
+    fields: [value]

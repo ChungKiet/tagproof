@@ -13,8 +13,8 @@ It opens the site as a new visitor, refuses and accepts the cookie banner, puts 
 
 TagProof runs real user journeys in real browsers (Chrome, Safari/WebKit, mobile), captures everything your site sends to **GA4**, the **Meta Pixel**, the **TikTok Pixel**, **Google Ads** conversion tags and the **GTM dataLayer**, and checks it against a tracking plan. It finds the bugs that make marketing data untrustworthy:
 
-- a purchase counted twice, or again when the customer reloads the confirmation page
-- revenue that doesn't match what the customer paid
+- a purchase sent twice, or again when the customer reloads the confirmation page
+- a purchase value that doesn't match the order
 - events that fire on desktop but not on mobile
 - customer emails leaking to Google, Meta or TikTok, including raw (unhashed) emails in advanced matching
 - tags that ignore the cookie banner
@@ -54,7 +54,7 @@ npx github:ChungKiet/tagproof audit shop.example.com --pdf --brand-name "Your Ag
 | Every page | page types without tracking, with another GA4 property, or with a missing container; pages that move visitors on by script after the tags have run; tools blocked by the site's own Content-Security-Policy |
 | Personal data | email addresses in page addresses or requests |
 
-It writes `audit.html`, `audit.pdf` (with `--pdf`), `audit.md`, `audit.json`, and two files, `journeys.yaml` and `tracking-plan.yaml`, that repeat the same visits with `tagproof run` whenever you want.
+It writes `audit.html`, `audit.pdf` (with `--pdf`), `audit.md`, `audit.json`, and two files, `journeys.yaml` and `tracking-plan.yaml`, that repeat the same visits with `tagproof run` whenever you want. If you edited those two, a later audit into the same directory leaves them alone, writes its own next to them (`tracking-plan.new.yaml`) and shows the lines that differ.
 
 **Proven, or worth a look.** Every finding says which of the two it is. *Proven* means the recorded requests show it; something missing on the phone only, or on the computer only, is looked at a second time first. *Check* means the signs point to a problem, but there may be a good explanation that is not visible from outside, such as a server that sends the event itself; the report then says how to find out. Only proven findings can be errors.
 
@@ -66,7 +66,7 @@ It writes `audit.html`, `audit.pdf` (with `--pdf`), `audit.md`, `audit.json`, an
 
 **How it finds its way.** The banner is recognised by the markup of 20 consent tools (OneTrust, Cookiebot, CookieYes, Didomi, Usercentrics, Complianz and others) and otherwise by what its buttons say, in 15 languages, also inside iframes and shadow DOM. Products come from the public catalogue of Shopify, Haravan and WooCommerce shops, and from links, product cards and structured data elsewhere. Sizes and colours are chosen from lists, radio buttons or plain buttons, and the cart may be a page or a drawer. If it picks the wrong thing, `--product`, `--form-page`, `--accept` and `--reject` tell it.
 
-**How it is tested.** [Ten small sites with known bugs](test/fixtures/stores.ts) plus the demo shop, broken and fixed. The tests compare the complete list of findings, so a false alarm fails them just like a missed bug. In December 2026 the results were also compared with an [independent recorder](scripts/record-requests.mjs) on ten public sites (Shopify, BigCommerce, Magento PWA, Saleor and Haravan storefronts, and sites with up to 19 trackers). A second round on 13 other sites, shops and service companies, checked the findings marked as proven against the raw requests. It uncovered more false alarms, now fixed and covered by [a test site full of such traps](test/fixtures/stores.ts): tags that wait for the first mouse movement, bot checks answered in place of a page, a checkout that is still loading. Six more sites could not be audited: five turned automated visitors away and one did not answer. Expect that your site can still show new ones, and please [report them](https://github.com/ChungKiet/tagproof/issues).
+**How it is tested.** [Ten small sites with known bugs](test/fixtures/stores.ts) plus the demo shop, broken and fixed. The tests compare the complete list of findings, so a false alarm fails them just like a missed bug. In December 2026 the results were also compared with an [independent recorder](scripts/record-requests.mjs) on ten public sites (Shopify, BigCommerce, Magento PWA, Saleor and Haravan storefronts, and sites with up to 19 trackers). A second round on 13 other sites, shops and service companies, checked the findings marked as proven against the raw requests. It uncovered more false alarms, now fixed and covered by [a test site full of such traps](test/fixtures/stores.ts): tags that wait for the first mouse movement, bot checks answered in place of a page, a checkout that is still loading. Six more sites could not be audited: five turned automated visitors away and one did not answer. Expect that your site can still show new ones, and please [report them](https://github.com/ChungKiet/tagproof/issues). [What is verified, and what is not](docs/verification.md) lists the test behind each claim, a control set with answers written in advance, and the known limits.
 
 For a site on your own machine or network add `--allow-private`. Without it, private addresses are refused, also when a public page or redirect points to one.
 
@@ -74,19 +74,21 @@ For a site on your own machine or network add `--allow-private`. Without it, pri
 
 | Check | Example finding |
 |---|---|
-| Event not sent | `add_to_cart` is not sent when tapping the sticky mobile button |
+| Event not sent | `add_to_cart` is not sent when tapping the sticky mobile button (a late event gets up to 5 more seconds, `late_events_ms`) |
 | Event sent twice | GA4 `purchase` sent 2 times after "Place order" |
 | Event sent when it should not | `purchase` re-sent after reloading the confirmation page |
-| Order counted more than once | `transaction_id` ORD-651987 sent 4 times, revenue counted 4x; a Google Ads conversion without `transaction_id`, so repeats can't be dropped |
-| Value differs from the page | GA4 `purchase` value = 24, but the page shows 29 (shipping left out) |
-| Tools disagree | `value` differs between GA4 `purchase` (24) and Meta `Purchase`, TikTok `CompletePayment` and the Google Ads conversion (29) |
+| Order sent more than once | `transaction_id` ORD-651987 sent 4 times. The browser shows what was sent, not what was counted: GA4 normally keeps one purchase per `transaction_id` and user, so the finding says that instead of claiming 4x revenue. A Google Ads conversion without `transaction_id`, so repeats can't be dropped |
+| Value differs from the page | GA4 `purchase` value = 29, but the goods cost 24 (shipping is in it, although [Google defines value without shipping and tax](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference/events#purchase)) |
+| GA4 value includes shipping or tax | the event's own numbers add up to goods + shipping + tax; a warning, since some shops want the order total there |
+| Tools disagree | `value` differs between the Google Ads conversion (24) and Meta `Purchase` and TikTok `CompletePayment` (29) |
 | Parameter rules | missing / wrong type / not in enum / pattern / min-max; GA4 numbers sent as text (`ep.` instead of `epn.`) |
 | Items | missing items, items without `price`, non-numeric `quantity` |
 | No deduplication id | Meta `Purchase` without `eventID` (or TikTok without `event_id`), so it can't be deduplicated against the Conversions API / Events API |
 | Personal data leaked | the customer's email reaches every tag through the page URL (`dl`); TikTok advanced matching gets the raw email instead of its SHA-256 hash |
 | Ignores cookie consent | Meta or TikTok Pixel fires before the banner is answered or after "Reject"; GA4 or Google Ads sends without Consent Mode |
 | Consent not passed on | user accepted, but GA4 still reports `gcs=G100` (denied) |
-| Browser vs server (with `--server-sink`) | the Conversions API copy of `Purchase` has its own `event_id`, so Meta counts the order twice; GA4 `purchase` sent by gtag and by the Measurement Protocol |
+| Browser vs server (with `--server-sink`) | the Conversions API copy of `Purchase` has its own `event_id`, so Meta cannot tell that they are one order; GA4 `purchase` sent by gtag and by the Measurement Protocol |
+| Step could not run | the add-to-cart button is gone, or the site turned the visit away: the result is *not fully checked*, never *passed*, and the report names the events nobody could check |
 | Not in tracking plan / never observed | events nobody documented; plan events no journey ever triggered |
 
 ## Quick start
@@ -99,7 +101,7 @@ npx playwright install chromium webkit
 npm run demo:report        # scans the bundled demo shop, broken and fixed
 ```
 
-Open `reports/broken/report.html`. The demo shop ships with eleven planted bugs, one per real-world failure above, and TagProof catches all of them. The same journeys run against the fixed shop with zero errors and zero warnings, which guards against false alarms on this shop.
+Open `reports/broken/report.html`. The demo shop ships with twelve planted tracking bugs, and TagProof catches all of them. The same journeys run against the fixed shop with zero errors and zero warnings, which guards against false alarms on this shop.
 
 Scan your own site:
 
@@ -187,12 +189,14 @@ journeys:
       - fill: { selector: "#email", value: "test.buyer@example.com" }   # typed values are watched for leaks
       - click: "[data-testid=place-order]"
         expect: [ga4.purchase, meta.Purchase]
-        expect_value: { selector: "[data-testid=order-total]", events: [ga4.purchase, meta.Purchase] }
+        expect_value:   # GA4 wants the goods only; ad tools usually get the order total
+          - { selector: "[data-testid=order-subtotal]", events: [ga4.purchase] }
+          - { selector: "[data-testid=order-total]", events: [meta.Purchase] }
       - reload: true
         expect_none: [ga4.purchase, meta.Purchase]
 ```
 
-Step actions: `goto`, `click`, `fill`, `select`, `reload`, `wait`. Expectations: `expect` (exactly once by default, or `{ event, min, max }`), `expect_none`, `expect_value`.
+Step actions: `goto`, `click`, `fill`, `select`, `reload`, `wait`. Expectations: `expect` (exactly once by default, or `{ event, min, max }`), `expect_none`, `expect_value` (one check or a list).
 
 ## Audit a GTM container
 
@@ -235,7 +239,7 @@ Try it on the demo: `npm run demo:gtm-mode` serves the shop with its tracking ru
 
 ## Audit the whole site: crawl
 
-Journeys cover the funnel; tracking also breaks on pages nobody tests. `tagproof crawl` visits the site like a first-time visitor: robots.txt and the sitemap, then links, on one origin. Each page gets a fresh browser, so no cookies and no stored consent. Pages are grouped into templates (`/product/123` and `/product/456` are both `/product/:id`) and only a few pages of each template are visited, so a 50,000-page shop is audited in minutes.
+Journeys cover the funnel; tracking also breaks on pages nobody tests. `tagproof crawl` visits the site like a first-time visitor: robots.txt and the sitemap, then links, on one origin. Each page gets a fresh browser, so no cookies and no stored consent. Pages are grouped into templates (`/product/123` and `/product/456` are both `/product/:id`) and only a few pages of each template are visited, so the time depends on the number of page types and on `--max-pages`, not on the size of the shop.
 
 ```bash
 npx github:ChungKiet/tagproof crawl --url https://shop.example/ --consent-click "#accept-cookies" --max-pages 200 --per-template 3
@@ -258,7 +262,7 @@ A problem on every template is reported once as site-wide. Others are reported p
 
 ## Browser vs server: CAPI / Measurement Protocol deduplication
 
-Many shops send each conversion twice: from the pixel in the browser and from the backend (Meta Conversions API, TikTok Events API, GA4 Measurement Protocol), so conversions blocked by ad blockers are not lost. The vendor counts it once only if the two copies match: same event name and same event id for Meta and TikTok. GA4 has no event id at all, so a purchase sent by gtag and by MP is two purchases. None of this is visible in the browser.
+Many shops send each conversion twice: from the pixel in the browser and from the backend (Meta Conversions API, TikTok Events API, GA4 Measurement Protocol), so conversions blocked by ad blockers are not lost. The vendor counts it once only if the two copies match: same event name and same event id for Meta and TikTok. GA4 has no event id: it recognises a purchase sent by gtag and by MP as one only by the same `transaction_id` from the same user (`client_id`). None of this is visible in the browser.
 
 `--server-sink` starts a local endpoint that speaks those three APIs. Point the backend's vendor base URL at it (staging, or a server-side GTM container), run the journeys, and every server event is attached to the step that caused it and paired with the browser hits of the same run:
 
@@ -269,7 +273,7 @@ npx github:ChungKiet/tagproof run -j journeys.yaml -p tracking-plan.yaml --serve
 
 | Check | Finds |
 |---|---|
-| No shared id / ids differ | the backend makes its own `event_id` (or the pixel sends none), so every conversion is counted twice |
+| No shared id / ids differ | the backend makes its own `event_id` (or the pixel sends none), so the tool cannot tell that the two are one conversion |
 | Names differ | same id, but `Purchase` on the server and `CompletePayment` in the pixel: no dedup |
 | No server-side twin | a plan event marked `server: required` that the backend never sent |
 | Counted by browser and server | a GA4 event sent by gtag and by the Measurement Protocol |
@@ -433,8 +437,8 @@ cd server && go build -o tagproof-recon ./cmd/tagproof-recon
 What it reports, per tool:
 
 - **Coverage:** share of real orders the tool received, and the revenue it never saw.
-- **Duplicates:** orders counted more than once, and the revenue they add.
-- **Wrong values:** purchases whose value differs from the order total (e.g. shipping left out), net difference.
+- **Duplicates:** orders received more than once, and what they add if the tool counts them again. The GA4 BigQuery export holds every event; GA4's own reports normally keep one purchase per `transaction_id` and user.
+- **Wrong values:** purchases whose value differs from the order. GA4 defines `value` without shipping and tax, ad tools usually get the order total, so with a *Subtotal* column in the orders file each tool is compared with the amount most of its purchases agree with, and the report says which. Without that column a GA4 difference is a warning, not an error. In shops with prices including tax, Shopify's subtotal contains the tax.
 - **Unknown ids:** tracked purchases matching no order (test orders, or the tag sends something other than the order number).
 - **Where:** the same by device, browser, channel and day. A segment is flagged only when its 95% Wilson interval lies entirely below the tool's overall rate, and a low segment is marked *explained by* another dimension when its mix there predicts its rate (mobile is low only because most mobile orders come from Safari). So the report names the cause, not every symptom.
 
@@ -444,7 +448,7 @@ What it reports, per tool:
 
 ![Incident](docs/images/recon-incident.png)
 
-Column names are matched loosely (`Name`/`order_id`/`id`, `Total`/`revenue`/`value`, `Created at`/`date`...). Shopify's one-row-per-line-item exports, `#1001` vs `1001` ids, `1.234,50` amounts and BigQuery's string-encoded integers are handled. The demo generator plants known problems: Safari loss, a three-day mobile outage, shipping missing for email orders, 3% double counting, test purchases and a bot spike. Tests require every one of them to be found, and, across 40 generated shops, no more than 3 false alarms in ~10,000 judged days.
+Column names are matched loosely (`Name`/`order_id`/`id`, `Total`/`revenue`/`value`, `Created at`/`date`...). Shopify's one-row-per-line-item exports, `#1001` vs `1001` ids, `1.234,50` amounts and BigQuery's string-encoded integers are handled. The demo generator plants known problems: Safari loss, a three-day mobile outage, shipping included in the GA4 value of email orders, 3% repeated purchases, test purchases and a bot spike. Tests require every one of them to be found, and, across 40 generated shops, no more than 3 false alarms in ~10,000 judged days.
 
 **Inside the service.** Each project has a *Reconciliation* tab: upload the orders export and one file per tool, or give URLs the service fetches on each run (a signed BigQuery export link, a shop API endpoint; only http(s), redirects limited, private and loopback addresses refused unless `-recon-allow-private`, query strings hidden in logs and errors). Runs are scheduled like scans (or queued from the page, the API, or a pipeline after the nightly export) and keep the full HTML/JSON report. The page shows the share of orders each tool received with its confidence interval, and the problems in the real data, marked *new* against the previous run. Every finding and unusual period has a fingerprint, so the webhook fires only for what is new: an incident that is still recent, or a serious finding that appears or gets worse. A failing source alerts once, not on every run.
 
@@ -481,11 +485,12 @@ extension/     Chrome extension (its code: src/extension/, built by scripts/buil
 wordpress/     WordPress / WooCommerce plugin (scripts/test-wordpress.mjs runs it in a real WordPress)
 n8n/           workflows for n8n (scripts/test-n8n.mjs runs them in a real n8n, outside services simulated)
 action.yml     GitHub Action
-demo-shop/     offline demo store with eleven switchable tracking bugs, and a GTM mode (minigtm.js runs a container)
+demo-shop/     offline demo store with twelve switchable tracking bugs, and a GTM mode (minigtm.js runs a container)
 examples/      tracking plan, journeys and GTM containers (broken / fixed) for the demo store
 test/          unit tests and end-to-end tests against the demo store
+               test/control: pages with answers written first (scripts/control-set.mjs)
                (server: go test ./... ; TAGPROOF_E2E=1 runs the Go worker against the real scanner)
-docs/          design notes and roadmap
+docs/          design notes, roadmap, and what is verified (scripts/docs-images.mjs takes the pictures again)
 ```
 
 ## Roadmap

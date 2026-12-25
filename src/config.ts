@@ -43,7 +43,7 @@ const PlanEvent = z.object({
    */
   server: z.enum(['required', 'allowed']).optional(),
 }).refine((e) => !e.server || e.destination === 'meta' || e.destination === 'tiktok', {
-  message: '`server` is for Meta and TikTok events (GA4 Measurement Protocol has no event id to deduplicate with; any GA4 event sent by both gtag and MP is reported as double counted)',
+  message: '`server` is for Meta and TikTok events (GA4 Measurement Protocol has no event id to deduplicate with; any GA4 event sent by both gtag and MP is reported)',
   path: ['server'],
 });
 
@@ -90,6 +90,13 @@ const Expectation = z.union([
   }),
 ]);
 
+const ValueCheck = z.object({
+  selector: z.string(),
+  events: z.array(z.string()).min(1),
+  param: z.string().default('value'),
+  tolerance: z.number().default(0.01),
+});
+
 const Step = z
   .object({
     name: z.string().optional(),
@@ -103,20 +110,20 @@ const Step = z
     consent: z.enum(['granted', 'denied']).optional(),
     expect: z.array(Expectation).default([]),
     expect_none: z.array(z.string()).default([]),
-    /** Compare an event's `value` param with a number shown on the page. */
-    expect_value: z
-      .object({
-        selector: z.string(),
-        events: z.array(z.string()).min(1),
-        param: z.string().default('value'),
-        tolerance: z.number().default(0.01),
-      })
-      .optional(),
+    /**
+     * Compare an event's `value` param with a number shown on the page. A list when tools follow different
+     * definitions: GA4 wants the goods only, without shipping and tax; ad tools usually get the order total.
+     */
+    expect_value: z.union([ValueCheck, z.array(ValueCheck).min(1)]).optional(),
   })
   .refine(
     (s) => [s.goto, s.click, s.fill, s.select, s.reload, s.wait].filter((v) => v !== undefined).length === 1,
     { message: 'each step needs exactly one action: goto, click, fill, select, reload or wait' },
   );
+
+/** The `expect_value` checks of a step, written as one or as a list. */
+export const valueChecks = (step: { expect_value?: z.infer<typeof ValueCheck> | z.infer<typeof ValueCheck>[] }): z.infer<typeof ValueCheck>[] =>
+  step.expect_value === undefined ? [] : [step.expect_value].flat();
 
 const Journey = z.object({
   name: z.string(),
@@ -129,6 +136,8 @@ export const JourneyFileSchema = z.object({
   devices: z.array(z.string()).default(['desktop-chrome']),
   /** Wait after each step so late hits are attributed to it. */
   settle_ms: z.number().default(800),
+  /** An event a step expects may come this much later before it is called missing (slow tag managers). */
+  late_events_ms: z.number().nonnegative().default(5000),
   /** Answer tracking requests locally instead of sending them to Google / Meta. */
   block_vendor_requests: z.boolean().default(true),
   /**
@@ -187,7 +196,7 @@ export function parseJourneys(text: string, plan: Plan, file = 'journeys file'):
       const refs = [
         ...s.expect.map((e) => (typeof e === 'string' ? e : e.event)),
         ...s.expect_none,
-        ...(s.expect_value?.events ?? []),
+        ...valueChecks(s).flatMap((c) => c.events),
       ];
       for (const r of refs) {
         if (!ids.has(r)) {

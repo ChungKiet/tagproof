@@ -109,7 +109,7 @@
     <ul class="recv">{{range .Dests}}<li class="{{.Class}}">
       <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{.Pct}}%</span></div>
       <div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received"><span style="width:{{.Width}}%"></span></div>
-      <div class="rv-m muted small">Missing revenue: {{money .MissingRevenue}} USD{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} orders counted twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} with a wrong value</span>{{end}}</div>
+      <div class="rv-m muted small">Missing revenue: {{money .MissingRevenue}} USD{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} orders received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} with a wrong value</span>{{end}}</div>
     </li>{{end}}</ul>
     <p class="panel-b muted small">A few percent missing is normal, because some visitors refuse cookies or block tracking.</p>
   </section>

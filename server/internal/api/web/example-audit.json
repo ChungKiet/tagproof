@@ -6,8 +6,8 @@
   "url": "https://demo-shop.example/",
   "origin": "https://demo-shop.example",
   "title": "Home · TagProof Demo Shop",
-  "startedAt": "2026-12-25T07:25:38.098Z",
-  "durationMs": 21961,
+  "startedAt": "2026-12-25T09:47:46.701Z",
+  "durationMs": 21963,
   "platform": null,
   "isShop": true,
   "banner": {
@@ -161,7 +161,7 @@
       "area": "pages",
       "severity": "warning",
       "title": "Broken pages",
-      "what": "/spring-sale returns HTTP 404; it is linked from the sitemap. /returns.html returns HTTP 404; it is linked from /product.html?id=p1.",
+      "what": "/spring-sale returns HTTP 404; it is linked from the sitemap. /returns.html returns HTTP 404; it is linked from /product.html?id=p2.",
       "impact": "Visitors and ad clicks that land here are lost.",
       "fix": "Fix or redirect the address, and remove it from links and the sitemap.",
       "evidence": [
@@ -675,6 +675,7 @@
     "errors": 6,
     "warnings": 6,
     "checks": 3,
+    "complete": true,
     "passed": false
   }
 }

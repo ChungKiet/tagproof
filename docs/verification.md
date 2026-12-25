@@ -1,0 +1,139 @@
+# What is verified, and what is not
+
+This page is for people who want to check TagProof before they trust it. It says what it is built for, which test stands
+behind each promise, and where it is known to be wrong or blind. Last updated: 25 December 2026.
+
+- [Scope](#scope)
+- [Control set: answers written first](#control-set-answers-written-first)
+- [Every claim and its test](#every-claim-and-its-test)
+- [Known limits](#known-limits)
+- [Test runs](#test-runs)
+- [Repeat it yourself](#repeat-it-yourself)
+
+## Scope
+
+The first version is about **one job: does a web shop tell GA4 the truth about its orders?** Meta, TikTok and Google Ads
+are decoded and compared on the way.
+
+| | Audit from an address | Journey with a test order | Orders against exports |
+|---|---|---|---|
+| **What it needs** | the address | two files written once, and a shop where a test order is allowed | an orders export and the purchases a tool recorded |
+| **Cookie choice: refuse, accept, not answered** | yes | yes, as written in the journey | no |
+| **Product, cart, start of checkout** | yes | yes | no |
+| **Purchase: sent, once, right value** | **no**, it never buys | yes | no: it says what arrived, not why |
+| **Real customers** | no | no | yes |
+| **Computer** | Chromium | Chromium, WebKit, Firefox | any, from the export |
+| **Phone** | emulated Android (Chromium); emulated iPhone (WebKit) with `-d` | the same | any, from the export |
+
+Phones are emulated: screen, touch and browser engine, not a real device, and not iOS itself.
+
+| Platform | Audit up to the checkout | Purchase |
+|---|---|---|
+| Shopify | tested on test sites that copy its pages, and on public storefronts | **not yet tested on a real Shopify store with orders**; Shopify's own sandbox for customer event pixels has no test here either |
+| WooCommerce | tested on test sites and, for the plugin, in a real WordPress; no real WooCommerce order yet | not yet tested |
+| Haravan, headless and custom shops | tested on test sites and public storefronts | only where a journey is written |
+| Apps, tills, marketplaces | out of scope | out of scope |
+
+## Control set: answers written first
+
+[test/control/cases.mjs](../test/control/cases.mjs) holds 32 small order pages. For each one the right answer (what leaves
+the browser, what should be reported, passed or not) was written down before TagProof ran on it. The answers follow what
+the vendors document: for example, [Google](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference/events#purchase)
+defines the value of a purchase without shipping and tax.
+
+[scripts/control-set.mjs](../scripts/control-set.mjs) then does two things for each page. A recorder that shares no code
+with TagProof notes what is really sent, so a wrong answer sheet is noticed. After that TagProof runs, and its complete
+report is compared with the answer: anything missing and anything extra counts as wrong.
+
+| Group | Cases right | Problems found | Missed | False alarms | Not run |
+|---|---|---|---|---|---|
+| Order value | 6 of 6 | 4 | 0 | 0 | 0 |
+| Repeated orders | 5 of 5 | 6 | 0 | 0 | 0 |
+| Missing or late | 4 of 5 | 2 | 2 | 0 | 0 |
+| Not checked | 2 of 2 | 2 | 0 | 0 | 0 |
+| Cookie choice | 6 of 6 | 4 | 0 | 0 | 0 |
+| Personal data | 3 of 3 | 2 | 0 | 0 | 0 |
+| Tools compared | 3 of 3 | 2 | 0 | 0 | 0 |
+| dataLayer | 2 of 2 | 0 | 0 | 0 | 0 |
+| **All** | **31 of 32** | **22** | **2** | **0** | **0** |
+
+**The first run was worse.** A purchase sent three seconds after the page, as a slow tag manager does, was reported as
+missing: a false alarm. Expected events now get up to five more seconds before they are called missing. The case that is
+still wrong is the opposite one: a purchase sent at once and *repeated* three seconds later on the last page. The visit
+has moved on by then, so the repeat is missed. It stays in the set, marked as a known limit.
+
+**Orders against exports** has a second set: [ten orders worked out by hand](../server/internal/recon/testdata/control/README.md)
+against a GA4 and a Meta export, with a refund, a repeat, a wrong value, a foreign currency and a test purchase in them.
+
+What this does not prove: the pages are ours and small. Both recorders use the same browser. It says that the rules are
+applied right, not that every real shop is read right.
+
+## Every claim and its test
+
+| Claim | Test | Limit |
+|---|---|---|
+| Finds the twelve planted mistakes of the demo shop, and reports nothing on the repaired one | `test/integration/demo-shop.test.ts` | our own shop |
+| Purchase sent twice, or again on reload | control set *Repeated orders*; `rules.test.ts` | it reports what was **sent**. What GA4, Meta or Google Ads counted is not visible in a browser |
+| Purchase value differs from the page or includes shipping | control set *Order value*; `rules.test.ts` | the page comparison needs a selector in the journey |
+| Works on desktop and on phone | `demo-shop.test.ts` (Chromium and WebKit) | emulated phones |
+| Ignored cookie choice | control set *Cookie choice*; `audit.test.ts` | technical check, not legal advice. How the banner behaves in other countries is not seen |
+| Personal data in requests | control set *Personal data*; `rules.test.ts` | finds typed values and email addresses in clear text, not names or phone numbers it was never told about |
+| A check that could not run is not a pass | control set *Not checked*; `demo-shop.test.ts`; `TestIncompleteScanIsNoPassAndNoTrackingError`; `alert_test.go` | |
+| Audit from an address, no setup | `test/integration/audit.test.ts` (ten test sites with known mistakes, complete lists compared) | 23 public sites were compared by hand in December 2026; six more could not be audited. New sites can still bring new false alarms |
+| Never buys and leaves no enquiry | `audit.test.ts`, *tries phone, chat and the empty form without leaving a lead behind* | |
+| "Proven" findings are shown by recorded requests | `audit.test.ts`; second look at what is missing on one device only | |
+| Files for daily checks from an audit | `monitor.test.ts`; `audit.test.ts`, *writes a report and monitoring files that run*; `TestAuditToDailyProject` | up to the checkout. Files made before 25 December 2026 miss page views and late cart events: run the audit again. Edited files are kept, and the differences are shown (`write.test.ts`) |
+| GTM container audit and root cause | `gtm.test.ts`, `simulate.test.ts`, `gtm-mode.test.ts` | one demo container, broken and repaired; server containers are not read |
+| Whole-site crawl | `crawl.test.ts` (unit and integration) | a sample of pages of each kind |
+| Browser against server events | `server.test.ts`, `server-events.test.ts` | needs a test system whose server events can be pointed at TagProof |
+| Alerts on change, scans after a GTM or theme change | `alert_test.go`, `watch_test.go`, `e2e` | sees published containers and Shopify themes only |
+| Orders against exports, segments, unusual days | ten orders by hand; `TestReconcileFindsPlantedProblems`; `TestCalibrationAcrossSeeds` (40 generated shops) | generated data; no real shop has been compared yet |
+| Slow, broken and hostile sites are survived | `test/integration/hostile.test.ts`; `TestHangingAuditIsStopped` | |
+| Chrome extension, WordPress plugin, GitHub Action, Docker image, n8n workflows | `extension.test.ts`; CI jobs `wordpress`, `action`, `docker`; `scripts/test-n8n.mjs` (outside services simulated; run by hand, not in CI) | not published in a store yet |
+
+Taken back while this table was written: that a repeated purchase multiplies revenue, that a purchase sent by gtag and by
+the Measurement Protocol always counts as two, and that a shop of 50,000 pages is audited in minutes (never measured).
+
+## Known limits
+
+- An event nobody expects that is sent seconds after the last step is not seen.
+- Expected events are waited for up to five seconds more (`late_events_ms`). Later than that, they are reported as missing.
+- A browser shows what was sent. Whether the tool accepted, filtered or deduplicated it can only be seen in the tool.
+- Sites that turn automated visitors away are reported as *not checked*. TagProof does not try to get around that.
+- With prices that include tax, Shopify's subtotal contains the tax; the comparison of GA4 values then does too.
+
+## Test runs
+
+Baseline before the changes of 25 December 2026: commit `374a106`, all jobs green,
+[nightly run](https://github.com/ChungKiet/tagproof/actions/runs/51765099355) on `ubuntu-latest`, Node 22, Playwright 1.66.1.
+
+| Job | Duration |
+|---|---|
+| Scanner: build, unit and integration tests, demo reports | 346 s (tests 221 s) |
+| Service: vet, tests, end-to-end with real browsers | 282 s (end-to-end 257 s) |
+| Docker image builds and audits the demo shop | 160 s |
+| WordPress plugin, PHP 7.4 and 8.3 | 68 s and 93 s |
+| GitHub Action on the repaired shop | 60 s |
+
+Nothing in the test suite hangs. Its length is one file: on a Windows laptop the whole run takes 240 s and
+`audit.test.ts` alone 234 s of it, because it audits one test site after another and waits for late events as a real
+audit does.
+
+## Repeat it yourself
+
+Node.js 20 or newer, and Go for the parts marked with it.
+
+```bash
+git clone https://github.com/ChungKiet/tagproof && cd tagproof
+npm ci && npx playwright install chromium webkit
+npm run demo:report                 # one broken and one repaired shop, scanned
+node scripts/control-set.mjs        # the control set above
+npm test                            # unit and integration tests
+(cd server && go test ./...)        # Go: service, ten orders by hand
+(cd server && TAGPROOF_E2E=1 go test ./internal/e2e/ -count=1)   # Go: with real browsers
+node scripts/demo-data.mjs          # Go: the data of /demo and /audit/example
+node scripts/docs-images.mjs        # Go: the pictures in the README
+```
+
+One case that is right and one that is wrong, side by side: `node scripts/control-set.mjs value-goods` and
+`node scripts/control-set.mjs late-repeat`.

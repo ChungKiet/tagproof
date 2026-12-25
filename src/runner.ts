@@ -3,11 +3,11 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { isBotCheck, launchChromium, launchOptions, moveMouse, onDocument, tagClock, watchPage, type LaunchSettings, type Watch, type WatchLimits } from './browser.js';
 import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
-import type { JourneyDef, JourneyFile, StepDef } from './config.js';
-import { stepLabel } from './config.js';
+import type { JourneyDef, JourneyFile, Plan, StepDef } from './config.js';
+import { stepLabel, valueChecks } from './config.js';
 import { isVendorScript, loaderOf } from './crawl/loaders.js';
 import { isTrackingUrl, parseRequest } from './parsers/index.js';
-import type { ConsentState, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
+import type { ConsentState, Destination, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
 import { parseMoney } from './util.js';
 import { VENDOR_NAME } from './vendors.js';
 
@@ -54,21 +54,25 @@ export function resolveDevice(name: string): DeviceProfile {
 export const DATALAYER_HOOK = `(() => {
   if (window.__tagproofHooked) return;
   window.__tagproofHooked = true;
-  const seen = new WeakSet();
-  const safe = (value, depth = 0) => {
+  // A copy of what was pushed, taken at that moment. An object used in several places or pushes is copied each time;
+  // only one that contains itself is cut. The budget keeps a huge object from slowing down the page.
+  const copy = (value, path, budget) => {
     if (value === null || typeof value !== 'object') return typeof value === 'function' ? '[function]' : value;
-    if (depth > 6 || seen.has(value)) return '[circular]';
+    if (path.includes(value)) return '[circular]';
+    if (path.length > 6) return '[too deep]';
+    if (budget.left-- <= 0) return '[too large]';
     if (typeof Element !== 'undefined' && value instanceof Element) return '[element ' + value.tagName.toLowerCase() + ']';
-    seen.add(value);
-    if (Array.isArray(value)) return value.map((v) => safe(v, depth + 1));
+    const inside = path.concat([value]);
+    if (Array.isArray(value)) return value.map((v) => copy(v, inside, budget));
     const out = {};
-    for (const k of Object.keys(value)) out[k] = safe(value[k], depth + 1);
+    for (const k of Object.keys(value)) out[k] = copy(value[k], inside, budget);
     return out;
   };
   const report = (entry) => {
     try {
+      const budget = { left: 5000 };
       const isArgs = Object.prototype.toString.call(entry) === '[object Arguments]';
-      const payload = isArgs ? { __gtag: Array.from(entry).map((v) => safe(v)) } : safe(entry);
+      const payload = isArgs ? { __gtag: Array.from(entry).map((v) => copy(v, [], budget)) } : copy(entry, [], budget);
       window.__tagproofDL(payload);
     } catch (e) { /* never break the page */ }
   };
@@ -124,9 +128,13 @@ export function dataLayerToHit(entry: unknown): Pick<Hit, 'event' | 'params' | '
   return { event: typeof event === 'string' ? event : '(message)', params: flatten(rest), items };
 }
 
+interface AwaitedEvents { events: { destination: Destination; event: string; min: number }[]; forMs: number }
+
 export interface RunOptions {
   headed?: boolean;
   outDir?: string;
+  /** Which event each plan id stands for: lets a step wait for an expected event that comes late. */
+  plan?: Plan;
   onStep?: (journey: string, device: string, step: StepResult) => void;
 }
 
@@ -334,7 +342,7 @@ export class Session {
   }
 
   /** Perform one journey step and record its outcome. */
-  async perform(step: StepDef, screenshot?: { dir: string; name: string }): Promise<StepResult> {
+  async perform(step: StepDef, screenshot?: { dir: string; name: string }, awaited?: AwaitedEvents): Promise<StepResult> {
     const { page, o } = this;
     const i = this.steps.length;
     this.stepIndex = i;
@@ -364,9 +372,10 @@ export class Session {
       await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
       await this.clock.settle(page, o.settleMs);
       if (this.turnedAway) throw new Error(`BOTCHECK ${this.turnedAway}`);
-      if (step.expect_value) {
-        const text = await page.locator(step.expect_value.selector).first().textContent({ timeout: 5_000 }).catch(() => null);
-        result.domValues = { [step.expect_value.selector]: text === null ? null : parseMoney(text) };
+      if (awaited) await this.awaitEvents(i, awaited);
+      for (const { selector } of valueChecks(step)) {
+        const text = await page.locator(selector).first().textContent({ timeout: 5_000 }).catch(() => null);
+        result.domValues = { ...result.domValues, [selector]: text === null ? null : parseMoney(text) };
       }
     } catch (err) {
       result.ok = false;
@@ -385,6 +394,16 @@ export class Session {
     }
     this.steps.push(result);
     return result;
+  }
+
+  /** A tag manager can be slow: an expected event is called missing only after it had `forMs` more to arrive. */
+  private async awaitEvents(step: number, { events, forMs }: AwaitedEvents): Promise<void> {
+    const here = events.filter((e) => e.min > 0);
+    const missing = () => here.some((e) => this.hits.filter((h) => h.stepIndex === step && h.destination === e.destination && h.event === e.event).length < e.min);
+    if (!missing()) return;
+    const end = Date.now() + forMs;
+    while (missing() && Date.now() < end) await this.page.waitForTimeout(100);
+    if (!missing()) await this.page.waitForTimeout(300); // its repeat, if there is one, comes right behind it
   }
 
   /** More time for the tags of the page that is open; what they send still belongs to the last step. */
@@ -414,6 +433,16 @@ export class Session {
   }
 }
 
+/** The events a step expects, by what they look like on the wire. */
+function awaitedBy(step: StepDef, plan: Plan | undefined, forMs: number): AwaitedEvents | undefined {
+  if (!plan || !step.expect.length || !forMs) return undefined;
+  const events = step.expect.flatMap((x) => {
+    const def = plan.events.find((e) => e.id === (typeof x === 'string' ? x : x.event));
+    return def ? [{ destination: def.destination, event: def.event, min: typeof x === 'string' ? 1 : x.min }] : [];
+  });
+  return { events, forMs };
+}
+
 export async function runJourney(
   file: JourneyFile,
   journey: JourneyDef,
@@ -434,7 +463,7 @@ export async function runJourney(
       const shot = file.screenshots && opts.outDir
         ? { dir: opts.outDir, name: `${slug(journey.name)}--${slug(deviceName)}--${i + 1}.png` }
         : undefined;
-      const result = await session.perform(journey.steps[i], shot);
+      const result = await session.perform(journey.steps[i], shot, awaitedBy(journey.steps[i], opts.plan, file.late_events_ms));
       opts.onStep?.(journey.name, deviceName, result);
       if (!result.ok) break;
     }

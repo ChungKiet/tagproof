@@ -33,7 +33,7 @@ var staticFS, _ = fs.Sub(webFS, "web/static")
 
 var ruleLabels = map[string]string{
 	"step_failed": "Journey step failed", "missing_event": "Event not sent", "duplicate_event": "Event sent twice",
-	"unexpected_event": "Event sent when it should not", "duplicate_transaction": "Order counted more than once",
+	"unexpected_event": "Event sent when it should not", "duplicate_transaction": "Order sent more than once", "value_with_shipping": "Value includes shipping or tax",
 	"missing_param": "Missing parameter", "wrong_type": "Wrong parameter type", "invalid_value": "Invalid value",
 	"missing_items": "Missing items", "item_field": "Item field problem", "item_missing_field": "Item field missing",
 	"value_mismatch": "Value differs from the page", "cross_tool_mismatch": "Tools disagree", "inconsistent": "Tools disagree",
@@ -135,6 +135,8 @@ func gateOf(status string) gateInfo {
 		return gateInfo{"passing", "Ready to release", "passing"}
 	case store.StatusFailed:
 		return gateInfo{"blocked", "Release blocked", "blocked"}
+	case store.StatusIncomplete:
+		return gateInfo{"error", "Not fully checked", "incomplete"}
 	case store.StatusQueued:
 		return gateInfo{"running", "Queued", "queued"}
 	case store.StatusRunning:
@@ -402,7 +404,7 @@ func strip(scans []store.Scan, n int) []stripBar {
 	var out []stripBar
 	for i := min(len(scans), n) - 1; i >= 0; i-- {
 		sc := scans[i]
-		c := map[string]string{store.StatusFailed: "f", store.StatusError: "e", store.StatusQueued: "n", store.StatusRunning: "n"}[sc.Status]
+		c := map[string]string{store.StatusFailed: "f", store.StatusError: "e", store.StatusIncomplete: "e", store.StatusQueued: "n", store.StatusRunning: "n"}[sc.Status]
 		out = append(out, stripBar{c, sc.ID, fmt.Sprintf("#%d · %s · %d errors", sc.ID, gateOf(sc.Status).Short, sc.Errors)})
 	}
 	return out
@@ -436,6 +438,8 @@ func changeLog(scans []store.Scan, project string, projectID int64, n int) []log
 			e.Kind, e.Tail = "hot", fmt.Sprintf("blocked · %d %s", sc.Errors, map[bool]string{true: "error", false: "errors"}[sc.Errors == 1])
 		case store.StatusPassed:
 			e.Kind, e.Tail = "good", "passed"
+		case store.StatusIncomplete:
+			e.Tail = "not fully checked"
 		case store.StatusError:
 			e.Tail = "could not run"
 		default:

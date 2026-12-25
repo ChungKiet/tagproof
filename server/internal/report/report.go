@@ -40,6 +40,9 @@ type Summary struct {
 	Errors   int  `json:"errors"`
 	Warnings int  `json:"warnings"`
 	Passed   bool `json:"passed"`
+	// Status is passed, failed or incomplete (a step could not run and the rest has no tracking error).
+	// Empty in reports written before it existed.
+	Status string `json:"status"`
 }
 
 type Run struct {

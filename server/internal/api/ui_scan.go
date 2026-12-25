@@ -546,6 +546,8 @@ func runFor(x store.Scan, current, base int64) runItem {
 		it.Tag, it.TagClass = "passed", "tag-green"
 	case x.Status == store.StatusFailed:
 		it.Tag, it.TagClass = "blocked", "tag-red"
+	case x.Status == store.StatusIncomplete:
+		it.Tag, it.TagClass = "incomplete", "tag-amber"
 	case x.Status == store.StatusError:
 		it.Tag, it.TagClass = "error", "tag-amber"
 	default:

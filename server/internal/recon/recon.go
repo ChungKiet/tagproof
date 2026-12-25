@@ -16,6 +16,10 @@ type Options struct {
 	From, To time.Time
 	// A tracked value differs from the order revenue when |diff| > max(AbsTolerance, RelTolerance*revenue).
 	AbsTolerance, RelTolerance float64
+	// Basis says which amount of the order a destination should report: "total" (what the customer paid) or
+	// "goods" (the subtotal, without shipping and tax). A destination without one gets the amount most of its
+	// purchases agree with, so one odd definition is not reported as thousands of wrong orders.
+	Basis map[string]string
 	// Segments with fewer orders are shown but never flagged.
 	MinSegment int
 	// Confidence level for segment intervals, as a z value (1.96 = 95%).
@@ -85,20 +89,25 @@ type Destination struct {
 	Matched      int  `json:"matched"`
 	Match        Rate `json:"match"`
 	Missing      int  `json:"missing"`
-	Duplicated   int  `json:"duplicated"`    // orders received more than once
+	Duplicated   int  `json:"duplicated"`    // orders received more than once, which a tool may or may not count again
 	ExtraHits    int  `json:"extra_hits"`    // hits beyond the first per order
-	Mismatched   int  `json:"mismatched"`    // matched orders whose first hit value differs
+	Mismatched   int  `json:"mismatched"`    // matched orders whose first hit has another amount, another currency or no value (all three)
 	NoValue      int  `json:"no_value"`      // matched orders whose hits carry no value
 	CurrencyDiff int  `json:"currency_diff"` // matched orders tracked in another currency
 	Orphans      int  `json:"orphans"`       // tracked ids not found among the orders
 	Excluded     int  `json:"excluded_hits"` // hits for excluded (e.g. cancelled) orders
 	Hits         int  `json:"hits"`
 
+	// Basis is the amount of the order its values were compared with: total or goods.
+	Basis string `json:"value_basis"`
+
 	OrderRevenue   float64 `json:"order_revenue"`
-	TrackedRevenue float64 `json:"tracked_revenue"` // what the tool reports: every hit counted
+	TrackedRevenue float64 `json:"tracked_revenue"` // every purchase it received, repeats included
 	MissingRevenue float64 `json:"missing_revenue"` // revenue of orders it never received
-	ExtraRevenue   float64 `json:"extra_revenue"`   // revenue added by duplicate hits
+	ExtraRevenue   float64 `json:"extra_revenue"`   // value of the repeats, if the tool counts them
 	ValueGap       float64 `json:"value_gap"`       // sum of (tracked - real) over mismatched orders
+
+	goodsKnown bool // the orders file has a subtotal
 
 	Segments []Segment  `json:"segments"`
 	Daily    []DayPoint `json:"daily"`
@@ -144,6 +153,47 @@ func (o Order) dim(d string) string {
 		return "(unknown)"
 	}
 	return v
+}
+
+const (
+	BasisTotal = "total"
+	BasisGoods = "goods"
+)
+
+func (o Order) amount(basis string) float64 {
+	if basis == BasisGoods && o.HasGoods {
+		return o.Goods
+	}
+	return o.Revenue
+}
+
+func (opt Options) differs(tracked, real float64) bool {
+	return math.Abs(tracked-real) > math.Max(opt.AbsTolerance, opt.RelTolerance*real)
+}
+
+// basisOf picks the amount most purchases of a destination agree with, judged only on orders where the two differ.
+// Without a majority it follows the vendor: GA4 defines value without shipping and tax.
+func basisOf(name string, orders []Order, byTxn map[string][]Hit, opt Options) string {
+	if b := opt.Basis[name]; b == BasisTotal || b == BasisGoods {
+		return b
+	}
+	total, goods, any := 0, 0, false
+	for _, o := range orders {
+		any = any || o.HasGoods
+		hs := byTxn[o.ID]
+		if !o.HasGoods || len(hs) == 0 || !hs[0].HasValue || !opt.differs(o.Goods, o.Revenue) {
+			continue
+		}
+		if !opt.differs(hs[0].Value, o.Revenue) {
+			total++
+		} else if !opt.differs(hs[0].Value, o.Goods) {
+			goods++
+		}
+	}
+	if any && (goods > total || goods == total && strings.EqualFold(name, "ga4")) {
+		return BasisGoods
+	}
+	return BasisTotal
 }
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
@@ -236,6 +286,7 @@ func reconcileOne(name string, orders []Order, hits []Hit, known, excludedIDs ma
 		}
 	}
 
+	d.Basis = basisOf(name, orders, byTxn, opt)
 	type acc struct {
 		n, matched, dup, mism int
 		rev                   float64
@@ -254,8 +305,10 @@ func reconcileOne(name string, orders []Order, hits []Hit, known, excludedIDs ma
 
 	for oi := range orders {
 		o := orders[oi]
+		d.goodsKnown = d.goodsKnown || o.HasGoods
 		d.OrderRevenue += o.Revenue
 		hs := byTxn[o.ID]
+		real := o.amount(d.Basis)
 		matched, dup, mism := len(hs) > 0, len(hs) > 1, false
 		if matched {
 			d.Matched++
@@ -277,12 +330,12 @@ func reconcileOne(name string, orders []Order, hits []Hit, known, excludedIDs ma
 			case first.Currency != "" && o.Currency != "" && first.Currency != o.Currency:
 				d.CurrencyDiff++
 				mism = true
-			case math.Abs(first.Value-o.Revenue) > math.Max(opt.AbsTolerance, opt.RelTolerance*o.Revenue):
-				d.ValueGap += first.Value - o.Revenue
+			case opt.differs(first.Value, real):
+				d.ValueGap += first.Value - real
 				mism = true
 				if len(d.MismatchExamples) < 10 {
-					d.MismatchExamples = append(d.MismatchExamples, Example{OrderID: o.RawID, Revenue: o.Revenue, Tracked: first.Value,
-						Detail: fmt.Sprintf("%+.2f", first.Value-o.Revenue)})
+					d.MismatchExamples = append(d.MismatchExamples, Example{OrderID: o.RawID, Revenue: real, Tracked: first.Value,
+						Detail: fmt.Sprintf("%+.2f", first.Value-real)})
 				}
 			}
 			if mism {
@@ -465,7 +518,7 @@ func findings(d Destination, cur string, opt Options) []Finding {
 				add("serious", "segment_low_match", "%s receives only %s of orders with %s = %s (%d orders, 95%% CI %s–%s), against %s overall.",
 					name, pct(s.Match.P), dimLabel[s.Dimension], s.Value, s.Orders, pct(s.Match.Lo), pct(s.Match.Hi), pct(d.Match.P))
 			case "high_duplicates":
-				add("warning", "segment_duplicates", "%s counts %s of %s = %s orders more than once, against %s overall.",
+				add("warning", "segment_duplicates", "%s received %s of %s = %s orders more than once, against %s overall.",
 					name, pct(s.Duplicate.P), dimLabel[s.Dimension], s.Value, pct(ratio(d.Duplicated, d.Matched)))
 			case "high_mismatch":
 				add("serious", "segment_mismatch", "%s records a different value for %s of %s = %s orders, against %s overall.",
@@ -479,10 +532,17 @@ func findings(d Destination, cur string, opt Options) []Finding {
 		if ratio(d.Duplicated, d.Matched) >= 0.02 {
 			s = "serious"
 		}
-		add(s, "duplicates", "%s counted %s more than once (%s, %s of revenue that never happened).", name, count(d.Duplicated, "order"), count(d.ExtraHits, "extra purchase"), money(d.ExtraRevenue))
+		add(s, "duplicates", "%s received %s more than once (%s, worth %s if the tool counts them again).", name, count(d.Duplicated, "order"), count(d.ExtraHits, "extra purchase"), money(d.ExtraRevenue))
 	}
 	if n := d.Mismatched - d.NoValue - d.CurrencyDiff; n > 0 {
-		add("serious", "value_mismatch", "%s recorded a different value for %s; net difference %s.", name, count(n, "order"), signedMoney(d.ValueGap))
+		against, sev, hint := "the order total", "serious", ""
+		if d.Basis == BasisGoods {
+			against = "the goods without shipping and tax"
+		} else if !d.goodsKnown && strings.EqualFold(d.Name, "ga4") {
+			// GA4 leaves shipping and tax out by definition, so this is no proof without the subtotal.
+			sev, hint = "warning", " GA4 leaves shipping and tax out of the value by definition: add the Subtotal column to the orders file to tell that from a real error."
+		}
+		add(sev, "value_mismatch", "%s recorded a different value for %s, compared with %s; net difference %s.%s", name, count(n, "order"), against, signedMoney(d.ValueGap), hint)
 	}
 	if d.NoValue > 0 {
 		add("serious", "no_value", "%s received %s without a value.", name, count(d.NoValue, "purchase"))

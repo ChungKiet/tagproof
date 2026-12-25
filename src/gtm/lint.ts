@@ -329,7 +329,7 @@ export function analyzeContainer(c: Container, plan?: Plan): GtmAnalysis {
     const event = key.split('|')[2];
     add({
       rule: 'duplicate_tag', severity: 'error',
-      message: `${list.length} tags send ${VENDOR_NAME[list[0].vendor as keyof typeof VENDOR_NAME] ?? list[0].vendor} "${event}" on the same trigger (${shared.map((id) => `"${triggers.get(id)?.name}"`).join(', ')}): ${list.map((t) => `"${t.tag.name}"`).join(', ')}. Every occurrence is counted${isPurchase(list[0]) ? ', so revenue and conversions are inflated' : ''}.`,
+      message: `${list.length} tags send ${VENDOR_NAME[list[0].vendor as keyof typeof VENDOR_NAME] ?? list[0].vendor} "${event}" on the same trigger (${shared.map((id) => `"${triggers.get(id)?.name}"`).join(', ')}): ${list.map((t) => `"${t.tag.name}"`).join(', ')}. Each occurrence is sent ${list.length} times${isPurchase(list[0]) ? '; only a shared transaction_id or event id lets the tool recognise the repeat' : ''}.`,
       fix: 'Keep one tag (often one is an old Custom HTML version of a newer template) and pause or delete the others.',
       refs: list.map(tagRef),
     }, list.map((t) => t.tag.name).sort().join('|'));

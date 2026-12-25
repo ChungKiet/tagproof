@@ -4,6 +4,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { renderAuditHtml, renderAuditMarkdown, type Branding } from './report.js';
 import type { AuditReport } from './types.js';
+import { lineDiff } from '../util.js';
 
 const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.gif': 'image/gif' };
 
@@ -14,7 +15,13 @@ export async function imageUri(file: string): Promise<string> {
   return `data:${type};base64,${(await readFile(file)).toString('base64')}`;
 }
 
-export interface WriteOptions { dir: string; brandName?: string; brandLogo?: string; pdf?: boolean }
+export interface WriteOptions { dir: string; brandName?: string; brandLogo?: string; pdf?: boolean;
+  /**
+   * The plan and the journeys may have been edited since the last audit into this directory. With this set, such a file
+   * stays, the new one is written next to it (`tracking-plan.new.yaml`), and the lines that differ are handed over.
+   */
+  onKept?: (kept: { file: string; proposal: string; changes: string[] }) => void;
+}
 
 export async function writeAudit(report: AuditReport, files: { journeys: string; plan: string } | null, o: WriteOptions): Promise<string[]> {
   const written: string[] = [];
@@ -29,8 +36,13 @@ export async function writeAudit(report: AuditReport, files: { journeys: string;
   await put('audit.html', html);
   await put('audit.md', renderAuditMarkdown(report));
   if (files) {
-    await put('journeys.yaml', files.journeys);
-    await put('tracking-plan.yaml', files.plan);
+    for (const [name, data] of [['journeys', files.journeys], ['tracking-plan', files.plan]]) {
+      const old = o.onKept ? await readFile(path.join(o.dir, `${name}.yaml`), 'utf8').catch(() => null) : null;
+      const changes = old === null ? [] : lineDiff(old, data);
+      if (!changes.length) { await put(`${name}.yaml`, data); continue; }
+      await put(`${name}.new.yaml`, data);
+      o.onKept!({ file: `${name}.yaml`, proposal: `${name}.new.yaml`, changes });
+    }
   }
   if (o.pdf) {
     const browser = await chromium.launch();

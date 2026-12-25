@@ -63,7 +63,10 @@ const (
 	StatusRunning = "running"
 	StatusPassed  = "passed"
 	StatusFailed  = "failed"
-	StatusError   = "error" // the scan itself could not run (bad config, timeout, crash)
+	// StatusIncomplete: a step could not run, and no tracking error was found in the rest. Not a pass, and never
+	// the scan others are compared with: what it did not see is not fixed.
+	StatusIncomplete = "incomplete"
+	StatusError      = "error" // the scan itself could not run (bad config, timeout, crash)
 )
 
 type Scan struct {
@@ -84,7 +87,9 @@ type Scan struct {
 }
 
 // Done reports whether the scan produced a result that can be compared.
-func (s Scan) Done() bool { return s.Status == StatusPassed || s.Status == StatusFailed }
+func (s Scan) Done() bool {
+	return s.Status == StatusPassed || s.Status == StatusFailed || s.Status == StatusIncomplete
+}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -447,6 +452,17 @@ func (s *Store) FailScan(ctx context.Context, id int64, msg, reportDir string) e
 	return err
 }
 
+// ScanStatus is how a finished report is recorded.
+func ScanStatus(rep *report.Report) string {
+	switch {
+	case rep.Summary.Passed:
+		return StatusPassed
+	case rep.Summary.Status == StatusIncomplete:
+		return StatusIncomplete
+	}
+	return StatusFailed
+}
+
 // CompleteScan stores a finished report: summary, findings and event volumes, in one transaction.
 func (s *Store) CompleteScan(ctx context.Context, id int64, rep *report.Report, reportDir string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -454,10 +470,7 @@ func (s *Store) CompleteScan(ctx context.Context, id int64, rep *report.Report, 
 		return err
 	}
 	defer tx.Rollback()
-	status := StatusFailed
-	if rep.Summary.Passed {
-		status = StatusPassed
-	}
+	status := ScanStatus(rep)
 	if _, err := tx.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, runs=?, hits=?, errors=?, warnings=?, report_dir=?, message='' WHERE id=?`,
 		status, unix(time.Now()), rep.Summary.Runs, rep.Summary.Hits, rep.Summary.Errors, rep.Summary.Warnings, reportDir, id); err != nil {
 		return err

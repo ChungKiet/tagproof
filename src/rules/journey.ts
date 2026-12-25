@@ -1,9 +1,58 @@
-import type { ExpectationDef } from '../config.js';
+import { valueChecks, type ExpectationDef } from '../config.js';
+import type { Destination, Hit } from '../types.js';
 import { describe, type RuleContext } from './context.js';
+
+/** Plan events a step should send. */
+const expectedIds = (step: { expect: ExpectationDef[] }): string[] => step.expect.map((e) => bounds(e).event);
 
 function bounds(e: ExpectationDef): { event: string; min: number; max: number } {
   if (typeof e === 'string') return { event: e, min: 1, max: 1 };
   return { event: e.event, min: e.min, max: e.max ?? Number.POSITIVE_INFINITY };
+}
+
+/**
+ * What sending one order several times can do to the numbers. The browser only shows what was sent; each tool has
+ * its own way to recognise a repeat, so this never says what the tool ended up counting.
+ */
+function repeatEffect(destination: Destination, hits: Hit[]): string {
+  switch (destination) {
+    case 'ga4':
+      return 'GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.';
+    case 'gads':
+      return 'Google Ads drops repeats with the same transaction_id for one conversion action; relying on that hides the double trigger.';
+    case 'meta':
+    case 'tiktok': {
+      const ids = new Set(hits.map((h) => h.eventId || h.id));
+      return ids.size === 1 ? 'All of them carry the same event id, which lets the tool recognise the repeats.' : 'They do not share an event id, so the tool can count the order more than once.';
+    }
+    default:
+      return 'Every tag that listens to it can fire each time.';
+  }
+}
+
+const money = (n: number) => Number(n.toFixed(2));
+
+/**
+ * Google defines the value of a GA4 purchase as the sum of price x quantity, without shipping and tax. Flagged only
+ * when the numbers in the event itself prove the difference is exactly shipping and tax.
+ * https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference/events#purchase
+ */
+function checkGa4Value(ctx: RuleContext): void {
+  for (const hit of ctx.run.hits) {
+    if (hit.destination !== 'ga4' || hit.event !== 'purchase' || !hit.items?.length) continue;
+    const num = (v: unknown) => (v === undefined || v === '' ? NaN : Number(v));
+    const value = num(hit.params.value);
+    const goods = money(hit.items.reduce((sum, i) => sum + num(i.price) * (i.quantity === undefined ? 1 : num(i.quantity)), 0));
+    const extra = money((num(hit.params.shipping) || 0) + (num(hit.params.tax) || 0));
+    if (Number.isNaN(value) || Number.isNaN(goods) || extra <= 0.02 || Math.abs(value - goods - extra) > 0.02) continue;
+    const planEvent = ctx.planEventOf(hit)?.id;
+    if (ctx.issues.list.some((i) => i.rule === 'value_mismatch' && i.planEvent === planEvent && i.hitIds?.includes(hit.id))) continue; // said already
+    ctx.issues.add('value_with_shipping', {
+      rule: 'value_with_shipping', severity: 'warning', stepIndex: hit.stepIndex, planEvent,
+      message: `GA4 "purchase" sent value = ${value}, which is the goods (${goods}) plus shipping and tax (${extra}). Google defines value without them, so GA4 revenue will be higher than the sales of goods. If you want the order total here, keep it, but compare it with the order total only.`,
+      details: { value, goods, shippingAndTax: extra },
+    }, hit.id);
+  }
 }
 
 /** Per-step checks: the events each step should (and should not) send, and the values they carry. */
@@ -11,9 +60,12 @@ export function checkJourney(ctx: RuleContext): void {
   for (const result of ctx.run.steps) {
     const step = ctx.journey.steps[result.index];
     if (!result.ok) {
+      const later = ctx.journey.steps.length - result.index - 1;
+      const events = [...new Set(ctx.journey.steps.slice(result.index).flatMap(expectedIds))];
       ctx.issues.add(null, {
         rule: 'step_failed', severity: 'error', stepIndex: result.index,
-        message: `Step "${result.label}" could not run: ${result.error}. Later steps were skipped.`,
+        message: `Step "${result.label}" could not run: ${result.error}.${later ? ` ${later === 1 ? 'The step after it was' : `The ${later} steps after it were`} skipped.` : ''}${events.length ? ` Not checked: ${events.join(', ')}.` : ''}`,
+        details: { stepsSkipped: later, notChecked: events },
       });
       continue;
     }
@@ -48,8 +100,7 @@ export function checkJourney(ctx: RuleContext): void {
       }
     }
 
-    if (step.expect_value) {
-      const { selector, events, param, tolerance } = step.expect_value;
+    for (const { selector, events, param, tolerance } of valueChecks(step)) {
       const shown = result.domValues?.[selector];
       if (shown === null || shown === undefined) {
         ctx.issues.add(null, {
@@ -75,6 +126,8 @@ export function checkJourney(ctx: RuleContext): void {
     }
   }
 
+  checkGa4Value(ctx);
+
   // The same order id sent more than once (double fire, or re-sent on reload / back button).
   for (const def of ctx.plan.events) {
     if (!def.unique_by) continue;
@@ -91,7 +144,7 @@ export function checkJourney(ctx: RuleContext): void {
       ctx.issues.add(null, {
         rule: 'duplicate_transaction', severity: 'error', stepIndex: hits[1].stepIndex, planEvent: def.id,
         hitIds: hits.map((h) => h.id),
-        message: `${describe(def)} with ${def.unique_by} "${key}" was sent ${hits.length} times (step${steps.length > 1 ? 's' : ''} ${steps.join(', ')}). Revenue for this order is counted ${hits.length}x.`,
+        message: `${describe(def)} with ${def.unique_by} "${key}" was sent ${hits.length} times (step${steps.length > 1 ? 's' : ''} ${steps.join(', ')}). ${repeatEffect(def.destination, hits)}`,
         details: { [def.unique_by]: key },
       });
     }

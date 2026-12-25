@@ -5,9 +5,11 @@
    "hits": 166,
    "errors": 0,
    "warnings": 0,
-   "passed": true
+   "passed": true,
+   "status": "passed",
+   "stepsNotRun": 0
   },
-  "durationMs": 16629,
+  "durationMs": 16648,
   "issues": []
  },
  "bad": {
@@ -16,9 +18,11 @@
    "hits": 168,
    "errors": 6,
    "warnings": 1,
-   "passed": false
+   "passed": false,
+   "status": "failed",
+   "stepsNotRun": 0
   },
-  "durationMs": 16587,
+  "durationMs": 26607,
   "issues": [
    {
     "fingerprint": "Purchase with cookies accepted|desktop-chrome|duplicate_event|ga4.purchase|8",
@@ -54,9 +58,9 @@
      "h59",
      "h62"
     ],
-    "message": "GA4 \"purchase\" with transaction_id \"ORD-884437\" was sent 2 times (step 9). Revenue for this order is counted 2x.",
+    "message": "GA4 \"purchase\" with transaction_id \"ORD-478907\" was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.",
     "details": {
-     "transaction_id": "ORD-884437"
+     "transaction_id": "ORD-478907"
     },
     "journey": "Purchase with cookies accepted",
     "device": "desktop-chrome"
@@ -95,9 +99,9 @@
      "h59",
      "h63"
     ],
-    "message": "GA4 \"purchase\" with transaction_id \"ORD-338502\" was sent 2 times (step 9). Revenue for this order is counted 2x.",
+    "message": "GA4 \"purchase\" with transaction_id \"ORD-383369\" was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.",
     "details": {
-     "transaction_id": "ORD-338502"
+     "transaction_id": "ORD-383369"
     },
     "journey": "Purchase with cookies accepted",
     "device": "iphone"

@@ -58,6 +58,7 @@ export interface Analysis {
   leads: LeadChannel[];
   tools: AuditTool[];
   limits: string[];
+  complete: boolean;
 }
 
 const uniq = <T>(xs: T[]) => [...new Set(xs)];
@@ -758,11 +759,16 @@ export function analyse(input: AnalysisInput): Analysis {
   findings.sort((a, b) => (a.severity === b.severity ? order(a.area) - order(b.area) : a.severity === 'error' ? -1 : 1));
   // Proven things first; what needs a look comes last.
   findings.sort((a, b) => Number(a.certainty === 'check') - Number(b.certainty === 'check'));
+  const stops = visits.filter((v) => v.stopped);
+  const halted = !input.isShop ? '' : stops.length ? `${stops[0].stopped!.replace(/^./, (c) => c.toLowerCase())} (${stops.map((v) => v.label).join(', ')})` : !input.productFound ? 'no product that can be put in the cart was found' : '';
+  const complete = !input.crawlFailed && !(active.length && halted);
   const areas = (Object.keys(AREAS) as Area[]).map((area): AreaResult => {
     const own = findings.filter((f) => f.area === area);
     const errors = own.filter((f) => f.severity === 'error').length;
     if (errors) return { area, status: 'fail', note: `${errors} problem${errors > 1 ? 's' : ''}` };
     if (own.length) return { area, status: 'warning', note: `${own.length} thing${own.length > 1 ? 's' : ''} to improve` };
+    if (area === 'shop' && active.length && halted) return { area, status: 'partial', note: `Not checked to the end: ${halted}` };
+    if (area === 'pages' && input.crawlFailed) return { area, status: 'partial', note: 'The other pages could not be opened' };
     if (area === 'shop' && !shopChecked) return { area, status: 'skipped', note: !input.isShop ? 'Not an online shop' : !active.length ? 'No tool to check' : 'Not checked' };
     if (area === 'leads' && !leads.some((l) => l.result !== 'not_tested')) return { area, status: 'skipped', note: leads.length ? `Found, but not tested: ${list(leads.map((l) => l.name.toLowerCase()))}` : input.isShop ? 'Online shop: the checkout was tested instead' : 'No phone link, chat link or form was found' };
     if (area === 'quality' && !active.length) return { area, status: 'skipped', note: 'No events to check' };
@@ -773,7 +779,7 @@ export function analyse(input: AnalysisInput): Analysis {
     if (area === 'pages' && !crawl) return { area, status: 'skipped', note: 'Not checked' };
     return { area, status: 'pass', note: area === 'consent' ? 'Tags wait for the choice and respect a refusal' : area === 'leads' ? 'What was tested is measured' : area === 'shop' ? 'All checked steps are tracked' : area === 'pages' ? `Same tracking on ${crawl!.result.pages.length} pages` : 'No problem found' };
   });
-  return { findings, areas, matrix, leads, tools, limits };
+  return { findings, areas, matrix, leads, tools, limits, complete };
 }
 
 const order = (a: Area) => ['consent', 'privacy', 'shop', 'leads', 'quality', 'pages'].indexOf(a);

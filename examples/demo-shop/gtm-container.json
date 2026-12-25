@@ -370,7 +370,7 @@
           {
             "type": "TEMPLATE",
             "key": "conversionValue",
-            "value": "{{DLV - ecommerce.value}}"
+            "value": "{{DLV - order_total}}"
           },
           {
             "type": "TEMPLATE",
@@ -568,7 +568,7 @@
           {
             "type": "TEMPLATE",
             "key": "html",
-            "value": "<script>fbq('track', 'Purchase', { value: {{DLV - ecommerce.value}}, order_id: {{DLV - ecommerce.transaction_id}} });</script>"
+            "value": "<script>fbq('track', 'Purchase', { value: {{DLV - order_total}}, order_id: {{DLV - ecommerce.transaction_id}} });</script>"
           },
           {
             "type": "BOOLEAN",
@@ -592,7 +592,7 @@
           {
             "type": "TEMPLATE",
             "key": "html",
-            "value": "<script>ttq.load('CDEMO0TIKTOK0PIXEL0');\nttq.track('CompletePayment', { value: {{DLV - ecommerce.value}}, currency: {{DLV - ecommerce.currency}}, order_id: {{DLV - ecommerce.transaction_id}}, content_type: 'product', contents: {{JS - tiktok contents}} }, { event_id: 'purchase-' + {{DLV - ecommerce.transaction_id}} });</script>"
+            "value": "<script>ttq.load('CDEMO0TIKTOK0PIXEL0');\nttq.track('CompletePayment', { value: {{DLV - order_total}}, currency: {{DLV - ecommerce.currency}}, order_id: {{DLV - ecommerce.transaction_id}}, content_type: 'product', contents: {{JS - tiktok contents}} }, { event_id: 'purchase-' + {{DLV - ecommerce.transaction_id}} });</script>"
           },
           {
             "type": "BOOLEAN",
@@ -925,6 +925,28 @@
       },
       {
         "variableId": "204",
+        "name": "DLV - order_total",
+        "type": "v",
+        "parameter": [
+          {
+            "type": "INTEGER",
+            "key": "dataLayerVersion",
+            "value": "2"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "setDefaultValue",
+            "value": "false"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "name",
+            "value": "order_total"
+          }
+        ]
+      },
+      {
+        "variableId": "205",
         "name": "DLV - ecommerce.currency",
         "type": "v",
         "parameter": [
@@ -946,7 +968,7 @@
         ]
       },
       {
-        "variableId": "205",
+        "variableId": "206",
         "name": "DLV - ecommerce.items",
         "type": "v",
         "parameter": [
@@ -968,7 +990,7 @@
         ]
       },
       {
-        "variableId": "206",
+        "variableId": "207",
         "name": "JS - content_ids",
         "type": "jsm",
         "parameter": [
@@ -980,7 +1002,7 @@
         ]
       },
       {
-        "variableId": "207",
+        "variableId": "208",
         "name": "JS - tiktok contents",
         "type": "jsm",
         "parameter": [
@@ -992,7 +1014,7 @@
         ]
       },
       {
-        "variableId": "208",
+        "variableId": "209",
         "name": "DLV - customer email",
         "type": "v",
         "parameter": [
@@ -1009,7 +1031,7 @@
         ]
       },
       {
-        "variableId": "209",
+        "variableId": "210",
         "name": "JS - old cart total",
         "type": "jsm",
         "parameter": [

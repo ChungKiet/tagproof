@@ -42,7 +42,7 @@
   {{else}}
     <section class="panel verdict-card"><div class="panel-b">
       {{template "gatepill" .Gate}}
-      <p class="vc-say">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}. Start at the top of the list.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
+      <p class="vc-say">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}. Start at the top of the list.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
     </div>
     {{template "auditareas" .Areas}}
     </section>

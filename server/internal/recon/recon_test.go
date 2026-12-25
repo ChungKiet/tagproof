@@ -93,8 +93,11 @@ func TestReconcileFindsPlantedProblems(t *testing.T) {
 	if dupShare < 0.02 || dupShare > 0.045 {
 		t.Errorf("GA4 duplicate share %.3f, planted 3%%", dupShare)
 	}
-	if ga4.ValueGap >= 0 {
-		t.Errorf("email orders lose shipping, so the value gap must be negative: %.2f", ga4.ValueGap)
+	if ga4.Basis != recon.BasisGoods || meta.Basis != recon.BasisTotal {
+		t.Errorf("value basis: ga4 %s, meta %s", ga4.Basis, meta.Basis)
+	}
+	if ga4.ValueGap <= 0 {
+		t.Errorf("email orders include shipping, so the value gap must be positive: %.2f", ga4.ValueGap)
 	}
 	if ga4.Orphans != d.Truth.TestPurchases || !strings.HasPrefix(ga4.OrphanExamples[0], "TEST-") {
 		t.Errorf("orphans = %d %v", ga4.Orphans, ga4.OrphanExamples)
@@ -218,5 +221,62 @@ func TestReconcileSmall(t *testing.T) {
 	if res.Orders != 3 || res.Excluded != 1 || d.Matched != 2 || d.Missing != 1 || d.MissingRevenue != 30 ||
 		d.Duplicated != 1 || d.ExtraHits != 1 || d.ExtraRevenue != 10 || d.Mismatched != 0 || d.Orphans != 1 || d.Excluded != 1 {
 		t.Fatalf("result: %+v", d)
+	}
+}
+
+// Goods 24, shipping 5, paid 29: GA4 with 24 is right, and so is an ad tool with 29.
+func TestValueBasis(t *testing.T) {
+	at := time.Date(2026, 1, 14, 9, 0, 0, 0, time.UTC)
+	order := func(id string) recon.Order {
+		return recon.Order{ID: id, RawID: "#" + id, Created: at, Revenue: 29, Goods: 24, HasGoods: true}
+	}
+	hit := func(id string, v float64) recon.Hit {
+		return recon.Hit{TxnID: id, RawTxnID: id, Value: v, HasValue: true}
+	}
+	orders := []recon.Order{order("1"), order("2"), order("3")}
+	run := func(orders []recon.Order, name string, opt recon.Options, vs ...float64) (recon.Destination, []recon.Finding) {
+		var hs []recon.Hit
+		for i, v := range vs {
+			hs = append(hs, hit(orders[i].ID, v))
+		}
+		r := recon.Reconcile(orders, map[string][]recon.Hit{name: hs}, []string{name}, opt)
+		return r.Destinations[0], r.Findings
+	}
+	def := recon.DefaultOptions()
+	for _, c := range []struct {
+		name     string
+		values   []float64
+		basis    string
+		mismatch int
+		gap      float64
+	}{
+		{"ga4", []float64{24, 24, 24}, "goods", 0, 0},
+		{"ga4", []float64{24, 24, 29}, "goods", 1, 5},
+		{"ga4", []float64{29, 29, 29}, "total", 0, 0}, // another definition, used consistently
+		{"ga4", []float64{24, 29}, "goods", 1, 5},     // undecided: Google's definition
+		{"meta", []float64{29, 29, 24}, "total", 1, -5},
+		{"meta", []float64{24, 29}, "total", 1, -5},
+		{"ga4", []float64{7, 24, 24}, "goods", 1, -17},
+	} {
+		d, _ := run(orders, c.name, def, c.values...)
+		if d.Basis != c.basis || d.Mismatched != c.mismatch || d.ValueGap != c.gap {
+			t.Errorf("%s %v: basis %s, %d mismatched, gap %.2f; want %+v", c.name, c.values, d.Basis, d.Mismatched, d.ValueGap, c)
+		}
+	}
+	opt := def
+	opt.Basis = map[string]string{"ga4": "total"}
+	if d, _ := run(orders, "ga4", opt, 24, 24, 24); d.Mismatched != 3 {
+		t.Errorf("a chosen basis must win: %+v", d)
+	}
+	// Without a subtotal the difference may be shipping: a warning that says so, not an error.
+	bare := []recon.Order{{ID: "1", Created: at, Revenue: 29}}
+	if _, fs := run(bare, "ga4", def, 24); !slices.ContainsFunc(fs, func(f recon.Finding) bool {
+		return f.Kind == "value_mismatch" && f.Severity == "warning" && strings.Contains(f.Text, "Subtotal")
+	}) {
+		t.Errorf("findings: %+v", fs)
+	}
+	got, err := recon.LoadOrders(strings.NewReader("Name,Created at,Subtotal,Shipping,Total\n#1,2026-01-14,24.00,5.00,29.00\n#1,,,,\n"))
+	if err != nil || len(got) != 1 || got[0].Goods != 24 || !got[0].HasGoods || got[0].Revenue != 29 {
+		t.Errorf("%+v %v", got, err)
 	}
 }

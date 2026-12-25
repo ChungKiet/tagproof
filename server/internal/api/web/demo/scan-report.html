@@ -10,7 +10,7 @@
   h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:17px; margin:32px 0 12px; }
   .muted { color:var(--muted); } .small { font-size:12px; } .mono { font-family:ui-monospace,Consolas,monospace; }
   .verdict { display:inline-block; padding:4px 12px; border-radius:999px; font-weight:600; margin-top:12px; }
-  .verdict.good { background:var(--ok-bg); color:var(--ok); } .verdict.bad { background:var(--err-bg); color:var(--err); }
+  .verdict.good { background:var(--ok-bg); color:var(--ok); } .verdict.bad { background:var(--err-bg); color:var(--err); } .verdict.part { background:var(--warn-bg); color:var(--warn); }
   .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:20px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
   .card .n { font-size:26px; font-weight:650; } .card.err .n { color:var(--err); } .card.warn .n { color:var(--warn); }
@@ -46,10 +46,10 @@
 </style></head>
 <body><main><p style="margin:0 0 20px;padding:12px 16px;border:1px solid currentColor">Example: a real scan of the TagProof demo shop. <a href="/demo/monitoring">Back to the demo</a></p>
   <h1>Tracking QA report</h1>
-  <div class="muted">Plan <strong>TagProof demo shop</strong> · https://demo-shop.example · 25/12/2026, 14:26:18 · 16.6s</div>
+  <div class="muted">Plan <strong>TagProof demo shop</strong> · https://demo-shop.example · 25/12/2026, 16:48:26 · 26.6s</div>
   
   
-  <div class="verdict bad">FAILED: 6 tracking errors found</div>
+  <div class="verdict bad">FAILED: 6 errors found</div>
   <div class="cards">
     <div class="card err"><div class="n">6</div><div class="muted">errors</div></div>
     <div class="card warn"><div class="n">1</div><div class="muted">warnings</div></div>
@@ -57,7 +57,7 @@
     <div class="card"><div class="n">168</div><div class="muted">hits captured</div></div>
     <div class="card"><div class="n">16/17</div><div class="muted">plan events observed</div></div>
   </div>
-  <h2>Errors by type</h2><div class="cards"><div class="card"><div class="n">2</div><div class="muted">Event sent twice</div></div><div class="card"><div class="n">2</div><div class="muted">Event not sent</div></div><div class="card"><div class="n">2</div><div class="muted">Order counted more than once</div></div></div>
+  <h2>Errors by type</h2><div class="cards"><div class="card"><div class="n">2</div><div class="muted">Event sent twice</div></div><div class="card"><div class="n">2</div><div class="muted">Event not sent</div></div><div class="card"><div class="n">2</div><div class="muted">Order sent more than once</div></div></div>
   <h2>Findings</h2>
   <table><thead><tr><th>Severity</th><th>Check</th><th>What happened</th><th>Where</th></tr></thead><tbody><tr class="sev-error">
     <td><span class="pill error">error</span></td>
@@ -71,8 +71,8 @@
     <td>Purchase with cookies accepted <span class="muted">· desktop-chrome</span><div class="muted">step 9: Place order</div></td>
   </tr><tr class="sev-error">
     <td><span class="pill error">error</span></td>
-    <td><strong>Order counted more than once</strong><div class="muted mono">duplicate_transaction</div></td>
-    <td>GA4 &quot;purchase&quot; with transaction_id &quot;ORD-884437&quot; was sent 2 times (step 9). Revenue for this order is counted 2x.</td>
+    <td><strong>Order sent more than once</strong><div class="muted mono">duplicate_transaction</div></td>
+    <td>GA4 &quot;purchase&quot; with transaction_id &quot;ORD-478907&quot; was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.</td>
     <td>Purchase with cookies accepted <span class="muted">· desktop-chrome</span><div class="muted">step 9: Place order</div></td>
   </tr><tr class="sev-error">
     <td><span class="pill error">error</span></td>
@@ -86,8 +86,8 @@
     <td>Purchase with cookies accepted <span class="muted">· iphone</span><div class="muted">step 9: Place order</div></td>
   </tr><tr class="sev-error">
     <td><span class="pill error">error</span></td>
-    <td><strong>Order counted more than once</strong><div class="muted mono">duplicate_transaction</div></td>
-    <td>GA4 &quot;purchase&quot; with transaction_id &quot;ORD-338502&quot; was sent 2 times (step 9). Revenue for this order is counted 2x.</td>
+    <td><strong>Order sent more than once</strong><div class="muted mono">duplicate_transaction</div></td>
+    <td>GA4 &quot;purchase&quot; with transaction_id &quot;ORD-383369&quot; was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.</td>
     <td>Purchase with cookies accepted <span class="muted">· iphone</span><div class="muted">step 9: Place order</div></td>
   </tr><tr class="sev-warning">
     <td><span class="pill warning">warning</span></td>
@@ -98,7 +98,7 @@
   <h2>Journeys</h2>
   <details class="run" open>
     <summary><span class="status bad">✗</span>
-      <strong>Purchase with cookies accepted</strong> <span class="muted">· desktop-chrome (chromium) · 74 hits · 7.1s</span>
+      <strong>Purchase with cookies accepted</strong> <span class="muted">· desktop-chrome (chromium) · 74 hits · 12.1s</span>
       <span class="pill error">3 errors</span>
       
     </summary>
@@ -158,16 +158,16 @@
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183578504</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192107209</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183578504
+    &quot;gtm.start&quot;: 1798192107209
   },
   &quot;userConsent&quot;: &quot;unknown&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183578504,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192107209,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -181,7 +181,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;unknown&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;dt=Home+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;dt=Home+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
@@ -262,7 +262,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;rl=&amp;ts=1798183579232&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;rl=&amp;ts=1798192107925&amp;ec=1&amp;fbp=fb.1.1798192107205.3763358058&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -345,16 +345,16 @@
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183579906</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192108584</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183579906
+    &quot;gtm.start&quot;: 1798192108584
   },
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183579906,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192108584,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -368,7 +368,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Product+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Product+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
@@ -381,7 +381,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183579906&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798192108585&amp;ec=1&amp;fbp=fb.1.1798192107205.3763358058&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -454,7 +454,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=view_item&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
   }
@@ -474,7 +474,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=ViewContent&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183579911&amp;ec=2&amp;fbp=fb.1.1798183578500.72259429&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=ViewContent&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798192108589&amp;ec=2&amp;fbp=fb.1.1798192107205.3763358058&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -579,7 +579,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=add_to_cart&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
   }
@@ -599,7 +599,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=AddToCart&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183580581&amp;ec=3&amp;fbp=fb.1.1798183578500.72259429&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=AddToCart&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798192109258&amp;ec=3&amp;fbp=fb.1.1798192107205.3763358058&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -682,16 +682,16 @@
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183581237</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192109910</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183581237
+    &quot;gtm.start&quot;: 1798192109910
   },
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183581237,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192109910,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -705,7 +705,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
@@ -718,7 +718,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798183581237&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798192109911&amp;ec=1&amp;fbp=fb.1.1798192107205.3763358058&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -823,7 +823,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=begin_checkout&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
   }
@@ -839,7 +839,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=InitiateCheckout&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798183581897&amp;ec=2&amp;fbp=fb.1.1798183578500.72259429&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=InitiateCheckout&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798192110574&amp;ec=2&amp;fbp=fb.1.1798192107205.3763358058&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -914,16 +914,16 @@
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183582075</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192110751</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183582075
+    &quot;gtm.start&quot;: 1798192110751
   },
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183582075,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192110751,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -937,7 +937,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;dt=Checkout+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;dt=Checkout+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
@@ -950,7 +950,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;ts=1798183582076&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;ts=1798192110752&amp;ec=1&amp;fbp=fb.1.1798192107205.3763358058&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -998,7 +998,7 @@
     </li><li class="step ">
       <div class="step-head"><span class="num">9</span> <strong>Place order</strong>
         <span class="muted mono">/thank-you.html</span>
-        <span class="pill error" title="GA4 &quot;purchase&quot; was sent 2 times after &quot;Place order&quot; (expected once).">Event sent twice</span> <span class="pill error" title="Meta Pixel &quot;Purchase&quot; was not sent after &quot;Place order&quot;.">Event not sent</span> <span class="pill error" title="GA4 &quot;purchase&quot; with transaction_id &quot;ORD-884437&quot; was sent 2 times (step 9). Revenue for this order is counted 2x.">Order counted more than once</span>
+        <span class="pill error" title="GA4 &quot;purchase&quot; was sent 2 times after &quot;Place order&quot; (expected once).">Event sent twice</span> <span class="pill error" title="Meta Pixel &quot;Purchase&quot; was not sent after &quot;Place order&quot;.">Event not sent</span> <span class="pill error" title="GA4 &quot;purchase&quot; with transaction_id &quot;ORD-478907&quot; was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.">Order sent more than once</span>
       </div>
       
       
@@ -1073,16 +1073,16 @@
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183584018</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192112693</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183584018
+    &quot;gtm.start&quot;: 1798192112693
   },
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183584018,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192112693,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -1090,13 +1090,13 @@
           <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-884437&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-478907&quot;,
     &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;
   },
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-478907&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
@@ -1109,7 +1109,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798183584018&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-478907&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798192112693&amp;ec=1&amp;fbp=fb.1.1798192107205.3763358058&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -1129,11 +1129,12 @@
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">purchase</span> <span class="muted mono small">ecommerce.transaction_id=ORD-884437 · ecommerce.value=29 · ecommerce.currency=USD · ecommerce.shipping=5 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <span class="mono ev">purchase</span> <span class="muted mono small">order_total=29 · ecommerce.transaction_id=ORD-478907 · ecommerce.value=24 · ecommerce.currency=USD · ecommerce.shipping=5 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;ecommerce.transaction_id&quot;: &quot;ORD-884437&quot;,
-    &quot;ecommerce.value&quot;: 29,
+    &quot;order_total&quot;: 29,
+    &quot;ecommerce.transaction_id&quot;: &quot;ORD-478907&quot;,
+    &quot;ecommerce.value&quot;: 24,
     &quot;ecommerce.currency&quot;: &quot;USD&quot;,
     &quot;ecommerce.shipping&quot;: 5,
     &quot;ecommerce.items&quot;: [
@@ -1159,18 +1160,18 @@
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;purchase\&quot;,\&quot;ecommerce\&quot;:{\&quot;transaction_id\&quot;:\&quot;ORD-884437\&quot;,\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;shipping\&quot;:5,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;purchase\&quot;,\&quot;order_total\&quot;:29,\&quot;ecommerce\&quot;:{\&quot;transaction_id\&quot;:\&quot;ORD-478907\&quot;,\&quot;value\&quot;:24,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;shipping\&quot;:5,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
   }
 }</pre>
         </details></li><li class="flagged">
         <details><summary><span class="dest ga4">GA4</span>
-          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-884437 · value=29 · currency=USD · shipping=5 · items=1 · gcs=G111</span></summary>
+          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-478907 · value=24 · currency=USD · shipping=5 · items=1 · gcs=G111</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-884437&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-478907&quot;,
     &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;,
-    &quot;transaction_id&quot;: &quot;ORD-884437&quot;,
-    &quot;value&quot;: 29,
+    &quot;transaction_id&quot;: &quot;ORD-478907&quot;,
+    &quot;value&quot;: 24,
     &quot;currency&quot;: &quot;USD&quot;,
     &quot;shipping&quot;: 5
   },
@@ -1186,19 +1187,19 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-478907&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
-    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-884437&amp;epn.value=29&amp;cu=USD&amp;epn.shipping=5&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-478907&amp;epn.value=24&amp;cu=USD&amp;epn.shipping=5&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest tiktok">TikTok</span>
-          <span class="mono ev">CompletePayment</span> <span class="muted mono small">value=29 · currency=USD · order_id=ORD-884437 · content_type=product · items=1 · eventID=purchase-ORD-884437</span></summary>
+          <span class="mono ev">CompletePayment</span> <span class="muted mono small">value=29 · currency=USD · order_id=ORD-478907 · content_type=product · items=1 · eventID=purchase-ORD-478907</span></summary>
           <pre>{
   &quot;params&quot;: {
     &quot;value&quot;: 29,
     &quot;currency&quot;: &quot;USD&quot;,
-    &quot;order_id&quot;: &quot;ORD-884437&quot;,
+    &quot;order_id&quot;: &quot;ORD-478907&quot;,
     &quot;content_type&quot;: &quot;product&quot;
   },
   &quot;items&quot;: [
@@ -1213,17 +1214,17 @@
   &quot;request&quot;: {
     &quot;url&quot;: &quot;https://analytics.tiktok.com/api/v2/pixel&quot;,
     &quot;method&quot;: &quot;POST&quot;,
-    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;CompletePayment\&quot;,\&quot;event_id\&quot;:\&quot;purchase-ORD-884437\&quot;,\&quot;timestamp\&quot;:\&quot;2026-12-25T07:26:24.020Z\&quot;,\&quot;context\&quot;:{\&quot;pixel\&quot;:{\&quot;code\&quot;:\&quot;CDEMO0TIKTOK0PIXEL0\&quot;},\&quot;page\&quot;:{\&quot;url\&quot;:\&quot;https://demo-shop.example/thank-you.html?order=ORD-884437\&quot;,\&quot;referrer\&quot;:\&quot;https://demo-shop.example/checkout.html\&quot;},\&quot;user\&quot;:{}},\&quot;properties\&quot;:{\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;order_id\&quot;:\&quot;ORD-884437\&quot;,\&quot;content_type\&quot;:\&quot;product\&quot;,\&quot;contents\&quot;:[{\&quot;content_id\&quot;:\&quot;p1\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1}]}}&quot;
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;CompletePayment\&quot;,\&quot;event_id\&quot;:\&quot;purchase-ORD-478907\&quot;,\&quot;timestamp\&quot;:\&quot;2026-12-25T09:48:32.695Z\&quot;,\&quot;context\&quot;:{\&quot;pixel\&quot;:{\&quot;code\&quot;:\&quot;CDEMO0TIKTOK0PIXEL0\&quot;},\&quot;page\&quot;:{\&quot;url\&quot;:\&quot;https://demo-shop.example/thank-you.html?order=ORD-478907\&quot;,\&quot;referrer\&quot;:\&quot;https://demo-shop.example/checkout.html\&quot;},\&quot;user\&quot;:{}},\&quot;properties\&quot;:{\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;order_id\&quot;:\&quot;ORD-478907\&quot;,\&quot;content_type\&quot;:\&quot;product\&quot;,\&quot;contents\&quot;:[{\&quot;content_id\&quot;:\&quot;p1\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1}]}}&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtag.event</span> <span class="muted mono small">event_name=purchase · transaction_id=ORD-884437 · value=29 · currency=USD · items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <span class="mono ev">gtag.event</span> <span class="muted mono small">event_name=purchase · transaction_id=ORD-478907 · value=24 · currency=USD · items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
           <pre>{
   &quot;params&quot;: {
     &quot;event_name&quot;: &quot;purchase&quot;,
-    &quot;transaction_id&quot;: &quot;ORD-884437&quot;,
-    &quot;value&quot;: 29,
+    &quot;transaction_id&quot;: &quot;ORD-478907&quot;,
+    &quot;value&quot;: 24,
     &quot;currency&quot;: &quot;USD&quot;,
     &quot;items&quot;: [
       {
@@ -1248,18 +1249,18 @@
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;event\&quot;,\&quot;purchase\&quot;,{\&quot;transaction_id\&quot;:\&quot;ORD-884437\&quot;,\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}]}&quot;
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;event\&quot;,\&quot;purchase\&quot;,{\&quot;transaction_id\&quot;:\&quot;ORD-478907\&quot;,\&quot;value\&quot;:24,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}]}&quot;
   }
 }</pre>
         </details></li><li class="flagged">
         <details><summary><span class="dest ga4">GA4</span>
-          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-884437 · value=29 · currency=USD · items=1 · gcs=G111</span></summary>
+          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-478907 · value=24 · currency=USD · items=1 · gcs=G111</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-884437&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-478907&quot;,
     &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;,
-    &quot;transaction_id&quot;: &quot;ORD-884437&quot;,
-    &quot;value&quot;: 29,
+    &quot;transaction_id&quot;: &quot;ORD-478907&quot;,
+    &quot;value&quot;: 24,
     &quot;currency&quot;: &quot;USD&quot;
   },
   &quot;items&quot;: [
@@ -1274,27 +1275,27 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-478907&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
-    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-884437&amp;epn.value=29&amp;cu=USD&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-478907&amp;epn.value=24&amp;cu=USD&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest gads">Google Ads</span>
-          <span class="mono ev">demoPurchase</span> <span class="muted mono small">conversion_id=AW-987654321 · value=29 · currency=USD · transaction_id=ORD-884437 · label=demoPurchase · gcs=G111</span></summary>
+          <span class="mono ev">demoPurchase</span> <span class="muted mono small">conversion_id=AW-987654321 · value=29 · currency=USD · transaction_id=ORD-478907 · label=demoPurchase · gcs=G111</span></summary>
           <pre>{
   &quot;params&quot;: {
     &quot;conversion_id&quot;: &quot;AW-987654321&quot;,
     &quot;value&quot;: 29,
     &quot;currency&quot;: &quot;USD&quot;,
-    &quot;transaction_id&quot;: &quot;ORD-884437&quot;,
-    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-884437&quot;,
+    &quot;transaction_id&quot;: &quot;ORD-478907&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-478907&quot;,
     &quot;label&quot;: &quot;demoPurchase&quot;
   },
   &quot;trackingId&quot;: &quot;AW-987654321&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.googleadservices.com/pagead/conversion/987654321/?random=1798183584019&amp;cv=11&amp;label=demoPurchase&amp;url=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;gcs=G111&amp;value=29&amp;currency_code=USD&amp;oid=ORD-884437&quot;,
+    &quot;url&quot;: &quot;https://www.googleadservices.com/pagead/conversion/987654321/?random=1798192112695&amp;cv=11&amp;label=demoPurchase&amp;url=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-478907&amp;gcs=G111&amp;value=29&amp;currency_code=USD&amp;oid=ORD-478907&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -1401,16 +1402,16 @@
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183584678</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192118377</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183584678
+    &quot;gtm.start&quot;: 1798192118377
   },
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183584678,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192118377,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -1418,13 +1419,13 @@
           <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-884437&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-478907&quot;,
     &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;
   },
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=330795797.1798192107&amp;sid=1798192107&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-478907&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
@@ -1437,7 +1438,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798183584679&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-478907&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798192118377&amp;ec=1&amp;fbp=fb.1.1798192107205.3763358058&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -1469,7 +1470,7 @@
     </li></ol>
   </details><details class="run" open>
     <summary><span class="status bad">✗</span>
-      <strong>Purchase with cookies accepted</strong> <span class="muted">· iphone (webkit) · 74 hits · 7.3s</span>
+      <strong>Purchase with cookies accepted</strong> <span class="muted">· iphone (webkit) · 74 hits · 12.3s</span>
       <span class="pill error">3 errors</span>
       
     </summary>
@@ -1538,23 +1539,23 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;unknown&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;dt=Home+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;dt=Home+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183585611</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192119328</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183585611
+    &quot;gtm.start&quot;: 1798192119328
   },
   &quot;userConsent&quot;: &quot;unknown&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183585611,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192119328,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -1633,7 +1634,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;rl=&amp;ts=1798183586390&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;rl=&amp;ts=1798192120101&amp;ec=1&amp;fbp=fb.1.1798192119323.1590485439&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -1725,23 +1726,23 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Product+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Product+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183587077</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192120786</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183587077
+    &quot;gtm.start&quot;: 1798192120786
   },
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183587077,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192120786,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -1752,7 +1753,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183587077&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798192120786&amp;ec=1&amp;fbp=fb.1.1798192119323.1590485439&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -1825,7 +1826,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=view_item&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
   }
@@ -1845,7 +1846,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=ViewContent&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183587080&amp;ec=2&amp;fbp=fb.1.1798183585606.2365638661&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=ViewContent&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798192120789&amp;ec=2&amp;fbp=fb.1.1798192119323.1590485439&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -1950,7 +1951,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=add_to_cart&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
   }
@@ -1970,7 +1971,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=AddToCart&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183587775&amp;ec=3&amp;fbp=fb.1.1798183585606.2365638661&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=AddToCart&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798192121476&amp;ec=3&amp;fbp=fb.1.1798192119323.1590485439&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -2062,23 +2063,23 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183588470</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192122162</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183588470
+    &quot;gtm.start&quot;: 1798192122162
   },
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183588470,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192122162,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -2089,7 +2090,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798183588471&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798192122162&amp;ec=1&amp;fbp=fb.1.1798192119323.1590485439&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -2194,7 +2195,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=begin_checkout&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
   }
@@ -2210,7 +2211,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=InitiateCheckout&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798183589159&amp;ec=2&amp;fbp=fb.1.1798183585606.2365638661&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=InitiateCheckout&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798192122847&amp;ec=2&amp;fbp=fb.1.1798192119323.1590485439&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -2294,23 +2295,23 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;dt=Checkout+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;dt=Checkout+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183589361</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192123036</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183589361
+    &quot;gtm.start&quot;: 1798192123036
   },
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183589361,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192123036,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -2321,7 +2322,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;ts=1798183589362&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;ts=1798192123036&amp;ec=1&amp;fbp=fb.1.1798192119323.1590485439&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -2369,7 +2370,7 @@
     </li><li class="step ">
       <div class="step-head"><span class="num">9</span> <strong>Place order</strong>
         <span class="muted mono">/thank-you.html</span>
-        <span class="pill error" title="GA4 &quot;purchase&quot; was sent 2 times after &quot;Place order&quot; (expected once).">Event sent twice</span> <span class="pill error" title="Meta Pixel &quot;Purchase&quot; was not sent after &quot;Place order&quot;.">Event not sent</span> <span class="pill error" title="GA4 &quot;purchase&quot; with transaction_id &quot;ORD-338502&quot; was sent 2 times (step 9). Revenue for this order is counted 2x.">Order counted more than once</span>
+        <span class="pill error" title="GA4 &quot;purchase&quot; was sent 2 times after &quot;Place order&quot; (expected once).">Event sent twice</span> <span class="pill error" title="Meta Pixel &quot;Purchase&quot; was not sent after &quot;Place order&quot;.">Event not sent</span> <span class="pill error" title="GA4 &quot;purchase&quot; with transaction_id &quot;ORD-383369&quot; was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.">Order sent more than once</span>
       </div>
       
       
@@ -2447,29 +2448,29 @@
           <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-338502&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-383369&quot;,
     &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;
   },
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-383369&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183591332</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192125033</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183591332
+    &quot;gtm.start&quot;: 1798192125033
   },
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183591332,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192125033,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -2480,7 +2481,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798183591333&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-383369&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798192125034&amp;ec=1&amp;fbp=fb.1.1798192119323.1590485439&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -2500,11 +2501,12 @@
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">purchase</span> <span class="muted mono small">ecommerce.transaction_id=ORD-338502 · ecommerce.value=29 · ecommerce.currency=USD · ecommerce.shipping=5 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <span class="mono ev">purchase</span> <span class="muted mono small">order_total=29 · ecommerce.transaction_id=ORD-383369 · ecommerce.value=24 · ecommerce.currency=USD · ecommerce.shipping=5 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;ecommerce.transaction_id&quot;: &quot;ORD-338502&quot;,
-    &quot;ecommerce.value&quot;: 29,
+    &quot;order_total&quot;: 29,
+    &quot;ecommerce.transaction_id&quot;: &quot;ORD-383369&quot;,
+    &quot;ecommerce.value&quot;: 24,
     &quot;ecommerce.currency&quot;: &quot;USD&quot;,
     &quot;ecommerce.shipping&quot;: 5,
     &quot;ecommerce.items&quot;: [
@@ -2530,18 +2532,18 @@
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;purchase\&quot;,\&quot;ecommerce\&quot;:{\&quot;transaction_id\&quot;:\&quot;ORD-338502\&quot;,\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;shipping\&quot;:5,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;purchase\&quot;,\&quot;order_total\&quot;:29,\&quot;ecommerce\&quot;:{\&quot;transaction_id\&quot;:\&quot;ORD-383369\&quot;,\&quot;value\&quot;:24,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;shipping\&quot;:5,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
   }
 }</pre>
         </details></li><li class="flagged">
         <details><summary><span class="dest ga4">GA4</span>
-          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-338502 · value=29 · currency=USD · shipping=5 · items=1 · gcs=G111</span></summary>
+          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-383369 · value=24 · currency=USD · shipping=5 · items=1 · gcs=G111</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-338502&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-383369&quot;,
     &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;,
-    &quot;transaction_id&quot;: &quot;ORD-338502&quot;,
-    &quot;value&quot;: 29,
+    &quot;transaction_id&quot;: &quot;ORD-383369&quot;,
+    &quot;value&quot;: 24,
     &quot;currency&quot;: &quot;USD&quot;,
     &quot;shipping&quot;: 5
   },
@@ -2557,38 +2559,38 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-383369&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
-    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-338502&amp;epn.value=29&amp;cu=USD&amp;epn.shipping=5&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-383369&amp;epn.value=24&amp;cu=USD&amp;epn.shipping=5&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest gads">Google Ads</span>
-          <span class="mono ev">demoPurchase</span> <span class="muted mono small">conversion_id=AW-987654321 · value=29 · currency=USD · transaction_id=ORD-338502 · label=demoPurchase · gcs=G111</span></summary>
+          <span class="mono ev">demoPurchase</span> <span class="muted mono small">conversion_id=AW-987654321 · value=29 · currency=USD · transaction_id=ORD-383369 · label=demoPurchase · gcs=G111</span></summary>
           <pre>{
   &quot;params&quot;: {
     &quot;conversion_id&quot;: &quot;AW-987654321&quot;,
     &quot;value&quot;: 29,
     &quot;currency&quot;: &quot;USD&quot;,
-    &quot;transaction_id&quot;: &quot;ORD-338502&quot;,
-    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-338502&quot;,
+    &quot;transaction_id&quot;: &quot;ORD-383369&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-383369&quot;,
     &quot;label&quot;: &quot;demoPurchase&quot;
   },
   &quot;trackingId&quot;: &quot;AW-987654321&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.googleadservices.com/pagead/conversion/987654321/?random=1798183591335&amp;cv=11&amp;label=demoPurchase&amp;url=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;gcs=G111&amp;value=29&amp;currency_code=USD&amp;oid=ORD-338502&quot;,
+    &quot;url&quot;: &quot;https://www.googleadservices.com/pagead/conversion/987654321/?random=1798192125038&amp;cv=11&amp;label=demoPurchase&amp;url=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-383369&amp;gcs=G111&amp;value=29&amp;currency_code=USD&amp;oid=ORD-383369&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest tiktok">TikTok</span>
-          <span class="mono ev">CompletePayment</span> <span class="muted mono small">value=29 · currency=USD · order_id=ORD-338502 · content_type=product · items=1 · eventID=purchase-ORD-338502</span></summary>
+          <span class="mono ev">CompletePayment</span> <span class="muted mono small">value=29 · currency=USD · order_id=ORD-383369 · content_type=product · items=1 · eventID=purchase-ORD-383369</span></summary>
           <pre>{
   &quot;params&quot;: {
     &quot;value&quot;: 29,
     &quot;currency&quot;: &quot;USD&quot;,
-    &quot;order_id&quot;: &quot;ORD-338502&quot;,
+    &quot;order_id&quot;: &quot;ORD-383369&quot;,
     &quot;content_type&quot;: &quot;product&quot;
   },
   &quot;items&quot;: [
@@ -2603,17 +2605,17 @@
   &quot;request&quot;: {
     &quot;url&quot;: &quot;https://analytics.tiktok.com/api/v2/pixel&quot;,
     &quot;method&quot;: &quot;POST&quot;,
-    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;CompletePayment\&quot;,\&quot;event_id\&quot;:\&quot;purchase-ORD-338502\&quot;,\&quot;timestamp\&quot;:\&quot;2026-12-25T07:26:31.335Z\&quot;,\&quot;context\&quot;:{\&quot;pixel\&quot;:{\&quot;code\&quot;:\&quot;CDEMO0TIKTOK0PIXEL0\&quot;},\&quot;page\&quot;:{\&quot;url\&quot;:\&quot;https://demo-shop.example/thank-you.html?order=ORD-338502\&quot;,\&quot;referrer\&quot;:\&quot;https://demo-shop.example/checkout.html\&quot;},\&quot;user\&quot;:{}},\&quot;properties\&quot;:{\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;order_id\&quot;:\&quot;ORD-338502\&quot;,\&quot;content_type\&quot;:\&quot;product\&quot;,\&quot;contents\&quot;:[{\&quot;content_id\&quot;:\&quot;p1\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1}]}}&quot;
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;CompletePayment\&quot;,\&quot;event_id\&quot;:\&quot;purchase-ORD-383369\&quot;,\&quot;timestamp\&quot;:\&quot;2026-12-25T09:48:45.039Z\&quot;,\&quot;context\&quot;:{\&quot;pixel\&quot;:{\&quot;code\&quot;:\&quot;CDEMO0TIKTOK0PIXEL0\&quot;},\&quot;page\&quot;:{\&quot;url\&quot;:\&quot;https://demo-shop.example/thank-you.html?order=ORD-383369\&quot;,\&quot;referrer\&quot;:\&quot;https://demo-shop.example/checkout.html\&quot;},\&quot;user\&quot;:{}},\&quot;properties\&quot;:{\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;order_id\&quot;:\&quot;ORD-383369\&quot;,\&quot;content_type\&quot;:\&quot;product\&quot;,\&quot;contents\&quot;:[{\&quot;content_id\&quot;:\&quot;p1\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1}]}}&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtag.event</span> <span class="muted mono small">event_name=purchase · transaction_id=ORD-338502 · value=29 · currency=USD · items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <span class="mono ev">gtag.event</span> <span class="muted mono small">event_name=purchase · transaction_id=ORD-383369 · value=24 · currency=USD · items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
           <pre>{
   &quot;params&quot;: {
     &quot;event_name&quot;: &quot;purchase&quot;,
-    &quot;transaction_id&quot;: &quot;ORD-338502&quot;,
-    &quot;value&quot;: 29,
+    &quot;transaction_id&quot;: &quot;ORD-383369&quot;,
+    &quot;value&quot;: 24,
     &quot;currency&quot;: &quot;USD&quot;,
     &quot;items&quot;: [
       {
@@ -2638,18 +2640,18 @@
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;event\&quot;,\&quot;purchase\&quot;,{\&quot;transaction_id\&quot;:\&quot;ORD-338502\&quot;,\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}]}&quot;
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;event\&quot;,\&quot;purchase\&quot;,{\&quot;transaction_id\&quot;:\&quot;ORD-383369\&quot;,\&quot;value\&quot;:24,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}]}&quot;
   }
 }</pre>
         </details></li><li class="flagged">
         <details><summary><span class="dest ga4">GA4</span>
-          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-338502 · value=29 · currency=USD · items=1 · gcs=G111</span></summary>
+          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-383369 · value=24 · currency=USD · items=1 · gcs=G111</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-338502&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-383369&quot;,
     &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;,
-    &quot;transaction_id&quot;: &quot;ORD-338502&quot;,
-    &quot;value&quot;: 29,
+    &quot;transaction_id&quot;: &quot;ORD-383369&quot;,
+    &quot;value&quot;: 24,
     &quot;currency&quot;: &quot;USD&quot;
   },
   &quot;items&quot;: [
@@ -2664,9 +2666,9 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-383369&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
-    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-338502&amp;epn.value=29&amp;cu=USD&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-383369&amp;epn.value=24&amp;cu=USD&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -2775,29 +2777,29 @@
           <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-338502&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-383369&quot;,
     &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;
   },
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=377372216.1798192119&amp;sid=1798192119&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-383369&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183592005</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192130733</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183592005
+    &quot;gtm.start&quot;: 1798192130733
   },
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183592005,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192130733,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -2808,7 +2810,7 @@
   &quot;trackingId&quot;: &quot;1234567890&quot;,
   &quot;userConsent&quot;: &quot;granted&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798183592005&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-383369&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798192130733&amp;ec=1&amp;fbp=fb.1.1798192119323.1590485439&quot;,
     &quot;method&quot;: &quot;GET&quot;
   }
 }</pre>
@@ -2900,16 +2902,16 @@
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183592755</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192131495</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183592755
+    &quot;gtm.start&quot;: 1798192131495
   },
   &quot;userConsent&quot;: &quot;unknown&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183592755,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192131495,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -2923,7 +2925,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;unknown&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=84340298.1798183592&amp;sid=1798183592&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;dt=Home+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=291032169.1798192131&amp;sid=1798192131&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;dt=Home+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
@@ -3075,16 +3077,16 @@
 }</pre>
         </details></li><li class="">
         <details><summary><span class="dest datalayer">dataLayer</span>
-          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183594151</span></summary>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798192132875</span></summary>
           <pre>{
   &quot;params&quot;: {
-    &quot;gtm.start&quot;: 1798183594151
+    &quot;gtm.start&quot;: 1798192132875
   },
   &quot;userConsent&quot;: &quot;denied&quot;,
   &quot;request&quot;: {
     &quot;url&quot;: &quot;dataLayer.push&quot;,
     &quot;method&quot;: &quot;JS&quot;,
-    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183594151,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798192132875,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
   }
 }</pre>
         </details></li><li class="">
@@ -3098,7 +3100,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;denied&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=84340298.1798183592&amp;sid=1798183592&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp2&amp;dt=Product+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=291032169.1798192131&amp;sid=1798192131&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp2&amp;dt=Product+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=page_view&quot;
   }
@@ -3172,7 +3174,7 @@
   &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
   &quot;userConsent&quot;: &quot;denied&quot;,
   &quot;request&quot;: {
-    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=84340298.1798183592&amp;sid=1798183592&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp2&amp;dt=Linen+Tote+Bag+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=291032169.1798192131&amp;sid=1798192131&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp2&amp;dt=Linen+Tote+Bag+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
     &quot;method&quot;: &quot;POST&quot;,
     &quot;body&quot;: &quot;en=view_item&amp;cu=USD&amp;epn.value=19.5&amp;pr1=idp2%7EnmLinen+Tote+Bag%7Epr19.5%7Eqt1%7EcaBags&quot;
   }

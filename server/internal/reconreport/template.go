@@ -61,8 +61,8 @@ code{font-size:12px}
 <div class="tiles">
 <div class="tile hero"><b>{{pct $d.Match.P}}</b><span>of orders received ({{num $d.Matched}} of {{num $d.Orders}})</span></div>
 <div class="tile"><b>{{money $d.MissingRevenue}}</b><span>revenue it never saw ({{num $d.Missing}} orders)</span></div>
-<div class="tile"><b>{{num $d.Duplicated}}</b><span>orders counted twice or more (+{{money $d.ExtraRevenue}})</span></div>
-<div class="tile"><b>{{num $d.Mismatched}}</b><span>orders with a different value</span></div>
+<div class="tile"><b>{{num $d.Duplicated}}</b><span>orders received twice or more (+{{money $d.ExtraRevenue}} if counted again)</span></div>
+<div class="tile"><b>{{num $d.Mismatched}}</b><span>orders without the right value: {{if eq $d.Basis "goods"}}the goods without shipping and tax{{else}}the order total{{end}}, in the currency of the order</span></div>
 <div class="tile"><b>{{num $d.Orphans}}</b><span>purchases matching no order</span></div>
 </div></div>{{end}}
 
@@ -82,10 +82,10 @@ code{font-size:12px}
 </tbody></table></div>{{end}}
 
 <h2>Examples</h2>
-{{range .Destinations}}<details class="tableview"><summary>{{label .Name}}: orders it never received, counted twice, or with a different value</summary>
-<div class="card"><table><thead><tr><th>Problem</th><th>Order</th><th class="num">Order total</th><th class="num">Tracked</th><th>Detail</th></tr></thead><tbody>
+{{range .Destinations}}<details class="tableview"><summary>{{label .Name}}: orders it never received, received twice, or with a different value</summary>
+<div class="card"><table><thead><tr><th>Problem</th><th>Order</th><th class="num">Order amount</th><th class="num">Tracked</th><th>Detail</th></tr></thead><tbody>
 {{range .MissingExamples}}<tr><td>never received</td><td>{{.OrderID}}</td><td class="num">{{money .Revenue}}</td><td class="num">–</td><td>{{.Detail}}</td></tr>{{end}}
-{{range .DuplicateExample}}<tr><td>counted {{.Hits}}×</td><td>{{.OrderID}}</td><td class="num">{{money .Revenue}}</td><td class="num"></td><td></td></tr>{{end}}
+{{range .DuplicateExample}}<tr><td>received {{.Hits}}×</td><td>{{.OrderID}}</td><td class="num">{{money .Revenue}}</td><td class="num"></td><td></td></tr>{{end}}
 {{range .MismatchExamples}}<tr><td>different value</td><td>{{.OrderID}}</td><td class="num">{{money .Revenue}}</td><td class="num">{{money .Tracked}}</td><td>{{.Detail}}</td></tr>{{end}}
 </tbody></table></div></details>{{end}}
 {{end}}

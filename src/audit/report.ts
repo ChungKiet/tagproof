@@ -26,11 +26,12 @@ export function verdict(r: AuditReport): { tone: 'bad' | 'warn' | 'good'; title:
   const warnings = r.summary.warnings - checks;
   const look = checks ? `${plural(checks, 'point')} ${checks > 1 ? 'need' : 'needs'} a look from you.` : '';
   if (errors) return { tone: 'bad', title: `${plural(errors, 'problem')} to fix`, text: `${warnings ? `And ${plural(warnings, 'thing')} to improve. ` : ''}${look ? `${look} ` : ''}Start with number 1: the list is in order of importance.` };
-  if (warnings || checks) return { tone: 'warn', title: 'No proven problem to fix', text: [warnings ? `${plural(warnings, 'thing')} could be better.` : '', look].filter(Boolean).join(' ') };
+  if (warnings || checks) return { tone: 'warn', title: 'No proven problem to fix', text: [warnings ? `${plural(warnings, 'thing')} could be better.` : '', look, r.summary.complete ? '' : 'Not everything could be checked: see "What was not checked".'].filter(Boolean).join(' ') };
+  if (!r.summary.complete) return { tone: 'warn', title: 'Not fully checked', text: 'No problem in the part that was checked, but the site did not let the audit do everything. What is missing is listed under "What was not checked".' };
   return { tone: 'good', title: 'No problem found', text: 'Everything that was checked works as it should.' };
 }
 
-const STATUS: Record<AreaResult['status'], [string, string]> = { pass: ['OK', 'good'], warning: ['Improve', 'warn'], fail: ['Fix', 'bad'], skipped: ['Not checked', 'none'] };
+const STATUS: Record<AreaResult['status'], [string, string]> = { pass: ['OK', 'good'], warning: ['Improve', 'warn'], fail: ['Fix', 'bad'], skipped: ['Not checked', 'none'], partial: ['Not fully checked', 'warn'] };
 
 function finding(f: AuditFinding, n: number): string {
   const check = f.certainty === 'check';

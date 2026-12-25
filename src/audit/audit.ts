@@ -278,7 +278,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       visits: [...visitData.map((v) => summary(v, banner?.accept ? 'Accepts cookies' : 'Visits the site')), summary(refuseData, banner?.reject ? 'Refuses cookies' : 'Does not answer'), ...(leadData ? [summary(leadData, 'Sends one test enquiry')] : [])],
       pages: { visited: crawled?.pages.length ?? 0, templates: crawlInput?.audit.templates.length ?? 0, skipped: Object.values(crawled?.skipped ?? {}).reduce((n, x) => n + x, 0) },
       limits: a.limits,
-      summary: { errors, warnings: a.findings.length - errors, checks: a.findings.filter((f) => f.certainty === 'check').length, passed: errors === 0 },
+      summary: { errors, warnings: a.findings.length - errors, checks: a.findings.filter((f) => f.certainty === 'check').length, complete: a.complete, passed: errors === 0 && a.complete },
     };
     progress(100, 'Done');
     return { report, files };

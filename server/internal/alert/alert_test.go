@@ -20,3 +20,16 @@ func TestSameProblemOnTwoDevicesIsOneLine(t *testing.T) {
 		t.Fatal(ev.Text)
 	}
 }
+
+func TestIncompleteScanIsNoPassAndNoTrackingError(t *testing.T) {
+	stop := diff.Finding{Fingerprint: "s", Rule: diff.StepFailed, Severity: "error", Message: "Step \"Add to cart\" could not run", Device: "iphone"}
+	o := Outcome{Project: "Shop", ScanID: 9, Status: "incomplete", Errors: 1, HadPrevious: true, PrevStatus: "passed", Diff: diff.Result{New: []diff.Finding{stop}}}
+	ev := Decide(o)
+	if ev == nil || ev.Kind != "incomplete" || !strings.Contains(ev.Text, "could not be checked to the end") || !strings.Contains(ev.Text, "Add to cart") {
+		t.Fatalf("%+v", ev)
+	}
+	o.PrevStatus = "incomplete"
+	if ev = Decide(o); ev != nil {
+		t.Fatalf("the same state again must stay quiet: %+v", ev)
+	}
+}

@@ -5,7 +5,8 @@
 //   - GA4 loses ~6% of purchases everywhere (ad blockers) and ~30% more on Safari (consent/ITP).
 //   - Meta loses ~15% everywhere and a bit more on Safari.
 //   - A deploy breaks the GA4 purchase tag on mobile for three days.
-//   - Email-campaign orders send the subtotal to GA4 (shipping left out).
+//   - Email-campaign orders send the order total to GA4 (shipping included); the others send the goods only,
+//     as Google defines the value. Meta always gets the order total.
 //   - ~3% of GA4 purchases are sent twice (thank-you page reloads).
 //   - Twelve test purchases reach GA4 with ids that match no order.
 //   - One day of bot traffic doubles view_item.
@@ -146,9 +147,9 @@ func Generate(seed uint64, days int) Data {
 				pGA4 *= 0.12
 			}
 			if r.Float64() < pGA4 {
-				v := o.Total()
+				v := o.Subtotal
 				if o.Channel == "email" {
-					v = o.Subtotal // planted: shipping missing for email-campaign orders
+					v = o.Total() // planted: shipping included for email-campaign orders
 				}
 				p := Purchase{TxnID: id, Value: v, Currency: "USD", Time: at}
 				d.GA4 = append(d.GA4, p)

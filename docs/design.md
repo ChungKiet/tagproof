@@ -5,8 +5,8 @@
 Marketing teams make budget decisions on GA4 and Meta numbers, but nobody tests the tracking that produces them. Typical failures:
 
 - events missing on one device or browser (a new mobile button nobody wired up)
-- purchases counted twice: two triggers, or re-sent on reload or back navigation
-- revenue mapped from the wrong field (subtotal instead of total)
+- purchases sent twice: two triggers, or re-sent on reload or back navigation
+- revenue mapped from the wrong field (order total instead of the goods, or the other way round)
 - personal data in URLs or parameters (email in a confirmation URL)
 - tags ignoring the consent banner, or Consent Mode never updated
 - the browser pixel and the Conversions API sending the same event without a shared `eventID`
@@ -24,7 +24,7 @@ plan.yaml ─────┘     │  route(): GA4 /g/collect, facebook.com/tr
 
 **Hit model** (`src/types.ts`): destination, event name, normalised params, items, tracking id, Meta `eventID`, decoded GA4 consent signal, raw request, page URL, step index, and the user's consent choice at capture time.
 
-**Attribution.** One context per journey × device. Hits are tagged with the step that is running. After each action the runner waits for `load` plus `settle_ms`, so late beacons land on the step that caused them. A step marked `consent:` updates the user's choice *before* its action, because the click on the banner is the choice.
+**Attribution.** One context per journey × device. Hits are tagged with the step that is running. After each action the runner waits for `load` plus `settle_ms`, so late beacons land on the step that caused them. If an event the step expects is still absent, the runner waits up to `late_events_ms` (5 s) more before it is called missing; an unexpected event that comes that late can still be seen in the next step, or not at all after the last one. A step marked `consent:` updates the user's choice *before* its action, because the click on the banner is the choice.
 
 **Vendor isolation.** Tracking requests are answered locally (204) by default, so test runs never pollute production analytics. `--passthrough` disables this. The vendors' libraries themselves do load: without gtm.js no tag managed in GTM would ever fire. `vendor_scripts: stub` (or `--stub-libraries`) answers them with an empty file, for sites that send hits without them.
 
@@ -38,7 +38,7 @@ plan.yaml ─────┘     │  route(): GA4 /g/collect, facebook.com/tr
 
 Repeats of the same problem in one run (same rule, event, param) are merged into one issue with an occurrence count and the list of hit ids.
 
-**Self-test.** `demo-shop/` serves the same store in two modes. *Broken* plants eleven bugs; *fixed* has none. The integration test asserts that every bug is found on the right device and that the fixed shop yields zero issues, which guards against false positives.
+**Self-test.** `demo-shop/` serves the same store in two modes. *Broken* plants twelve bugs; *fixed* has none. The integration test asserts that every bug is found on the right device and that the fixed shop yields zero issues, which guards against false positives.
 
 ## Phase 2: service (done)
 

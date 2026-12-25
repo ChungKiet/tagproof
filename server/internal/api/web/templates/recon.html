@@ -37,7 +37,7 @@
         <li class="{{.Class}}">
           <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{.Pct}}%</span></div>
           <div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received, 95% interval {{.Lo}}–{{.Hi}}%"><span style="width:{{.Width}}%"></span></div>
-          <div class="rv-m mono small muted">95% CI {{.Lo}}–{{.Hi}}% · missing revenue {{money .MissingRevenue}}{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} counted twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} wrong value</span>{{end}}</div>
+          <div class="rv-m mono small muted">95% CI {{.Lo}}–{{.Hi}}% · missing revenue {{money .MissingRevenue}}{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} wrong value</span>{{end}}</div>
         </li>{{end}}</ul>
       {{else}}<div class="panel-b muted">No orders file: only unusual days are checked.</div>{{end}}
     </section>

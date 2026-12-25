@@ -51,7 +51,7 @@ The workflow asks Shopify for a fresh access token on every run, because these t
 - Orders of the last two days are left out, because GA4 can need 48 hours to finish a day. The period can be up to 55 days: Shopify shows apps the last 60 days of orders.
 - Only orders with the source `web` are compared. Orders from the till, drafts and subscriptions never pass the website. If your shop is headless, add its source to `sources`; `*` takes all.
 - The transaction id may be the order name (`#1001`), the long order id or the confirmation number.
-- If many orders show a wrong value, check what your tag sends. Set `order_value` to `subtotal` when it leaves out shipping and tax.
+- `order_value` is `auto`: Google defines the GA4 value as the goods without shipping and tax, but many shops send the order total. TagProof compares with the amount most purchases agree with and reports the ones that differ. Set `total` or `subtotal` to decide it yourself.
 - A few percent of missing orders is normal: some visitors refuse cookies or block tracking. Look for a jump, not for zero.
 - On a development store every order is a test order: set `include_test_orders` to true there.
 

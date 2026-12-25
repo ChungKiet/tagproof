@@ -1,7 +1,7 @@
 // Package recon reconciles real orders against the purchases analytics tools received.
 //
 // A tracking test proves one journey works; reconciliation measures what real customers' data lost:
-// which orders never reached GA4 or Meta, which were counted twice, which carried the wrong value,
+// which orders never reached GA4 or Meta, which were received twice, which carried the wrong value,
 // and which segments (device, browser, channel, day) lose the most.
 package recon
 
@@ -23,7 +23,9 @@ type Order struct {
 	ID       string // normalised (see NormID)
 	RawID    string
 	Created  time.Time
-	Revenue  float64
+	Revenue  float64 // the order total: what the customer paid
+	Goods    float64 // the subtotal: without shipping and tax
+	HasGoods bool
 	Currency string
 	Device   string
 	Browser  string
@@ -69,6 +71,7 @@ var orderAliases = map[string][]string{
 	"id":       {"order_id", "id", "name", "order", "order_number", "order_name", "transaction_id"},
 	"created":  {"created_at", "order_date", "date", "created", "timestamp", "processed_at", "paid_at"},
 	"revenue":  {"revenue", "total", "grand_total", "order_total", "total_price", "value", "amount"},
+	"goods":    {"subtotal", "subtotal_price", "order_subtotal", "items_total"},
 	"currency": {"currency", "currency_code"},
 	"device":   {"device", "device_category"},
 	"browser":  {"browser"},
@@ -213,8 +216,14 @@ func LoadOrders(r io.Reader) ([]Order, error) {
 		if err != nil {
 			return nil, fmt.Errorf("orders line %d: %w", line, err)
 		}
+		if o.Goods, o.HasGoods, err = ParseMoney(cell(rec, cols, "goods")); err != nil {
+			return nil, fmt.Errorf("orders line %d: %w", line, err)
+		}
 		if i, seen := byID[id]; seen {
 			prev := &out[i]
+			if !prev.HasGoods {
+				prev.Goods, prev.HasGoods = o.Goods, o.HasGoods
+			}
 			if prev.Created.IsZero() {
 				prev.Created = o.Created
 			}

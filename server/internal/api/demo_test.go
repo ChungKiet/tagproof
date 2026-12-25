@@ -32,7 +32,7 @@ func TestDemoIsPublicAndReadOnly(t *testing.T) {
 		"/demo":               {"sample shop", "proven problems found", "GA4 missed 18.4% of orders", "What is made up", "It cannot see", "A journey with a test order"},
 		"/demo/report":        {"proven problems to fix", "How to fix", "/audit/example", "No order was placed"},
 		"/demo/monitoring":    {"Part 1 stops at the checkout", "First scan after: GTM-DEMO123 version 42 (was 41)", "tracking checks pass again", "Meta Pixel &#34;Purchase&#34; was not sent"},
-		"/demo/orders":        {"9000 sample orders", "81.6%", "orders counted twice", "generated"},
+		"/demo/orders":        {"9000 sample orders", "81.6%", "orders received twice", "generated"},
 		"/demo/scan-report":   {"Back to the demo", "demo-shop.example"},
 		"/demo/orders-report": {"Back to the demo"},
 		"/audit/example":      {"/demo"},

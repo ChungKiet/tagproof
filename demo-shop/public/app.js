@@ -169,7 +169,8 @@
       saveCart([]);
       header();
       $('#main').innerHTML = `<h1>Thank you!</h1><p>Order <strong>${order.id}</strong> is confirmed.</p>
-        <table class="lines"><tr class="total"><td>Total paid</td><td data-testid="order-total">${money(order.total)}</td></tr></table>`;
+        <table class="lines"><tr><td>Subtotal</td><td data-testid="order-subtotal">${money(order.subtotal)}</td></tr><tr><td>Shipping</td><td>${money(order.shipping)}</td></tr>
+        <tr class="total"><td>Total paid</td><td data-testid="order-total">${money(order.total)}</td></tr></table>`;
 
       // BUG (reload): no guard, so reloading the page or pressing back re-sends the purchase.
       const key = 'tracked_' + order.id;
@@ -178,10 +179,11 @@
 
       const items = order.lines.map((l) => asItem(l, l.qty));
       window.dataLayer.push({ ecommerce: null });
-      window.dataLayer.push({ event: 'purchase', ecommerce: { transaction_id: order.id, value: order.total, currency: CURRENCY, shipping: order.shipping, items } });
+      // GA4's value is the goods only (Google: "Don't include shipping or tax"). Ad tools get the order total.
+      window.dataLayer.push({ event: 'purchase', order_total: order.total, ecommerce: { transaction_id: order.id, value: order.subtotal, currency: CURRENCY, shipping: order.shipping, items } });
       if (GTM) return; // the container sends the purchase to every vendor
-      // BUG (value): the GA4 tag maps the subtotal, not the amount the customer paid.
-      const sendGa4 = () => ga4('purchase', { transaction_id: order.id, value: FIXED ? order.total : order.subtotal, currency: CURRENCY, shipping: order.shipping }, items);
+      // BUG (value): the GA4 tag maps the order total, although shipping is sent on its own.
+      const sendGa4 = () => ga4('purchase', { transaction_id: order.id, value: FIXED ? order.subtotal : order.total, currency: CURRENCY, shipping: order.shipping }, items);
       sendGa4();
       // BUG (duplicate): a second trigger fires the same purchase tag again.
       if (!FIXED) sendGa4();
@@ -191,7 +193,8 @@
       meta('Purchase', metaData, FIXED ? 'purchase-' + order.id : undefined);
 
       // BUG (Google Ads): the conversion tag has no transaction_id, so Google Ads cannot drop repeat conversions.
-      window.track.gads('demoPurchase', { value: order.total, currency: CURRENCY, transaction_id: FIXED ? order.id : undefined });
+      // BUG (Google Ads value): it reports the subtotal while the other ad tools report the order total.
+      window.track.gads('demoPurchase', { value: FIXED ? order.total : order.subtotal, currency: CURRENCY, transaction_id: FIXED ? order.id : undefined });
 
       // BUG (TikTok): advanced matching sends the raw email instead of its SHA-256 hash.
       const tiktokProps = {

@@ -162,10 +162,19 @@ export interface ScanReport {
   durationMs: number;
   runs: RunResult[];
   issues: Issue[];
-  coverage: { planEvent: string; observed: number }[];
+  /** `notChecked`: not seen, but a journey stopped early. */
+  coverage: { planEvent: string; observed: number; notChecked?: boolean }[];
   /** Present when the scan was replayed through a GTM container (`--gtm`). */
   gtm?: { container: string; version: string; simulatedRuns: number };
   /** Present when server-side events were collected (`--server-sink`). */
   server?: { sink: string; events: number; unknownRequests: { method: string; url: string }[] };
-  summary: { runs: number; hits: number; errors: number; warnings: number; passed: boolean };
+  summary: {
+    runs: number; hits: number; errors: number; warnings: number;
+    /** True only when every step ran and nothing was wrong. */
+    passed: boolean;
+    /** `incomplete`: no tracking error, but a step could not run, so part of the plan was not checked. */
+    status: 'passed' | 'failed' | 'incomplete';
+    /** Steps that failed or came after a failed one. */
+    stepsNotRun: number;
+  };
 }

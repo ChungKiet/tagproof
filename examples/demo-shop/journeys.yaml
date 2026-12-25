@@ -42,8 +42,8 @@ journeys:
         click: "[data-testid=place-order]"
         expect: [ga4.purchase, meta.Purchase, tiktok.CompletePayment, gads.purchase, datalayer.purchase]
         expect_value:
-          selector: "[data-testid=order-total]"
-          events: [ga4.purchase, meta.Purchase, tiktok.CompletePayment, gads.purchase]
+          - { selector: "[data-testid=order-subtotal]", events: [ga4.purchase] }
+          - { selector: "[data-testid=order-total]", events: [meta.Purchase, tiktok.CompletePayment, gads.purchase] }
 
       - name: Reload confirmation page
         reload: true

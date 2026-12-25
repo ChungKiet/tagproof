@@ -10,7 +10,7 @@ const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 export function renderMarkdown(report: ScanReport, opts: { maxIssues?: number; reportUrl?: string } = {}): string {
   const max = opts.maxIssues ?? 25;
   const { summary } = report;
-  const verdict = summary.passed ? '✅ **Tracking checks passed**' : `❌ **Tracking checks failed: ${summary.errors} error(s)**`;
+  const verdict = summary.passed ? '✅ **Tracking checks passed**' : summary.status === 'incomplete' ? `⚠️ **Not fully checked: ${summary.stepsNotRun} step(s) did not run**` : `❌ **Tracking checks failed: ${summary.errors} error(s)**`;
   const lines = [
     `### TagProof · ${cell(report.plan)}`,
     '',

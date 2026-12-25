@@ -37,7 +37,7 @@ export interface AuditFinding {
 /** One way to get in touch, and whether a tool learns about it. */
 export interface LeadChannel { kind: 'phone' | 'chat' | 'form' | 'booking'; name: string; result: 'measured' | 'not_measured' | 'not_tested'; note: string }
 
-export interface AreaResult { area: Area; status: 'pass' | 'warning' | 'fail' | 'skipped'; note: string }
+export interface AreaResult { area: Area; /** `skipped`: does not apply here. `partial`: it applies, but the site did not let the audit get that far. */ status: 'pass' | 'warning' | 'fail' | 'skipped' | 'partial'; note: string }
 
 export interface AuditTool { key: string; name: string; ids: string[]; hits: number }
 
@@ -70,5 +70,5 @@ export interface AuditReport {
   pages: { visited: number; templates: number; skipped: number };
   /** What this audit could not or did not check, said openly. */
   limits: string[];
-  summary: { errors: number; warnings: number; /** Of the warnings: how many need a look first. */ checks: number; passed: boolean };
+  summary: { errors: number; warnings: number; /** Of the warnings: how many need a look first. */ checks: number; /** Every check that applies to this site could be done. */ complete: boolean; /** Complete, and nothing to fix. */ passed: boolean };
 }

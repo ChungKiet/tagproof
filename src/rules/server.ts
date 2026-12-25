@@ -4,7 +4,8 @@
  * once only if the two copies can be matched:
  *
  *   Meta, TikTok  same event name AND same event id (pixel `eid` / `event_id` ↔ server `event_id`)
- *   GA4           no event id at all: a browser and an MP copy of one event are two events
+ *   GA4           no event id at all; only purchases have a transaction_id, which Google uses to drop
+ *                 repeats of the same user, so a copy with another client_id is not covered
  *
  * These rules pair every server event of a run with the browser hits of the same run, and check what
  * makes a pair dedupe, attribute and match: ids, names, values, timestamps, browser ids, hashing, consent.
@@ -97,7 +98,7 @@ function checkPair(ctx: RuleContext, s: ServerHit, paired: Set<string>): void {
     paired.add(byId.id);
     issues.add(`server_event_name_mismatch|${tag}`, {
       rule: 'server_event_name_mismatch', severity: 'error', stepIndex: s.stepIndex, planEvent: def?.id,
-      message: `${label(s)} has the event id of browser "${byId.event}" but another name. ${VENDOR_NAME[s.destination]} deduplicates on name + id, so the conversion is counted twice.`,
+      message: `${label(s)} has the event id of browser "${byId.event}" but another name. ${VENDOR_NAME[s.destination]} deduplicates on name + id, so it takes the two for two conversions.`,
       details: { browserEvent: byId.event, serverEvent: s.event, eventId: s.eventId },
       hitIds: [byId.id],
     }, s.id);
@@ -119,14 +120,14 @@ function checkPair(ctx: RuleContext, s: ServerHit, paired: Set<string>): void {
     const side = !s.eventId && !twin.eventId ? 'neither side sends one' : !s.eventId ? 'the server event has none' : 'the browser pixel has none';
     issues.add(`server_dedup_missing_id|${tag}`, {
       rule: 'server_dedup_missing_id', severity: 'error', stepIndex: s.stepIndex, planEvent: def?.id,
-      message: `${VENDOR_NAME[s.destination]} "${s.event}" is sent by the browser and the backend without a shared event id (${side}), so every conversion is counted twice.`,
+      message: `${VENDOR_NAME[s.destination]} "${s.event}" is sent by the browser and the backend without a shared event id (${side}), so the tool has nothing to tell that they are one conversion, and can count it twice.`,
       details: { browserEventId: twin.eventId ?? null, serverEventId: s.eventId ?? null },
       hitIds: pair,
     }, s.id);
   } else if (twin.eventId !== s.eventId) {
     issues.add(`server_dedup_id_mismatch|${tag}`, {
       rule: 'server_dedup_id_mismatch', severity: 'error', stepIndex: s.stepIndex, planEvent: def?.id,
-      message: `${VENDOR_NAME[s.destination]} "${s.event}": the browser sends event id "${twin.eventId}" and the backend "${s.eventId}". The ids must be the same value (create it once, pass it to both), otherwise the conversion is counted twice.`,
+      message: `${VENDOR_NAME[s.destination]} "${s.event}": the browser sends event id "${twin.eventId}" and the backend "${s.eventId}". The ids must be the same value (create it once, pass it to both), otherwise the tool takes the two for two conversions.`,
       details: { browserEventId: twin.eventId, serverEventId: s.eventId },
       hitIds: pair,
     }, s.id);
@@ -143,7 +144,7 @@ function checkPair(ctx: RuleContext, s: ServerHit, paired: Set<string>): void {
     if (!differs) continue;
     issues.add(`server_value_mismatch|${tag}|${field}`, {
       rule: 'server_value_mismatch', severity: 'error', stepIndex: s.stepIndex, planEvent: def?.id,
-      message: `${VENDOR_NAME[s.destination]} "${s.event}" ${field}: browser ${JSON.stringify(b)}, server ${JSON.stringify(v)}. After deduplication the vendor keeps one of them, so reported revenue depends on which copy arrives first.`,
+      message: `${VENDOR_NAME[s.destination]} "${s.event}" ${field}: browser ${JSON.stringify(b)}, server ${JSON.stringify(v)}. The tool keeps one of the two copies, so the value it reports depends on which one that is.`,
       details: { field, browser: b, server: v },
       hitIds: pair,
     }, s.id);
@@ -168,7 +169,7 @@ function checkPair(ctx: RuleContext, s: ServerHit, paired: Set<string>): void {
   }
 }
 
-/** GA4 MP: no event id exists, so any browser copy doubles the count; client_id must be the browser's. */
+/** GA4 MP: no event id exists, so a browser copy can be counted again; client_id must be the browser's. */
 function checkGa4(ctx: RuleContext, s: ServerHit): void {
   const { run, issues } = ctx;
   const browser = run.hits.filter((h) => h.destination === 'ga4' && (!s.trackingId || !h.trackingId || h.trackingId === s.trackingId));
@@ -177,9 +178,10 @@ function checkGa4(ctx: RuleContext, s: ServerHit): void {
   const copy = browser.find((h) => h.event === s.event && sameTransaction(h, s));
   if (copy) {
     const tx = s.params.transaction_id;
+    const sameUser = !!s.clientId && wireValue(copy, 'cid') === s.clientId;
     issues.add(`server_double_count|ga4|${s.event}`, {
       rule: 'server_double_count', severity: 'error', stepIndex: s.stepIndex, planEvent: def?.id,
-      message: `GA4 "${s.event}" is sent by gtag in the browser and again by the Measurement Protocol${tx !== undefined ? ` (transaction_id ${JSON.stringify(tx)})` : ''}. MP has no event id to deduplicate with, so GA4 counts it twice. Send it from one side only.`,
+      message: `GA4 "${s.event}" is sent by gtag in the browser and again by the Measurement Protocol${tx !== undefined ? ` (transaction_id ${JSON.stringify(tx)})` : ''}. ${sameUser && tx !== undefined ? 'GA4 can only recognise the repeat by its transaction_id' : tx !== undefined ? 'The two carry different client ids, and GA4 drops repeated transaction ids only within one user, so the order can be counted twice' : 'MP has no event id to deduplicate with, so GA4 counts it twice'}. Send it from one side only.`,
       hitIds: [copy.id],
     }, s.id);
   }

@@ -117,10 +117,7 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 		}
 	}
 	out.Diff = diff.Compare(before, cur)
-	out.Status = store.StatusFailed
-	if rep.Summary.Passed {
-		out.Status = store.StatusPassed
-	}
+	out.Status = store.ScanStatus(rep)
 	out.Errors, out.Warnings = rep.Summary.Errors, rep.Summary.Warnings
 	log.Info("scan finished", "status", out.Status, "errors", out.Errors, "warnings", out.Warnings,
 		"new", len(out.Diff.New), "resolved", len(out.Diff.Resolved), "took", time.Since(started).Round(time.Second))
