@@ -382,6 +382,7 @@ What the service does:
 - **Queue and workers.** Scans run one at a time per worker (each opens real browsers). Deploy bursts are coalesced: if a scan is already waiting, a second webhook joins it instead of queueing a duplicate.
 - **History and diff.** Every finding has a stable fingerprint (journey, device, rule and what it is about, never values), so each scan shows what is **new**, **fixed** and **still open** since the previous one.
 - **Scan when GTM or the theme changes.** One switch per project (`watch_changes` in the API; on for projects made from an audit). The service reads the public page every 15 minutes. When a new Google Tag Manager version or another Shopify theme is live in two checks in a row, it scans and the alert names the change. No access to Google or Shopify is needed. Edits inside the same theme and changes in other tools are not seen, and a site that refuses automated visits cannot be watched.
+- **Plan upgrades.** *Look for new checks* on a project audits the site again and proposes the checks its plan does not have yet, line by line. It only adds: your own rules, comments and steps stay, and so does everything you took out. Project, schedule, recipients and history are not touched, nothing is written before you agree, and the earlier files can be restored. On the command line: `tagproof upgrade-plan -j journeys.yaml -p tracking-plan.yaml --from new-audit/` (`--write` to apply).
 - **Alerts on change, not on every run.** A message goes out when new errors appear, when a failing project passes again, or when a scan cannot run, not every hour while a known bug stays open. After a deploy or another named change, the alert says which one the scan followed. The JSON payload has a `text` field, so Slack incoming webhooks work as they are.
 - **Alerts by email.** Give the server an outgoing mail account (`TAGPROOF_SMTP_HOST`, see the settings below) and each project can send its alerts to up to five addresses, next to or instead of the webhook (`alert_email` in the API). A password is only sent over an encrypted connection.
 - **Event volumes per scan** are stored for trends (`GET /api/projects/{id}/trend`).
@@ -398,6 +399,9 @@ What the service does:
 | `PUT /api/audits/{id}/share` `{"shared": true}` | turn the share link on or off |
 | `POST /api/audits/{id}/monitor` | make a project that repeats the audit's checks daily, starting with a scan now; `{"alert_to": "you@example.com"}` (or a webhook URL) says who is told |
 | `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}` | manage projects (plan and journeys are validated on save) |
+| `GET/POST/DELETE /api/projects/{id}/plan-upgrade` | the proposed new checks; audit the site again to get some; forget them |
+| `POST /api/projects/{id}/plan-upgrade/apply` `{"reviewed": "…"}` | use the proposal you read (`reviewed` comes with it; 409 when the plan has changed since) |
+| `GET /api/projects/{id}/plan-versions`, `POST …/plan-versions/{version}/restore` `{"reviewed": "…"}` | the files before each upgrade; go back to them |
 | `POST /api/projects/{id}/scans` | queue a scan now; `{"ref": "GTM version 42"}` names the change it follows |
 | `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff |
 | `GET /api/projects/{id}/trend` | errors, warnings, hits and event volumes per scan |

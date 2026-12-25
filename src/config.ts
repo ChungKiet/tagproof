@@ -136,7 +136,10 @@ export const JourneyFileSchema = z.object({
   devices: z.array(z.string()).default(['desktop-chrome']),
   /** Wait after each step so late hits are attributed to it. */
   settle_ms: z.number().default(800),
-  /** An event a step expects may come this much later before it is called missing (slow tag managers). */
+  /**
+   * An event a step expects may come this much later before it is called missing (slow tag managers). A step that names
+   * an order event, in `expect` or `expect_none`, always keeps the page open this long, to see the order sent again.
+   */
   late_events_ms: z.number().nonnegative().default(5000),
   /** Answer tracking requests locally instead of sending them to Google / Meta. */
   block_vendor_requests: z.boolean().default(true),

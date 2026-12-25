@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -152,6 +153,10 @@ func (s *Server) shareURL(a *store.Audit) string {
 // monitor turns a finished audit into a project that repeats its checks every day. alertTo is an email address
 // or a webhook, or empty.
 func (s *Server) monitor(ctx context.Context, a *store.Audit, alertTo string) (*store.Project, int, error) {
+	if a.ForProject != 0 { // it belongs to a project already
+		p, err := s.Store.GetProject(ctx, a.ForProject)
+		return p, 200, err
+	}
 	if a.ProjectID != 0 {
 		p, err := s.Store.GetProject(ctx, a.ProjectID)
 		return p, 200, err
@@ -500,8 +505,8 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 			d["Ahead"], d["WaitMinutes"] = s.queueTime(r.Context(), a)
 		}
 	}
-	if a.ProjectID != 0 {
-		if p, err := s.Store.GetProject(r.Context(), a.ProjectID); err == nil {
+	if id := cmp.Or(a.ForProject, a.ProjectID); id != 0 {
+		if p, err := s.Store.GetProject(r.Context(), id); err == nil {
 			d["Project"] = p
 		}
 	}

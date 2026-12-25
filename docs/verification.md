@@ -36,7 +36,7 @@ Phones are emulated: screen, touch and browser engine, not a real device, and no
 
 ## Control set: answers written first
 
-[test/control/cases.mjs](../test/control/cases.mjs) holds 32 small order pages. For each one the right answer (what leaves
+[test/control/cases.mjs](../test/control/cases.mjs) holds 35 small order pages. For each one the right answer (what leaves
 the browser, what should be reported, passed or not) was written down before TagProof ran on it. The answers follow what
 the vendors document: for example, [Google](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference/events#purchase)
 defines the value of a purchase without shipping and tax.
@@ -49,18 +49,19 @@ report is compared with the answer: anything missing and anything extra counts a
 |---|---|---|---|---|---|
 | Order value | 6 of 6 | 4 | 0 | 0 | 0 |
 | Repeated orders | 5 of 5 | 6 | 0 | 0 | 0 |
-| Missing or late | 4 of 5 | 2 | 2 | 0 | 0 |
+| Missing or late | 7 of 8 | 6 | 2 | 0 | 0 |
 | Not checked | 2 of 2 | 2 | 0 | 0 | 0 |
 | Cookie choice | 6 of 6 | 4 | 0 | 0 | 0 |
 | Personal data | 3 of 3 | 2 | 0 | 0 | 0 |
 | Tools compared | 3 of 3 | 2 | 0 | 0 | 0 |
 | dataLayer | 2 of 2 | 0 | 0 | 0 | 0 |
-| **All** | **31 of 32** | **22** | **2** | **0** | **0** |
+| **All** | **34 of 35** | **26** | **2** | **0** | **0** |
 
 **The first run was worse.** A purchase sent three seconds after the page, as a slow tag manager does, was reported as
-missing: a false alarm. Expected events now get up to five more seconds before they are called missing. The case that is
-still wrong is the opposite one: a purchase sent at once and *repeated* three seconds later on the last page. The visit
-has moved on by then, so the repeat is missed. It stays in the set, marked as a known limit.
+missing: a false alarm. Expected events now get up to five more seconds before they are called missing. The opposite case
+was wrong too: a purchase sent at once and *repeated* three seconds later was passed, because the visit had moved on. A
+step that names an order event now keeps its page open for the full five seconds. The case that is still wrong is a
+repeat after nine seconds. It stays in the set, marked as a known limit.
 
 **Orders against exports** has a second set: [ten orders worked out by hand](../server/internal/recon/testdata/control/README.md)
 against a GA4 and a Meta export, with a refund, a repeat, a wrong value, a foreign currency and a test purchase in them.
@@ -73,7 +74,7 @@ applied right, not that every real shop is read right.
 | Claim | Test | Limit |
 |---|---|---|
 | Finds the twelve planted mistakes of the demo shop, and reports nothing on the repaired one | `test/integration/demo-shop.test.ts` | our own shop |
-| Purchase sent twice, or again on reload | control set *Repeated orders*; `rules.test.ts` | it reports what was **sent**. What GA4, Meta or Google Ads counted is not visible in a browser |
+| Purchase sent twice, or again on reload | control set *Repeated orders* and *Missing or late*; `rules.test.ts` | a repeat more than five seconds later is not seen. It reports what was **sent**. What GA4, Meta or Google Ads counted is not visible in a browser |
 | Purchase value differs from the page or includes shipping | control set *Order value*; `rules.test.ts` | the page comparison needs a selector in the journey |
 | Works on desktop and on phone | `demo-shop.test.ts` (Chromium and WebKit) | emulated phones |
 | Ignored cookie choice | control set *Cookie choice*; `audit.test.ts` | technical check, not legal advice. How the banner behaves in other countries is not seen |
@@ -82,7 +83,8 @@ applied right, not that every real shop is read right.
 | Audit from an address, no setup | `test/integration/audit.test.ts` (ten test sites with known mistakes, complete lists compared) | 23 public sites were compared by hand in December 2026; six more could not be audited. New sites can still bring new false alarms |
 | Never buys and leaves no enquiry | `audit.test.ts`, *tries phone, chat and the empty form without leaving a lead behind* | |
 | "Proven" findings are shown by recorded requests | `audit.test.ts`; second look at what is missing on one device only | |
-| Files for daily checks from an audit | `monitor.test.ts`; `audit.test.ts`, *writes a report and monitoring files that run*; `TestAuditToDailyProject` | up to the checkout. Files made before 25 December 2026 miss page views and late cart events: run the audit again. Edited files are kept, and the differences are shown (`write.test.ts`) |
+| Files for daily checks from an audit | `monitor.test.ts`; `audit.test.ts`, *writes a report and monitoring files that run*; `TestAuditToDailyProject` | up to the checkout. Files made before 25 December 2026 miss page views and late cart events: upgrade them (next line) |
+| A newer audit adds its checks to a plan in use, and removes nothing | `upgrade.test.ts`; `TestPlanUpgrade` (same project, schedule, recipients and history; cancelling writes nothing; restoring gives back the exact files) | events, expected events, journeys and settings are added. Stricter rules for an event you already have are not proposed |
 | GTM container audit and root cause | `gtm.test.ts`, `simulate.test.ts`, `gtm-mode.test.ts` | one demo container, broken and repaired; server containers are not read |
 | Whole-site crawl | `crawl.test.ts` (unit and integration) | a sample of pages of each kind |
 | Browser against server events | `server.test.ts`, `server-events.test.ts` | needs a test system whose server events can be pointed at TagProof |
@@ -96,7 +98,9 @@ the Measurement Protocol always counts as two, and that a shop of 50,000 pages i
 
 ## Known limits
 
-- An event nobody expects that is sent seconds after the last step is not seen.
+- An event nobody expects that is sent seconds after the last step is not seen. Orders are the exception: a page where a
+  step names one is watched for five seconds (`late_events_ms`), which makes such a step up to five seconds longer. A
+  repeat after that is missed.
 - Expected events are waited for up to five seconds more (`late_events_ms`). Later than that, they are reported as missing.
 - A browser shows what was sent. Whether the tool accepted, filtered or deduplicated it can only be seen in the tool.
 - Sites that turn automated visitors away are reported as *not checked*. TagProof does not try to get around that.
@@ -136,4 +140,4 @@ node scripts/docs-images.mjs        # Go: the pictures in the README
 ```
 
 One case that is right and one that is wrong, side by side: `node scripts/control-set.mjs value-goods` and
-`node scripts/control-set.mjs late-repeat`.
+`node scripts/control-set.mjs late-repeat-nine`.

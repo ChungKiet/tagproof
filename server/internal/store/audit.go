@@ -71,6 +71,7 @@ type Audit struct {
 
 	ShareToken string     `json:"-"`
 	ProjectID  int64      `json:"project_id,omitempty"`
+	ForProject int64      `json:"for_project,omitempty"` // looks for new checks for this project
 	ReportDir  string     `json:"-"`
 	QueuedAt   time.Time  `json:"queued_at"`
 	StartedAt  *time.Time `json:"started_at"`
@@ -84,15 +85,15 @@ func (a Audit) Done() bool   { return a.Status == AuditDone }
 // Asked says a visitor waits for an answer about daily checks.
 func (a Audit) Asked() bool { return a.RequestedAt != nil }
 
-const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at`
+const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at, for_project`
 
 func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	var a Audit
 	var areas, seen string
 	var queued int64
-	var project, started, finished, requested sql.NullInt64
+	var project, started, finished, requested, forProject sql.NullInt64
 	err := row.Scan(&a.ID, &a.URL, &a.Status, &a.Public, &a.Progress, &a.Stage, &a.Message, &a.Errors, &a.Warnings, &areas,
-		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested)
+		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested, &forProject)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -105,7 +106,7 @@ func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	if err := json.Unmarshal([]byte(seen), &a.Seen); err != nil {
 		return nil, err
 	}
-	a.ProjectID, a.RequestedAt = project.Int64, fromUnix(requested)
+	a.ProjectID, a.ForProject, a.RequestedAt = project.Int64, forProject.Int64, fromUnix(requested)
 	a.QueuedAt, a.StartedAt, a.FinishedAt = time.UnixMilli(queued).UTC(), fromUnix(started), fromUnix(finished)
 	return &a, nil
 }
@@ -118,7 +119,7 @@ func (s *Store) EnqueueAudit(ctx context.Context, url string) (*Audit, bool, err
 
 // EnqueueOwnAudit is EnqueueAudit for a signed-in user, who may also ask to send one test enquiry.
 func (s *Store) EnqueueOwnAudit(ctx context.Context, url string, testLead bool) (*Audit, bool, error) {
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE url=? AND status=? AND public=0 AND test_lead=? ORDER BY id LIMIT 1`, url, AuditQueued, testLead))
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE url=? AND status=? AND public=0 AND for_project IS NULL AND test_lead=? ORDER BY id LIMIT 1`, url, AuditQueued, testLead))
 	if err == nil {
 		return a, false, nil
 	}

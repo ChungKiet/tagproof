@@ -1,0 +1,97 @@
+{{define "upgradepanel"}}{{$p := .Project}}{{$u := .Upgrade}}
+{{if eq $u.Status "ready"}}
+<section class="panel upg">
+  <div class="panel-h"><h2>A newer tracking plan is available</h2><span class="tag tag-green">{{len $u.Added}} new</span></div>
+  <div class="panel-b">
+    <p>New checks available:</p>
+    <ul class="upg-add">{{range $u.Added}}<li>{{.}}</li>{{end}}</ul>
+    <p class="muted">Your existing settings will be preserved.</p>
+    <div class="upg-act"><a class="btn btn-go" href="/projects/{{$p.ID}}/upgrade">Review changes</a><a class="btn" href="/projects/{{$p.ID}}/upgrade#apply">Upgrade plan</a></div>
+  </div>
+</section>
+{{else if eq $u.Status "checking"}}
+<div class="banner"><p><b>Looking for new checks.</b> The site is audited again. Your plan does not change.</p><a class="btn btn-sm" href="/projects/{{$p.ID}}/upgrade">Progress</a></div>
+{{else if eq $u.Status "failed"}}
+<div class="banner banner-amber"><p><b>No proposal for a newer plan.</b> {{$u.Message}} Your plan is unchanged.</p><a class="btn btn-sm" href="/projects/{{$p.ID}}/upgrade">Details</a></div>
+{{else if eq $u.Status "current"}}
+<div class="banner banner-green"><p><b>Your plan is up to date.</b> It has every check of the new audit.</p>
+  <form method="post" action="/projects/{{$p.ID}}/upgrade/drop"><button class="btn btn-sm" type="submit">OK</button></form></div>
+{{else if .OldPlan}}
+<section class="panel upg">
+  <div class="panel-h"><h2>This tracking plan is from an older version</h2></div>
+  <div class="panel-b">
+    <p>It may miss lost page views: no step of the journeys expects one. Audit the site again to get the missing checks as a proposal.</p>
+    <p class="muted">Nothing changes until you have seen the changes and agreed.</p>
+    <form class="upg-act" method="post" action="/projects/{{$p.ID}}/upgrade"><button class="btn btn-go" type="submit">Look for new checks</button></form>
+  </div>
+</section>
+{{end}}{{end}}
+
+{{define "diffs"}}{{range .}}
+<section class="panel">
+  <div class="panel-h"><h2>{{.Name}}</h2><span class="meta">{{if or .Added .Removed}}+{{.Added}} −{{.Removed}}{{else}}no change{{end}}</span></div>
+  {{if or .Added .Removed}}<div class="ydiff" tabindex="0" role="region" aria-label="Changes in {{.Name}}"><div class="ydiff-in">{{range .Lines}}<div class="yl {{.Class}}">{{if ne .Class "fold"}}<span class="ym">{{.Mark}}</span>{{end}}<code>{{.Text}}</code></div>{{end}}</div></div>{{end}}
+</section>{{end}}{{end}}
+
+{{define "upgrade"}}{{template "top" .}}
+{{$p := .Project}}{{$v := .Earlier}}{{$u := .Upgrade}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a></div>
+    <h1>{{if $v}}Restore an earlier plan{{else}}Plan upgrade{{end}}</h1>
+    {{if $v}}<div class="sub"><span>in use until {{clock (ptr $v.ReplacedAt)}}</span></div>
+    {{else if $u.AuditID}}<div class="sub"><span>proposed by <a href="/audits/{{$u.AuditID}}"><u>audit #{{$u.AuditID}}</u></a></span></div>{{end}}
+  </div>
+</header>
+<div class="content">
+{{with .Error}}<div class="banner banner-amber" role="alert"><p>{{.}}</p></div>{{end}}
+<div class="cols-2">
+  <div class="stack">
+  {{if $v}}
+    {{if .Same}}<section class="panel"><div class="empty"><h3>This is the plan in use</h3><p>There is nothing to restore.</p></div></section>
+    {{else}}{{template "diffs" .Diffs}}{{end}}
+  {{else if eq $u.Status "ready"}}
+    <section class="panel upg">
+      <div class="panel-h"><h2>What will be checked in addition</h2></div>
+      <div class="panel-b"><ul class="upg-add">{{range $u.Added}}<li>{{.}}</li>{{end}}</ul></div>
+    </section>
+    {{if $u.Notes}}<section class="panel">
+      <div class="panel-h"><h2>What stays as it is</h2></div>
+      <div class="panel-b"><ul class="plain">{{range $u.Notes}}<li>{{.}}</li>{{end}}</ul></div>
+    </section>{{end}}
+    {{template "diffs" .Diffs}}
+  {{else if eq $u.Status "checking"}}{{template "auditwait" .}}
+  {{else}}
+    <section class="panel"><div class="empty">
+      {{if eq $u.Status "failed"}}<h3>No proposal</h3><p>{{$u.Message}}</p><p>Your plan is unchanged.</p>
+      {{else if eq $u.Status "current"}}<h3>Your plan is up to date</h3><p>It has every check of the new audit.</p>
+      {{else}}<h3>Look for new checks</h3><p>The site is audited again, and what your plan does not check yet is shown here. Nothing changes until you agree.</p>{{end}}
+      <form method="post" action="/projects/{{$p.ID}}/upgrade"><button class="btn btn-go" type="submit">{{if eq $u.Status "none"}}Audit the site{{else}}Audit the site again{{end}}</button></form>
+    </div></section>
+    {{if $u.PlanUpgrade}}{{if $u.Notes}}<section class="panel">
+      <div class="panel-h"><h2>What the audit noticed</h2></div>
+      <div class="panel-b"><ul class="plain">{{range $u.Notes}}<li>{{.}}</li>{{end}}</ul></div>
+    </section>{{end}}{{end}}
+  {{end}}
+  </div>
+  <aside class="stack">
+  {{if and .Reviewed (not .Same)}}
+    <section class="panel" id="apply">
+      <div class="panel-h"><h2>{{if $v}}Restore this plan?{{else}}Upgrade the plan?{{end}}</h2></div>
+      <div class="panel-b">
+        <p>{{if $v}}Both files go back to what is shown here.{{else}}The green lines are added to your files.{{end}} A scan starts right after.</p>
+        <p class="muted" style="margin-top:8px">The scan history, the schedule{{with alertsto $p}}, the alerts to {{.}}{{end}} and the deploy hook stay. The files in use now are kept, so you can go back.</p>
+        <form method="post" action="/projects/{{$p.ID}}/{{if $v}}versions/{{$v.ID}}/restore{{else}}upgrade/apply{{end}}" style="margin-top:14px">
+          <input type="hidden" name="reviewed" value="{{.Reviewed}}">
+          <div class="upg-act"><button class="btn btn-go" type="submit">{{if $v}}Restore this plan{{else}}Upgrade plan{{end}}</button><a class="btn" href="/projects/{{$p.ID}}">Cancel</a></div>
+        </form>
+        {{if not $v}}<form method="post" action="/projects/{{$p.ID}}/upgrade/drop" style="margin-top:14px"><button class="btn-text" type="submit">Remove this proposal</button></form>{{end}}
+      </div>
+    </section>
+  {{else}}
+    <section class="panel"><div class="panel-b"><a class="btn" href="/projects/{{$p.ID}}">Back to the project</a></div></section>
+  {{end}}
+  </aside>
+</div>
+</div>
+{{template "bottom" .}}{{end}}

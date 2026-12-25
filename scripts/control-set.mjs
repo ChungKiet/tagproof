@@ -62,7 +62,7 @@ async function record(browser, c, base) {
       else await page.click(s.click, { timeout: 2000 });
       await page.waitForTimeout(400);
     }
-    await page.waitForTimeout(4000);
+    await page.waitForTimeout(c.recordMs ?? 4000);
   } catch { /* the page has no such button: what was sent so far is the answer */ }
   await page.close();
   return sent;

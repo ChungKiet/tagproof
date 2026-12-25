@@ -28,6 +28,7 @@
 <div class="cols-2">
   <div class="stack">
     {{with .Busy}}<div class="banner"><p><b>Scan #{{.ID}} is {{.Status}}.</b> This page refreshes on its own.</p><a class="btn btn-sm" href="/scans/{{.ID}}">Watch scan #{{.ID}}</a></div>{{end}}
+    {{template "upgradepanel" .}}
     {{if .LastDone}}{{$l := .LastDone}}{{$bad := eq $l.Status "failed"}}
     <section class="panel status-card">
       <div class="sc-top">
@@ -148,10 +149,18 @@
       <dl class="kv">
         <div><dt>Site</dt><dd>{{if $p.BaseURL}}<a href="{{$p.BaseURL}}" rel="noopener noreferrer">{{host $p.BaseURL}}</a>{{else}}from journeys.yaml{{end}}</dd></div>
         <div><dt>Devices</dt><dd>{{if $p.Devices}}{{join $p.Devices ", "}}{{else}}from journeys.yaml{{end}}</dd></div>
-        <div><dt>Plan</dt><dd>{{.PlanEvents}} events</dd></div>
         <div><dt>Schedule</dt><dd>{{scheduleFor $p.Schedule}}</dd></div>
                 <div><dt>Created</dt><dd>{{clock (ptr $p.CreatedAt)}}</dd></div>
       </dl>
+    </section>
+    <section class="panel" id="plan">
+      <div class="panel-h"><h2>Tracking plan</h2><span class="meta">{{.PlanEvents}} {{plural .PlanEvents "event" "events"}}</span></div>
+      <div class="panel-b">
+        <p>Audit the site again to find checks this plan does not have yet. You see every change before it is made.</p>
+        <form method="post" action="/projects/{{$p.ID}}/upgrade" style="margin-top:14px"><button class="btn" type="submit"{{if eq .Upgrade.Status "checking"}} disabled{{end}}>Look for new checks</button></form>
+        {{with .Versions}}<p style="margin-top:16px"><b>Earlier plans</b></p>
+        <ul class="plain">{{range .}}<li><a href="/projects/{{$p.ID}}/versions/{{.ID}}"><u>until {{clock (ptr .ReplacedAt)}}</u></a> <span class="muted">{{if eq .Reason "restore"}}before a restore{{else}}before an upgrade{{end}}</span></li>{{end}}</ul>{{end}}
+      </div>
     </section>
     <section class="panel">
       <div class="panel-h"><h2>Deploy hook</h2></div>

@@ -49,6 +49,10 @@ describe('daily checks written by an audit', () => {
     const f = files([{ label: 'computer', device: 'desktop-chrome', sent: normal }, { label: 'phone', device: 'android', sent: { 1: ['page_view'], 2: ['page_view', 'view_item'], 4: ['page_view'] } }]);
     expect(expected(f, 1)[3]).toBe('add_to_cart');
   });
+  it('does not expect what was sent before the visitor agreed: that is the bug, not the target', () => {
+    const f = files([{ label: 'computer', device: 'desktop-chrome', sent: { ...normal, 0: ['page_view'] } }]);
+    expect(expected(f, 0)).toEqual(['', 'page_view', 'page_view+view_item', 'add_to_cart', 'page_view']);
+  });
   it('expects nothing from a visitor who refuses', () => {
     const f = files([{ label: 'computer', device: 'desktop-chrome', sent: normal }]);
     expect(expected(f, 1)).toEqual(['', '']);

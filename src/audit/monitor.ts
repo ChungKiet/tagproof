@@ -63,7 +63,9 @@ export function monitorFiles(input: MonitorInput): { journeys: string; plan: str
         devices: [v.device],
         steps: v.steps.flatMap((step, i) => {
           if (!v.run.steps[i]?.ok || ['chat', 'empty_form', 'test_lead', 'thanks'].includes(v.roles[i])) return [];
-          const expect = [...seen].filter(([, e]) => expectedSteps(input.visits, e, v).has(i)).map(([id]) => ({ event: id, min: 1 }));
+          // What a tag sends before the visitor agreed is reported as a problem. Expecting it too would raise an alarm once that is fixed.
+          const tooEarly = input.hasBanner && i < v.roles.indexOf('accept');
+          const expect = tooEarly ? [] : [...seen].filter(([, e]) => expectedSteps(input.visits, e, v).has(i)).map(([id]) => ({ event: id, min: 1 }));
           return [clean(step, expect)];
         }),
       })),

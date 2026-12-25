@@ -50,6 +50,7 @@ type Server struct {
 	// NotifyTo is told when a visitor asks for daily checks (a target for Notifier). Empty: only the web pages show it.
 	NotifyTo string
 
+	upgrades upgradeCache
 	attempts limiter   // failed UI sign-ins per client address
 	visitors visitRate // public audits per client address
 	askers   visitRate // requests for daily checks per client address
@@ -82,6 +83,12 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/audits/{id}/share", s.apiShareAudit)
 	api.HandleFunc("POST /api/audits/{id}/monitor", s.apiMonitorAudit)
 	api.HandleFunc("GET /api/audits/{id}/files/{file}", s.auditFile)
+	api.HandleFunc("GET /api/projects/{id}/plan-upgrade", s.apiUpgrade)
+	api.HandleFunc("POST /api/projects/{id}/plan-upgrade", s.apiStartUpgrade)
+	api.HandleFunc("DELETE /api/projects/{id}/plan-upgrade", s.apiDropUpgrade)
+	api.HandleFunc("POST /api/projects/{id}/plan-upgrade/apply", s.apiApplyUpgrade)
+	api.HandleFunc("GET /api/projects/{id}/plan-versions", s.apiPlanVersions)
+	api.HandleFunc("POST /api/projects/{id}/plan-versions/{version}/restore", s.apiRestorePlan)
 	mux.Handle("/api/", s.bearer(api))
 
 	// Deploy webhook: authenticated by the project's own secret token, so CI never needs the admin token.
@@ -133,6 +140,12 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("POST /projects/{id}/delete", s.uiDeleteProject)
 	ui.HandleFunc("POST /projects/{id}/scan", s.uiStartScan)
 	ui.HandleFunc("POST /projects/{id}/watch", s.uiWatch)
+	ui.HandleFunc("GET /projects/{id}/upgrade", s.uiUpgrade)
+	ui.HandleFunc("POST /projects/{id}/upgrade", s.uiStartUpgrade)
+	ui.HandleFunc("POST /projects/{id}/upgrade/apply", s.uiApplyUpgrade)
+	ui.HandleFunc("POST /projects/{id}/upgrade/drop", s.uiDropUpgrade)
+	ui.HandleFunc("GET /projects/{id}/versions/{version}", s.uiPlanVersion)
+	ui.HandleFunc("POST /projects/{id}/versions/{version}/restore", s.uiRestorePlan)
 	ui.HandleFunc("POST /projects/{id}/alerts", s.uiSetAlerts)
 	ui.HandleFunc("POST /projects/{id}/alerts/test", s.uiTestAlert)
 	ui.HandleFunc("GET /scans/{id}", s.uiScan)

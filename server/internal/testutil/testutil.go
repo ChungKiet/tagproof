@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -54,9 +55,24 @@ type Scanner struct {
 	ValidateErr error
 	Jobs        []scanner.Job
 	OnRun       func(serverRelay string) // called during Run, like the CLI working
+	Upgrades    []scanner.UpgradeJob
+	Nothing     bool // the new audit has no check the plan lacks
 }
 
 func (s *Scanner) Validate(ctx context.Context, journeys, plan string) error { return s.ValidateErr }
+
+// UpgradePlan adds one line to each file, once, like a new check.
+func (s *Scanner) UpgradePlan(ctx context.Context, job scanner.UpgradeJob) (*scanner.PlanUpgrade, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Upgrades = append(s.Upgrades, job)
+	up := &scanner.PlanUpgrade{Journeys: job.Journeys, Plan: job.Plan, Added: []string{}, Notes: []string{"GA4 purchase: still checked"}}
+	if s.Nothing || strings.Contains(job.Journeys, "# new check") {
+		return up, nil
+	}
+	up.Added, up.Journeys, up.Plan = []string{"GA4 page_view: checked at 3 more steps"}, job.Journeys+"# new check\n", job.Plan+"# new event\n"
+	return up, nil
+}
 
 func (s *Scanner) Run(ctx context.Context, job scanner.Job) (*report.Report, error) {
 	s.mu.Lock()

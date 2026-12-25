@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { Command, Option } from 'commander';
 import { spawnSync } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { audit, AuditError } from './audit/audit.js';
@@ -19,6 +19,7 @@ import { renderMarkdown } from './report/markdown.js';
 import { scan, VERSION } from './scan.js';
 import { RelaySource, ServerSink, type ServerEventSource } from './server/sink.js';
 import type { ScanReport } from './types.js';
+import { upgradePlan } from './upgrade.js';
 
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code: number) => (s: string) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -210,6 +211,38 @@ program
       const j = await loadJourneys(o.journeys, plan);
       console.log(green(`✓ journeys: ${j.journeys.length} journeys, ${j.journeys.reduce((n, x) => n + x.steps.length, 0)} steps`));
     }
+  });
+
+program
+  .command('upgrade-plan')
+  .description('Bring the checks of a newer audit into the plan and journeys you use. Only adds: your own rules stay.')
+  .requiredOption('-j, --journeys <file>', 'journeys YAML file in use')
+  .requiredOption('-p, --plan <file>', 'tracking plan YAML file in use')
+  .requiredOption('--from <dir>', 'output directory of the newer audit')
+  .option('--base <dir>', 'output directory of the audit the files came from: what you took out since then stays out')
+  .option('--write', 'write the files (the old ones are kept as *.bak); without it, only show what would change')
+  .option('--json', 'print the result as JSON and write nothing (used by tagproof-server)')
+  .action(async (o) => {
+    const files = async (j: string, p: string) => ({ journeys: await readFile(j, 'utf8'), plan: await readFile(p, 'utf8') });
+    // An audit that found files there already wrote its own next to them, as *.new.yaml.
+    const newest = async (dir: string, name: string) => { const f = path.join(dir, `${name}.new.yaml`); return (await stat(f).catch(() => null)) ? f : path.join(dir, `${name}.yaml`); };
+    const current = await files(o.journeys, o.plan);
+    const up = upgradePlan(current, await files(await newest(o.from, 'journeys'), await newest(o.from, 'tracking-plan')),
+      o.base ? await files(path.join(o.base, 'journeys.yaml'), path.join(o.base, 'tracking-plan.yaml')) : undefined);
+    if (o.json) { console.log(JSON.stringify(up)); return; }
+    for (const a of up.added) console.log(green(`+ ${a}`));
+    for (const n of up.notes) console.log(yellow(`! ${n}`));
+    if (!up.added.length) { console.log('Nothing to add: your files already have every check of this audit.'); return; }
+    for (const [file, lines] of [[o.journeys, up.changes.journeys], [o.plan, up.changes.plan]] as const) {
+      if (lines.length) console.log(bold(`\n${file}`));
+      for (const line of lines) console.log(line.startsWith('+') ? green(line) : red(line));
+    }
+    if (!o.write) { console.log(dim('\nNothing was written. Run again with --write to use it.')); return; }
+    await writeFile(`${o.journeys}.bak`, current.journeys);
+    await writeFile(`${o.plan}.bak`, current.plan);
+    await writeFile(o.journeys, up.journeys);
+    await writeFile(o.plan, up.plan);
+    console.log(dim(`\nWritten. The files as they were: ${o.journeys}.bak and ${o.plan}.bak`));
   });
 
 program

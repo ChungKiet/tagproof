@@ -41,9 +41,11 @@ type Project struct {
 	// Conversions API / Measurement Protocol / Events API calls to /ingest/<token>/ during scans.
 	IngestToken string `json:"ingest_token,omitempty"`
 	// WatchChanges starts a scan when a new GTM version or another Shopify theme goes live.
-	WatchChanges bool      `json:"watch_changes"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	WatchChanges bool `json:"watch_changes"`
+	// BaseAudit is the audit whose checks the plan was last brought up to; 0 when it was never upgraded.
+	BaseAudit int64     `json:"base_audit,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // AlertTargets lists where alerts go, in the form alert.Sender takes.
@@ -161,7 +163,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	for _, ddl := range []string{reconSchema, auditSchema, watchSchema} {
+	for _, ddl := range []string{reconSchema, auditSchema, watchSchema, versionSchema} {
 		if _, err := db.Exec(ddl); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("migrate: %w", err)
@@ -180,6 +182,8 @@ func addColumns(db *sql.DB) error {
 		{"projects", "ingest_token", "TEXT NOT NULL DEFAULT ''"},
 		{"projects", "watch_changes", "INTEGER NOT NULL DEFAULT 0"},
 		{"projects", "alert_email", "TEXT NOT NULL DEFAULT ''"},
+		{"projects", "base_audit", "INTEGER NOT NULL DEFAULT 0"},
+		{"audits", "for_project", "INTEGER REFERENCES projects(id) ON DELETE SET NULL"},
 		{"audits", "request_email", "TEXT NOT NULL DEFAULT ''"},
 		{"audits", "request_note", "TEXT NOT NULL DEFAULT ''"},
 		{"audits", "requested_at", "INTEGER"},
@@ -228,14 +232,14 @@ func NewToken() string {
 
 // ---- projects ----
 
-const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at`
+const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, base_audit`
 
 func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var p Project
 	var devices string
 	var next sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated, &p.BaseAudit)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

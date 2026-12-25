@@ -32,6 +32,8 @@ type Job struct {
 type Scanner interface {
 	// Validate checks a plan and journeys without opening a browser.
 	Validate(ctx context.Context, journeys, plan string) error
+	// UpgradePlan brings the checks of a newer audit into a plan and journeys in use.
+	UpgradePlan(ctx context.Context, job UpgradeJob) (*PlanUpgrade, error)
 	// Run executes the scan and returns the parsed report.json.
 	Run(ctx context.Context, job Job) (*report.Report, error)
 }
