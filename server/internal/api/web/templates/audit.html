@@ -1,3 +1,20 @@
+{{define "auditareas"}}<ul class="areas">{{range .}}<li class="{{.Class}}"><b>{{.Label}}</b><span>{{.Name}}</span><small>{{.Note}}</small></li>{{end}}</ul>{{end}}
+
+{{define "auditfindings"}}<div class="probs-list">
+        {{range $i, $f := .}}
+        <details class="fcard {{if $f.NeedsLook}}look{{else}}{{$f.Severity}}{{end}}"{{if eq $i 0}} open{{end}}>
+          <summary><span class="dot" aria-hidden="true"></span><span class="pt">{{$f.Title}}</span><span class="pv">{{areaname $f.Area}}</span><span class="pn">{{if eq $f.Severity "error"}}Fix{{else if $f.NeedsLook}}Check{{else}}Improve{{end}}</span><span class="chev" aria-hidden="true"></span></summary>
+          <div class="pbody af">
+            <p>{{$f.What}}</p>
+            <p><b>Why it matters.</b> {{$f.Impact}}</p>
+            {{if $f.NeedsLook}}<div class="howto"><b>Not proven. Check first</b><p>{{$f.Verify}}</p></div>{{end}}
+            <div class="howto"><b>{{if $f.NeedsLook}}If it is true{{else}}How to fix{{end}}</b><p>{{$f.Fix}}</p></div>
+            {{if $f.Evidence}}<details class="ev"><summary>Evidence</summary><ul>{{range $f.Evidence}}<li>{{.}}</li>{{end}}</ul>{{if and $f.Verify (not $f.NeedsLook)}}<p class="muted"><b>See it yourself.</b> {{$f.Verify}}</p>{{end}}</details>{{end}}
+          </div>
+        </details>
+        {{end}}
+      </div>{{end}}
+
 {{define "audit"}}{{template "top" .}}
 {{$a := .Audit}}
 <header class="head">
@@ -27,26 +44,13 @@
       {{template "gatepill" .Gate}}
       <p class="vc-say">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}. Start at the top of the list.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
     </div>
-    <ul class="areas">{{range .Areas}}<li class="{{.Class}}"><b>{{.Label}}</b><span>{{.Name}}</span><small>{{.Note}}</small></li>{{end}}</ul>
+    {{template "auditareas" .Areas}}
     </section>
 
     {{if $a.Findings}}
     <section class="panel">
       <div class="panel-h"><h2>What to do, in order</h2></div>
-      <div class="probs-list">
-        {{range $i, $f := $a.Findings}}
-        <details class="fcard {{if $f.NeedsLook}}look{{else}}{{$f.Severity}}{{end}}"{{if eq $i 0}} open{{end}}>
-          <summary><span class="dot" aria-hidden="true"></span><span class="pt">{{$f.Title}}</span><span class="pv">{{areaname $f.Area}}</span><span class="pn">{{if eq $f.Severity "error"}}Fix{{else if $f.NeedsLook}}Check{{else}}Improve{{end}}</span><span class="chev" aria-hidden="true"></span></summary>
-          <div class="pbody af">
-            <p>{{$f.What}}</p>
-            <p><b>Why it matters.</b> {{$f.Impact}}</p>
-            {{if $f.NeedsLook}}<div class="howto"><b>Not proven. Check first</b><p>{{$f.Verify}}</p></div>{{end}}
-            <div class="howto"><b>{{if $f.NeedsLook}}If it is true{{else}}How to fix{{end}}</b><p>{{$f.Fix}}</p></div>
-            {{if $f.Evidence}}<details class="ev"><summary>Evidence</summary><ul>{{range $f.Evidence}}<li>{{.}}</li>{{end}}</ul>{{if and $f.Verify (not $f.NeedsLook)}}<p class="muted"><b>See it yourself.</b> {{$f.Verify}}</p>{{end}}</details>{{end}}
-          </div>
-        </details>
-        {{end}}
-      </div>
+      {{template "auditfindings" $a.Findings}}
     </section>
     {{end}}
 

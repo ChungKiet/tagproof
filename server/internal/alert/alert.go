@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,26 +68,55 @@ func Decide(o Outcome) *Event {
 		ev.Kind = "new_errors"
 		ev.New = errorsOnly(o.Diff.New)
 		var b strings.Builder
-		fmt.Fprintf(&b, "❌ *%s*: %d new tracking error(s) in scan #%d (%d open in total)%s", o.Project, len(ev.New), o.ScanID, o.Errors, link)
+		fmt.Fprintf(&b, "❌ *%s*: %s in scan #%d (%d open in total)%s", o.Project, count(len(ev.New), "new tracking error"), o.ScanID, o.Errors, link)
 		if o.After != "" {
 			fmt.Fprintf(&b, "\nFirst scan after: %s", o.After)
 		}
-		for i, f := range ev.New {
+		lines := messages(ev.New)
+		for i, l := range lines {
 			if i == 5 {
-				fmt.Fprintf(&b, "\n• …and %d more", len(ev.New)-5)
+				fmt.Fprintf(&b, "\n• …and %d more", len(lines)-5)
 				break
 			}
-			fmt.Fprintf(&b, "\n• %s", f.Message)
+			b.WriteString("\n• " + l)
 		}
 		ev.Text = b.String()
 	case o.Status == "passed" && o.HadPrevious && o.PrevStatus != "passed":
 		ev.Kind = "recovered"
 		ev.Resolved = errorsOnly(o.Diff.Resolved)
-		ev.Text = fmt.Sprintf("✅ *%s*: tracking checks pass again in scan #%d (%d error(s) fixed)%s", o.Project, o.ScanID, len(ev.Resolved), link)
+		ev.Text = fmt.Sprintf("✅ *%s*: tracking checks pass again in scan #%d (%s fixed)%s", o.Project, o.ScanID, count(len(ev.Resolved), "error"), link)
 	default:
 		return nil
 	}
 	return ev
+}
+
+func count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// messages writes each problem once and names the devices it was seen on.
+func messages(fs []diff.Finding) []string {
+	devices := map[string][]string{}
+	var order []string
+	for _, f := range fs {
+		if _, ok := devices[f.Message]; !ok {
+			order = append(order, f.Message)
+			devices[f.Message] = nil
+		}
+		if f.Device != "" && f.Device != "(all)" && !slices.Contains(devices[f.Message], f.Device) {
+			devices[f.Message] = append(devices[f.Message], f.Device)
+		}
+	}
+	for i, m := range order {
+		if d := devices[m]; len(d) > 0 {
+			order[i] = m + " (" + strings.Join(d, ", ") + ")"
+		}
+	}
+	return order
 }
 
 func errorsOnly(fs []diff.Finding) []diff.Finding {

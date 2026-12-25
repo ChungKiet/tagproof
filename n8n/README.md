@@ -5,7 +5,7 @@ Three ready-made [n8n](https://n8n.io) workflows. TagProof finds what is wrong w
 | File | What it does | Accounts needed |
 |---|---|---|
 | [1-orders-vs-ga4.json](1-orders-vs-ga4.json) | Every morning, compares the online orders of a Shopify shop with the purchases GA4 recorded: missing, counted twice, wrong value | Shopify app, Google service account |
-| [2-scan-after-change.json](2-scan-after-change.json) | Scans as soon as a new Google Tag Manager version or another Shopify theme goes live, and names it in the alert | none |
+| [2-scan-after-change.json](2-scan-after-change.json) | Scans as soon as a new Google Tag Manager version or another Shopify theme goes live, and names it in the alert. **The service does this itself now**: turn on *Scan when GTM or the theme changes* in the project. Use the workflow only as a base for your own version, not together with the switch | none |
 | [3-errors-to-google-sheets.json](3-errors-to-google-sheets.json) | Keeps every tracking error as a row in Google Sheets: *To fix*, *Fixed*, *Broken again* | Google service account |
 
 ## Set up

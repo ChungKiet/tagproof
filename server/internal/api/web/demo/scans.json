@@ -1,0 +1,116 @@
+{
+ "good": {
+  "summary": {
+   "runs": 3,
+   "hits": 166,
+   "errors": 0,
+   "warnings": 0,
+   "passed": true
+  },
+  "durationMs": 16629,
+  "issues": []
+ },
+ "bad": {
+  "summary": {
+   "runs": 3,
+   "hits": 168,
+   "errors": 6,
+   "warnings": 1,
+   "passed": false
+  },
+  "durationMs": 16587,
+  "issues": [
+   {
+    "fingerprint": "Purchase with cookies accepted|desktop-chrome|duplicate_event|ga4.purchase|8",
+    "rule": "duplicate_event",
+    "severity": "error",
+    "stepIndex": 8,
+    "planEvent": "ga4.purchase",
+    "hitIds": [
+     "h59",
+     "h62"
+    ],
+    "message": "GA4 \"purchase\" was sent 2 times after \"Place order\" (expected once).",
+    "journey": "Purchase with cookies accepted",
+    "device": "desktop-chrome"
+   },
+   {
+    "fingerprint": "Purchase with cookies accepted|desktop-chrome|missing_event|meta.Purchase|8",
+    "rule": "missing_event",
+    "severity": "error",
+    "stepIndex": 8,
+    "planEvent": "meta.Purchase",
+    "message": "Meta Pixel \"Purchase\" was not sent after \"Place order\".",
+    "journey": "Purchase with cookies accepted",
+    "device": "desktop-chrome"
+   },
+   {
+    "fingerprint": "Purchase with cookies accepted|desktop-chrome|duplicate_transaction|ga4.purchase|8",
+    "rule": "duplicate_transaction",
+    "severity": "error",
+    "stepIndex": 8,
+    "planEvent": "ga4.purchase",
+    "hitIds": [
+     "h59",
+     "h62"
+    ],
+    "message": "GA4 \"purchase\" with transaction_id \"ORD-884437\" was sent 2 times (step 9). Revenue for this order is counted 2x.",
+    "details": {
+     "transaction_id": "ORD-884437"
+    },
+    "journey": "Purchase with cookies accepted",
+    "device": "desktop-chrome"
+   },
+   {
+    "fingerprint": "Purchase with cookies accepted|iphone|duplicate_event|ga4.purchase|8",
+    "rule": "duplicate_event",
+    "severity": "error",
+    "stepIndex": 8,
+    "planEvent": "ga4.purchase",
+    "hitIds": [
+     "h59",
+     "h63"
+    ],
+    "message": "GA4 \"purchase\" was sent 2 times after \"Place order\" (expected once).",
+    "journey": "Purchase with cookies accepted",
+    "device": "iphone"
+   },
+   {
+    "fingerprint": "Purchase with cookies accepted|iphone|missing_event|meta.Purchase|8",
+    "rule": "missing_event",
+    "severity": "error",
+    "stepIndex": 8,
+    "planEvent": "meta.Purchase",
+    "message": "Meta Pixel \"Purchase\" was not sent after \"Place order\".",
+    "journey": "Purchase with cookies accepted",
+    "device": "iphone"
+   },
+   {
+    "fingerprint": "Purchase with cookies accepted|iphone|duplicate_transaction|ga4.purchase|8",
+    "rule": "duplicate_transaction",
+    "severity": "error",
+    "stepIndex": 8,
+    "planEvent": "ga4.purchase",
+    "hitIds": [
+     "h59",
+     "h63"
+    ],
+    "message": "GA4 \"purchase\" with transaction_id \"ORD-338502\" was sent 2 times (step 9). Revenue for this order is counted 2x.",
+    "details": {
+     "transaction_id": "ORD-338502"
+    },
+    "journey": "Purchase with cookies accepted",
+    "device": "iphone"
+   },
+   {
+    "fingerprint": "(all)|(all)|never_observed|meta.Purchase",
+    "rule": "never_observed",
+    "severity": "warning",
+    "journey": "(all)",
+    "device": "(all)",
+    "planEvent": "meta.Purchase",
+    "message": "Plan event \"meta.Purchase\" was never sent in any journey. Either a journey does not cover it or the tag is broken."
+   }
+  ]
+ }
+}

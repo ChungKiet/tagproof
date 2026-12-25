@@ -118,8 +118,9 @@ export function serverCalls(fixed, e, ua) {
 export async function startServer({ port = 4173, fixed = false, host = '127.0.0.1', gtm, serverEvents } = {}) {
   let gtmJs = '';
   if (gtm) {
-    if (!CONTAINERS[gtm]) throw new Error(`gtm must be one of: ${Object.keys(CONTAINERS).join(', ')}`);
-    const container = await readFile(path.join(root, '..', '..', 'examples', 'demo-shop', CONTAINERS[gtm]), 'utf8');
+    if (typeof gtm !== 'object' && !CONTAINERS[gtm]) throw new Error(`gtm must be one of: ${Object.keys(CONTAINERS).join(', ')}`);
+    // A container can also be given as an object (scripts/demo-data.mjs).
+    const container = typeof gtm === 'object' ? JSON.stringify(gtm) : await readFile(path.join(root, '..', '..', 'examples', 'demo-shop', CONTAINERS[gtm]), 'utf8');
     gtmJs = `window.__DEMO_GTM__ = ${container};\n${await readFile(path.join(root, 'minigtm.js'), 'utf8')}`;
     fixed = true; // the site itself is correct; only the container differs
   }

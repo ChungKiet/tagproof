@@ -100,7 +100,8 @@ func buildDeadband(scans []store.Scan, n, width int) *deadband {
 		var m *dbMark
 		switch {
 		case s.Trigger == "deploy":
-			m = &dbMark{Text: "deploy " + cmp.Or(s.TriggerRef, ""), Class: "dep"}
+			ref, _, _ := strings.Cut(s.TriggerRef, " (was ")
+			m = &dbMark{Text: clip("deploy "+ref, 40), Class: "dep"}
 		case i > 0 && s.Status != done[i-1].Status && s.Status == store.StatusFailed:
 			m = &dbMark{Text: "broke #" + strconv.FormatInt(s.ID, 10), Class: "bad"}
 		case i > 0 && s.Status != done[i-1].Status && s.Status == store.StatusPassed:
@@ -110,7 +111,8 @@ func buildDeadband(scans []store.Scan, n, width int) *deadband {
 			continue
 		}
 		m.Text = strings.TrimSpace(m.Text)
-		m.X, m.W = d.Left+i*slot+2, chipWidth(m.Text)
+		m.W = chipWidth(m.Text)
+		m.X = min(d.Left+i*slot+2, d.W-m.W-1) // the newest scans are at the right edge
 		row := 0
 		if m.X < lastEnd[0]+6 {
 			row = 1

@@ -1,0 +1,3212 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracking QA report · TagProof demo shop</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e4e4df; --err:#c4372d; --err-bg:#fdecea; --warn:#a86a00; --warn-bg:#fff4dc; --ok:#1f7a4d; --ok-bg:#e5f5ec; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161615; --card:#1f1f1d; --ink:#ececea; --muted:#a3a39d; --line:#33332f; --err:#ff7b6e; --err-bg:#3a1f1c; --warn:#f0b54a; --warn-bg:#382c14; --ok:#5fd39a; --ok-bg:#163223; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:1180px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:17px; margin:32px 0 12px; }
+  .muted { color:var(--muted); } .small { font-size:12px; } .mono { font-family:ui-monospace,Consolas,monospace; }
+  .verdict { display:inline-block; padding:4px 12px; border-radius:999px; font-weight:600; margin-top:12px; }
+  .verdict.good { background:var(--ok-bg); color:var(--ok); } .verdict.bad { background:var(--err-bg); color:var(--err); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card .n { font-size:26px; font-weight:650; } .card.err .n { color:var(--err); } .card.warn .n { color:var(--warn); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:600; }
+  tr:last-child td { border-bottom:0; }
+  .cause { margin-top:6px; padding:6px 10px; border-left:3px solid var(--accent, #6366f1); background:color-mix(in srgb, var(--accent, #6366f1) 8%, transparent); border-radius:4px; font-size:13px; }
+  .cause ul { margin:2px 0 0; padding-left:18px; } .cause-label { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .pill { display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; }
+  .pill.error { background:var(--err-bg); color:var(--err); } .pill.warning { background:var(--warn-bg); color:var(--warn); }
+  .run { background:var(--card); border:1px solid var(--line); border-radius:10px; margin-bottom:10px; padding:12px 16px; }
+  .run > summary { cursor:pointer; } .status { font-weight:700; margin-right:6px; } .status.good { color:var(--ok); } .status.bad { color:var(--err); }
+  .steps { list-style:none; padding:0; margin:12px 0 0; }
+  .step { border-left:2px solid var(--line); padding:6px 0 10px 16px; margin-left:10px; }
+  .step.failed { border-left-color:var(--err); }
+  .num { display:inline-flex; width:20px; height:20px; border-radius:50%; background:var(--line); align-items:center; justify-content:center; font-size:11px; font-weight:600; margin-left:-27px; margin-right:4px; }
+  .hits { list-style:none; padding:0; margin:6px 0 0; }
+  .hits li { padding:2px 0; } .hits li.flagged summary { background:var(--err-bg); border-radius:6px; }
+  .hits summary { cursor:pointer; padding:2px 6px; }
+  .dest { display:inline-block; min-width:72px; font-size:11px; font-weight:600; padding:1px 6px; border-radius:4px; text-align:center; background:var(--line); }
+  .dest.ga4 { background:#e8f0fe; color:#1a56c4; } .dest.meta { background:#e9ecf9; color:#3b4fb5; } .dest.datalayer { background:#efefea; color:#55554f; }
+  .dest.tiktok { background:#fde8ef; color:#a3214f; } .dest.gads { background:#e6f4ea; color:#1e6b3a; }
+  @media (prefers-color-scheme: dark) { .dest.ga4 { background:#1c2a44; color:#8fb4ff; } .dest.meta { background:#22264a; color:#a9b4ff; } .dest.datalayer { background:#2c2c28; color:#c2c2bb; }
+    .dest.tiktok { background:#3d1c28; color:#f49ab9; } .dest.gads { background:#16301f; color:#86d4a0; } }
+  .dest.srv { background:var(--ink); color:var(--card); }
+  .ev { font-weight:600; }
+  pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; font-size:12px; max-height:360px; }
+  .err { color:var(--err); font-size:13px; }
+  @media (max-width: 720px) { main { overflow-wrap:anywhere; } table, tbody, tr, td { display:block; } thead { display:none; }
+    tr { padding:8px 0; border-bottom:1px solid var(--line); } td, tr:last-child td { padding:3px 12px; border:0; } }
+  footer { margin-top:40px; font-size:12px; color:var(--muted); }
+</style></head>
+<body><main><p style="margin:0 0 20px;padding:12px 16px;border:1px solid currentColor">Example: a real scan of the TagProof demo shop. <a href="/demo/monitoring">Back to the demo</a></p>
+  <h1>Tracking QA report</h1>
+  <div class="muted">Plan <strong>TagProof demo shop</strong> · https://demo-shop.example · 25/12/2026, 14:26:18 · 16.6s</div>
+  
+  
+  <div class="verdict bad">FAILED: 6 tracking errors found</div>
+  <div class="cards">
+    <div class="card err"><div class="n">6</div><div class="muted">errors</div></div>
+    <div class="card warn"><div class="n">1</div><div class="muted">warnings</div></div>
+    <div class="card"><div class="n">3</div><div class="muted">journey × device runs</div></div>
+    <div class="card"><div class="n">168</div><div class="muted">hits captured</div></div>
+    <div class="card"><div class="n">16/17</div><div class="muted">plan events observed</div></div>
+  </div>
+  <h2>Errors by type</h2><div class="cards"><div class="card"><div class="n">2</div><div class="muted">Event sent twice</div></div><div class="card"><div class="n">2</div><div class="muted">Event not sent</div></div><div class="card"><div class="n">2</div><div class="muted">Order counted more than once</div></div></div>
+  <h2>Findings</h2>
+  <table><thead><tr><th>Severity</th><th>Check</th><th>What happened</th><th>Where</th></tr></thead><tbody><tr class="sev-error">
+    <td><span class="pill error">error</span></td>
+    <td><strong>Event sent twice</strong><div class="muted mono">duplicate_event</div></td>
+    <td>GA4 &quot;purchase&quot; was sent 2 times after &quot;Place order&quot; (expected once).</td>
+    <td>Purchase with cookies accepted <span class="muted">· desktop-chrome</span><div class="muted">step 9: Place order</div></td>
+  </tr><tr class="sev-error">
+    <td><span class="pill error">error</span></td>
+    <td><strong>Event not sent</strong><div class="muted mono">missing_event</div></td>
+    <td>Meta Pixel &quot;Purchase&quot; was not sent after &quot;Place order&quot;.</td>
+    <td>Purchase with cookies accepted <span class="muted">· desktop-chrome</span><div class="muted">step 9: Place order</div></td>
+  </tr><tr class="sev-error">
+    <td><span class="pill error">error</span></td>
+    <td><strong>Order counted more than once</strong><div class="muted mono">duplicate_transaction</div></td>
+    <td>GA4 &quot;purchase&quot; with transaction_id &quot;ORD-884437&quot; was sent 2 times (step 9). Revenue for this order is counted 2x.</td>
+    <td>Purchase with cookies accepted <span class="muted">· desktop-chrome</span><div class="muted">step 9: Place order</div></td>
+  </tr><tr class="sev-error">
+    <td><span class="pill error">error</span></td>
+    <td><strong>Event sent twice</strong><div class="muted mono">duplicate_event</div></td>
+    <td>GA4 &quot;purchase&quot; was sent 2 times after &quot;Place order&quot; (expected once).</td>
+    <td>Purchase with cookies accepted <span class="muted">· iphone</span><div class="muted">step 9: Place order</div></td>
+  </tr><tr class="sev-error">
+    <td><span class="pill error">error</span></td>
+    <td><strong>Event not sent</strong><div class="muted mono">missing_event</div></td>
+    <td>Meta Pixel &quot;Purchase&quot; was not sent after &quot;Place order&quot;.</td>
+    <td>Purchase with cookies accepted <span class="muted">· iphone</span><div class="muted">step 9: Place order</div></td>
+  </tr><tr class="sev-error">
+    <td><span class="pill error">error</span></td>
+    <td><strong>Order counted more than once</strong><div class="muted mono">duplicate_transaction</div></td>
+    <td>GA4 &quot;purchase&quot; with transaction_id &quot;ORD-338502&quot; was sent 2 times (step 9). Revenue for this order is counted 2x.</td>
+    <td>Purchase with cookies accepted <span class="muted">· iphone</span><div class="muted">step 9: Place order</div></td>
+  </tr><tr class="sev-warning">
+    <td><span class="pill warning">warning</span></td>
+    <td><strong>Never observed</strong><div class="muted mono">never_observed</div></td>
+    <td>Plan event &quot;meta.Purchase&quot; was never sent in any journey. Either a journey does not cover it or the tag is broken.</td>
+    <td>All journeys</td>
+  </tr></tbody></table>
+  <h2>Journeys</h2>
+  <details class="run" open>
+    <summary><span class="status bad">✗</span>
+      <strong>Purchase with cookies accepted</strong> <span class="muted">· desktop-chrome (chromium) · 74 hits · 7.1s</span>
+      <span class="pill error">3 errors</span>
+      
+    </summary>
+    <ol class="steps"><li class="step ">
+      <div class="step-head"><span class="num">1</span> <strong>Open home page</strong>
+        <span class="muted mono">/</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183578504</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183578504
+  },
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183578504,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G100</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/&quot;,
+    &quot;page_title&quot;: &quot;Home · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;dt=Home+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">2</span> <strong>Accept cookies</strong>
+        <span class="muted mono">/</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">consent_update</span> <span class="muted mono small">consent=granted</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;consent&quot;: &quot;granted&quot;
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;consent_update\&quot;,\&quot;consent\&quot;:\&quot;granted\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;rl=&amp;ts=1798183579232&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">3</span> <strong>Open product page</strong>
+        <span class="muted mono">/product.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183579906</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183579906
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183579906,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/product.html?id=p1&quot;,
+    &quot;page_title&quot;: &quot;Product · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Product+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183579906&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">(message)</span> <span class="muted mono small">ecommerce=null</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce&quot;: null
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;ecommerce\&quot;:null}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">view_item</span> <span class="muted mono small">ecommerce.currency=USD · ecommerce.value=24 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce.currency&quot;: &quot;USD&quot;,
+    &quot;ecommerce.value&quot;: 24,
+    &quot;ecommerce.items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p1&quot;,
+        &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+        &quot;price&quot;: 24,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Kitchen&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;view_item\&quot;,\&quot;ecommerce\&quot;:{\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;value\&quot;:24,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">view_item</span> <span class="muted mono small">currency=USD · value=24 · items=1 · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/product.html?id=p1&quot;,
+    &quot;page_title&quot;: &quot;Ceramic Mug · TagProof Demo Shop&quot;,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;value&quot;: 24
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=view_item&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">ViewContent</span> <span class="muted mono small">content_ids=[&quot;p1&quot;] · content_type=product · value=24 · currency=USD</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;content_ids&quot;: [
+      &quot;p1&quot;
+    ],
+    &quot;content_type&quot;: &quot;product&quot;,
+    &quot;value&quot;: 24,
+    &quot;currency&quot;: &quot;USD&quot;
+  },
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=ViewContent&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183579911&amp;ec=2&amp;fbp=fb.1.1798183578500.72259429&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">4</span> <strong>Add to cart</strong>
+        <span class="muted mono">/product.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">(message)</span> <span class="muted mono small">ecommerce=null</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce&quot;: null
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;ecommerce\&quot;:null}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">add_to_cart</span> <span class="muted mono small">ecommerce.currency=USD · ecommerce.value=24 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce.currency&quot;: &quot;USD&quot;,
+    &quot;ecommerce.value&quot;: 24,
+    &quot;ecommerce.items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p1&quot;,
+        &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+        &quot;price&quot;: 24,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Kitchen&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;add_to_cart\&quot;,\&quot;ecommerce\&quot;:{\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;value\&quot;:24,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">add_to_cart</span> <span class="muted mono small">currency=USD · value=24 · items=1 · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/product.html?id=p1&quot;,
+    &quot;page_title&quot;: &quot;Ceramic Mug · TagProof Demo Shop&quot;,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;value&quot;: 24
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=add_to_cart&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">AddToCart</span> <span class="muted mono small">content_ids=[&quot;p1&quot;] · content_type=product · value=24 · currency=USD</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;content_ids&quot;: [
+      &quot;p1&quot;
+    ],
+    &quot;content_type&quot;: &quot;product&quot;,
+    &quot;value&quot;: 24,
+    &quot;currency&quot;: &quot;USD&quot;
+  },
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=AddToCart&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183580581&amp;ec=3&amp;fbp=fb.1.1798183578500.72259429&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">5</span> <strong>Open cart</strong>
+        <span class="muted mono">/cart.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183581237</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183581237
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183581237,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/cart.html&quot;,
+    &quot;page_title&quot;: &quot;Cart · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798183581237&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">6</span> <strong>Start checkout</strong>
+        <span class="muted mono">/checkout.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">(message)</span> <span class="muted mono small">ecommerce=null</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce&quot;: null
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;ecommerce\&quot;:null}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">begin_checkout</span> <span class="muted mono small">ecommerce.currency=USD · ecommerce.value=24 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce.currency&quot;: &quot;USD&quot;,
+    &quot;ecommerce.value&quot;: 24,
+    &quot;ecommerce.items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p1&quot;,
+        &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+        &quot;price&quot;: 24,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Kitchen&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;begin_checkout\&quot;,\&quot;ecommerce\&quot;:{\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;value\&quot;:24,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">begin_checkout</span> <span class="muted mono small">currency=USD · value=24 · items=1 · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/cart.html&quot;,
+    &quot;page_title&quot;: &quot;Cart · TagProof Demo Shop&quot;,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;value&quot;: 24
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=begin_checkout&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">InitiateCheckout</span> <span class="muted mono small">value=24 · currency=USD</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;value&quot;: 24,
+    &quot;currency&quot;: &quot;USD&quot;
+  },
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=InitiateCheckout&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798183581897&amp;ec=2&amp;fbp=fb.1.1798183578500.72259429&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183582075</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183582075
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183582075,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/checkout.html&quot;,
+    &quot;page_title&quot;: &quot;Checkout · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;dt=Checkout+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;ts=1798183582076&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">7</span> <strong>Enter email</strong>
+        <span class="muted mono">/checkout.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="muted small">no hits</li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">8</span> <strong>Enter name</strong>
+        <span class="muted mono">/checkout.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="muted small">no hits</li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">9</span> <strong>Place order</strong>
+        <span class="muted mono">/thank-you.html</span>
+        <span class="pill error" title="GA4 &quot;purchase&quot; was sent 2 times after &quot;Place order&quot; (expected once).">Event sent twice</span> <span class="pill error" title="Meta Pixel &quot;Purchase&quot; was not sent after &quot;Place order&quot;.">Event not sent</span> <span class="pill error" title="GA4 &quot;purchase&quot; with transaction_id &quot;ORD-884437&quot; was sent 2 times (step 9). Revenue for this order is counted 2x.">Order counted more than once</span>
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183584018</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183584018
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183584018,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-884437&quot;,
+    &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798183584018&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">(message)</span> <span class="muted mono small">ecommerce=null</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce&quot;: null
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;ecommerce\&quot;:null}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">purchase</span> <span class="muted mono small">ecommerce.transaction_id=ORD-884437 · ecommerce.value=29 · ecommerce.currency=USD · ecommerce.shipping=5 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce.transaction_id&quot;: &quot;ORD-884437&quot;,
+    &quot;ecommerce.value&quot;: 29,
+    &quot;ecommerce.currency&quot;: &quot;USD&quot;,
+    &quot;ecommerce.shipping&quot;: 5,
+    &quot;ecommerce.items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p1&quot;,
+        &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+        &quot;price&quot;: 24,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Kitchen&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;purchase\&quot;,\&quot;ecommerce\&quot;:{\&quot;transaction_id\&quot;:\&quot;ORD-884437\&quot;,\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;shipping\&quot;:5,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="flagged">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-884437 · value=29 · currency=USD · shipping=5 · items=1 · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-884437&quot;,
+    &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;,
+    &quot;transaction_id&quot;: &quot;ORD-884437&quot;,
+    &quot;value&quot;: 29,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;shipping&quot;: 5
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-884437&amp;epn.value=29&amp;cu=USD&amp;epn.shipping=5&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest tiktok">TikTok</span>
+          <span class="mono ev">CompletePayment</span> <span class="muted mono small">value=29 · currency=USD · order_id=ORD-884437 · content_type=product · items=1 · eventID=purchase-ORD-884437</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;value&quot;: 29,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;order_id&quot;: &quot;ORD-884437&quot;,
+    &quot;content_type&quot;: &quot;product&quot;
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1
+    }
+  ],
+  &quot;trackingId&quot;: &quot;CDEMO0TIKTOK0PIXEL0&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://analytics.tiktok.com/api/v2/pixel&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;CompletePayment\&quot;,\&quot;event_id\&quot;:\&quot;purchase-ORD-884437\&quot;,\&quot;timestamp\&quot;:\&quot;2026-12-25T07:26:24.020Z\&quot;,\&quot;context\&quot;:{\&quot;pixel\&quot;:{\&quot;code\&quot;:\&quot;CDEMO0TIKTOK0PIXEL0\&quot;},\&quot;page\&quot;:{\&quot;url\&quot;:\&quot;https://demo-shop.example/thank-you.html?order=ORD-884437\&quot;,\&quot;referrer\&quot;:\&quot;https://demo-shop.example/checkout.html\&quot;},\&quot;user\&quot;:{}},\&quot;properties\&quot;:{\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;order_id\&quot;:\&quot;ORD-884437\&quot;,\&quot;content_type\&quot;:\&quot;product\&quot;,\&quot;contents\&quot;:[{\&quot;content_id\&quot;:\&quot;p1\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.event</span> <span class="muted mono small">event_name=purchase · transaction_id=ORD-884437 · value=29 · currency=USD · items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;event_name&quot;: &quot;purchase&quot;,
+    &quot;transaction_id&quot;: &quot;ORD-884437&quot;,
+    &quot;value&quot;: 29,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p1&quot;,
+        &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+        &quot;price&quot;: 24,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Kitchen&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;event\&quot;,\&quot;purchase\&quot;,{\&quot;transaction_id\&quot;:\&quot;ORD-884437\&quot;,\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}]}&quot;
+  }
+}</pre>
+        </details></li><li class="flagged">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-884437 · value=29 · currency=USD · items=1 · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-884437&quot;,
+    &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;,
+    &quot;transaction_id&quot;: &quot;ORD-884437&quot;,
+    &quot;value&quot;: 29,
+    &quot;currency&quot;: &quot;USD&quot;
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-884437&amp;epn.value=29&amp;cu=USD&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest gads">Google Ads</span>
+          <span class="mono ev">demoPurchase</span> <span class="muted mono small">conversion_id=AW-987654321 · value=29 · currency=USD · transaction_id=ORD-884437 · label=demoPurchase · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;conversion_id&quot;: &quot;AW-987654321&quot;,
+    &quot;value&quot;: 29,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;transaction_id&quot;: &quot;ORD-884437&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-884437&quot;,
+    &quot;label&quot;: &quot;demoPurchase&quot;
+  },
+  &quot;trackingId&quot;: &quot;AW-987654321&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.googleadservices.com/pagead/conversion/987654321/?random=1798183584019&amp;cv=11&amp;label=demoPurchase&amp;url=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;gcs=G111&amp;value=29&amp;currency_code=USD&amp;oid=ORD-884437&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">10</span> <strong>Reload confirmation page</strong>
+        <span class="muted mono">/thank-you.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183584678</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183584678
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183584678,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-884437&quot;,
+    &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=888892364.1798183578&amp;sid=1798183578&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-884437&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798183584679&amp;ec=1&amp;fbp=fb.1.1798183578500.72259429&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li></ol>
+  </details><details class="run" open>
+    <summary><span class="status bad">✗</span>
+      <strong>Purchase with cookies accepted</strong> <span class="muted">· iphone (webkit) · 74 hits · 7.3s</span>
+      <span class="pill error">3 errors</span>
+      
+    </summary>
+    <ol class="steps"><li class="step ">
+      <div class="step-head"><span class="num">1</span> <strong>Open home page</strong>
+        <span class="muted mono">/</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G100</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/&quot;,
+    &quot;page_title&quot;: &quot;Home · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;dt=Home+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183585611</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183585611
+  },
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183585611,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">2</span> <strong>Accept cookies</strong>
+        <span class="muted mono">/</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">consent_update</span> <span class="muted mono small">consent=granted</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;consent&quot;: &quot;granted&quot;
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;consent_update\&quot;,\&quot;consent\&quot;:\&quot;granted\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;rl=&amp;ts=1798183586390&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">3</span> <strong>Open product page</strong>
+        <span class="muted mono">/product.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/product.html?id=p1&quot;,
+    &quot;page_title&quot;: &quot;Product · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Product+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183587077</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183587077
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183587077,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183587077&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">(message)</span> <span class="muted mono small">ecommerce=null</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce&quot;: null
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;ecommerce\&quot;:null}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">view_item</span> <span class="muted mono small">ecommerce.currency=USD · ecommerce.value=24 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce.currency&quot;: &quot;USD&quot;,
+    &quot;ecommerce.value&quot;: 24,
+    &quot;ecommerce.items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p1&quot;,
+        &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+        &quot;price&quot;: 24,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Kitchen&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;view_item\&quot;,\&quot;ecommerce\&quot;:{\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;value\&quot;:24,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">view_item</span> <span class="muted mono small">currency=USD · value=24 · items=1 · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/product.html?id=p1&quot;,
+    &quot;page_title&quot;: &quot;Ceramic Mug · TagProof Demo Shop&quot;,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;value&quot;: 24
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=view_item&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">ViewContent</span> <span class="muted mono small">content_ids=[&quot;p1&quot;] · content_type=product · value=24 · currency=USD</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;content_ids&quot;: [
+      &quot;p1&quot;
+    ],
+    &quot;content_type&quot;: &quot;product&quot;,
+    &quot;value&quot;: 24,
+    &quot;currency&quot;: &quot;USD&quot;
+  },
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=ViewContent&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183587080&amp;ec=2&amp;fbp=fb.1.1798183585606.2365638661&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">4</span> <strong>Add to cart</strong>
+        <span class="muted mono">/product.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">(message)</span> <span class="muted mono small">ecommerce=null</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce&quot;: null
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;ecommerce\&quot;:null}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">add_to_cart</span> <span class="muted mono small">ecommerce.currency=USD · ecommerce.value=24 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce.currency&quot;: &quot;USD&quot;,
+    &quot;ecommerce.value&quot;: 24,
+    &quot;ecommerce.items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p1&quot;,
+        &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+        &quot;price&quot;: 24,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Kitchen&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;add_to_cart\&quot;,\&quot;ecommerce\&quot;:{\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;value\&quot;:24,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">add_to_cart</span> <span class="muted mono small">currency=USD · value=24 · items=1 · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/product.html?id=p1&quot;,
+    &quot;page_title&quot;: &quot;Ceramic Mug · TagProof Demo Shop&quot;,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;value&quot;: 24
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;dt=Ceramic+Mug+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=add_to_cart&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">AddToCart</span> <span class="muted mono small">content_ids=[&quot;p1&quot;] · content_type=product · value=24 · currency=USD</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;content_ids&quot;: [
+      &quot;p1&quot;
+    ],
+    &quot;content_type&quot;: &quot;product&quot;,
+    &quot;value&quot;: 24,
+    &quot;currency&quot;: &quot;USD&quot;
+  },
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=AddToCart&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;rl=https%3A%2F%2Fdemo-shop.example%2F&amp;ts=1798183587775&amp;ec=3&amp;fbp=fb.1.1798183585606.2365638661&amp;cd%5Bcontent_ids%5D=%5B%22p1%22%5D&amp;cd%5Bcontent_type%5D=product&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">5</span> <strong>Open cart</strong>
+        <span class="muted mono">/cart.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/cart.html&quot;,
+    &quot;page_title&quot;: &quot;Cart · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183588470</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183588470
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183588470,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798183588471&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">6</span> <strong>Start checkout</strong>
+        <span class="muted mono">/checkout.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">(message)</span> <span class="muted mono small">ecommerce=null</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce&quot;: null
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;ecommerce\&quot;:null}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">begin_checkout</span> <span class="muted mono small">ecommerce.currency=USD · ecommerce.value=24 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce.currency&quot;: &quot;USD&quot;,
+    &quot;ecommerce.value&quot;: 24,
+    &quot;ecommerce.items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p1&quot;,
+        &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+        &quot;price&quot;: 24,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Kitchen&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;begin_checkout\&quot;,\&quot;ecommerce\&quot;:{\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;value\&quot;:24,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">begin_checkout</span> <span class="muted mono small">currency=USD · value=24 · items=1 · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/cart.html&quot;,
+    &quot;page_title&quot;: &quot;Cart · TagProof Demo Shop&quot;,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;value&quot;: 24
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;dt=Cart+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=begin_checkout&amp;cu=USD&amp;epn.value=24&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">InitiateCheckout</span> <span class="muted mono small">value=24 · currency=USD</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;value&quot;: 24,
+    &quot;currency&quot;: &quot;USD&quot;
+  },
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=InitiateCheckout&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp1&amp;ts=1798183589159&amp;ec=2&amp;fbp=fb.1.1798183585606.2365638661&amp;cd%5Bvalue%5D=24&amp;cd%5Bcurrency%5D=USD&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/checkout.html&quot;,
+    &quot;page_title&quot;: &quot;Checkout · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;dt=Checkout+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183589361</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183589361
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183589361,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcart.html&amp;ts=1798183589362&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">7</span> <strong>Enter email</strong>
+        <span class="muted mono">/checkout.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="muted small">no hits</li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">8</span> <strong>Enter name</strong>
+        <span class="muted mono">/checkout.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="muted small">no hits</li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">9</span> <strong>Place order</strong>
+        <span class="muted mono">/thank-you.html</span>
+        <span class="pill error" title="GA4 &quot;purchase&quot; was sent 2 times after &quot;Place order&quot; (expected once).">Event sent twice</span> <span class="pill error" title="Meta Pixel &quot;Purchase&quot; was not sent after &quot;Place order&quot;.">Event not sent</span> <span class="pill error" title="GA4 &quot;purchase&quot; with transaction_id &quot;ORD-338502&quot; was sent 2 times (step 9). Revenue for this order is counted 2x.">Order counted more than once</span>
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-338502&quot;,
+    &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183591332</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183591332
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183591332,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798183591333&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">(message)</span> <span class="muted mono small">ecommerce=null</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce&quot;: null
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;ecommerce\&quot;:null}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">purchase</span> <span class="muted mono small">ecommerce.transaction_id=ORD-338502 · ecommerce.value=29 · ecommerce.currency=USD · ecommerce.shipping=5 · ecommerce.items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce.transaction_id&quot;: &quot;ORD-338502&quot;,
+    &quot;ecommerce.value&quot;: 29,
+    &quot;ecommerce.currency&quot;: &quot;USD&quot;,
+    &quot;ecommerce.shipping&quot;: 5,
+    &quot;ecommerce.items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p1&quot;,
+        &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+        &quot;price&quot;: 24,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Kitchen&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;purchase\&quot;,\&quot;ecommerce\&quot;:{\&quot;transaction_id\&quot;:\&quot;ORD-338502\&quot;,\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;shipping\&quot;:5,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="flagged">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-338502 · value=29 · currency=USD · shipping=5 · items=1 · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-338502&quot;,
+    &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;,
+    &quot;transaction_id&quot;: &quot;ORD-338502&quot;,
+    &quot;value&quot;: 29,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;shipping&quot;: 5
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-338502&amp;epn.value=29&amp;cu=USD&amp;epn.shipping=5&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest gads">Google Ads</span>
+          <span class="mono ev">demoPurchase</span> <span class="muted mono small">conversion_id=AW-987654321 · value=29 · currency=USD · transaction_id=ORD-338502 · label=demoPurchase · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;conversion_id&quot;: &quot;AW-987654321&quot;,
+    &quot;value&quot;: 29,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;transaction_id&quot;: &quot;ORD-338502&quot;,
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-338502&quot;,
+    &quot;label&quot;: &quot;demoPurchase&quot;
+  },
+  &quot;trackingId&quot;: &quot;AW-987654321&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.googleadservices.com/pagead/conversion/987654321/?random=1798183591335&amp;cv=11&amp;label=demoPurchase&amp;url=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;gcs=G111&amp;value=29&amp;currency_code=USD&amp;oid=ORD-338502&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest tiktok">TikTok</span>
+          <span class="mono ev">CompletePayment</span> <span class="muted mono small">value=29 · currency=USD · order_id=ORD-338502 · content_type=product · items=1 · eventID=purchase-ORD-338502</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;value&quot;: 29,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;order_id&quot;: &quot;ORD-338502&quot;,
+    &quot;content_type&quot;: &quot;product&quot;
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1
+    }
+  ],
+  &quot;trackingId&quot;: &quot;CDEMO0TIKTOK0PIXEL0&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://analytics.tiktok.com/api/v2/pixel&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;CompletePayment\&quot;,\&quot;event_id\&quot;:\&quot;purchase-ORD-338502\&quot;,\&quot;timestamp\&quot;:\&quot;2026-12-25T07:26:31.335Z\&quot;,\&quot;context\&quot;:{\&quot;pixel\&quot;:{\&quot;code\&quot;:\&quot;CDEMO0TIKTOK0PIXEL0\&quot;},\&quot;page\&quot;:{\&quot;url\&quot;:\&quot;https://demo-shop.example/thank-you.html?order=ORD-338502\&quot;,\&quot;referrer\&quot;:\&quot;https://demo-shop.example/checkout.html\&quot;},\&quot;user\&quot;:{}},\&quot;properties\&quot;:{\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;order_id\&quot;:\&quot;ORD-338502\&quot;,\&quot;content_type\&quot;:\&quot;product\&quot;,\&quot;contents\&quot;:[{\&quot;content_id\&quot;:\&quot;p1\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.event</span> <span class="muted mono small">event_name=purchase · transaction_id=ORD-338502 · value=29 · currency=USD · items=[{&quot;item_id&quot;:&quot;p1&quot;,&quot;item_name&quot;:&quot;Ceramic Mug&quot;,&quot;price&quot;:24,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Kitchen&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;event_name&quot;: &quot;purchase&quot;,
+    &quot;transaction_id&quot;: &quot;ORD-338502&quot;,
+    &quot;value&quot;: 29,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p1&quot;,
+        &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+        &quot;price&quot;: 24,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Kitchen&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;event\&quot;,\&quot;purchase\&quot;,{\&quot;transaction_id\&quot;:\&quot;ORD-338502\&quot;,\&quot;value\&quot;:29,\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p1\&quot;,\&quot;item_name\&quot;:\&quot;Ceramic Mug\&quot;,\&quot;price\&quot;:24,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Kitchen\&quot;}]}]}&quot;
+  }
+}</pre>
+        </details></li><li class="flagged">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">purchase</span> <span class="muted mono small">transaction_id=ORD-338502 · value=29 · currency=USD · items=1 · gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-338502&quot;,
+    &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;,
+    &quot;transaction_id&quot;: &quot;ORD-338502&quot;,
+    &quot;value&quot;: 29,
+    &quot;currency&quot;: &quot;USD&quot;
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p1&quot;,
+      &quot;item_name&quot;: &quot;Ceramic Mug&quot;,
+      &quot;price&quot;: 24,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Kitchen&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=purchase&amp;ep.transaction_id=ORD-338502&amp;epn.value=29&amp;cu=USD&amp;pr1=idp1%7EnmCeramic+Mug%7Epr24%7Eqt1%7EcaKitchen&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">10</span> <strong>Reload confirmation page</strong>
+        <span class="muted mono">/thank-you.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;granted&quot;,&quot;analytics_storage&quot;:&quot;granted&quot;,&quot;ad_user_data&quot;:&quot;granted&quot;,&quot;ad_personalization&quot;:&quot;granted&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;granted&quot;,
+        &quot;analytics_storage&quot;: &quot;granted&quot;,
+        &quot;ad_user_data&quot;: &quot;granted&quot;,
+        &quot;ad_personalization&quot;: &quot;granted&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;granted\&quot;,\&quot;analytics_storage\&quot;:\&quot;granted\&quot;,\&quot;ad_user_data\&quot;:\&quot;granted\&quot;,\&quot;ad_personalization\&quot;:\&quot;granted\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G111</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/thank-you.html?order=ORD-338502&quot;,
+    &quot;page_title&quot;: &quot;Order confirmed · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=479006363.1798183585&amp;sid=1798183585&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;dt=Order+confirmed+%C2%B7+TagProof+Demo+Shop&amp;gcs=G111&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183592005</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183592005
+  },
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183592005,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest meta">Meta</span>
+          <span class="mono ev">PageView</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;trackingId&quot;: &quot;1234567890&quot;,
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://www.facebook.com/tr/?id=1234567890&amp;ev=PageView&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fthank-you.html%3Forder%3DORD-338502&amp;rl=https%3A%2F%2Fdemo-shop.example%2Fcheckout.html&amp;ts=1798183592005&amp;ec=1&amp;fbp=fb.1.1798183585606.2365638661&quot;,
+    &quot;method&quot;: &quot;GET&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;granted&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li></ol>
+  </details><details class="run" >
+    <summary><span class="status good">✓</span>
+      <strong>Browse with cookies rejected</strong> <span class="muted">· desktop-chrome (chromium) · 20 hits · 2.1s</span>
+      
+      
+    </summary>
+    <ol class="steps"><li class="step ">
+      <div class="step-head"><span class="num">1</span> <strong>Open home page</strong>
+        <span class="muted mono">/</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183592755</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183592755
+  },
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183592755,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G100</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/&quot;,
+    &quot;page_title&quot;: &quot;Home · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=84340298.1798183592&amp;sid=1798183592&amp;dl=https%3A%2F%2Fdemo-shop.example%2F&amp;dt=Home+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;unknown&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">2</span> <strong>Reject cookies</strong>
+        <span class="muted mono">/</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">consent_update</span> <span class="muted mono small">consent=denied</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;consent&quot;: &quot;denied&quot;
+  },
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;consent_update\&quot;,\&quot;consent\&quot;:\&quot;denied\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li><li class="step ">
+      <div class="step-head"><span class="num">3</span> <strong>Open product page</strong>
+        <span class="muted mono">/product.html</span>
+        
+      </div>
+      
+      
+      <ul class="hits"><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;update&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;update&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;update\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init_consent</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init_consent\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtag.consent</span> <span class="muted mono small">args=[&quot;default&quot;,{&quot;ad_storage&quot;:&quot;denied&quot;,&quot;ad_user_data&quot;:&quot;denied&quot;,&quot;ad_personalization&quot;:&quot;denied&quot;,&quot;analytics_storage&quot;:&quot;denied&quot;,&quot;wait_for_update&quot;:500}]</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;args&quot;: [
+      &quot;default&quot;,
+      {
+        &quot;ad_storage&quot;: &quot;denied&quot;,
+        &quot;ad_user_data&quot;: &quot;denied&quot;,
+        &quot;ad_personalization&quot;: &quot;denied&quot;,
+        &quot;analytics_storage&quot;: &quot;denied&quot;,
+        &quot;wait_for_update&quot;: 500
+      }
+    ]
+  },
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;__gtag\&quot;:[\&quot;consent\&quot;,\&quot;default\&quot;,{\&quot;ad_storage\&quot;:\&quot;denied\&quot;,\&quot;ad_user_data\&quot;:\&quot;denied\&quot;,\&quot;ad_personalization\&quot;:\&quot;denied\&quot;,\&quot;analytics_storage\&quot;:\&quot;denied\&quot;,\&quot;wait_for_update\&quot;:500}]}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.init</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.init\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.js</span> <span class="muted mono small">gtm.start=1798183594151</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;gtm.start&quot;: 1798183594151
+  },
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;gtm.start\&quot;:1798183594151,\&quot;event\&quot;:\&quot;gtm.js\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">page_view</span> <span class="muted mono small">gcs=G100</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/product.html?id=p2&quot;,
+    &quot;page_title&quot;: &quot;Product · TagProof Demo Shop&quot;
+  },
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=84340298.1798183592&amp;sid=1798183592&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp2&amp;dt=Product+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=page_view&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">(message)</span> <span class="muted mono small">ecommerce=null</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce&quot;: null
+  },
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;ecommerce\&quot;:null}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">view_item</span> <span class="muted mono small">ecommerce.currency=USD · ecommerce.value=19.5 · ecommerce.items=[{&quot;item_id&quot;:&quot;p2&quot;,&quot;item_name&quot;:&quot;Linen Tote Bag&quot;,&quot;price&quot;:19.5,&quot;quantity&quot;:1,&quot;item_category&quot;:&quot;Bags&quot;}] · items=1</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;ecommerce.currency&quot;: &quot;USD&quot;,
+    &quot;ecommerce.value&quot;: 19.5,
+    &quot;ecommerce.items&quot;: [
+      {
+        &quot;item_id&quot;: &quot;p2&quot;,
+        &quot;item_name&quot;: &quot;Linen Tote Bag&quot;,
+        &quot;price&quot;: 19.5,
+        &quot;quantity&quot;: 1,
+        &quot;item_category&quot;: &quot;Bags&quot;
+      }
+    ]
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p2&quot;,
+      &quot;item_name&quot;: &quot;Linen Tote Bag&quot;,
+      &quot;price&quot;: 19.5,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Bags&quot;
+    }
+  ],
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;view_item\&quot;,\&quot;ecommerce\&quot;:{\&quot;currency\&quot;:\&quot;USD\&quot;,\&quot;value\&quot;:19.5,\&quot;items\&quot;:[{\&quot;item_id\&quot;:\&quot;p2\&quot;,\&quot;item_name\&quot;:\&quot;Linen Tote Bag\&quot;,\&quot;price\&quot;:19.5,\&quot;quantity\&quot;:1,\&quot;item_category\&quot;:\&quot;Bags\&quot;}]}}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest ga4">GA4</span>
+          <span class="mono ev">view_item</span> <span class="muted mono small">currency=USD · value=19.5 · items=1 · gcs=G100</span></summary>
+          <pre>{
+  &quot;params&quot;: {
+    &quot;page_location&quot;: &quot;https://demo-shop.example/product.html?id=p2&quot;,
+    &quot;page_title&quot;: &quot;Linen Tote Bag · TagProof Demo Shop&quot;,
+    &quot;currency&quot;: &quot;USD&quot;,
+    &quot;value&quot;: 19.5
+  },
+  &quot;items&quot;: [
+    {
+      &quot;item_id&quot;: &quot;p2&quot;,
+      &quot;item_name&quot;: &quot;Linen Tote Bag&quot;,
+      &quot;price&quot;: 19.5,
+      &quot;quantity&quot;: 1,
+      &quot;item_category&quot;: &quot;Bags&quot;
+    }
+  ],
+  &quot;trackingId&quot;: &quot;G-DEMO12345&quot;,
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;https://region1.google-analytics.com/g/collect?v=2&amp;tid=G-DEMO12345&amp;cid=84340298.1798183592&amp;sid=1798183592&amp;dl=https%3A%2F%2Fdemo-shop.example%2Fproduct.html%3Fid%3Dp2&amp;dt=Linen+Tote+Bag+%C2%B7+TagProof+Demo+Shop&amp;gcs=G100&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;body&quot;: &quot;en=view_item&amp;cu=USD&amp;epn.value=19.5&amp;pr1=idp2%7EnmLinen+Tote+Bag%7Epr19.5%7Eqt1%7EcaBags&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.dom</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.dom\&quot;}&quot;
+  }
+}</pre>
+        </details></li><li class="">
+        <details><summary><span class="dest datalayer">dataLayer</span>
+          <span class="mono ev">gtm.load</span> <span class="muted mono small"></span></summary>
+          <pre>{
+  &quot;params&quot;: {},
+  &quot;userConsent&quot;: &quot;denied&quot;,
+  &quot;request&quot;: {
+    &quot;url&quot;: &quot;dataLayer.push&quot;,
+    &quot;method&quot;: &quot;JS&quot;,
+    &quot;body&quot;: &quot;{\&quot;event\&quot;:\&quot;gtm.load\&quot;}&quot;
+  }
+}</pre>
+        </details></li></ul>
+    </li></ol>
+  </details>
+  <h2>Plan coverage</h2>
+  <table><thead><tr><th>Plan event</th><th>Hits observed</th></tr></thead><tbody>
+  <tr><td class="mono">ga4.page_view</td><td>14</td></tr><tr><td class="mono">ga4.view_item</td><td>3</td></tr><tr><td class="mono">ga4.add_to_cart</td><td>2</td></tr><tr><td class="mono">ga4.begin_checkout</td><td>2</td></tr><tr><td class="mono">ga4.purchase</td><td>4</td></tr><tr><td class="mono">meta.PageView</td><td>12</td></tr><tr><td class="mono">meta.ViewContent</td><td>2</td></tr><tr><td class="mono">meta.AddToCart</td><td>2</td></tr><tr><td class="mono">meta.InitiateCheckout</td><td>2</td></tr><tr><td class="mono">meta.Purchase</td><td><span class="pill warning">0</span></td></tr><tr><td class="mono">tiktok.CompletePayment</td><td>2</td></tr><tr><td class="mono">gads.purchase</td><td>2</td></tr><tr><td class="mono">datalayer.consent_update</td><td>3</td></tr><tr><td class="mono">datalayer.view_item</td><td>3</td></tr><tr><td class="mono">datalayer.add_to_cart</td><td>2</td></tr><tr><td class="mono">datalayer.begin_checkout</td><td>2</td></tr><tr><td class="mono">datalayer.purchase</td><td>2</td></tr>
+  </tbody></table>
+  <footer>Generated by tagproof 0.1.0.</footer>
+</main></body></html>

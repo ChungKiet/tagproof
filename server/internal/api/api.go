@@ -86,6 +86,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /audit", s.publicAuditForm)
 	mux.HandleFunc("GET /audit/example", s.exampleAudit)
 	mux.HandleFunc("POST /audit", s.publicAuditStart)
+	mux.HandleFunc("GET /demo", s.demoStart)
+	mux.HandleFunc("GET /demo/report", s.demoReport)
+	mux.HandleFunc("GET /demo/monitoring", s.demoMonitoring)
+	mux.HandleFunc("GET /demo/scan-report", s.demoFile("scan-report.html"))
+	mux.HandleFunc("GET /demo/orders", s.demoOrders)
+	mux.HandleFunc("GET /demo/orders-report", s.demoFile("orders-report.html"))
 	mux.HandleFunc("GET /r/{token}/{$}", s.sharedAudit)
 	mux.HandleFunc("GET /r/{token}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/r/"+url.PathEscape(r.PathValue("token"))+"/", http.StatusSeeOther)
@@ -115,6 +121,7 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("POST /projects/{id}/settings", s.uiSaveSettings)
 	ui.HandleFunc("POST /projects/{id}/delete", s.uiDeleteProject)
 	ui.HandleFunc("POST /projects/{id}/scan", s.uiStartScan)
+	ui.HandleFunc("POST /projects/{id}/watch", s.uiWatch)
 	ui.HandleFunc("GET /scans/{id}", s.uiScan)
 	ui.HandleFunc("GET /scans/{id}/files/{file...}", s.reportFile)
 	ui.HandleFunc("GET /projects/{id}/recon", s.uiRecon)
@@ -190,6 +197,8 @@ type projectInput struct {
 	WebhookURL string   `json:"webhook_url"`
 	// ServerEvents turns server-side event checks on or off; omitted keeps the current setting.
 	ServerEvents *bool `json:"server_events,omitempty"`
+	// WatchChanges scans when a new GTM version or another Shopify theme goes live; omitted keeps the current setting.
+	WatchChanges *bool `json:"watch_changes,omitempty"`
 }
 
 type projectView struct {
@@ -197,6 +206,8 @@ type projectView struct {
 	DeployURL  string      `json:"deploy_url,omitempty"`
 	IngestURL  string      `json:"ingest_url,omitempty"`
 	LatestScan *store.Scan `json:"latest_scan,omitempty"`
+	// Watch is what is live on the site, when changes are watched.
+	Watch *store.Watch `json:"watch,omitempty"`
 }
 
 func (s *Server) view(ctx context.Context, p store.Project, withSecret bool) projectView {
@@ -210,6 +221,9 @@ func (s *Server) view(ctx context.Context, p store.Project, withSecret bool) pro
 	v.IngestToken = ""
 	if sc, err := s.Store.LatestScan(ctx, p.ID); err == nil {
 		v.LatestScan = sc
+	}
+	if wa, err := s.Store.GetWatch(ctx, p.ID); err == nil {
+		v.Watch = wa
 	}
 	return v
 }
@@ -263,6 +277,9 @@ func (s *Server) apply(ctx context.Context, in projectInput, p *store.Project) (
 	p.Name, p.BaseURL, p.Devices = in.Name, in.BaseURL, in.Devices
 	p.Journeys, p.Plan = in.Journeys, in.Plan
 	p.Schedule, p.NextRunAt, p.WebhookURL = strings.TrimSpace(in.Schedule), next, in.WebhookURL
+	if in.WatchChanges != nil {
+		p.WatchChanges = *in.WatchChanges
+	}
 	if in.ServerEvents != nil {
 		switch {
 		case *in.ServerEvents && p.IngestToken == "":

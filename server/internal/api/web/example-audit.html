@@ -29,7 +29,7 @@
   @media print { .pdf { display:none; } body { background:#fff; } main { max-width:none; padding:0; } h2 { break-after:avoid; } }
   @page { size:A4; margin:16mm 14mm; }
 </style></head><body><main>
-<div class="verdict warn" style="margin-bottom:20px"><strong style="font-size:17px">This is an example</strong>A real audit of the TagProof demo shop, which has mistakes built in. <a href="/audit">Check your own site</a></div><header>
+<div class="verdict warn" style="margin-bottom:20px"><strong style="font-size:17px">This is an example</strong>A real audit of the TagProof demo shop, which has mistakes built in. <a href="/audit">Check your own site</a> or <a href="/demo">see the whole demo</a></div><header>
   <div class="brand"><span>TagProof</span></div>
   <h1>Tracking audit of demo-shop.example</h1>
   <p class="muted">25 December 2026 · 11 pages checked · seen on a computer and a phone</p>
@@ -113,9 +113,9 @@
     <div>
       <div class="kicker"><span class="tag warn">Improve</span> Every page</div>
       <h3>Broken pages</h3>
-      <p>/returns.html returns HTTP 404; it is linked from /. /spring-sale returns HTTP 404; it is linked from the sitemap.</p>
+      <p>/spring-sale returns HTTP 404; it is linked from the sitemap. /returns.html returns HTTP 404; it is linked from /product.html?id=p1.</p>
       <dl><dt>Why it matters</dt><dd>Visitors and ad clicks that land here are lost.</dd><dt>How to fix it</dt><dd>Fix or redirect the address, and remove it from links and the sitemap.</dd></dl>
-      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>https://demo-shop.example/returns.html</li><li>https://demo-shop.example/spring-sale</li></ul><p class="see">Open the addresses below.</p></details>
+      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>https://demo-shop.example/spring-sale</li><li>https://demo-shop.example/returns.html</li></ul><p class="see">Open the addresses below.</p></details>
     </div>
   </article></section>
 <section><h2>Worth a look</h2><p class="muted" style="margin-bottom:12px">Signs, not proof: something the audit cannot see from a browser could explain them. Each says how to find out.</p><article class="finding check">

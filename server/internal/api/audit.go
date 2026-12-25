@@ -158,7 +158,8 @@ func (s *Server) monitor(ctx context.Context, a *store.Audit) (*store.Project, i
 		text[i] = string(b)
 	}
 	name := strings.TrimPrefix(host(a.URL), "www.")
-	in := projectInput{Name: clip(name, 100), Journeys: text[0], Plan: text[1], Schedule: auditDaily}
+	watch := true
+	in := projectInput{WatchChanges: &watch, Name: clip(name, 100), Journeys: text[0], Plan: text[1], Schedule: auditDaily}
 	p := &store.Project{}
 	if code, err := s.apply(ctx, in, p); err != nil {
 		return nil, code, err

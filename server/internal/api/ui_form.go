@@ -60,7 +60,7 @@ events:
 
 func formFrom(p *store.Project) projectInput {
 	on := p.IngestToken != ""
-	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL, ServerEvents: &on}
+	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL, ServerEvents: &on, WatchChanges: &p.WatchChanges}
 }
 
 type formCheck struct {
@@ -145,6 +145,7 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 			}
 		}
 	}
+	d["WatchChanges"] = in.WatchChanges != nil && *in.WatchChanges
 	d["ServerEvents"] = in.ServerEvents != nil && *in.ServerEvents
 	if formErr != nil && strings.HasPrefix(errText, "type the project name") {
 		d["DeleteError"] = errText
@@ -176,6 +177,8 @@ func readForm(r *http.Request) (projectInput, error) {
 	}
 	on := r.PostFormValue("server_events") != ""
 	in.ServerEvents = &on
+	watch := r.PostFormValue("watch_changes") != ""
+	in.WatchChanges = &watch
 	// The schedule is a set of presets plus a cron field; without JavaScript the preset decides.
 	if preset, ok := r.PostForm["preset"]; ok && len(preset) > 0 && preset[0] != "custom" {
 		in.Schedule = preset[0]
@@ -192,7 +195,8 @@ func readForm(r *http.Request) (projectInput, error) {
 }
 
 func (s *Server) uiNewProject(w http.ResponseWriter, r *http.Request) {
-	s.renderForm(w, r, 200, projectInput{Devices: []string{"desktop-chrome", "iphone"}, Schedule: "0 6 * * *", Journeys: starterJourneys, Plan: starterPlan}, nil, nil)
+	watch := true
+	s.renderForm(w, r, 200, projectInput{WatchChanges: &watch, Devices: []string{"desktop-chrome", "iphone"}, Schedule: "0 6 * * *", Journeys: starterJourneys, Plan: starterPlan}, nil, nil)
 }
 
 func (s *Server) uiCreateProject(w http.ResponseWriter, r *http.Request) {

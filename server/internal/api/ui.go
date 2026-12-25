@@ -3,9 +3,11 @@ package api
 import (
 	"cmp"
 	"embed"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -20,7 +22,7 @@ import (
 //go:embed web/templates/*.html web/static
 var webFS embed.FS
 
-// exampleReport is a real report about the demo shop, made by scripts/example-report.mjs.
+// exampleReport is a real report about the demo shop, made by scripts/demo-data.mjs.
 //
 //go:embed web/example-audit.html
 var exampleReport []byte
@@ -260,6 +262,8 @@ var funcs = template.FuncMap{
 	"plural":      func(n int, one, many string) string { return map[bool]string{true: one, false: many}[n == 1] },
 	"scheduleFor": scheduleLabel,
 	"money":       money,
+	"missed":      func(received float64) float64 { return 1 - received },
+	"pct":         func(p float64) string { return fmt.Sprintf("%.1f%%", p*100) },
 	"srcRow": func(prefix, title, hint string, v any) srcRowView {
 		r := srcRowView{Prefix: prefix, Title: title, Hint: hint}
 		switch x := v.(type) {
@@ -314,7 +318,7 @@ func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data m
 	}
 }
 
-var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued",
+var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in", "watch-on": "Changes on the site now start a scan", "watch-off": "Changes on the site no longer start a scan", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued",
 	"branding": "Report branding saved", "shared": "Share link created", "unshared": "Share link turned off", "audit-deleted": "Audit deleted"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
@@ -741,6 +745,9 @@ func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if wa, err := s.Store.GetWatch(ctx, p.ID); err == nil && p.WatchChanges {
+		d["Watch"], d["Live"] = wa, liveRows(wa)
+	}
 	if vols, err := s.Store.EventVolumes(ctx, p.ID, 12); err == nil && len(vols) > 0 {
 		d["Vendors"] = vendorSeriesFor(vols)
 	}
@@ -809,4 +816,42 @@ func sameOrigin(r *http.Request) bool {
 func (s *Server) staticFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	http.StripPrefix("/static/", http.FileServerFS(staticFS)).ServeHTTP(w, r)
+}
+
+// ---------- scan when something changes on the site ----------
+
+type liveRow struct{ Name, Value string }
+
+// liveRows lists what is live on a watched site: containers first, then the theme.
+func liveRows(wa *store.Watch) (out []liveRow) {
+	for _, k := range slices.Sorted(maps.Keys(wa.Live)) {
+		if k == "theme" {
+			out = append(out, liveRow{"Shopify theme", cmp.Or(wa.Live[k].Name, wa.Live[k].ID)})
+		} else {
+			out = append(out, liveRow{k, "version " + wa.Live[k].Name})
+		}
+	}
+	return out
+}
+
+func (s *Server) uiWatch(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok || !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	on := r.PostFormValue("on") == "1"
+	if err := s.Store.SetWatch(r.Context(), id, on); errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		s.Log.Error("watch", "project", id, "err", err)
+		http.Error(w, "internal error", 500)
+		return
+	}
+	done := "watch-off"
+	if on {
+		done = "watch-on"
+	}
+	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=%s", id, done), http.StatusSeeOther)
 }

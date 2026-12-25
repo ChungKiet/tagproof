@@ -111,6 +111,26 @@
       {{if .JourneyStats}}<ul class="list">{{range .JourneyStats}}<li class="item"><span class="t">{{.Name}}</span><span class="v {{if .Errors}}t-red{{else if .Warnings}}t-amber{{else if $.LastDone}}t-green{{else}}faint{{end}}">{{if .Errors}}{{.Errors}} {{plural .Errors "error" "errors"}}{{else if .Warnings}}{{.Warnings}} warn{{else if $.LastDone}}clean{{else}}–{{end}}</span></li>{{end}}</ul>
       {{else}}<div class="panel-b muted">No journeys found in journeys.yaml.</div>{{end}}
     </section>
+    <section class="panel" id="changes">
+      <div class="panel-h"><h2>Changes on the site</h2>{{if $p.WatchChanges}}<span class="tag tag-green">on</span>{{else}}<span class="tag">off</span>{{end}}</div>
+      {{if $p.WatchChanges}}
+      {{with .Live}}<dl class="kv">{{range .}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
+      <div class="panel-b">
+        {{with .Watch}}
+          {{with .LastChange}}<p><b>Last change:</b> {{.}}, {{ago $.Watch.ChangedAt}}. <a href="/scans/{{$.Watch.ScanID}}"><u>Scan #{{$.Watch.ScanID}}</u></a></p>{{end}}
+          {{if .Pending}}<p class="muted">Something changed; it is checked once more before the scan starts.</p>{{end}}
+          {{with .Message}}<p class="muted">{{.}}</p>{{end}}
+          <p class="help">looked {{ago .CheckedAt}}, looks again {{ago (ptr .NextAt)}}</p>
+        {{else}}<p>A new Google Tag Manager version or another Shopify theme starts a scan.</p><p class="muted">The first look at the site follows in a moment. It only remembers what is live now.</p>{{end}}
+        <form method="post" action="/projects/{{$p.ID}}/watch"><button class="btn-text" type="submit">Turn off</button></form>
+      </div>
+      {{else}}
+      <div class="panel-b">
+        <p>Start a scan when a new Google Tag Manager version or another Shopify theme goes live, and name it in the alert.</p>
+        <form method="post" action="/projects/{{$p.ID}}/watch" style="margin-top:14px"><input type="hidden" name="on" value="1"><button class="btn" type="submit">Scan when GTM or the theme changes</button></form>
+      </div>
+      {{end}}
+    </section>
     <section class="panel">
       <div class="panel-h"><h2>Details</h2></div>
       <dl class="kv">

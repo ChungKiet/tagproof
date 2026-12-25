@@ -26,6 +26,7 @@ import (
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/schedule"
 	"tagproof/server/internal/store"
+	"tagproof/server/internal/watch"
 	"tagproof/server/internal/worker"
 )
 
@@ -51,7 +52,7 @@ func main() {
 	var ao auditOptions
 	flag.IntVar(&ao.workers, "audit-workers", 1, "site audits to run in parallel (each opens real browsers)")
 	flag.BoolVar(&ao.public, "public-audit", os.Getenv("TAGPROOF_PUBLIC_AUDIT") == "1", "let anyone audit a public site at /audit without signing in (5 per visitor and hour)")
-	flag.BoolVar(&ao.allowPrivate, "audit-allow-private", false, "let signed-in users audit localhost and private networks")
+	flag.BoolVar(&ao.allowPrivate, "audit-allow-private", false, "let signed-in users audit localhost and private networks, and watch such sites for changes")
 	flag.BoolVar(&ao.trustProxy, "trust-proxy", os.Getenv("TAGPROOF_TRUST_PROXY") == "1", "take visitor addresses from X-Forwarded-For; only behind your own reverse proxy")
 	flag.Parse()
 
@@ -124,6 +125,8 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	}
 	sched := &schedule.Scheduler{Store: st, Log: log}
 	wg.Go(func() { sched.Loop(ctx) })
+	wa := &watch.Watcher{Store: st, Log: log, AllowPrivate: ao.allowPrivate}
+	wg.Go(func() { wa.Loop(ctx) })
 
 	srv := &http.Server{
 		Addr: addr,

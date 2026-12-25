@@ -167,6 +167,8 @@ export function renderHtml(report: ScanReport): string {
   .ev { font-weight:600; }
   pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; font-size:12px; max-height:360px; }
   .err { color:var(--err); font-size:13px; }
+  @media (max-width: 720px) { main { overflow-wrap:anywhere; } table, tbody, tr, td { display:block; } thead { display:none; }
+    tr { padding:8px 0; border-bottom:1px solid var(--line); } td, tr:last-child td { padding:3px 12px; border:0; } }
   footer { margin-top:40px; font-size:12px; color:var(--muted); }
 </style></head>
 <body><main>

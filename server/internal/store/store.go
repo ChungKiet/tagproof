@@ -37,9 +37,11 @@ type Project struct {
 	DeployToken string     `json:"deploy_token,omitempty"`
 	// IngestToken, when set, turns on server-side event checks: the site's backend sends its
 	// Conversions API / Measurement Protocol / Events API calls to /ingest/<token>/ during scans.
-	IngestToken string    `json:"ingest_token,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	IngestToken string `json:"ingest_token,omitempty"`
+	// WatchChanges starts a scan when a new GTM version or another Shopify theme goes live.
+	WatchChanges bool      `json:"watch_changes"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 const (
@@ -140,7 +142,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	for _, ddl := range []string{reconSchema, auditSchema} {
+	for _, ddl := range []string{reconSchema, auditSchema, watchSchema} {
 		if _, err := db.Exec(ddl); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("migrate: %w", err)
@@ -157,6 +159,7 @@ func Open(path string) (*Store, error) {
 func addColumns(db *sql.DB) error {
 	for _, c := range []struct{ table, name, def string }{
 		{"projects", "ingest_token", "TEXT NOT NULL DEFAULT ''"},
+		{"projects", "watch_changes", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "restarts", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "test_lead", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "seen", "TEXT NOT NULL DEFAULT '[]'"},
@@ -202,14 +205,14 @@ func NewToken() string {
 
 // ---- projects ----
 
-const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, created_at, updated_at`
+const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, created_at, updated_at`
 
 func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var p Project
 	var devices string
 	var next sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &created, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -231,9 +234,9 @@ func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 		p.DeployToken = NewToken()
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO projects (name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, created_at, updated_at)
-		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, unix(now), unix(now))
+		`INSERT INTO projects (name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, created_at, updated_at)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, p.WatchChanges, unix(now), unix(now))
 	if err != nil {
 		return err
 	}
@@ -245,15 +248,15 @@ func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 	p.UpdatedAt = time.Now().UTC()
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, ingest_token=?, updated_at=? WHERE id=?`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.IngestToken, unix(p.UpdatedAt), p.ID)
+		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, ingest_token=?, watch_changes=?, updated_at=? WHERE id=?`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.IngestToken, p.WatchChanges, unix(p.UpdatedAt), p.ID)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return s.forgetWatch(ctx, p.ID, p.WatchChanges)
 }
 
 func (s *Store) DeleteProject(ctx context.Context, id int64) error {
@@ -287,7 +290,11 @@ func (s *Store) ProjectByIngestToken(ctx context.Context, token string) (*Projec
 }
 
 func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+projectCols+` FROM projects ORDER BY name`)
+	return s.projects(ctx, `SELECT `+projectCols+` FROM projects ORDER BY name`)
+}
+
+func (s *Store) projects(ctx context.Context, query string, args ...any) ([]Project, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -305,20 +312,7 @@ func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
 
 // DueProjects returns scheduled projects whose next run is at or before now.
 func (s *Store) DueProjects(ctx context.Context, now time.Time) ([]Project, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+projectCols+` FROM projects WHERE schedule != '' AND next_run_at IS NOT NULL AND next_run_at <= ?`, unix(now))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Project
-	for rows.Next() {
-		p, err := scanProject(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *p)
-	}
-	return out, rows.Err()
+	return s.projects(ctx, `SELECT `+projectCols+` FROM projects WHERE schedule != '' AND next_run_at IS NOT NULL AND next_run_at <= ?`, unix(now))
 }
 
 func (s *Store) SetNextRun(ctx context.Context, projectID int64, next *time.Time) error {

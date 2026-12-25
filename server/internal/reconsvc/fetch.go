@@ -42,9 +42,21 @@ func Internal(ip net.IP) bool {
 
 var errInternal = errors.New("refusing to fetch from an internal address (start the server with -recon-allow-private to allow it)")
 
+// IsInternal says whether a request failed because the address is one SafeClient must not reach.
+func IsInternal(err error) bool { return errors.Is(err, errInternal) }
+
 func (f *Fetcher) client() *http.Client {
+	timeout := f.Timeout
+	if timeout == 0 {
+		timeout = 2 * time.Minute
+	}
+	return SafeClient(f.AllowPrivate, timeout)
+}
+
+// SafeClient fetches addresses other people chose. Unless allowPrivate is set it connects to public addresses only.
+func SafeClient(allowPrivate bool, timeout time.Duration) *http.Client {
 	d := &net.Dialer{Timeout: 15 * time.Second}
-	if !f.AllowPrivate {
+	if !allowPrivate {
 		d.Control = func(network, address string, _ syscall.RawConn) error {
 			host, _, err := net.SplitHostPort(address)
 			if err != nil {
@@ -55,10 +67,6 @@ func (f *Fetcher) client() *http.Client {
 			}
 			return nil
 		}
-	}
-	timeout := f.Timeout
-	if timeout == 0 {
-		timeout = 2 * time.Minute
 	}
 	return &http.Client{
 		Timeout:   timeout,

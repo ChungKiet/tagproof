@@ -88,6 +88,10 @@
             </div>
             <p class="help">deploys also trigger a scan when CI calls the deploy hook</p>
           </div>
+          <div>
+            <label class="toggle"><input type="checkbox" name="watch_changes" value="on"{{if .WatchChanges}} checked{{end}}>scan when GTM or the theme changes</label>
+            <p class="help">looks at the public page every 15 minutes: a new Google Tag Manager version or another Shopify theme starts a scan, and the alert names it. Edits inside the same theme are not seen</p>
+          </div>
           <div class="fields-2">
             <div><label class="label" for="webhook_url">Alert webhook <span class="opt">(optional)</span></label><input id="webhook_url" name="webhook_url" type="url" class="mono-in" value="{{$f.WebhookURL}}" placeholder="https://hooks.slack.com/services/…"><p class="help">called when new errors appear and when they are fixed</p></div>
             <div><span class="label">Deploy hook</span>{{if .Editing}}<div class="copy"><input class="mono-in" id="deploy-url" type="text" readonly value="{{.DeployURL}}" aria-label="Deploy hook URL"><button class="btn btn-sm" type="button" data-copy="#deploy-url">Copy</button></div><p class="help">POST from CI after a deploy · keep it secret</p>{{else}}<input type="text" readonly value="created with the project" class="mono-in" aria-label="Deploy hook"><p class="help">a secret URL per project, shown after creation</p>{{end}}</div>
