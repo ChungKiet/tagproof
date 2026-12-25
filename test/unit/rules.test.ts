@@ -118,7 +118,7 @@ describe('rules', () => {
     const ga4 = goodGa4();
     ga4.request = { url: 'https://region1.google-analytics.com/g/collect?v=2&dl=https%3A%2F%2Fshop.test%2Fthanks%3Femail%3Djane%2540example.com', method: 'POST' };
     const meta = goodMeta();
-    meta.request = { url: 'https://www.facebook.com/tr/?ev=Purchase&cd[customer]=Jane%20Doe&ud[em]=hashedvalue', method: 'GET' };
+    meta.request = { url: 'https://www.facebook.com/tr/?ev=Purchase&cd[customer]=Jane%20Doe&ud[em]=hashedvalue&pmd[description]=Write%20to%20shop%40gmail.com', method: 'GET' };
     const issues = evaluate(plan, journeys, [run([ga4, meta], { sensitiveValues: ['Jane Doe'] })]).issues;
     expect(issues.map((i) => [i.rule, i.details?.field])).toEqual([['pii_leak', 'dl'], ['pii_leak', 'cd[customer]']]);
     expect(issues[0].message).toContain('j***@example.com');

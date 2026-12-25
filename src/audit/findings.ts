@@ -370,9 +370,10 @@ export function analyse(input: AnalysisInput): Analysis {
   }
 
   // ---------- Data quality ----------
-  const dupes = new Map<string, { vendor: string; event: string; stage: FunnelStage; lines: string[] }>();
+  const dupes = new Map<string, { vendor: string; event: string; stage: FunnelStage; lines: string[]; only?: string }>();
   const problems = new Map<string, { vendor: ShopVendor; severity: Severity; lines: string[] }>();
   const mismatches: { severity: Severity; line: string }[] = [];
+  const falseAdds = new Map<ShopVendor, string[]>();
   const problem = (vendor: ShopVendor, severity: Severity, line: string) => {
     const k = `${vendor}|${severity}`;
     const p = problems.get(k) ?? { vendor, severity, lines: [] };
@@ -399,8 +400,11 @@ export function analyse(input: AnalysisInput): Analysis {
         const n = h.destination === 'ga4' ? g.length : new Set(g.map((x, j) => x.eventId ?? `#${j}`)).size;
         if (n < 2) continue;
         const stage = stageOf(h)!;
-        const k = `${h.destination}|${stage}`;
-        const d = dupes.get(k) ?? { vendor: nameOf(h), event: h.event, stage, lines: [] };
+        // Another account of the same tool got it once: only this copy (often the shop platform's own) is doubled.
+        const others = stage === 'page' ? [] : hits.filter((x) => x.destination === h.destination && x.event === h.event && x.trackingId !== h.trackingId);
+        const only = h.trackingId && others.length && new Set(others.map((x) => x.trackingId)).size === others.length ? h.trackingId : undefined;
+        const k = `${h.destination}|${stage}${only ? `|${only}` : ''}`;
+        const d = dupes.get(k) ?? { vendor: only ? `${nameOf(h)} account ${only}` : nameOf(h), event: h.event, stage, lines: [], only };
         d.lines.push(`${h.event} sent ${n} times to ${h.trackingId ?? 'the same account'} at "${s.label}" (${v.label})`);
         dupes.set(k, d);
       }
@@ -412,12 +416,22 @@ export function analyse(input: AnalysisInput): Analysis {
         const vendor = h.destination as ShopVendor;
         const where = `(${v.label})`;
         const { value, currency } = h.params;
+        // Nothing is added on the way to the checkout. Only when the real one was seen too: a late one may be that.
+        if (stage === 'add_to_cart' && (v.roles[i] === 'cart' || v.roles[i] === 'checkout')
+          && v.run.hits.some((x) => x.destination === vendor && stageOf(x) === stage && v.roles[x.stepIndex] === 'add_to_cart')) {
+          const empty = [value === 0 || value === '0' ? 'the value 0' : '', !h.items?.length && !String(h.params.content_ids ?? '').replace(/[[\]"\s]/g, '') ? 'no product' : ''].filter(Boolean);
+          falseAdds.set(vendor, [...(falseAdds.get(vendor) ?? []), `${h.event} sent again at "${s.label}"${empty.length ? `, with ${list(empty)}` : ''} ${where}`]);
+          continue;
+        }
         if (!firsts.has(vendor)) firsts.set(vendor, h);
         const badCurrency = currency !== undefined && currency !== '' && !/^[A-Z]{3}$/.test(String(currency));
         const noCurrency = currency === undefined || currency === '';
         const num = typeof value === 'number' ? value : value !== undefined && value !== '' ? Number(value) : NaN;
         if (vendor === 'ga4') {
-          if (!h.items?.length) problem(vendor, 'error', `${h.event} has no product (items) ${where}`);
+          // Shop platforms often measure the checkout for themselves too: an incomplete copy there is not the shop's loss.
+          const complete = !h.items?.length && hits.find((x) => x.destination === vendor && x.event === h.event && x.trackingId !== h.trackingId && x.items?.length);
+          if (complete) problem(vendor, 'warning', `${h.event} to ${h.trackingId} has no product (items), while ${complete.trackingId} receives it complete ${where}`);
+          else if (!h.items?.length) problem(vendor, 'error', `${h.event} has no product (items) ${where}`);
           else if (h.items.some((it) => !it.item_id && !it.item_name)) problem(vendor, 'error', `${h.event} has a product without item_id or item_name ${where}`);
           if (value === undefined || value === '') problem(vendor, 'warning', `${h.event} has no value ${where}`);
           else if (typeof value === 'string' && !Number.isNaN(num)) problem(vendor, 'warning', `${h.event} sends its value as text ("${value}") instead of a number, so GA4 may not add it up ${where}`);
@@ -457,12 +471,23 @@ export function analyse(input: AnalysisInput): Analysis {
       if (covered) continue;
     }
     add({
-      id: `duplicate-${k.replace('|', '-')}`, area: 'quality', severity: 'error',
+      id: `duplicate-${k.replaceAll('|', '-')}`, area: 'quality', severity: d.only ? 'warning' : 'error',
       title: `${d.vendor} counts "${STAGES.find((s) => s.stage === d.stage)!.label.toLowerCase()}" more than once`,
-      what: `One action by the visitor sends ${d.event} several times with the same content.`,
+      what: `One action by the visitor sends ${d.event} several times with the same content.${d.only ? ' Your other account receives it once, as it should.' : ''}`,
       impact: d.stage === 'page' ? 'Visits look busier than they are, and engagement numbers are wrong.' : 'These numbers are too high, so conversion rates and ad results look better or worse than they are.',
-      fix: 'The event is usually sent by two installations at once, for example a shop app and Google Tag Manager. Keep one.',
+      fix: d.only ? 'Check whose account this is. Shop platforms often measure the checkout for themselves; then it is theirs to fix and your own reports are right.' : 'The event is usually sent by two installations at once, for example a shop app and Google Tag Manager. Keep one.',
       evidence: mergeDevices(d.lines),
+    });
+  }
+  for (const [vendor, lines] of falseAdds) {
+    const name = VENDOR_NAME[vendor];
+    add({
+      id: `false-add-${vendor}`, area: 'quality', severity: 'error',
+      title: `${name} counts "add to cart" again when buyers go to the checkout`,
+      what: 'The visitor added one product once. On the way from the cart to the checkout the event was sent again, although nothing was added.',
+      impact: `Add-to-cart numbers in ${name} are too high${vendor === 'ga4' ? '' : ', and ads learn from events that did not happen'}.`,
+      fix: 'Usually the shop saves the cart (a note, a quantity) before the checkout opens, and the tag takes any cart update for an added product. Send the event only when a product is really added.',
+      evidence: mergeDevices(uniq(lines)),
     });
   }
   for (const p of problems.values()) {

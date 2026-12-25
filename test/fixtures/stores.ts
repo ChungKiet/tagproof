@@ -198,6 +198,28 @@ export const headless = () => serve({
   },
 });
 
+/**
+ * Seen on a real shop: saving the cart on the way to the checkout is taken for an added product (Meta gets an empty
+ * AddToCart), and the platform measures the checkout for itself, in its own GA4 property, twice and without products.
+ */
+export const cartUpdate = () => serve({
+  item: { id: 'C3', price: 550000, currency: 'VND' }, head: '<script>window.Haravan = { shop: "x" };</script>',
+  banner: showOnce('<p>We use cookies.</p><button onclick="choose(true); t(\'page_view\')">Accept all</button><button onclick="choose(false)">Reject all</button>'),
+  pages: {
+    '/': { body: `<ul>${card('/products/ao', 'Ao', '550.000₫')}</ul><a href="/cart">Cart</a>` },
+    '/products/ao': { event: 'view_item', body: '<h1>Ao</h1><p>550.000₫</p><button id="add-to-cart" onclick="fetch(\'/cart/add.js\'); t(\'add_to_cart\', ITEM)">Add to cart</button>' },
+    '/cart': { body: `<h1>Your cart</h1><button name="checkout" onclick="new Image().src = 'https://www.facebook.com/tr/?id=999&ev=AddToCart&cd[value]=0&cd[currency]=VND&cd[content_ids]=[%22%22]&dl=' + encodeURIComponent(location.href); setTimeout(() => location = '/checkouts/a', 100)">Check out</button>` },
+    '/checkouts/a': { body: `<h1>Contact</h1><script>addEventListener('DOMContentLoaded', () => { t('begin_checkout', ITEM);
+      for (const _ of [1, 2]) fetch('https://www.google-analytics.com/g/collect?v=2&tid=G-PLATFORM&cid=1.1&gcs=G111&en=begin_checkout&epn.value=550000&cu=VND&dl=' + encodeURIComponent(location.href), { method: 'POST', mode: 'no-cors' }); });</script>` },
+    ...about,
+  },
+  api: (_r, p, s) => {
+    if (p === '/products.json') return { products: [{ handle: 'ao', variants: [{ available: true, price: '550000' }] }] };
+    if (p === '/cart/add.js') { s.cart++; return {}; }
+    return p === '/cart.js' ? { item_count: s.cart } : undefined;
+  },
+});
+
 /** Everything sold out. */
 export const soldOut = () => serve({
   item: { id: 'S1', price: 10, currency: 'USD' },

@@ -30,9 +30,10 @@ export function hitFields(hit: Hit): [string, string][] {
       if (line.includes('=')) new URLSearchParams(line).forEach((v, k) => out.push([k, v]));
     }
   }
+  // pmd[...] is Meta's copy of the page's own public title and description.
   // Meta sends hashed user data in ud[...]; hashes are fine. (TikTok's context.user.* is checked:
   // a SHA-256 hash never matches, a plain email does.)
-  return out.filter(([k]) => !k.startsWith('ud['));
+  return out.filter(([k]) => !/^(ud|pmd)\[/.test(k));
 }
 
 /** Personal data typed into forms (or any email address) must never reach analytics vendors. */

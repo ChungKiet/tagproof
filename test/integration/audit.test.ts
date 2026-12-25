@@ -11,7 +11,7 @@ import type { AuditReport } from '../../src/audit/types.js';
 import { writeAudit } from '../../src/audit/write.js';
 import { loadJourneys, loadPlan } from '../../src/config.js';
 import { scan } from '../../src/scan.js';
-import { botWall, cartRefuses, germanIframe, headless, leadGen, noTags, shopify, soldOut, strictPolicy, wooVi, type Store } from '../fixtures/stores.js';
+import { botWall, cartRefuses, cartUpdate, germanIframe, headless, leadGen, noTags, shopify, soldOut, strictPolicy, wooVi, type Store } from '../fixtures/stores.js';
 // @ts-expect-error plain JS module
 import { startServer } from '../../demo-shop/server.mjs';
 
@@ -44,6 +44,14 @@ describe('audit from an address alone', () => {
     const { report } = await run(shopify({ ignoreConsent: true, noCurrency: true, double: ['add_to_cart'] }));
     expect(ids(report)).toEqual(['consent-after-reject', 'consent-before', 'duplicate-ga4-add_to_cart', 'params-ga4-error']);
     expect(report.findings.find((f) => f.id === 'params-ga4-error')!.evidence).toHaveLength(3);
+  }, 60_000);
+
+  it('names a cart update that is counted as an added product, and does not blame the shop for the platform\'s own GA4', async () => {
+    const { report } = await run(cartUpdate());
+    expect(ids(report)).toEqual(['duplicate-ga4-checkout-G-PLATFORM', 'false-add-meta', 'params-ga4-warning']);
+    expect(report.summary).toMatchObject({ errors: 1, warnings: 2 });
+    expect(report.findings.find((f) => f.id === 'false-add-meta')!.evidence).toEqual(['AddToCart sent again at "Go to checkout", with the value 0 and no product (computer, phone)']);
+    expect(report.findings.find((f) => f.id === 'params-ga4-warning')!.evidence).toEqual(['begin_checkout to G-PLATFORM has no product (items), while G-FIX1 receives it complete (computer, phone)']);
   }, 60_000);
 
   it('reads a Vietnamese shop and tells a phone-only gap from an event missing everywhere', async () => {
