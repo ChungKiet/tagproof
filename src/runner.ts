@@ -1,4 +1,4 @@
-import { chromium, devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page } from 'playwright';
+import { chromium, devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page, type Request } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
@@ -9,6 +9,11 @@ import { isTrackingUrl, parseRequest } from './parsers/index.js';
 import type { ConsentState, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
 import { parseMoney } from './util.js';
 import { VENDOR_NAME } from './vendors.js';
+
+/** Is this the request for a new document in the page itself (not in an iframe)? */
+export function startsDocument(r: Request, page: Page): boolean {
+  try { return r.isNavigationRequest() && r.frame() === page.mainFrame(); } catch { return false; }
+}
 
 type BrowserName = 'chromium' | 'webkit' | 'firefox';
 
@@ -248,7 +253,6 @@ export class Session {
       const life = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).__tagproof_lifecycle : undefined;
       if (life === 'page' || life === 'dom' || life === 'load') {
         const e = entry as { url?: string; referrer?: string };
-        if (life === 'page' && /^https?:/.test(e.url ?? '')) this.doc++;
         this.timeline.push({ kind: life, url: e.url ?? source.frame.url(), referrer: e.referrer || undefined, stepIndex, consent });
         return;
       }
@@ -264,6 +268,7 @@ export class Session {
     });
     await context.addInitScript(DATALAYER_HOOK);
     this.page = await context.newPage();
+    this.page.on('request', (r) => { if (startsDocument(r, this.page)) this.doc++; });
     if (o.recordTrackers) {
       const site = new URL(o.baseUrl).hostname;
       this.page.on('request', (r) => {
