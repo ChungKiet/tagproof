@@ -132,7 +132,7 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions, usual: 
     const body = req.postData();
     for (const ev of parseRequest(req.url(), body)) {
       add({ destination: ev.destination, event: ev.event, params: ev.params, items: ev.items, trackingId: ev.trackingId, eventId: ev.eventId,
-        consentSignal: ev.consentSignal, request: { url: req.url(), method: req.method(), body: body ?? undefined }, pageUrl: ev.pageUrl ?? '' });
+        consentSignal: ev.consentSignal, explicit: ev.explicit, request: { url: req.url(), method: req.method(), body: body ?? undefined }, pageUrl: ev.pageUrl ?? '' });
     }
     if (o.passthrough) await route.continue(); else await route.fulfill({ status: 204, body: '' });
   });

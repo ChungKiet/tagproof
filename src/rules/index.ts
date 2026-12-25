@@ -3,6 +3,7 @@ import type { Issue, RunResult } from '../types.js';
 import { globToRegex } from '../util.js';
 import { createContext } from './context.js';
 import { checkConsistency, checkJourney } from './journey.js';
+import { isGoogleInternal } from './pageview.js';
 import { checkConsent, checkPii } from './privacy.js';
 import { checkSchema } from './schema.js';
 import { checkServer } from './server.js';
@@ -34,7 +35,7 @@ export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[]) {
 
     if (plan.report_unplanned) {
       for (const hit of run.hits) {
-        if (ctx.planEventOf(hit) || ignore.some((r) => r.test(hit.event))) continue;
+        if (ctx.planEventOf(hit) || isGoogleInternal(hit) || ignore.some((r) => r.test(hit.event))) continue;
         // A push without an event key ({ ecommerce: null }, user data) only updates GTM's data model.
         if (hit.destination === 'datalayer' && hit.event === '(message)') continue;
         ctx.issues.add(`unplanned_event|${hit.destination}|${hit.event}`, {

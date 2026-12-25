@@ -1,6 +1,7 @@
 import { valueChecks, type ExpectationDef } from '../config.js';
 import type { Destination, Hit } from '../types.js';
 import { describe, type RuleContext } from './context.js';
+import { doublePageViewCause } from './pageview.js';
 
 /** Plan events a step should send. */
 const expectedIds = (step: { expect: ExpectationDef[] }): string[] => step.expect.map((e) => bounds(e).event);
@@ -83,7 +84,7 @@ export function checkJourney(ctx: RuleContext): void {
         ctx.issues.add(null, {
           rule: 'duplicate_event', severity: 'error', stepIndex: result.index, planEvent: def.id,
           hitIds: hits.map((h) => h.id),
-          message: `${describe(def)} was sent ${hits.length} times after "${result.label}" (expected ${max === 1 ? 'once' : `at most ${max}`}).`,
+          message: `${describe(def)} was sent ${hits.length} times after "${result.label}" (expected ${max === 1 ? 'once' : `at most ${max}`}).${def.destination === 'ga4' && def.event === 'page_view' ? doublePageViewCause(hits, ctx.run.hits.filter((h) => h.stepIndex === result.index)) : ''}`,
         });
       }
     }

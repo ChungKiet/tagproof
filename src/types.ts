@@ -29,6 +29,8 @@ export interface Hit {
   eventId?: string;
   /** Google Consent Mode signal (`gcs`) on GA4 and Google Ads hits, decoded. */
   consentSignal?: { raw: string; adStorage: SignalState; analyticsStorage: SignalState };
+  /** GA4 only: sent by an event call or event tag (true), or by the Google tag on its own (false). */
+  explicit?: boolean;
   request: { url: string; method: string; body?: string };
   pageUrl: string;
   timestamp: number;

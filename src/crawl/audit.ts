@@ -5,6 +5,7 @@
  * Per-page problems are merged per template: "the blog article template sends page_view twice (5 of 5
  * pages visited, 120 more not visited)" is one finding, not five.
  */
+import { doublePageViewCause } from '../rules/pageview.js';
 import { hitFields } from '../rules/privacy.js';
 import type { Hit, Severity, VendorDestination } from '../types.js';
 import { EMAIL_RE, mask, safeDecode } from '../util.js';
@@ -198,8 +199,11 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
     const pvById = pageViews('ga4', 'page_view');
     for (const [id, n] of pvById) {
       if (n < 2) continue;
+      const mine = vendorHits(p).filter((h) => h.destination === 'ga4' && h.event === 'page_view' && (h.trackingId ?? '') === id);
+      const together = mine.map((h) => mine.filter((x) => x.stepIndex === h.stepIndex && x.doc === h.doc)).find((g) => g.length === n) ?? [];
+      const cause = doublePageViewCause(together);
       add({ rule: 'duplicate_page_view', severity: 'error', key: `ga4|${id}`, page: p, details: { count: n },
-        text: (scope) => `GA4 page_view is sent ${n} times per load to ${id || 'the same property'} ${scope}. Page views and sessions are inflated and engagement rate drops.` });
+        text: (scope) => `GA4 page_view is sent ${n} times per load to ${id || 'the same property'} ${scope}. Page views and sessions are inflated and engagement rate drops.${cause}` });
     }
     for (const d of ['meta', 'tiktok'] as const) {
       const name = d === 'meta' ? 'PageView' : 'Pageview';

@@ -251,6 +251,7 @@ export class Session {
           trackingId: ev.trackingId,
           eventId: ev.eventId,
           consentSignal: ev.consentSignal,
+          explicit: ev.explicit,
           request: { url: req.url(), method: req.method(), body: body ?? undefined },
           pageUrl: ev.pageUrl ?? frameUrl,
         });

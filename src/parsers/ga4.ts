@@ -10,6 +10,8 @@ export interface ParsedEvent {
   eventId?: string;
   consentSignal?: { raw: string; adStorage: SignalState; analyticsStorage: SignalState };
   pageUrl?: string;
+  /** GA4 only: sent by an event call or event tag (true), or by the Google tag on its own (false). */
+  explicit?: boolean;
 }
 
 /** GA4 short item keys used in `pr1`, `pr2` ... */
@@ -97,6 +99,8 @@ function eventFrom(shared: URLSearchParams, own: URLSearchParams): ParsedEvent |
     trackingId: all.get('tid') ?? undefined,
     consentSignal: decodeGcs(all.get('gcs')),
     pageUrl: all.get('dl') ?? undefined,
+    // Not documented by Google; seen on every event sent by a command and on none the tag sends by itself.
+    explicit: own.get('_ee') === '1' || shared.get('_ee') === '1',
   };
 }
 

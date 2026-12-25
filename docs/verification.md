@@ -29,7 +29,7 @@ Phones are emulated: screen, touch and browser engine, not a real device, and no
 
 | Platform | Audit up to the checkout | Purchase |
 |---|---|---|
-| Shopify | tested on test sites that copy its pages, and on public storefronts | **not yet tested on a real Shopify store with orders**; Shopify's own sandbox for customer event pixels has no test here either |
+| Shopify | tested on test sites that copy its pages, and on public storefronts | **not yet tested on a real Shopify store with orders**. Up to the cart, a GA4 custom pixel was checked on our own Shopify development store (December 2026), sandbox included; the Google & YouTube app was not |
 | WooCommerce | tested on test sites and, for the plugin, in a real WordPress; no real WooCommerce order yet | not yet tested |
 | Haravan, headless and custom shops | tested on test sites and public storefronts | only where a journey is written |
 | Apps, tills, marketplaces | out of scope | out of scope |

@@ -115,6 +115,13 @@ describe('site audit', () => {
     expect(a.findings.map((f) => `${f.rule}:${new URL(f.pages[0]).pathname}`)).toEqual(['duplicate_page_view:/']);
   });
 
+  it('says when the second page view comes from a Shopify custom pixel, and guesses nothing without that proof', () => {
+    const dl = (u: string) => ({ params: { page_location: u } });
+    const message = (u: string) => auditCrawl(result([page('/', [{ ...pv(), ...dl(u), explicit: false }, { ...pv(), explicit: true }])]), { consentRequired: false }).findings[0].message;
+    expect(message('https://shop.test/web-pixels@abc/custom/web-pixel-1@2/sandbox/modern/')).toContain('Shopify custom pixel');
+    expect(message('https://shop.test/')).not.toContain('by itself');
+  });
+
   it('counts per account, per document and outside iframes', () => {
     const meta = (id: string, extra: Partial<Hit> = {}) => hit('meta', 'PageView', id, { consentSignal: undefined, ...extra });
     const gtm = { kind: 'gtm' as const, id: 'GTM-MAIN', url: '', firstParty: false };

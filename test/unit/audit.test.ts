@@ -43,10 +43,10 @@ describe('private network guard', () => {
       expect(await res?.text() ?? '').not.toContain('secret');
       await page.goto(`https://localhost:${port}/`).catch(() => null);
       // A page may also try it from a script, by image or by WebSocket.
-      await page.goto('about:blank').catch(() => null);
-      await page.waitForTimeout(200);
-      await page.setContent(`<img src="http://127.0.0.1:${port}/i"><script>fetch('http://localhost:${port}/f',{mode:'no-cors'}).catch(()=>{});new WebSocket('ws://127.0.0.1:${port}/w')</script>`);
-      await page.waitForTimeout(800);
+      // On a page of its own: the error page of the refused visit may still be loading in the first one.
+      const scripted = await (await pool.get('chromium')).newPage();
+      await scripted.setContent(`<img src="http://127.0.0.1:${port}/i"><script>fetch('http://localhost:${port}/f',{mode:'no-cors'}).catch(()=>{});new WebSocket('ws://127.0.0.1:${port}/w')</script>`);
+      await scripted.waitForTimeout(800);
       expect(reached).toBe(0);
       expect([...guard.refused].sort()).toEqual(['127.0.0.1', 'localhost']);
       expect(await guardedFetchText(`http://127.0.0.1:${port}/robots.txt`)).toBeNull();
