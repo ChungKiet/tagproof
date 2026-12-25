@@ -1,0 +1,291 @@
+{
+  "name": "TagProof 2: scan after a new GTM version or theme",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 2. What changed before it broke?\nReads the public page of the shop every 15 minutes, as a visitor would. When a new Google Tag Manager version or another Shopify theme goes live, TagProof scans at once, and its alert says *First scan after: GTM-ABC version 42*.\n\nNo Google or Shopify sign-in needed. Fill in **Settings**, choose the TagProof credential, then **activate** the workflow: it only remembers versions while active.\n\nEdits inside the same theme are not seen.",
+        "width": 420,
+        "height": 400
+      },
+      "id": "note-1",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "every-15-minutes",
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -60,
+        90
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s-tagproof_url",
+              "name": "tagproof_url",
+              "value": "http://127.0.0.1:8080",
+              "type": "string"
+            },
+            {
+              "id": "s-project_id",
+              "name": "project_id",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "s-site",
+              "name": "site",
+              "value": "https://your-shop.com/",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "settings",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        160,
+        90
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.site }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; TagProof)"
+            },
+            {
+              "name": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "html"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "open-the-page",
+      "name": "Open the page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        380,
+        90
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per Google Tag Manager container; the theme travels with each.\nconst html = String($input.first().json.html || '');\nconst ids = [...new Set(html.match(/\\bGTM-[A-Z0-9]{4,12}\\b/g) || [])].sort();\nlet theme = null;\nconst m = html.match(/Shopify\\.theme\\s*=\\s*(\\{[^{}]*\\})/);\nif (m) { try { const t = JSON.parse(m[1]); theme = { id: String(t.id), name: String(t.name) }; } catch (e) {} }\nif (!ids.length && !theme) throw new Error('The page shows no Google Tag Manager container and no Shopify theme. Check \"site\" in Settings; the site may also refuse automatic visits.');\nreturn (ids.length ? ids : ['']).map((id) => ({ json: { container: id, theme } }));\n"
+      },
+      "id": "find-theme-and-gtm",
+      "name": "Find theme and GTM",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        90
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://www.googletagmanager.com/gtm.js?id={{ $json.container || \"GTM-NONE\" }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text",
+              "outputPropertyName": "js"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "read-gtm-version",
+      "name": "Read GTM version",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        820,
+        90
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Remembers what was live. A change counts when two checks in a row see it: Google's servers can\n// switch between the old and the new version for some minutes.\nconst pages = $('Find theme and GTM').all().map((i) => i.json);\nconst live = {};\n$input.all().forEach((i, n) => {\n  const id = pages[n].container;\n  if (!id) return;\n  const v = String(i.json.js || '').match(/\"resource\":\\s*\\{\\s*\"version\":\\s*\"([^\"]+)\"/);\n  if (v) live[id] = { value: v[1], label: id + ' version ' + v[1] };\n});\nif (pages[0].theme) live.theme = { value: pages[0].theme.id, label: 'Shopify theme \"' + pages[0].theme.name + '\"' };\nconst mem = $getWorkflowStaticData('global');\nif (!mem.seen) { mem.seen = live; mem.pending = {}; return []; } // first check: only remember\nconst changes = [], pending = {};\nfor (const [key, now] of Object.entries(live)) {\n  const before = mem.seen[key];\n  if (before && before.value === now.value) continue;\n  if ((mem.pending || {})[key] === now.value) changes.push({ key, now, text: now.label + (before ? ' (was ' + (key === 'theme' ? before.label.replace('Shopify theme ', '') : before.value) + ')' : ' (new)') });\n  else pending[key] = now.value;\n}\n// Kept until TagProof has taken the scan, so nothing is lost while the server is down.\nfor (const c of changes) pending[c.key] = c.now.value;\nmem.pending = pending;\nreturn changes.length ? [{ json: { ref: changes.map((c) => c.text).join(', '), changes } }] : [];\n"
+      },
+      "id": "compare",
+      "name": "Compare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        90
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.tagproof_url.replace(/\\/+$/, '') }}/api/projects/{{ $('Settings').first().json.project_id }}/scans",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ref: $json.ref }) }}",
+        "options": {}
+      },
+      "id": "scan-now",
+      "name": "Scan now",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1260,
+        90
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tagproof-token",
+          "name": "TagProof token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const mem = $getWorkflowStaticData('global'), done = $('Compare').first().json;\nfor (const c of done.changes) { mem.seen[c.key] = c.now; delete mem.pending[c.key]; }\nreturn [{ json: { text: 'Scanning after: ' + done.ref, scan: $input.first().json.scan.id } }];\n"
+      },
+      "id": "remember",
+      "name": "Remember",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        90
+      ]
+    }
+  ],
+  "connections": {
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Open the page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open the page": {
+      "main": [
+        [
+          {
+            "node": "Find theme and GTM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find theme and GTM": {
+      "main": [
+        [
+          {
+            "node": "Read GTM version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read GTM version": {
+      "main": [
+        [
+          {
+            "node": "Compare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare": {
+      "main": [
+        [
+          {
+            "node": "Scan now",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scan now": {
+      "main": [
+        [
+          {
+            "node": "Remember",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

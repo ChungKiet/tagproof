@@ -408,6 +408,13 @@ func ratio(k, n int) float64 {
 	return float64(k) / float64(n)
 }
 
+func count(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d %s", n, noun)
+}
+
 func pct(v float64) string { return fmt.Sprintf("%.1f%%", v*100) }
 
 var dimLabel = map[string]string{"device": "device", "browser": "browser", "channel": "channel"}
@@ -472,23 +479,23 @@ func findings(d Destination, cur string, opt Options) []Finding {
 		if ratio(d.Duplicated, d.Matched) >= 0.02 {
 			s = "serious"
 		}
-		add(s, "duplicates", "%s counted %d orders more than once (%d extra purchases, %s of revenue that never happened).", name, d.Duplicated, d.ExtraHits, money(d.ExtraRevenue))
+		add(s, "duplicates", "%s counted %s more than once (%s, %s of revenue that never happened).", name, count(d.Duplicated, "order"), count(d.ExtraHits, "extra purchase"), money(d.ExtraRevenue))
 	}
 	if n := d.Mismatched - d.NoValue - d.CurrencyDiff; n > 0 {
-		add("serious", "value_mismatch", "%s recorded a different value for %d orders; net difference %s.", name, n, signedMoney(d.ValueGap))
+		add("serious", "value_mismatch", "%s recorded a different value for %s; net difference %s.", name, count(n, "order"), signedMoney(d.ValueGap))
 	}
 	if d.NoValue > 0 {
-		add("serious", "no_value", "%s received %d purchases without a value.", name, d.NoValue)
+		add("serious", "no_value", "%s received %s without a value.", name, count(d.NoValue, "purchase"))
 	}
 	if d.CurrencyDiff > 0 {
-		add("serious", "currency", "%s received %d purchases in a different currency than the order.", name, d.CurrencyDiff)
+		add("serious", "currency", "%s received %s in a different currency than the order.", name, count(d.CurrencyDiff, "purchase"))
 	}
 	if d.Orphans > 0 {
-		add("warning", "orphans", "%s received %d purchases whose transaction id matches no order (e.g. %s): test orders, or an id that is not the order number.",
-			name, d.Orphans, strings.Join(d.OrphanExamples[:min(3, len(d.OrphanExamples))], ", "))
+		add("warning", "orphans", "%s received %s whose transaction id matches no order (e.g. %s): test orders, or an id that is not the order number.",
+			name, count(d.Orphans, "purchase"), strings.Join(d.OrphanExamples[:min(3, len(d.OrphanExamples))], ", "))
 	}
 	if d.Excluded > 0 {
-		add("warning", "excluded", "%s received %d purchases for orders that were later excluded (cancelled, refunded or test).", name, d.Excluded)
+		add("warning", "excluded", "%s received %s for orders that were later excluded (cancelled, refunded or test).", name, count(d.Excluded, "purchase"))
 	}
 	return out
 }

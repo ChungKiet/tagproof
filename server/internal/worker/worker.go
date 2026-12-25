@@ -82,7 +82,7 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 		return ctx.Err()
 	}
 
-	out := alert.Outcome{Project: p.Name, ScanID: sc.ID, ReportURL: w.reportURL(sc.ID)}
+	out := alert.Outcome{Project: p.Name, ScanID: sc.ID, ReportURL: w.reportURL(sc.ID), After: sc.TriggerRef}
 	prev, prevErr := w.Store.PreviousCompleted(ctx, p.ID, sc.ID)
 	if last, err := w.lastFinishedBefore(ctx, p.ID, sc.ID); err == nil {
 		out.HadPrevious, out.PrevStatus = true, last.Status

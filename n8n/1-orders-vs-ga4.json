@@ -1,0 +1,664 @@
+{
+  "name": "TagProof 1: Shopify orders vs GA4, every morning",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Orders vs GA4, every morning\nCompares the online orders of a Shopify shop with the purchases GA4 recorded: missing, counted twice, wrong value. TagProof keeps the history and sends the alert.\n\n**Before the first run**\n1. Fill in **Settings**.\n2. Choose your credentials in *Shopify token*, *GA4 purchases* and the TagProof nodes.\n\nOrders of the last 2 days are left out: GA4 needs up to 48 hours to finish a day.",
+        "width": 420,
+        "height": 420
+      },
+      "id": "note-1",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "every-morning",
+      "name": "Every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -60,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "run-now",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s-tagproof_url",
+              "name": "tagproof_url",
+              "value": "http://127.0.0.1:8080",
+              "type": "string"
+            },
+            {
+              "id": "s-project_id",
+              "name": "project_id",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "s-shop",
+              "name": "shop",
+              "value": "your-shop.myshopify.com",
+              "type": "string"
+            },
+            {
+              "id": "s-ga4_property",
+              "name": "ga4_property",
+              "value": "123456789",
+              "type": "string"
+            },
+            {
+              "id": "s-days",
+              "name": "days",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "s-order_value",
+              "name": "order_value",
+              "value": "total",
+              "type": "string"
+            },
+            {
+              "id": "s-sources",
+              "name": "sources",
+              "value": "web",
+              "type": "string"
+            },
+            {
+              "id": "s-include_test_orders",
+              "name": "include_test_orders",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "settings",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        160,
+        90
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Checks the settings and works out the period.\nconst s = $('Settings').first().json;\nif (!/^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$/i.test(s.shop)) throw new Error('Settings: \"shop\" must look like your-shop.myshopify.com');\nif (!/^\\d+$/.test(String(s.ga4_property))) throw new Error('Settings: \"ga4_property\" is the number under GA4 Admin > Property details, not the G-... id');\nif (!['total', 'subtotal'].includes(s.order_value)) throw new Error('Settings: \"order_value\" is total or subtotal');\n// Shopify gives an app the last 60 days of orders; 5 days are kept for the edges.\nconst days = Number(s.days);\nif (!(days >= 1 && days <= 55)) throw new Error('Settings: \"days\" must be between 1 and 55');\nconst day = 86400000, now = Date.now(), to = now - 2 * day, from = to - days * day;\nconst iso = (t) => new Date(t).toISOString();\nreturn [{ json: { from: iso(from), to: iso(to), fetchFrom: iso(from - 3 * day), ga4From: iso(from - day).slice(0, 10), tagproof: s.tagproof_url.replace(/\\/+$/, '') } }];\n"
+      },
+      "id": "plan",
+      "name": "Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        90
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://{{ $('Settings').first().json.shop }}/admin/oauth/access_token",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "grant_type",
+              "value": "client_credentials"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "shopify-token",
+      "name": "Shopify token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        600,
+        90
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "shopify-app",
+          "name": "Shopify app"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://{{ $('Settings').first().json.shop }}/admin/api/2026-10/graphql.json",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Shopify-Access-Token",
+              "value": "={{ $('Shopify token').first().json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: \"query($q: String, $cursor: String) {\\norders(first: 100, after: $cursor, query: $q, sortKey: CREATED_AT) {\\npageInfo {\\nhasNextPage endCursor\\n} nodes {\\nname legacyResourceId confirmationNumber createdAt cancelledAt test sourceName displayFinancialStatus totalPriceSet {\\nshopMoney {\\namount currencyCode\\n}\\n} subtotalPriceSet {\\nshopMoney {\\namount\\n}\\n}\\n}\\n}\\n}\", variables: { q: \"created_at:>='\" + $('Plan').first().json.fetchFrom + \"'\", cursor: $runIndex ? $json.cursor : null } }) }}",
+        "options": {}
+      },
+      "id": "shopify-orders",
+      "name": "Shopify orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        820,
+        90
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Shopify answers 200 also when a query fails.\nconst r = $input.first().json;\nif (r.errors || !r.data || !r.data.orders) throw new Error('Shopify refused the orders: ' + JSON.stringify(r.errors || r).slice(0, 400) + ' (the app needs the scope read_orders)');\nconst p = r.data.orders.pageInfo;\nreturn [{ json: { more: p.hasNextPage === true && !!p.endCursor, cursor: p.endCursor } }];\n"
+      },
+      "id": "check-page",
+      "name": "Check page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        90
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.more }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "more-pages",
+      "name": "More pages?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1260,
+        90
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Every page of the loop above, as one list.\nconst s = $('Settings').first().json, plan = $('Plan').first().json;\nconst all = [];\nfor (let run = 0; ; run++) {\n  let page;\n  try { page = $('Shopify orders').all(0, run); } catch (e) { break; }\n  if (!page || !page.length) break;\n  for (const i of page) all.push(...i.json.data.orders.nodes);\n}\nconst sources = String(s.sources).split(',').map((x) => x.trim()).filter(Boolean);\nconst orders = all.map((o) => {\n  const price = s.order_value === 'subtotal' ? o.subtotalPriceSet : o.totalPriceSet;\n  // Only orders placed on the website can reach GA4: not the till, drafts or subscriptions.\n  const online = sources.includes('*') || sources.includes(o.sourceName);\n  return {\n    name: o.name, ids: [o.name, String(o.legacyResourceId || ''), o.confirmationNumber || ''], created: o.createdAt,\n    value: price.shopMoney.amount, currency: o.totalPriceSet.shopMoney.currencyCode, source: o.sourceName || '(none)',\n    status: o.cancelledAt ? 'cancelled' : String(o.displayFinancialStatus || '').toLowerCase(),\n    compare: online && (!o.test || s.include_test_orders) && o.createdAt >= plan.from.slice(0, 19) + 'Z' && o.createdAt < plan.to.slice(0, 19) + 'Z',\n  };\n});\nif (!orders.some((o) => o.compare)) {\n  const seen = [...new Set(orders.map((o) => o.source))].join(', ');\n  throw new Error('No order to compare between ' + plan.from.slice(0, 10) + ' and ' + plan.to.slice(0, 10) + '. ' + (orders.length\n    ? orders.length + ' orders were found, but they are test orders, too new, or come from other sources (' + seen + '). See \"sources\" and \"include_test_orders\" in Settings.'\n    : 'Shopify returned no orders at all.'));\n}\nreturn [{ json: { orders, currency: orders.find((o) => o.compare).currency } }];\n"
+      },
+      "id": "orders",
+      "name": "Orders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://analyticsdata.googleapis.com/v1beta/properties/{{ $('Settings').first().json.ga4_property }}:runReport",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ dateRanges: [{ startDate: $('Plan').first().json.ga4From, endDate: 'today' }], dimensions: [{ name: 'transactionId' }, { name: 'date' }], metrics: [{ name: 'ecommercePurchases' }, { name: 'grossPurchaseRevenue' }], dimensionFilter: { filter: { fieldName: 'eventName', stringFilter: { value: 'purchase' } } }, currencyCode: $json.currency, limit: '250000' }) }}",
+        "options": {}
+      },
+      "id": "ga4-purchases",
+      "name": "GA4 purchases",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1700,
+        180
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleApi": {
+          "id": "google-service",
+          "name": "Google service account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Two CSV files for TagProof. Tags send the order name (#1001), the long order id or the confirmation\n// number as transaction id; all three are recognised, so two tags with different ids still count as twice.\nconst { orders } = $('Orders').first().json, r = $input.first().json, plan = $('Plan').first().json;\nconst meta = r.metadata || {}, rows = r.rows || [];\nif (meta.dataLossFromOtherRow || (r.rowCount || 0) > rows.length) throw new Error('GA4 did not return every purchase. Use fewer days in Settings.');\nconst norm = (x) => String(x).trim().replace(/^#/, '').toLowerCase();\nconst byId = new Map();\nfor (const o of orders) for (const id of o.ids) if (norm(id)) byId.set(norm(id), o);\n// An order from before the period, seen again now: known to nobody here, but not a wrong id.\nconst numbers = (i) => orders.map((o) => norm(o.ids[i])).filter((x) => /^\\d+$/.test(x)).map(Number);\nconst oldest = { short: Math.min(...numbers(0)), long: Math.min(...numbers(1)) };\nconst old = (id) => /^\\d+$/.test(id) && Number(id) < (id.length > 11 ? oldest.long : oldest.short);\nconst names = [...r.dimensionHeaders, ...r.metricHeaders].map((h) => h.name);\nlet matched = 0;\nconst tracked = [];\nfor (const row of rows) {\n  const v = Object.fromEntries([...row.dimensionValues, ...row.metricValues].map((c, i) => [names[i], c.value]));\n  const id = norm(v.transactionId), order = byId.get(id);\n  if (order) matched++;\n  if (order ? !order.compare : old(id)) continue; // another period, the till, a test order\n  tracked.push([order ? order.name : v.transactionId, v.date, v.ecommercePurchases, v.grossPurchaseRevenue]);\n}\nif (rows.length && !matched) throw new Error('GA4 has purchases, but none carries an order number of this shop (for example \"' + rows[0].dimensionValues[0].value + '\"). Check the property, and that the tag sends the order number as transaction_id.');\nconst cell = (x) => { x = String(x); return /[\",\\n]/.test(x) ? '\"' + x.replace(/\"/g, '\"\"') + '\"' : x; };\nconst csv = (head, list) => [head, ...list].map((l) => l.map(cell).join(',')).join('\\n') + '\\n';\nconst compared = orders.filter((o) => o.compare);\nreturn [{ json: {\n  orders_csv: csv(['order_id', 'created_at', 'total', 'currency', 'status'], compared.map((o) => [o.name, o.created, o.value, o.currency, o.status])),\n  ga4_csv: csv(['transaction_id', 'date', 'ecommercePurchases', 'value'], tracked),\n  orders: compared.length, left_out: orders.length - compared.length,\n  note: meta.subjectToThresholding ? 'GA4 may have hidden a few purchases to protect privacy, so the share of missing orders can look higher than it is.' : '',\n} }];\n"
+      },
+      "id": "match-ids",
+      "name": "Match ids",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Plan').first().json.tagproof }}/api/projects/{{ $('Settings').first().json.project_id }}/recon/files/orders?filename=orders.csv",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/csv",
+        "body": "={{ $('Match ids').first().json.orders_csv }}",
+        "options": {}
+      },
+      "id": "send-orders",
+      "name": "Send orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2140,
+        180
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tagproof-token",
+          "name": "TagProof token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Plan').first().json.tagproof }}/api/projects/{{ $('Settings').first().json.project_id }}/recon/files/tracked-ga4?filename=ga4.csv&run=1",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/csv",
+        "body": "={{ $('Match ids').first().json.ga4_csv }}",
+        "options": {}
+      },
+      "id": "send-ga4-and-compare",
+      "name": "Send GA4 and compare",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2360,
+        180
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tagproof-token",
+          "name": "TagProof token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 5
+      },
+      "id": "wait",
+      "name": "Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2580,
+        180
+      ],
+      "webhookId": "tagproof-orders-wait"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Plan').first().json.tagproof }}/api/recon-runs/{{ $('Send GA4 and compare').first().json.run.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "comparison",
+      "name": "Comparison",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2800,
+        180
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tagproof-token",
+          "name": "TagProof token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json, run = r.run || r;\nif (run.status === 'error') throw new Error('TagProof could not compare the files: ' + run.message);\nconst waiting = ['queued', 'running'].includes(run.status);\nif (waiting && $runIndex > 120) throw new Error('TagProof has not finished after 10 minutes. Is the server running?');\nreturn [{ json: { waiting, detail: r } }];\n"
+      },
+      "id": "status",
+      "name": "Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3020,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.waiting }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "still-running",
+      "name": "Still running?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3240,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item to pass on: add an email or chat node after it if you want a message every day.\nconst d = $input.first().json.detail, run = d.run || d, files = $('Match ids').first().json;\nconst ga4 = (run.summary.destinations || []).find((x) => x.name === 'ga4') || {};\nconst problems = (d.issues || run.issues || []).map((i) => i.text);\nconst pct = ga4.received === undefined ? '?' : (ga4.received * 100).toFixed(1);\nreturn [{ json: {\n  text: 'GA4 received ' + pct + '% of ' + run.orders + ' online orders. ' + (problems.length ? problems.join(' ') : 'No problem found.') + (files.note ? ' ' + files.note : ''),\n  received_percent: Number(pct), orders: run.orders, missing_revenue: ga4.missing_revenue, problems, orders_left_out: files.left_out,\n  report: $('Plan').first().json.tagproof + '/projects/' + $('Settings').first().json.project_id + '/recon',\n} }];\n"
+      },
+      "id": "result",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3460,
+        270
+      ]
+    }
+  ],
+  "connections": {
+    "Every morning": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan": {
+      "main": [
+        [
+          {
+            "node": "Shopify token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shopify token": {
+      "main": [
+        [
+          {
+            "node": "Shopify orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shopify orders": {
+      "main": [
+        [
+          {
+            "node": "Check page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check page": {
+      "main": [
+        [
+          {
+            "node": "More pages?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "More pages?": {
+      "main": [
+        [
+          {
+            "node": "Shopify orders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orders": {
+      "main": [
+        [
+          {
+            "node": "GA4 purchases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GA4 purchases": {
+      "main": [
+        [
+          {
+            "node": "Match ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match ids": {
+      "main": [
+        [
+          {
+            "node": "Send orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send orders": {
+      "main": [
+        [
+          {
+            "node": "Send GA4 and compare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send GA4 and compare": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Comparison",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comparison": {
+      "main": [
+        [
+          {
+            "node": "Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status": {
+      "main": [
+        [
+          {
+            "node": "Still running?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still running?": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

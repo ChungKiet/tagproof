@@ -134,6 +134,10 @@ It asks for access to one site at a time, keeps everything in the browser's memo
 
 Zip the folder `wordpress/tagproof`, upload it under *Plugins*, then open *Tools → TagProof* and enter the address and token of your TagProof server. *Check my shop* runs the audit and lists what to fix. *Check every day and after changes* repeats it daily, and five minutes after a plugin, theme or WordPress update. The plugin adds nothing to the pages your visitors see and sends no customer data.
 
+## n8n workflows
+
+Three ready-made [n8n](https://n8n.io) workflows connect the TagProof service to other tools: compare Shopify orders with GA4 every morning, scan as soon as a new Google Tag Manager version or theme goes live (the alert names it), and keep tracking errors as a to-do list in Google Sheets. Files and setup are in [n8n/](n8n/README.md).
+
 ## The two files
 
 **Tracking plan**: what each tool must receive ([full example](examples/demo-shop/tracking-plan.yaml)):
@@ -371,7 +375,7 @@ What the service does:
 
 - **Queue and workers.** Scans run one at a time per worker (each opens real browsers). Deploy bursts are coalesced: if a scan is already waiting, a second webhook joins it instead of queueing a duplicate.
 - **History and diff.** Every finding has a stable fingerprint (journey, device, rule and what it is about, never values), so each scan shows what is **new**, **fixed** and **still open** since the previous one.
-- **Alerts on change, not on every run.** A webhook fires when new errors appear, when a failing project passes again, or when a scan cannot run, not every hour while a known bug stays open. The JSON payload has a `text` field, so Slack incoming webhooks work as they are.
+- **Alerts on change, not on every run.** A webhook fires when new errors appear, when a failing project passes again, or when a scan cannot run, not every hour while a known bug stays open. After a deploy or another named change, the alert says which one the scan followed. The JSON payload has a `text` field, so Slack incoming webhooks work as they are.
 - **Event volumes per scan** are stored for trends (`GET /api/projects/{id}/trend`).
 - **Web UI** to create and edit projects without touching the API: an overview with each project's gate and history, a project page that says in one sentence whether the release is blocked and what to open, with the latest real-data coverage, and a scan page that answers first: the verdict, the three kinds of problem to **fix first** with a plain *how to fix*, the release checks as pass/fail chips, then every problem as a collapsed row (plain title, tools, count) that opens on the examples and the fix. The per-journey × tool matrix and the change per check since the baseline scan sit under *More detail*. New projects start from a working template (no YAML to write first) and can be created and scanned in one click. Light and dark themes (follows the system, or pick one with the toggle in the sidebar; the choice is kept in a cookie), works on a phone, fonts self-hosted, no external scripts (strict CSP), and form posts are protected against cross-site requests. The design system is described in [docs/ui/DESIGN.md](docs/ui/DESIGN.md), and the research behind it in [docs/ui/research.md](docs/ui/research.md).
 - **Sign in and out.** The UI uses a signed, HttpOnly session cookie (12 hours, or 30 days with *keep me signed in*); the token itself is never stored in the browser. Five wrong tokens from one address lock sign-in for a minute. Scripts can still use Basic auth or the Bearer header.
@@ -386,7 +390,7 @@ What the service does:
 | `PUT /api/audits/{id}/share` `{"shared": true}` | turn the share link on or off |
 | `POST /api/audits/{id}/monitor` | make a project that repeats the audit's checks daily, starting with a scan now |
 | `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}` | manage projects (plan and journeys are validated on save) |
-| `POST /api/projects/{id}/scans` | queue a scan now |
+| `POST /api/projects/{id}/scans` | queue a scan now; `{"ref": "GTM version 42"}` names the change it follows |
 | `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff |
 | `GET /api/projects/{id}/trend` | errors, warnings, hits and event volumes per scan |
 | `POST /hooks/deploy/{token}` | deploy webhook (per-project secret) |
@@ -461,6 +465,7 @@ server/        Go: tagproof-server (API, queue, workers, scheduler, diff, alerts
                and tagproof-recon (orders vs tracking reconciliation, anomaly detection, demo data)
 extension/     Chrome extension (its code: src/extension/, built by scripts/build-extension.mjs)
 wordpress/     WordPress / WooCommerce plugin (scripts/test-wordpress.mjs runs it in a real WordPress)
+n8n/           workflows for n8n (scripts/test-n8n.mjs runs them in a real n8n, outside services simulated)
 action.yml     GitHub Action
 demo-shop/     offline demo store with eleven switchable tracking bugs, and a GTM mode (minigtm.js runs a container)
 examples/      tracking plan, journeys and GTM containers (broken / fixed) for the demo store

@@ -1,0 +1,484 @@
+{
+  "name": "TagProof 3: errors as a to-do list in Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 3. Tracking errors as a to-do list in Google Sheets\nOne row per error. New errors are added as **To fix**, set to **Fixed** when a later scan no longer finds them, and to **Broken again** if they come back.\n\n**Before the first run**\n1. Make a sheet whose first row is: `Key`, `Status`, `Site`, `Problem`, `Where`, `Found`, `Fixed`, `Report`. Add your own columns (Owner, Notes) after them.\n2. Share it with the address of your Google service account, as editor.\n3. Fill in **Settings** and choose your credentials.\n\nSet a status to **Ignored** and the row is left alone. To update at once, set the *Webhook* of the TagProof project to the address of **TagProof alert**.",
+        "width": 420,
+        "height": 540
+      },
+      "id": "note-1",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "every-morning",
+      "name": "Every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -60,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tagproof-alert",
+        "options": {}
+      },
+      "id": "tagproof-alert",
+      "name": "TagProof alert",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -60,
+        130
+      ],
+      "webhookId": "tagproof-alert"
+    },
+    {
+      "parameters": {},
+      "id": "run-now",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s-tagproof_url",
+              "name": "tagproof_url",
+              "value": "http://127.0.0.1:8080",
+              "type": "string"
+            },
+            {
+              "id": "s-sheet_url",
+              "name": "sheet_url",
+              "value": "https://docs.google.com/spreadsheets/d/your-sheet-id/edit",
+              "type": "string"
+            },
+            {
+              "id": "s-tab",
+              "name": "tab",
+              "value": "Sheet1",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "settings",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        160,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Settings').first().json.tagproof_url.replace(/\\/+$/, '') }}/api/projects",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "projects",
+      "name": "Projects",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        380,
+        130
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tagproof-token",
+          "name": "TagProof token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Settings').first().json.tagproof_url.replace(/\\/+$/, '') }}/api/projects/{{ $json.id }}/scans?limit=20",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "scans",
+      "name": "Scans",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        600,
+        130
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tagproof-token",
+          "name": "TagProof token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The newest scan of each project that ran to its end. A scan that could not run proves nothing.\nconst last = {};\nfor (const { json: s } of $input.all()) {\n  if (!['passed', 'failed'].includes(s.status)) continue;\n  if (!last[s.project_id] || s.id > last[s.project_id].id) last[s.project_id] = s;\n}\nreturn Object.values(last).map((s) => ({ json: { id: s.id } }));\n"
+      },
+      "id": "last-finished-scan",
+      "name": "Last finished scan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        820,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Settings').first().json.tagproof_url.replace(/\\/+$/, '') }}/api/scans/{{ $json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "findings",
+      "name": "Findings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        130
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tagproof-token",
+          "name": "TagProof token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Settings').first().json.sheet_url }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Settings').first().json.tab }}"
+        },
+        "options": {}
+      },
+      "id": "read-sheet",
+      "name": "Read sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1260,
+        130
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "google-service",
+          "name": "Google service account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $('Settings').first().json, base = s.tagproof_url.replace(/\\/+$/, '');\nconst names = Object.fromEntries($('Projects').all().map((i) => [i.json.id, i.json.name]));\nconst rows = new Map($input.all().filter((i) => i.json.Key).map((i) => [String(i.json.Key), i.json]));\nconst today = new Date().toISOString().slice(0, 10), out = [];\nfor (const { json: d } of $('Findings').all()) {\n  const scan = d.scan, report = base + '/scans/' + scan.id;\n  const errors = new Map(), stopped = new Set();\n  for (const f of d.findings || []) {\n    if (f.severity !== 'error') continue;\n    const where = f.journey + ' (' + f.device + ')';\n    if (f.rule === 'step_failed') stopped.add(where);\n    errors.set(scan.project_id + '-' + f.fingerprint, { problem: f.message, where });\n  }\n  for (const [key, e] of errors) {\n    const row = rows.get(key);\n    if (!row) out.push({ Key: key, Status: 'To fix', Site: names[scan.project_id], Problem: e.problem, Where: e.where, Found: today, Fixed: '', Report: report });\n    else if (row.Status === 'Fixed') out.push({ Key: key, Status: 'Broken again', Site: row.Site, Problem: e.problem, Where: e.where, Found: row.Found, Fixed: '', Report: report });\n  }\n  for (const [key, row] of rows) {\n    if (!key.startsWith(scan.project_id + '-') || errors.has(key) || ['Fixed', 'Ignored'].includes(row.Status)) continue;\n    // The visit broke off, so the check may never have run: not proof of a fix.\n    if (stopped.has(row.Where)) continue;\n    out.push({ Key: key, Status: 'Fixed', Site: row.Site, Problem: row.Problem, Where: row.Where, Found: row.Found, Fixed: today, Report: report });\n  }\n}\nreturn out.map((json) => ({ json }));\n"
+      },
+      "id": "what-changed",
+      "name": "What changed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Settings').first().json.sheet_url }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Settings').first().json.tab }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Key": "={{ $json.Key }}",
+            "Status": "={{ $json.Status }}",
+            "Site": "={{ $json.Site }}",
+            "Problem": "={{ $json.Problem }}",
+            "Where": "={{ $json.Where }}",
+            "Found": "={{ $json.Found }}",
+            "Fixed": "={{ $json.Fixed }}",
+            "Report": "={{ $json.Report }}"
+          },
+          "matchingColumns": [
+            "Key"
+          ],
+          "schema": [
+            {
+              "id": "Key",
+              "displayName": "Key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Site",
+              "displayName": "Site",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Problem",
+              "displayName": "Problem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Where",
+              "displayName": "Where",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Found",
+              "displayName": "Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Fixed",
+              "displayName": "Fixed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Report",
+              "displayName": "Report",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "write-sheet",
+      "name": "Write sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1700,
+        130
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleApi": {
+          "id": "google-service",
+          "name": "Google service account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every morning": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TagProof alert": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Projects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Projects": {
+      "main": [
+        [
+          {
+            "node": "Scans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scans": {
+      "main": [
+        [
+          {
+            "node": "Last finished scan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Last finished scan": {
+      "main": [
+        [
+          {
+            "node": "Findings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Findings": {
+      "main": [
+        [
+          {
+            "node": "Read sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read sheet": {
+      "main": [
+        [
+          {
+            "node": "What changed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What changed": {
+      "main": [
+        [
+          {
+            "node": "Write sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

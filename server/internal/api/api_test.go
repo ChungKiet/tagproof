@@ -155,6 +155,11 @@ func TestScanFlow(t *testing.T) {
 		t.Fatalf("scan detail: %v", detail)
 	}
 
+	_, body = e.do("POST", "/api/projects/1/scans", `{"ref":"GTM\n version 42"}`, true)
+	if sc := body["scan"].(map[string]any); sc["trigger"] != "deploy" || sc["trigger_ref"] != "GTM version 42" {
+		t.Fatalf("scan with the name of a change: %v", sc)
+	}
+
 	// Report files are served, path traversal is not.
 	req, _ := http.NewRequest("GET", e.srv.URL+"/scans/"+itoa(scanID)+"/files/report.html", nil)
 	req.SetBasicAuth("", token)

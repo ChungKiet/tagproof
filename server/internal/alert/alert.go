@@ -29,6 +29,8 @@ type Event struct {
 	New        []diff.Finding `json:"new,omitempty"`
 	Resolved   []diff.Finding `json:"resolved,omitempty"`
 	Message    string         `json:"message,omitempty"`
+	// After names the change this scan was started for ("GTM-ABC version 42"): the first suspect, not a proof.
+	After string `json:"after,omitempty"`
 }
 
 // Outcome is what the worker knows after a scan.
@@ -43,12 +45,13 @@ type Outcome struct {
 	Diff        diff.Result
 	HadPrevious bool
 	PrevStatus  string
+	After       string // the release or change that started this scan
 }
 
 // Decide returns the alert to send, or nil when nothing worth a notification happened.
 // Alerts fire on change, not on every failing scan, so an hourly schedule does not spam the channel.
 func Decide(o Outcome) *Event {
-	ev := &Event{Project: o.Project, ScanID: o.ScanID, Status: o.Status, Errors: o.Errors, Warnings: o.Warnings, ReportURL: o.ReportURL}
+	ev := &Event{Project: o.Project, ScanID: o.ScanID, Status: o.Status, Errors: o.Errors, Warnings: o.Warnings, ReportURL: o.ReportURL, After: o.After}
 	link := ""
 	if o.ReportURL != "" {
 		link = " · " + o.ReportURL
@@ -65,6 +68,9 @@ func Decide(o Outcome) *Event {
 		ev.New = errorsOnly(o.Diff.New)
 		var b strings.Builder
 		fmt.Fprintf(&b, "❌ *%s*: %d new tracking error(s) in scan #%d (%d open in total)%s", o.Project, len(ev.New), o.ScanID, o.Errors, link)
+		if o.After != "" {
+			fmt.Fprintf(&b, "\nFirst scan after: %s", o.After)
+		}
 		for i, f := range ev.New {
 			if i == 5 {
 				fmt.Fprintf(&b, "\n• …and %d more", len(ev.New)-5)

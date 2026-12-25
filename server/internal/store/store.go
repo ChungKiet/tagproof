@@ -346,7 +346,15 @@ func scanScan(row interface{ Scan(...any) error }) (*Scan, error) {
 	return &sc, nil
 }
 
-// Enqueue adds a scan unless one is already queued or running for the project
+// ClipRef limits the name of a change to 200 bytes, without cutting a character in half.
+func ClipRef(s string) string {
+	if len(s) > 200 {
+		s = s[:200]
+	}
+	return strings.ToValidUTF8(s, "")
+}
+
+// Enqueue adds a scan unless one is already waiting for the project
 // (a burst of deploy webhooks should not pile up identical scans).
 // It returns the queued scan and whether it was newly created.
 func (s *Store) Enqueue(ctx context.Context, projectID int64, trigger, ref string) (*Scan, bool, error) {
@@ -358,6 +366,16 @@ func (s *Store) Enqueue(ctx context.Context, projectID int64, trigger, ref strin
 	existing, err := scanScan(tx.QueryRowContext(ctx,
 		`SELECT `+scanCols+` FROM scans WHERE project_id=? AND status=? ORDER BY id LIMIT 1`, projectID, StatusQueued))
 	if err == nil {
+		// The waiting scan will also be the first one after this change: keep its name.
+		if ref != "" && !strings.Contains(existing.TriggerRef, ref) {
+			if existing.TriggerRef != "" {
+				ref = existing.TriggerRef + ", " + ref
+			}
+			existing.Trigger, existing.TriggerRef = trigger, ClipRef(ref)
+			if _, err := tx.ExecContext(ctx, `UPDATE scans SET trigger=?, trigger_ref=? WHERE id=?`, existing.Trigger, existing.TriggerRef, existing.ID); err != nil {
+				return nil, false, err
+			}
+		}
 		return existing, false, tx.Commit()
 	}
 	if !errors.Is(err, ErrNotFound) {

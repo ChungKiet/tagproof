@@ -399,6 +399,11 @@ func (s *Server) startScan(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
+	// With a ref ({"ref": "GTM version 42"}) this is a scan after a change, like the deploy hook.
+	if ref := scanRef(r); ref != "" {
+		s.enqueue(w, r, id, "deploy", ref)
+		return
+	}
 	s.enqueue(w, r, id, "api", "")
 }
 
@@ -408,15 +413,16 @@ func (s *Server) deployHook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
-	// Optional body: {"ref": "<commit or release>"}. Anything else is ignored.
+	s.enqueue(w, r, p.ID, "deploy", scanRef(r))
+}
+
+// scanRef reads the optional body {"ref": "<commit or release>"}. Anything else is ignored.
+func scanRef(r *http.Request) string {
 	var body struct {
 		Ref string `json:"ref"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body)
-	if len(body.Ref) > 200 {
-		body.Ref = body.Ref[:200]
-	}
-	s.enqueue(w, r, p.ID, "deploy", body.Ref)
+	return store.ClipRef(strings.Join(strings.Fields(body.Ref), " "))
 }
 
 // ingestURL is where the project's backend sends its server-side calls ("" when turned off).

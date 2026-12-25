@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"tagproof/server/internal/report"
@@ -69,6 +70,23 @@ func TestAlertsOnChangeOnly(t *testing.T) {
 	// The project's settings reach the scanner.
 	if job := sc.Jobs[0]; job.BaseURL != "https://staging.example.com" || job.Journeys != "journeys: []" {
 		t.Fatalf("job: %+v", job)
+	}
+}
+
+func TestAlertNamesTheChangesBeforeTheScan(t *testing.T) {
+	st, p, _, n, w := setup(t, testutil.Report(testutil.Issue("a", "missing_event", "error")))
+	ctx := context.Background()
+	// The scan already waiting is the first one after both changes.
+	for _, x := range [][2]string{{"schedule", ""}, {"deploy", "GTM-A version 42"}, {"deploy", "GTM-A version 42"}, {"deploy", "theme B"}} {
+		if _, _, err := st.Enqueue(ctx, p.ID, x[0], x[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.RunNext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(n.Events) != 1 || n.Events[0].After != "GTM-A version 42, theme B" || !strings.Contains(n.Events[0].Text, "\nFirst scan after: GTM-A version 42, theme B\n") {
+		t.Fatalf("%+v", n.Events)
 	}
 }
 
