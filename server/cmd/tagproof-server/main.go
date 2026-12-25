@@ -110,14 +110,33 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		log.Warn("audits interrupted by the last stop: running them again", "count", n)
 	}
 
+	mailer, err := alert.MailerFromEnv()
+	if err != nil {
+		return err
+	}
+	sender := alert.Sender{Mail: mailer}
+	notifyTo := ""
+	if raw := os.Getenv("TAGPROOF_NOTIFY"); raw != "" {
+		webhook, email, err := api.ParseAlertTo(raw)
+		if err == nil && email != "" && mailer == nil {
+			err = alert.ErrNoMail
+		}
+		if err != nil {
+			return fmt.Errorf("TAGPROOF_NOTIFY: %w", err)
+		}
+		if notifyTo = webhook; email != "" {
+			notifyTo = alert.MailTarget(email)
+		}
+	}
+
 	sc := &scanner.CLI{Node: node, Script: cli, Timeout: timeout}
 	hub := ingest.NewHub()
 	var wg sync.WaitGroup
 	for i := range max(1, workers) {
-		w := &worker.Worker{Name: fmt.Sprintf("w%d", i+1), Store: st, Scanner: sc, Notifier: alert.Sender{}, DataDir: dataDir, PublicURL: publicURL, Log: log, Ingest: hub}
+		w := &worker.Worker{Name: fmt.Sprintf("w%d", i+1), Store: st, Scanner: sc, Notifier: sender, DataDir: dataDir, PublicURL: publicURL, Log: log, Ingest: hub}
 		wg.Go(func() { w.Loop(ctx) })
 	}
-	rr := &reconsvc.Runner{Store: st, DataDir: dataDir, PublicURL: publicURL, Notifier: alert.Sender{}, Fetcher: &reconsvc.Fetcher{AllowPrivate: reconPrivate}, Log: log}
+	rr := &reconsvc.Runner{Store: st, DataDir: dataDir, PublicURL: publicURL, Notifier: sender, Fetcher: &reconsvc.Fetcher{AllowPrivate: reconPrivate}, Log: log}
 	wg.Go(func() { rr.Loop(ctx) })
 	for range max(1, ao.workers) {
 		ar := &auditsvc.Runner{Store: st, Auditor: sc, DataDir: dataDir, AllowPrivate: ao.allowPrivate, Log: log}
@@ -131,14 +150,15 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	srv := &http.Server{
 		Addr: addr,
 		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
-			PublicAudit: ao.public, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy}).Handler(),
+			PublicAudit: ao.public, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy,
+			Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute, // order exports can be large
 		IdleTimeout:       2 * time.Minute,
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	log.Info("tagproof-server listening", "addr", addr, "data", dataDir, "workers", workers, "auth", token != "")
+	log.Info("tagproof-server listening", "addr", addr, "data", dataDir, "workers", workers, "auth", token != "", "email", mailer != nil)
 
 	select {
 	case err := <-errc:

@@ -66,12 +66,22 @@
 
   <aside class="stack">
     {{if $a.Done}}
+    {{if $a.RequestEmail}}<section class="panel">
+      <div class="panel-h"><h2>{{if $a.Asked}}A visitor asks for daily checks{{else}}Asked for by a visitor{{end}}</h2></div>
+      <div class="panel-b">
+        <p style="overflow-wrap:anywhere">Answer to <a href="mailto:{{$a.RequestEmail}}"><u>{{$a.RequestEmail}}</u></a>{{with $a.RequestedAt}}, {{ago .}}{{end}}.</p>
+        {{with $a.RequestNote}}<blockquote class="demo-msg" style="white-space:pre-line">{{.}}</blockquote>{{end}}
+        {{if $a.Asked}}<p class="muted" style="margin-top:10px">They say that they own or look after the site. That is not checked. Start the checks below, or remove the request.</p>{{end}}
+        <form method="post" action="/audits/{{$a.ID}}/request/drop" style="margin-top:10px"><button class="btn-text" type="submit">Remove the request and the address</button></form>
+      </div>
+    </section>{{end}}
     <section class="panel">
       <div class="panel-h"><h2>Check it every day</h2></div>
       <div class="panel-b">
       {{if .Project}}<p>This site is checked by the project <a href="/projects/{{.Project.ID}}"><u>{{.Project.Name}}</u></a>.</p>
       {{else if $a.CanFollow}}<p>Tracking breaks without warning when a theme, plugin or tag changes. Repeat the visits above every morning (cookie choice, product, cart, checkout) and see what is new.</p>
-        <form method="post" action="/audits/{{$a.ID}}/monitor" style="margin-top:14px"><button class="btn btn-go" type="submit">Check daily at 06:00</button></form>
+        <p class="muted" style="margin-top:8px">No order is placed, so a broken purchase count is not seen this way. That needs a <a href="https://github.com/ChungKiet/tagproof#the-two-files" target="_blank" rel="noopener noreferrer"><u>journey with a test order</u></a>, best on a test copy of the shop.</p>
+        <form method="post" action="/audits/{{$a.ID}}/monitor" style="margin-top:14px"><p style="margin-bottom:10px"><b>Who should be told when it breaks?</b></p>{{template "alertto" .}}<button class="btn btn-go" type="submit">Check daily at 06:00</button></form>
       {{else}}<p>There is nothing to repeat: no tracking tool was seen on this site.</p>{{end}}
       </div>
     </section>

@@ -27,7 +27,32 @@
     <li><b>Leads</b><span>Are calls and WhatsApp clicks measured, and are leads counted that never happened?</span></li>
     <li><b>Data quality</b><span>Are prices and currencies right, and is each event counted once?</span></li>
     <li><b>Personal data</b><span>Do email addresses leak to analytics or advertising tools?</span></li>
+    <li><b>Not visible from an address</b><span>Real orders, the numbers inside your GA4 account, and what your server sends by itself. <a href="/demo"><u>What each step needs</u></a></span></li>
   </ul>
+{{template "pubbottom" .}}{{end}}
+
+{{define "askdaily"}}{{template "pubtop" .}}{{$a := .Audit}}
+  <p><a href="/r/{{$a.ShareToken}}/">← Back to the report</a></p>
+  <h1>Daily checks for {{host $a.URL}}</h1>
+  {{if $a.ProjectID}}<section class="panel"><div class="panel-b"><p class="vc-say" style="margin:0">Daily checks are on.</p><p class="muted">The visits of your report are repeated every morning.</p></div></section>
+  {{else if and $a.Asked (not .Edit)}}<section class="panel"><div class="panel-b"><p class="vc-say" style="margin:0" role="status">Your request has arrived.</p>
+    <p class="muted" style="margin-top:8px;overflow-wrap:anywhere">{{or .Owner "The person who runs this page"}} will answer to <b>{{$a.RequestEmail}}</b>. Nothing starts before that. <a href="?change=1"><u>Change the address</u></a></p></div></section>
+  {{else}}
+  <p class="lede">The visits of your report are repeated every morning: cookie choice, product, cart and checkout, or phone number and contact form. You get a message when something new is wrong, and when it works again.</p>
+  <form class="panel auditbox" method="post" action="/r/{{$a.ShareToken}}/monitor">
+    <label class="ab-t" for="ask-email">Your email</label>
+    <input id="ask-email" name="email" type="email" maxlength="254" autocomplete="email" required value="{{.Email}}" placeholder="you@example.com" style="margin-top:10px;max-width:440px"{{if .Error}} aria-describedby="ask-err"{{end}}>
+    <label class="ab-t" for="ask-note" style="margin-top:18px;font-size:15px">Message <span class="muted" style="font-weight:400">(optional)</span></label>
+    <textarea id="ask-note" name="note" maxlength="500" rows="3" style="margin-top:6px;height:auto;padding:10px 12px;width:100%" placeholder="For example, what matters most to you">{{.Note}}</textarea>
+    <label class="check" style="margin-top:14px"><input type="checkbox" name="mine" value="1" required><span>I own this site or look after it.</span></label>
+    {{with .Error}}<p class="help t-red" id="ask-err" role="alert">{{.}}</p>{{end}}
+    <div style="margin-top:16px"><button class="btn btn-go" type="submit">Send the request</button></div>
+    <p class="muted" style="margin-top:14px">{{or .Owner "The person who runs this page"}} reads it and answers you. Nothing starts by itself. Your address is only used for this, and it is deleted with the report after 30 days unless the checks start.</p>
+  </form>
+  <ul class="pub-q">
+    <li><b>What is checked</b><span>What your site sends to its tracking tools during these visits.</span></li>
+    <li><b>What is not</b><span>No order is placed, so a mistake after payment is not seen. That needs a test order on a test copy of the shop.</span></li>
+  </ul>{{end}}
 {{template "pubbottom" .}}{{end}}
 
 {{define "sharedwait"}}{{template "pubtop" .}}

@@ -31,7 +31,7 @@
         <thead><tr><th>Result</th><th>Site</th><th>When</th><th>Link</th></tr></thead>
         <tbody>{{range .Audits}}<tr>
           <td>{{template "gatepill" (auditgate .)}}</td>
-          <td class="pcell"><div class="name"><a href="/audits/{{.ID}}">{{host .URL}}</a></div>{{if .Public}}<div class="s">asked for by a visitor</div>{{end}}</td>
+          <td class="pcell"><div class="name"><a href="/audits/{{.ID}}">{{host .URL}}</a></div>{{if .Asked}}<div class="s"><span class="tag tag-amber">wants daily checks</span></div>{{else if .Public}}<div class="s">asked for by a visitor</div>{{end}}</td>
           <td class="mono muted">{{ago (ptr .QueuedAt)}}</td>
           <td class="muted">{{if and .ShareToken .Done}}<a href="/r/{{.ShareToken}}/" target="_blank" rel="noopener"><u>shared report</u></a>{{else}}–{{end}}</td>
         </tr>{{end}}</tbody>
@@ -55,7 +55,7 @@
     </section>
     {{if .PublicAudit}}<section class="panel">
       <div class="panel-h"><h2>Public audit page</h2></div>
-      <div class="panel-b"><p>Anyone can audit a site at <a href="/audit"><u>{{.PublicURL}}/audit</u></a>. Their audits are listed here and deleted after 30 days.</p></div>
+      <div class="panel-b"><p>Anyone can audit a site at <a href="/audit"><u>{{.PublicURL}}/audit</u></a>. Their audits are listed here and deleted after 30 days. Under their report they can ask you for daily checks.</p></div>
     </section>{{end}}
   </aside>
 </div>

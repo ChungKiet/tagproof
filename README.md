@@ -28,7 +28,7 @@ Each scan writes an HTML report for people, JSON for tools, Markdown for pull re
 - **CLI**: one scan on your machine or a staging site.
 - **GTM audit** (`tagproof gtm`): static analysis of a Google Tag Manager container export, before anything reaches the site.
 - **GitHub Action**: fail a pull request when a change breaks tracking, with the findings as a PR comment.
-- **Service** (`tagproof-server`, Go): scheduled and deploy-triggered scans, history, "what changed since the last scan", Slack/webhook alerts and a small web UI.
+- **Service** (`tagproof-server`, Go): scheduled and deploy-triggered scans, history, "what changed since the last scan", alerts by email, Slack or webhook and a small web UI.
 - **Reconciliation** (`tagproof-recon`, Go): join real orders with what GA4 and Meta recorded, and measure how much data tracking loses, where, and since when.
 
 ![Audit result](docs/images/server-audit.png)
@@ -329,17 +329,17 @@ TAGPROOF_API_TOKEN=change-me ./tagproof-server -cli ../dist/cli.js -data ./tagpr
 # or: docker build -t tagproof . && docker run -p 8080:8080 -e TAGPROOF_API_TOKEN=change-me -v tagproof-data:/data tagproof
 ```
 
-Open `http://localhost:8080`, sign in with the token (tick *keep me signed in* to stay signed in for 30 days on that device) and click **New project**: name, site URL, devices, the two YAML files (paste, upload, or start from the built-in starter), a schedule and an optional Slack webhook. Both files are checked when you save, and errors point to the line to fix.
+Open `http://localhost:8080`, sign in with the token (tick *keep me signed in* to stay signed in for 30 days on that device) and click **New project**: name, site URL, devices, the two YAML files (paste, upload, or start from the built-in starter), a schedule and where alerts go (email, Slack or any webhook). Both files are checked when you save, and errors point to the line to fix.
 
 ![Projects overview](docs/images/server-overview.png)
 
 ![Sign in](docs/images/server-login.png)
 
-**Audits in the service.** Type an address on the first page and watch the audit run. The result page lists what to fix in order, and offers three things: a PDF, a **share link** that shows only that report (turn it off any time), and **Check daily**, which makes a project from the audit so its visits (cookie choice, other tools and tracking cookies included, product, cart, checkout, contact page and phone tap) are repeated every morning with history and alerts. The look at the site's other pages is not part of the daily check; run the audit again, or `tagproof crawl`, for that. Put your own name and logo on the reports under *Audits*. For your own site, tick *send one test enquiry* to have the contact form tried for real.
+**Audits in the service.** Type an address on the first page and watch the audit run. The result page lists what to fix in order, and offers three things: a PDF, a **share link** that shows only that report (turn it off any time), and **Check daily**, which makes a project from the audit so its visits (cookie choice, other tools and tracking cookies included, product, cart, checkout, contact page and phone tap) are repeated every morning with history and alerts. It asks who to tell when something breaks: an email address or a Slack link, with a button to send a test. No order is placed in the daily check, so mistakes in the purchase itself need [a journey with a test order](#the-two-files). The look at the site's other pages is not part of it either; run the audit again, or `tagproof crawl`, for that. Put your own name and logo on the reports under *Audits*. For your own site, tick *send one test enquiry* to have the contact form tried for real.
 
-**A demo without an account.** `/demo` walks a visitor through all three parts on a sample shop: the audit report, the daily check with its alert, and real orders against GA4 and Meta. It is read-only, shows nothing of your projects and works on every server. The report and scans in it are real runs on the demo shop; the dates and the orders are made up and labelled so (`node scripts/demo-data.mjs` makes them again).
+**A demo without an account.** `/demo` walks a visitor through all three parts on a sample shop: the audit report, the daily check with its alert, and real orders against GA4 and Meta. It says what each part needs and what it cannot see. It is read-only, shows nothing of your projects and works on every server. The report and scans in it are real runs on the demo shop; the dates and the orders are made up and labelled so (`node scripts/demo-data.mjs` makes them again).
 
-**A public audit page.** Start the server with `-public-audit` and anyone can type an address at `/audit`, without an account, and gets a private link to the report. Meant for agencies that offer a free check. Each visitor can start 5 audits an hour, 20 can wait at once, private network addresses are always refused, and these reports are deleted after 30 days. Behind a reverse proxy add `-trust-proxy` so the limit counts visitors and not the proxy.
+**A public audit page.** Start the server with `-public-audit` and anyone can type an address at `/audit`, without an account, and gets a private link to the report. Meant for agencies that offer a free check. Each visitor can start 5 audits an hour, 20 can wait at once, private network addresses are always refused, and these reports are deleted after 30 days. Under the report, a visitor can **ask for daily checks**: they leave an email address, you see the request under *Audits* (and get a message if `TAGPROOF_NOTIFY` is set) and start the checks with one click. Nothing starts without you, and TagProof does not check that the visitor owns the site. Behind a reverse proxy add `-trust-proxy` so the limit counts visitors and not the proxy.
 
 **Hosting it for strangers.** People will type addresses of slow, broken and hostile sites. What the service does about it:
 
@@ -378,7 +378,8 @@ What the service does:
 - **Queue and workers.** Scans run one at a time per worker (each opens real browsers). Deploy bursts are coalesced: if a scan is already waiting, a second webhook joins it instead of queueing a duplicate.
 - **History and diff.** Every finding has a stable fingerprint (journey, device, rule and what it is about, never values), so each scan shows what is **new**, **fixed** and **still open** since the previous one.
 - **Scan when GTM or the theme changes.** One switch per project (`watch_changes` in the API; on for projects made from an audit). The service reads the public page every 15 minutes. When a new Google Tag Manager version or another Shopify theme is live in two checks in a row, it scans and the alert names the change. No access to Google or Shopify is needed. Edits inside the same theme and changes in other tools are not seen, and a site that refuses automated visits cannot be watched.
-- **Alerts on change, not on every run.** A webhook fires when new errors appear, when a failing project passes again, or when a scan cannot run, not every hour while a known bug stays open. After a deploy or another named change, the alert says which one the scan followed. The JSON payload has a `text` field, so Slack incoming webhooks work as they are.
+- **Alerts on change, not on every run.** A message goes out when new errors appear, when a failing project passes again, or when a scan cannot run, not every hour while a known bug stays open. After a deploy or another named change, the alert says which one the scan followed. The JSON payload has a `text` field, so Slack incoming webhooks work as they are.
+- **Alerts by email.** Give the server an outgoing mail account (`TAGPROOF_SMTP_HOST`, see the settings below) and each project can send its alerts to up to five addresses, next to or instead of the webhook (`alert_email` in the API). A password is only sent over an encrypted connection.
 - **Event volumes per scan** are stored for trends (`GET /api/projects/{id}/trend`).
 - **Web UI** to create and edit projects without touching the API: an overview with each project's gate and history, a project page that says in one sentence whether the release is blocked and what to open, with the latest real-data coverage, and a scan page that answers first: the verdict, the three kinds of problem to **fix first** with a plain *how to fix*, the release checks as pass/fail chips, then every problem as a collapsed row (plain title, tools, count) that opens on the examples and the fix. The per-journey × tool matrix and the change per check since the baseline scan sit under *More detail*. New projects start from a working template (no YAML to write first) and can be created and scanned in one click. Light and dark themes (follows the system, or pick one with the toggle in the sidebar; the choice is kept in a cookie), works on a phone, fonts self-hosted, no external scripts (strict CSP), and form posts are protected against cross-site requests. The design system is described in [docs/ui/DESIGN.md](docs/ui/DESIGN.md), and the research behind it in [docs/ui/research.md](docs/ui/research.md).
 - **Sign in and out.** The UI uses a signed, HttpOnly session cookie (12 hours, or 30 days with *keep me signed in*); the token itself is never stored in the browser. Five wrong tokens from one address lock sign-in for a minute. Scripts can still use Basic auth or the Bearer header.
@@ -391,7 +392,7 @@ What the service does:
 | `GET /api/audits`, `GET/DELETE /api/audits/{id}` | list; progress, areas and findings of one |
 | `GET /api/audits/{id}/files/{file}` | `audit.html`, `audit.pdf`, `audit.json`, `audit.md`, `journeys.yaml`, `tracking-plan.yaml` |
 | `PUT /api/audits/{id}/share` `{"shared": true}` | turn the share link on or off |
-| `POST /api/audits/{id}/monitor` | make a project that repeats the audit's checks daily, starting with a scan now |
+| `POST /api/audits/{id}/monitor` | make a project that repeats the audit's checks daily, starting with a scan now; `{"alert_to": "you@example.com"}` (or a webhook URL) says who is told |
 | `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}` | manage projects (plan and journeys are validated on save) |
 | `POST /api/projects/{id}/scans` | queue a scan now; `{"ref": "GTM version 42"}` names the change it follows |
 | `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff |
@@ -402,6 +403,16 @@ What the service does:
 | `POST /api/projects/{id}/recon/runs`, `GET /api/projects/{id}/recon/runs`, `GET /api/recon-runs/{id}` | queue a reconciliation, history, one run with its findings and incidents |
 
 Settings: `-addr` (default `127.0.0.1:8080`), `-data`, `-cli`, `-workers`, `-scan-timeout`, `-public-url` (for links in alerts), `-recon-allow-private` (let reconciliation fetch source URLs on private addresses), `-audit-workers`, `-audit-allow-private` (signed-in users may audit localhost and private networks), `-public-audit`, `-trust-proxy`, and `TAGPROOF_API_TOKEN` (Bearer for the API, the sign-in token for the UI). The server refuses to listen on a non-local address without a token. Storage is a single SQLite file.
+
+For email alerts, set these environment variables (any provider with SMTP works; use an app password, not your own):
+
+| Variable | |
+|---|---|
+| `TAGPROOF_SMTP_HOST` | mail server, for example `smtp.example.com`; without it, email is off |
+| `TAGPROOF_SMTP_PORT` | `587` (default, STARTTLS) or `465` (TLS) |
+| `TAGPROOF_SMTP_USER`, `TAGPROOF_SMTP_PASSWORD` | sign-in |
+| `TAGPROOF_SMTP_FROM` | sender, for example `TagProof <alerts@example.com>`; default is the user |
+| `TAGPROOF_NOTIFY` | who is told when a visitor asks for daily checks: email addresses or a webhook URL |
 
 ## How much data does tracking lose? Reconciliation
 

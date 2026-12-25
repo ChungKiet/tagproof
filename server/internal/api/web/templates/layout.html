@@ -16,7 +16,7 @@
   <aside class="rail" aria-label="Main">
     <a class="logo" href="/" title="TagProof">{{template "icon" "logo"}}</a>
     <nav class="stops">
-      <a class="stop{{if eq .Stop "audits"}} on{{end}}" href="/audits"{{if eq .Stop "audits"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "search"}}</span><span>Audits</span></a>
+      <a class="stop{{if eq .Stop "audits"}} on{{end}}" href="/audits"{{if eq .Stop "audits"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "search"}}{{with .Requests}}<b class="stop-n">{{.}}</b>{{end}}</span>{{with .Requests}}<span class="sr-only">{{.}} {{plural . "request" "requests"}} for daily checks in</span>{{end}}<span>Audits</span></a>
       <a class="stop{{if eq .Stop "projects"}} on{{end}}" href="/"{{if eq .Stop "projects"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "folder"}}</span><span>Projects</span></a>
       <a class="stop{{if eq .Stop "new"}} on{{end}}" href="/projects/new"{{if eq .Stop "new"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "plus"}}</span><span>New</span></a>
       <a class="stop{{if eq .Stop "about"}} on{{end}}" href="/about"{{if eq .Stop "about"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "info"}}</span><span>About</span></a>
@@ -34,6 +34,11 @@
 </div>
 {{with .Flash}}<div class="toast" role="status">{{.}}</div>{{end}}
 </body></html>{{end}}
+
+{{define "alertto"}}<label class="label" for="alert-to">{{if .MailReady}}Email address{{else}}Webhook link{{end}}</label>
+  <input id="alert-to" name="alert_to" type="text"{{if .MailReady}} inputmode="email"{{end}} autocapitalize="off" autocorrect="off" spellcheck="false" value="{{.AlertTo}}" placeholder="{{if .MailReady}}you@example.com{{else}}https://hooks.slack.com/services/…{{end}}"{{if .AlertError}} aria-invalid="true"{{end}}>
+  {{with .AlertError}}<p class="help t-red" role="alert">{{.}}</p>{{end}}
+  <p class="help" style="margin-bottom:14px">{{if .MailReady}}Or a webhook link from Slack or Teams.{{else}}From Slack or Teams. Email is not set up on this server.{{end}}</p>{{end}}
 
 {{define "gatepill"}}<span class="gate-pill gate-{{.Class}}">{{.Label}}</span>{{end}}
 

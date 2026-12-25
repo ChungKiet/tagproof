@@ -441,7 +441,7 @@ table.reg { width: 100%; border-collapse: collapse; }
 .help { font: 11.5px/17px var(--mono); color: var(--ink-3); margin-top: 7px; }
 .help code { color: var(--ink-2); font-size: 11.5px; }
 .help.t-red { color: var(--red); }
-input[type=text], input[type=url], input[type=search], input[type=password], select, textarea {
+input[type=text], input[type=email], input[type=url], input[type=search], input[type=password], select, textarea {
   width: 100%; height: 40px; padding: 0 12px; background: var(--raise); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink);
 }
 input:hover, select:hover, textarea:hover { border-color: var(--ink-3); }
@@ -752,3 +752,6 @@ input[type=file] { max-width: 100%; font-size: 13px; }
 .demo-msg.bad { border-left-color: var(--red); } .demo-msg.ok { border-left-color: var(--green); } .demo-msg span:first-child { font-weight: 600; }
 .demo-chart .chart { overflow-x: auto; } .demo-chart .db { min-width: 720px; }
 @media (max-width: 860px) { .demo-cards { grid-template-columns: 1fr; } }
+.dot-i { position: relative; } .stop-n { position: absolute; top: -5px; right: -9px; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; background: var(--signal); color: var(--on-signal); font: 600 10px/1 var(--mono); }
+.demo-needs td { vertical-align: top; white-space: normal; }
+@media (max-width: 720px) { .demo-needs thead { display: none; } .demo-needs tr, .demo-needs td { display: block; } .demo-needs tr { padding: 14px 16px; border-top: 1px dashed var(--dash); } .demo-needs tr:first-child { border-top: 0; } .demo-needs td { padding: 0; border: 0; height: auto; } .demo-needs td + td { margin-top: 10px; } .demo-needs td[data-k]::before { content: attr(data-k); display: block; font: 11px/16px var(--pixel); text-transform: uppercase; color: var(--ink-3); } }

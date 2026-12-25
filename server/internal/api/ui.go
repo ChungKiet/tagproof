@@ -227,10 +227,19 @@ func host(raw string) string {
 
 var funcs = template.FuncMap{
 	"auditgate": gateOfAudit,
-	"areaname":  func(a string) string { return cmp.Or(auditAreas[a], a) },
-	"ago":       ago,
-	"clock":     clock,
-	"ptr":       func(t time.Time) *time.Time { return &t },
+	"alertsto": func(p any) string {
+		switch p := p.(type) {
+		case *store.Project:
+			return alertsTo(*p)
+		case store.Project:
+			return alertsTo(p)
+		}
+		return ""
+	},
+	"areaname": func(a string) string { return cmp.Or(auditAreas[a], a) },
+	"ago":      ago,
+	"clock":    clock,
+	"ptr":      func(t time.Time) *time.Time { return &t },
 	"dur": func(a, b *time.Time) string {
 		if a == nil || b == nil {
 			return ""
@@ -297,8 +306,27 @@ const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 's
 // page fills what every page needs.
 func (s *Server) page(r *http.Request, title, stop string) map[string]any {
 	theme := themeOf(r)
-	return map[string]any{"Title": title, "Stop": stop, "Auth": s.Token != "", "Flash": flash(r), "Version": s.version(),
+	requests := 0
+	if stop != "" { // a page behind the sign-in
+		var err error
+		if requests, err = s.Store.OpenRequests(r.Context()); err != nil {
+			s.Log.Warn("open requests", "err", err)
+		}
+	}
+	return map[string]any{"Requests": requests, "MailReady": s.MailReady, "Title": title, "Stop": stop, "Auth": s.Token != "", "Flash": flash(r), "Version": s.version(),
 		"Theme": theme, "NextTheme": nextTheme(theme), "Path": r.URL.RequestURI()}
+}
+
+// alertsTo names the destinations for people; of a webhook only the host, the rest is a secret.
+func alertsTo(p store.Project) string {
+	var out []string
+	if p.AlertEmail != "" {
+		out = append(out, p.AlertEmail)
+	}
+	if p.WebhookURL != "" {
+		out = append(out, host(p.WebhookURL))
+	}
+	return strings.Join(out, " and ")
 }
 
 func (s *Server) version() string { return cmp.Or(s.Version, "dev") }
@@ -319,7 +347,7 @@ func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data m
 }
 
 var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in", "watch-on": "Changes on the site now start a scan", "watch-off": "Changes on the site no longer start a scan", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued",
-	"branding": "Report branding saved", "shared": "Share link created", "unshared": "Share link turned off", "audit-deleted": "Audit deleted"}
+	"branding": "Report branding saved", "shared": "Share link created", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "alert-sent": "Test message sent", "request-dropped": "Request removed"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
 
@@ -659,11 +687,14 @@ func journeyStats(names []string, fs []diff.Finding) []journeyStat {
 }
 
 func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	p := s.projectFor(w, r)
-	if p == nil {
-		return
+	if p := s.projectFor(w, r); p != nil {
+		s.projectPage(w, r, 200, p, "", nil)
 	}
+}
+
+// projectPage also answers a form on it that could not be done: what was typed, and why not.
+func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, code int, p *store.Project, alertTo string, actErr error) {
+	ctx := r.Context()
 	scans, err := s.Store.ListScans(ctx, p.ID, 100)
 	if err != nil {
 		http.Error(w, "internal error", 500)
@@ -755,10 +786,11 @@ func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
 	d["Deadband"] = buildDeadband(scans, 30, 960)
 	d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
 	d["PlanEvents"], d["JourneyCount"] = planEvents(p.Plan), len(journeyNames(p.Journeys))
-	if busy != nil {
+	d["AlertTo"], d["AlertError"] = alertTo, actErr
+	if busy != nil && actErr == nil && len(p.AlertTargets()) > 0 { // no refresh while there is a form to fill in
 		d["Refresh"] = 5
 	}
-	s.render(w, "project", d)
+	s.renderCode(w, code, "project", d)
 }
 
 func (s *Server) projectFor(w http.ResponseWriter, r *http.Request) *store.Project {

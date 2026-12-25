@@ -23,7 +23,7 @@ import (
 )
 
 type Notifier interface {
-	Send(ctx context.Context, url string, ev *alert.Event) error
+	Send(ctx context.Context, target string, ev *alert.Event) error
 }
 
 type Runner struct {
@@ -129,12 +129,21 @@ func (r *Runner) process(ctx context.Context, run *store.ReconRun) error {
 		hadPrev = true
 		prev, _ = r.Store.ReconIssues(ctx, pr.ID)
 	}
-	if ev := Decide(p.Name, run.ID, r.runURL(p.ID), sum, issues, prev, hadPrev); ev != nil && p.WebhookURL != "" && r.Notifier != nil {
-		if err := r.Notifier.Send(ctx, p.WebhookURL, ev); err != nil {
-			log.Warn("recon alert failed", "err", err)
-		}
+	if ev := Decide(p.Name, run.ID, r.runURL(p.ID), sum, issues, prev, hadPrev); ev != nil {
+		r.notify(ctx, p, ev)
 	}
 	return nil
+}
+
+func (r *Runner) notify(ctx context.Context, p *store.Project, ev *alert.Event) {
+	if r.Notifier == nil {
+		return
+	}
+	for _, to := range p.AlertTargets() {
+		if err := r.Notifier.Send(ctx, to, ev); err != nil {
+			r.Log.Warn("recon alert failed", "recon_run", ev.ReconRunID, "project", p.Name, "err", err)
+		}
+	}
 }
 
 func (r *Runner) runURL(projectID int64) string {
@@ -145,18 +154,13 @@ func (r *Runner) runURL(projectID int64) string {
 }
 
 func (r *Runner) alertError(ctx context.Context, p *store.Project, run *store.ReconRun, msg string) {
-	if p.WebhookURL == "" || r.Notifier == nil {
-		return
-	}
 	// Once per streak: no alert if the previous run failed too.
 	if runs, err := r.Store.ListReconRuns(ctx, p.ID, 2); err == nil && len(runs) == 2 && runs[1].Status == store.ReconError {
 		return
 	}
 	ev := &alert.Event{Kind: "recon_error", Project: p.Name, ReconRunID: run.ID, Status: "error", Message: msg, ReportURL: r.runURL(p.ID),
 		Text: fmt.Sprintf("⚠️ TagProof could not reconcile *%s* (run #%d): %s", p.Name, run.ID, msg)}
-	if err := r.Notifier.Send(ctx, p.WebhookURL, ev); err != nil {
-		r.Log.Warn("recon alert failed", "err", err)
-	}
+	r.notify(ctx, p, ev)
 }
 
 // inputs downloads URL sources into the run folder and points uploaded ones at their files.

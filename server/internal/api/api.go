@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"tagproof/server/internal/alert"
 	"tagproof/server/internal/diff"
 	"tagproof/server/internal/ingest"
 	"tagproof/server/internal/scanner"
@@ -43,8 +44,15 @@ type Server struct {
 	// TrustProxy reads the visitor's address from the last X-Forwarded-For entry (set by your reverse proxy).
 	TrustProxy bool
 
+	// Notifier sends test alerts and news for the owner; MailReady says it can send email.
+	Notifier  Notifier
+	MailReady bool
+	// NotifyTo is told when a visitor asks for daily checks (a target for Notifier). Empty: only the web pages show it.
+	NotifyTo string
+
 	attempts limiter   // failed UI sign-ins per client address
 	visitors visitRate // public audits per client address
+	askers   visitRate // requests for daily checks per client address
 }
 
 func (s *Server) Handler() http.Handler {
@@ -97,6 +105,8 @@ func (s *Server) Handler() http.Handler {
 		http.Redirect(w, r, "/r/"+url.PathEscape(r.PathValue("token"))+"/", http.StatusSeeOther)
 	})
 	mux.HandleFunc("GET /r/{token}/audit.pdf", s.sharedAuditPDF)
+	mux.HandleFunc("GET /r/{token}/monitor", s.askDaily)
+	mux.HandleFunc("POST /r/{token}/monitor", s.askDailyPost)
 	mux.HandleFunc("GET /login", s.uiLogin)
 	mux.HandleFunc("POST /login", s.uiLoginPost)
 	mux.HandleFunc("POST /logout", s.uiLogout)
@@ -112,6 +122,7 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("GET /audits/{id}/files/{file}", s.auditFile)
 	ui.HandleFunc("POST /audits/{id}/share", s.uiShareAudit)
 	ui.HandleFunc("POST /audits/{id}/monitor", s.uiMonitorAudit)
+	ui.HandleFunc("POST /audits/{id}/request/drop", s.uiDropRequest)
 	ui.HandleFunc("POST /audits/{id}/delete", s.uiDeleteAudit)
 	ui.HandleFunc("GET /brand/logo", s.uiBrandLogo)
 	ui.HandleFunc("GET /projects/new", s.uiNewProject)
@@ -122,6 +133,8 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("POST /projects/{id}/delete", s.uiDeleteProject)
 	ui.HandleFunc("POST /projects/{id}/scan", s.uiStartScan)
 	ui.HandleFunc("POST /projects/{id}/watch", s.uiWatch)
+	ui.HandleFunc("POST /projects/{id}/alerts", s.uiSetAlerts)
+	ui.HandleFunc("POST /projects/{id}/alerts/test", s.uiTestAlert)
 	ui.HandleFunc("GET /scans/{id}", s.uiScan)
 	ui.HandleFunc("GET /scans/{id}/files/{file...}", s.reportFile)
 	ui.HandleFunc("GET /projects/{id}/recon", s.uiRecon)
@@ -195,6 +208,8 @@ type projectInput struct {
 	Plan       string   `json:"plan"`
 	Schedule   string   `json:"schedule"`
 	WebhookURL string   `json:"webhook_url"`
+	// AlertEmail is who gets alerts by email, separated by commas; omitted keeps the current setting.
+	AlertEmail *string `json:"alert_email,omitempty"`
 	// ServerEvents turns server-side event checks on or off; omitted keeps the current setting.
 	ServerEvents *bool `json:"server_events,omitempty"`
 	// WatchChanges scans when a new GTM version or another Shopify theme goes live; omitted keeps the current setting.
@@ -263,6 +278,16 @@ func (s *Server) apply(ctx context.Context, in projectInput, p *store.Project) (
 			return 400, errors.New("devices must be non-empty names without commas")
 		}
 	}
+	email := p.AlertEmail
+	if in.AlertEmail != nil {
+		var err error
+		if email, err = alert.ParseEmails(*in.AlertEmail); err != nil {
+			return 400, fmt.Errorf("alert email: %w", err)
+		}
+		if email != "" && email != p.AlertEmail && !s.MailReady {
+			return 400, errors.New("alert email: email is not set up on this server; set TAGPROOF_SMTP_HOST, or use a webhook")
+		}
+	}
 	next, err := schedule.Next(strings.TrimSpace(in.Schedule), time.Now())
 	if err != nil {
 		return 400, err
@@ -277,6 +302,7 @@ func (s *Server) apply(ctx context.Context, in projectInput, p *store.Project) (
 	p.Name, p.BaseURL, p.Devices = in.Name, in.BaseURL, in.Devices
 	p.Journeys, p.Plan = in.Journeys, in.Plan
 	p.Schedule, p.NextRunAt, p.WebhookURL = strings.TrimSpace(in.Schedule), next, in.WebhookURL
+	p.AlertEmail = email
 	if in.WatchChanges != nil {
 		p.WatchChanges = *in.WatchChanges
 	}

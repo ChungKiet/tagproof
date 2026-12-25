@@ -25,16 +25,18 @@ var ErrNotFound = errors.New("not found")
 type Store struct{ db *sql.DB }
 
 type Project struct {
-	ID          int64      `json:"id"`
-	Name        string     `json:"name"`
-	BaseURL     string     `json:"base_url,omitempty"`
-	Devices     []string   `json:"devices,omitempty"`
-	Journeys    string     `json:"journeys"`
-	Plan        string     `json:"plan"`
-	Schedule    string     `json:"schedule,omitempty"`
-	NextRunAt   *time.Time `json:"next_run_at,omitempty"`
-	WebhookURL  string     `json:"webhook_url,omitempty"`
-	DeployToken string     `json:"deploy_token,omitempty"`
+	ID         int64      `json:"id"`
+	Name       string     `json:"name"`
+	BaseURL    string     `json:"base_url,omitempty"`
+	Devices    []string   `json:"devices,omitempty"`
+	Journeys   string     `json:"journeys"`
+	Plan       string     `json:"plan"`
+	Schedule   string     `json:"schedule,omitempty"`
+	NextRunAt  *time.Time `json:"next_run_at,omitempty"`
+	WebhookURL string     `json:"webhook_url,omitempty"`
+	// AlertEmail is who gets alerts by email: addresses separated by ", ".
+	AlertEmail  string `json:"alert_email,omitempty"`
+	DeployToken string `json:"deploy_token,omitempty"`
 	// IngestToken, when set, turns on server-side event checks: the site's backend sends its
 	// Conversions API / Measurement Protocol / Events API calls to /ingest/<token>/ during scans.
 	IngestToken string `json:"ingest_token,omitempty"`
@@ -42,6 +44,18 @@ type Project struct {
 	WatchChanges bool      `json:"watch_changes"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// AlertTargets lists where alerts go, in the form alert.Sender takes.
+func (p Project) AlertTargets() []string {
+	var out []string
+	if p.WebhookURL != "" {
+		out = append(out, p.WebhookURL)
+	}
+	if p.AlertEmail != "" {
+		out = append(out, "mailto:"+p.AlertEmail)
+	}
+	return out
 }
 
 const (
@@ -160,6 +174,10 @@ func addColumns(db *sql.DB) error {
 	for _, c := range []struct{ table, name, def string }{
 		{"projects", "ingest_token", "TEXT NOT NULL DEFAULT ''"},
 		{"projects", "watch_changes", "INTEGER NOT NULL DEFAULT 0"},
+		{"projects", "alert_email", "TEXT NOT NULL DEFAULT ''"},
+		{"audits", "request_email", "TEXT NOT NULL DEFAULT ''"},
+		{"audits", "request_note", "TEXT NOT NULL DEFAULT ''"},
+		{"audits", "requested_at", "INTEGER"},
 		{"audits", "restarts", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "test_lead", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "seen", "TEXT NOT NULL DEFAULT '[]'"},
@@ -205,14 +223,14 @@ func NewToken() string {
 
 // ---- projects ----
 
-const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, created_at, updated_at`
+const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at`
 
 func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var p Project
 	var devices string
 	var next sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &created, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -234,9 +252,9 @@ func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 		p.DeployToken = NewToken()
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO projects (name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, created_at, updated_at)
-		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, p.WatchChanges, unix(now), unix(now))
+		`INSERT INTO projects (name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(now), unix(now))
 	if err != nil {
 		return err
 	}
@@ -248,8 +266,8 @@ func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 	p.UpdatedAt = time.Now().UTC()
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, ingest_token=?, watch_changes=?, updated_at=? WHERE id=?`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.IngestToken, p.WatchChanges, unix(p.UpdatedAt), p.ID)
+		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, ingest_token=?, watch_changes=?, alert_email=?, updated_at=? WHERE id=?`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(p.UpdatedAt), p.ID)
 	if err != nil {
 		return err
 	}
@@ -257,6 +275,18 @@ func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 		return ErrNotFound
 	}
 	return s.forgetWatch(ctx, p.ID, p.WatchChanges)
+}
+
+// SetAlerts changes only where alerts go.
+func (s *Store) SetAlerts(ctx context.Context, id int64, webhook, email string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE projects SET webhook_url=?, alert_email=?, updated_at=? WHERE id=?`, webhook, email, unix(time.Now()), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Store) DeleteProject(ctx context.Context, id int64) error {

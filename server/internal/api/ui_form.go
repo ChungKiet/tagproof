@@ -60,7 +60,7 @@ events:
 
 func formFrom(p *store.Project) projectInput {
 	on := p.IngestToken != ""
-	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL, ServerEvents: &on, WatchChanges: &p.WatchChanges}
+	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL, ServerEvents: &on, WatchChanges: &p.WatchChanges, AlertEmail: &p.AlertEmail}
 }
 
 type formCheck struct {
@@ -114,13 +114,13 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 	}
 	if formErr != nil {
 		switch {
-		case errIn("name", "url", "devices", "utf-8") && status != http.StatusUnprocessableEntity:
+		case !errIn("alert email") && errIn("name", "url", "devices", "utf-8") && status != http.StatusUnprocessableEntity:
 			checks[0].Class = "bad"
 		case journeyErr || errIn("journeys and plan"):
 			checks[1].Class = "bad"
 		case planErr:
 			checks[2].Class = "bad"
-		case errIn("schedule", "cron", "expression"):
+		case errIn("schedule", "cron", "expression", "alert email"):
 			checks[3].Class = "bad"
 		default:
 			checks[0].Class = "bad"
@@ -144,6 +144,9 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 				d["IngestStats"] = s.Ingest.Stats(p.ID)
 			}
 		}
+	}
+	if in.AlertEmail != nil {
+		d["AlertEmail"] = *in.AlertEmail
 	}
 	d["WatchChanges"] = in.WatchChanges != nil && *in.WatchChanges
 	d["ServerEvents"] = in.ServerEvents != nil && *in.ServerEvents
@@ -174,6 +177,9 @@ func readForm(r *http.Request) (projectInput, error) {
 		Name: r.PostFormValue("name"), BaseURL: strings.TrimSpace(r.PostFormValue("base_url")),
 		Journeys: r.PostFormValue("journeys"), Plan: r.PostFormValue("plan"),
 		Schedule: strings.TrimSpace(r.PostFormValue("schedule")), WebhookURL: strings.TrimSpace(r.PostFormValue("webhook_url")),
+	}
+	if v, ok := r.PostForm["alert_email"]; ok && len(v) > 0 {
+		in.AlertEmail = &v[0]
 	}
 	on := r.PostFormValue("server_events") != ""
 	in.ServerEvents = &on

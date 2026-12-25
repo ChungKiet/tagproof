@@ -20,10 +20,21 @@
   <p class="lede">No account and nothing to install. The shop is ours, so you can look at everything. You cannot change or break anything here.</p>
   <ol class="demo-cards">
     <li><a class="panel" href="/demo/report"><b>1. The report</b><span>What is wrong with the shop's tracking today, why it matters and how to fix it.</span><i>{{.Audit.Summary.Errors}} proven problems found</i></a></li>
-    <li><a class="panel" href="/demo/monitoring"><b>2. Every day</b><span>The same visits repeated each morning, and at once when a tag manager change goes live.</span><i>One bad change, caught and named</i></a></li>
+    <li><a class="panel" href="/demo/monitoring"><b>2. Every day</b><span>The visits repeated each morning, and at once when a tag manager change goes live. Here with a test order.</span><i>One bad change, caught and named</i></a></li>
     <li><a class="panel" href="/demo/orders"><b>3. Real orders</b><span>The shop's own orders compared with the purchases GA4 and Meta recorded.</span>{{with index .Recon.Destinations 0}}<i>{{vendor .Name}} missed {{pct (missed .Received)}} of orders</i>{{end}}</a></li>
   </ol>
   <div><a class="btn btn-ink" href="/demo/report">Start with the report</a></div>
+  <section class="panel">
+    <div class="panel-h"><h2>What it needs, and what it can see</h2></div>
+    <div class="table-wrap"><table class="t demo-needs" role="table">
+      <thead><tr><th>You give</th><th>It sees</th><th>It cannot see</th></tr></thead>
+      <tbody>
+        <tr><td><b>The address</b></td><td data-k="It sees">What a visitor's browser sends to GA4, Google Ads, Meta and TikTok, up to the checkout: missing, doubled or wrong events, and tools that ignore the cookie choice</td><td data-k="It cannot see">The purchase itself, real orders, the numbers in your GA4 account, what your server sends by itself</td></tr>
+        <tr><td><b>A journey with a test order</b><br><span class="muted">written once, best on a test copy of the shop</span></td><td data-k="It sees">Also the purchase: sent once, with the right order number and amount</td><td data-k="It cannot see">What happens to real customers</td></tr>
+        <tr><td><b>Your orders and the purchases a tool recorded</b><br><span class="muted">two exports</span></td><td data-k="It sees">Which real orders are missing, doubled or have a wrong amount</td><td data-k="It cannot see">Anything that is not in the exports</td></tr>
+      </tbody>
+    </table></div>
+  </section>
   <p class="muted">What is real: the report and the scans are real runs of TagProof on this shop, with mistakes built in on purpose. What is made up: the dates in part 2, and the orders and purchases in part 3.</p>
 {{template "pubbottom" .}}{{end}}
 
@@ -40,18 +51,20 @@
     <div class="panel-h"><h2>What to do, in order</h2><span class="meta">open a line for the reason and the fix</span></div>
     {{template "auditfindings" .Audit.Findings}}
   </section>
+  <p class="muted">All this comes from the address alone: the browser belongs to TagProof, so it can read every message the page sends to the tracking tools. No order was placed, so nothing is said here about the purchase.</p>
   <div class="demo-next"><a class="btn" href="/audit/example">{{template "icon" "external"}}Full report with screenshots</a><a class="btn btn-ink" href="/demo/monitoring">Next: every day</a></div>
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-monitoring"}}{{template "demotop" .}}
   <h1>Caught the day it broke</h1>
-  <p class="lede">The shop fixed its mistakes. Since then TagProof repeats the same visits every morning, and once more as soon as a new tag manager version or another Shopify theme goes live.</p>
+  <p class="lede">The shop fixed its mistakes. Since then TagProof visits it every morning, and once more as soon as a new tag manager version or another Shopify theme goes live.</p>
+  <div class="banner"><p><b>This part does more than part 1.</b> Part 1 stops at the checkout. Here a journey also places a test order on the sample shop, which is how the purchase mistakes below are found. For your shop, somebody writes that journey once, best on a test copy. Daily checks made from a report alone stop at the checkout.</p></div>
 
   <section class="panel">
     <div class="panel-h"><h2>What happened</h2></div>
     <ol class="demo-story">
       <li><div><b>Somebody publishes a change in Google Tag Manager.</b><p>An old purchase tag is switched on again and a trigger is renamed. The shop looks the same, and nobody is told.</p></div></li>
-      {{with .Broke}}<li><div><b>TagProof sees the new version and scans.</b><p>It looks every 15 minutes. {{clock .Scan.FinishedAt}}, scan #{{.Scan.ID}}. This message arrives in Slack, or wherever you want it:</p>
+      {{with .Broke}}<li><div><b>TagProof sees the new version and scans.</b><p>It looks every 15 minutes. {{clock .Scan.FinishedAt}}, scan #{{.Scan.ID}}. This message arrives by email or in Slack:</p>
         <blockquote class="demo-msg bad">{{range .Lines}}<span>{{.}}</span>{{end}}</blockquote></div></li>{{end}}
       {{with .Quiet}}<li><div><b>Next morning nothing new is broken, so there is no message.</b><p>Scan #{{.ID}} finds the same {{.Errors}} errors. You hear about changes, not about the same problem every day.</p></div></li>{{end}}
       {{with .Fixed}}<li><div><b>The tag is repaired and published.</b><p>{{clock .Scan.FinishedAt}}, scan #{{.Scan.ID}}:</p>

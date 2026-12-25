@@ -29,9 +29,9 @@ func TestDemoIsPublicAndReadOnly(t *testing.T) {
 		t.Fatal("no project to keep out of the demo")
 	}
 	for path, want := range map[string][]string{
-		"/demo":               {"sample shop", "proven problems found", "GA4 missed 18.4% of orders", "What is made up"},
-		"/demo/report":        {"proven problems to fix", "How to fix", "/audit/example"},
-		"/demo/monitoring":    {"First scan after: GTM-DEMO123 version 42 (was 41)", "tracking checks pass again", "Meta Pixel &#34;Purchase&#34; was not sent"},
+		"/demo":               {"sample shop", "proven problems found", "GA4 missed 18.4% of orders", "What is made up", "It cannot see", "A journey with a test order"},
+		"/demo/report":        {"proven problems to fix", "How to fix", "/audit/example", "No order was placed"},
+		"/demo/monitoring":    {"Part 1 stops at the checkout", "First scan after: GTM-DEMO123 version 42 (was 41)", "tracking checks pass again", "Meta Pixel &#34;Purchase&#34; was not sent"},
 		"/demo/orders":        {"9000 sample orders", "81.6%", "orders counted twice", "generated"},
 		"/demo/scan-report":   {"Back to the demo", "demo-shop.example"},
 		"/demo/orders-report": {"Back to the demo"},

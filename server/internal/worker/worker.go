@@ -18,7 +18,7 @@ import (
 )
 
 type Notifier interface {
-	Send(ctx context.Context, url string, ev *alert.Event) error
+	Send(ctx context.Context, target string, ev *alert.Event) error
 }
 
 type Worker struct {
@@ -151,15 +151,17 @@ func (w *Worker) reportURL(scanID int64) string {
 }
 
 func (w *Worker) notify(ctx context.Context, p *store.Project, out alert.Outcome) {
-	if p.WebhookURL == "" || w.Notifier == nil {
+	if w.Notifier == nil {
 		return
 	}
 	ev := alert.Decide(out)
 	if ev == nil {
 		return
 	}
-	if err := w.Notifier.Send(ctx, p.WebhookURL, ev); err != nil {
-		w.Log.Warn("alert not delivered", "project", p.Name, "scan", out.ScanID, "err", err)
+	for _, to := range p.AlertTargets() {
+		if err := w.Notifier.Send(ctx, to, ev); err != nil {
+			w.Log.Warn("alert not delivered", "project", p.Name, "scan", out.ScanID, "err", err)
+		}
 	}
 }
 

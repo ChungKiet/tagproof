@@ -93,7 +93,12 @@
             <p class="help">looks at the public page every 15 minutes: a new Google Tag Manager version or another Shopify theme starts a scan, and the alert names it. Edits inside the same theme are not seen</p>
           </div>
           <div class="fields-2">
-            <div><label class="label" for="webhook_url">Alert webhook <span class="opt">(optional)</span></label><input id="webhook_url" name="webhook_url" type="url" class="mono-in" value="{{$f.WebhookURL}}" placeholder="https://hooks.slack.com/services/…"><p class="help">called when new errors appear and when they are fixed</p></div>
+            <div><label class="label" for="alert_email">Alert email <span class="opt">(optional)</span></label>
+              {{if or .MailReady .AlertEmail}}<input id="alert_email" name="alert_email" type="text" inputmode="email" autocapitalize="off" spellcheck="false" value="{{.AlertEmail}}" placeholder="you@example.com"><p class="help">a message when new errors appear and when they are fixed · several addresses with commas{{if not .MailReady}} · <span class="t-red">email is not set up on this server, so nothing is sent</span>{{end}}</p>
+              {{else}}<input id="alert_email" type="text" disabled placeholder="not set up on this server"><p class="help">needs an outgoing mail server: set <code>TAGPROOF_SMTP_HOST</code> and restart</p>{{end}}</div>
+            <div><label class="label" for="webhook_url">Alert webhook <span class="opt">(optional)</span></label><input id="webhook_url" name="webhook_url" type="url" class="mono-in" value="{{$f.WebhookURL}}" placeholder="https://hooks.slack.com/services/…"><p class="help">Slack, Teams or your own address, at the same moments</p></div>
+          </div>
+          <div>
             <div><span class="label">Deploy hook</span>{{if .Editing}}<div class="copy"><input class="mono-in" id="deploy-url" type="text" readonly value="{{.DeployURL}}" aria-label="Deploy hook URL"><button class="btn btn-sm" type="button" data-copy="#deploy-url">Copy</button></div><p class="help">POST from CI after a deploy · keep it secret</p>{{else}}<input type="text" readonly value="created with the project" class="mono-in" aria-label="Deploy hook"><p class="help">a secret URL per project, shown after creation</p>{{end}}</div>
           </div>
         </div>

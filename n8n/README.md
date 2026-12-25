@@ -65,7 +65,7 @@ The workflow asks Shopify for a fresh access token on every run, because these t
 
 - The first row of the sheet must be: `Key`, `Status`, `Site`, `Problem`, `Where`, `Found`, `Fixed`, `Report`. Your own columns can follow.
 - An error is set to *Fixed* only when the same visit ran again without it, not when the visit broke off.
-- It updates every morning. To update at once, enter the production address of the *TagProof alert* node as the webhook of the TagProof project. A project has one webhook, so this replaces a Slack address there.
+- It updates every morning. To update at once, enter the production address of the *TagProof alert* node as the webhook of the TagProof project. A project has one webhook, so this replaces a Slack address there. Alerts by email can go out next to it.
 
 **When a workflow itself fails**, for example because a key expired, n8n shows it under Executions. To get a message, choose an error workflow in the workflow's settings in n8n.
 

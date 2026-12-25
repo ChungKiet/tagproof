@@ -1,13 +1,15 @@
-// Package alert posts scan outcomes to a webhook (Slack incoming webhooks, Discord /slack endpoints,
-// Microsoft Teams workflows or any HTTP endpoint).
+// Package alert sends scan outcomes by email or to a webhook (Slack incoming webhooks, Discord /slack
+// endpoints, Microsoft Teams workflows or any HTTP endpoint).
 package alert
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +20,7 @@ import (
 // Event is the structured payload. `text` makes it readable in Slack-compatible chats as is.
 type Event struct {
 	Text    string `json:"text"`
-	Kind    string `json:"kind"` // new_errors | recovered | scan_error | recon_new | recon_error
+	Kind    string `json:"kind"` // new_errors | recovered | scan_error | recon_new | recon_error | test | request
 	Project string `json:"project"`
 	ScanID  int64  `json:"scan_id,omitempty"`
 	// ReconRunID is set on reconciliation alerts.
@@ -140,12 +142,22 @@ func firstLine(s string) string {
 	return s
 }
 
-// Sender posts events. The zero value uses a client with a 10 s timeout.
-type Sender struct{ Client *http.Client }
+// Sender posts events. The zero value uses a client with a 10 s timeout and cannot send email.
+type Sender struct {
+	Client *http.Client
+	Mail   *Mailer
+}
 
-func (s Sender) Send(ctx context.Context, url string, ev *Event) error {
+// Send delivers an event to a webhook URL or to a MailTarget.
+func (s Sender) Send(ctx context.Context, target string, ev *Event) error {
+	if to, ok := strings.CutPrefix(target, mailScheme); ok {
+		if s.Mail == nil {
+			return ErrNoMail
+		}
+		return s.Mail.Send(ctx, to, ev)
+	}
 	body, _ := json.Marshal(ev)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -157,7 +169,11 @@ func (s Sender) Send(ctx context.Context, url string, ev *Event) error {
 	}
 	resp, err := c.Do(req)
 	if err != nil {
-		return err
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err // without the address: a webhook URL is a secret
+		}
+		return fmt.Errorf("webhook not reached: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {

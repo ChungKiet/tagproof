@@ -8,7 +8,7 @@
       <span>{{if $p.BaseURL}}{{host $p.BaseURL}}{{else}}site from journeys.yaml{{end}}</span>
       {{if $p.Devices}}<span>{{join $p.Devices ", "}}</span>{{end}}
       <span>{{if $p.NextRunAt}}next scan {{clock $p.NextRunAt}}{{else}}on demand and on deploy{{end}}</span>
-      <span>alerts {{if $p.WebhookURL}}→ {{host $p.WebhookURL}}{{else}}off{{end}}</span>
+      <span>alerts {{with alertsto $p}}→ {{.}}{{else}}off{{end}}</span>
     </div>
   </div>
   <div class="head-side">
@@ -111,6 +111,18 @@
       {{if .JourneyStats}}<ul class="list">{{range .JourneyStats}}<li class="item"><span class="t">{{.Name}}</span><span class="v {{if .Errors}}t-red{{else if .Warnings}}t-amber{{else if $.LastDone}}t-green{{else}}faint{{end}}">{{if .Errors}}{{.Errors}} {{plural .Errors "error" "errors"}}{{else if .Warnings}}{{.Warnings}} warn{{else if $.LastDone}}clean{{else}}–{{end}}</span></li>{{end}}</ul>
       {{else}}<div class="panel-b muted">No journeys found in journeys.yaml.</div>{{end}}
     </section>
+    <section class="panel" id="alerts">
+      <div class="panel-h"><h2>Alerts</h2>{{if alertsto $p}}<span class="tag tag-green">on</span>{{else}}<span class="tag tag-amber">nobody is told</span>{{end}}</div>
+      <div class="panel-b">
+      {{if alertsto $p}}<p style="overflow-wrap:anywhere">A message goes to <b>{{alertsto $p}}</b> when something new breaks, and when it works again.</p>
+        {{with .AlertError}}<p class="help t-red" role="alert">{{.}}</p>{{end}}
+        <form method="post" action="/projects/{{$p.ID}}/alerts/test" style="margin-top:14px"><button class="btn" type="submit">Send a test</button></form>
+        <p class="help"><a href="/projects/{{$p.ID}}/settings#schedule"><u>Change where alerts go</u></a></p>
+      {{else}}<p>The checks run, but a problem is only visible on this page.</p>
+        <form method="post" action="/projects/{{$p.ID}}/alerts" style="margin-top:14px">{{template "alertto" .}}<button class="btn btn-go" type="submit">Save and send a test</button></form>
+      {{end}}
+      </div>
+    </section>
     <section class="panel" id="changes">
       <div class="panel-h"><h2>Changes on the site</h2>{{if $p.WatchChanges}}<span class="tag tag-green">on</span>{{else}}<span class="tag">off</span>{{end}}</div>
       {{if $p.WatchChanges}}
@@ -138,8 +150,7 @@
         <div><dt>Devices</dt><dd>{{if $p.Devices}}{{join $p.Devices ", "}}{{else}}from journeys.yaml{{end}}</dd></div>
         <div><dt>Plan</dt><dd>{{.PlanEvents}} events</dd></div>
         <div><dt>Schedule</dt><dd>{{scheduleFor $p.Schedule}}</dd></div>
-        <div><dt>Alerts</dt><dd>{{if $p.WebhookURL}}{{host $p.WebhookURL}}{{else}}off{{end}}</dd></div>
-        <div><dt>Created</dt><dd>{{clock (ptr $p.CreatedAt)}}</dd></div>
+                <div><dt>Created</dt><dd>{{clock (ptr $p.CreatedAt)}}</dd></div>
       </dl>
     </section>
     <section class="panel">

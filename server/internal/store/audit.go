@@ -52,39 +52,47 @@ type AuditArea struct {
 }
 
 type Audit struct {
-	ID         int64       `json:"id"`
-	URL        string      `json:"url"`
-	Status     string      `json:"status"`
-	Public     bool        `json:"public"` // asked for by a visitor without an account
-	Progress   int         `json:"progress"`
-	Stage      string      `json:"stage,omitempty"`
-	Message    string      `json:"message,omitempty"`
-	Errors     int         `json:"errors"`
-	Warnings   int         `json:"warnings"`
-	Areas      []AuditArea `json:"areas"`
-	TestLead   bool        `json:"test_lead,omitempty"` // the owner asked to send one enquiry through the contact form
-	Seen       []string    `json:"seen,omitempty"`      // facts known while the audit still runs
-	ShareToken string      `json:"-"`
-	ProjectID  int64       `json:"project_id,omitempty"`
-	ReportDir  string      `json:"-"`
-	QueuedAt   time.Time   `json:"queued_at"`
-	StartedAt  *time.Time  `json:"started_at"`
-	FinishedAt *time.Time  `json:"finished_at"`
+	ID       int64       `json:"id"`
+	URL      string      `json:"url"`
+	Status   string      `json:"status"`
+	Public   bool        `json:"public"` // asked for by a visitor without an account
+	Progress int         `json:"progress"`
+	Stage    string      `json:"stage,omitempty"`
+	Message  string      `json:"message,omitempty"`
+	Errors   int         `json:"errors"`
+	Warnings int         `json:"warnings"`
+	Areas    []AuditArea `json:"areas"`
+	TestLead bool        `json:"test_lead,omitempty"` // the owner asked to send one enquiry through the contact form
+	Seen     []string    `json:"seen,omitempty"`      // facts known while the audit still runs
+	// RequestEmail is set when the visitor asked for daily checks: who to answer, and what they wrote.
+	RequestEmail string     `json:"request_email,omitempty"`
+	RequestNote  string     `json:"request_note,omitempty"`
+	RequestedAt  *time.Time `json:"requested_at,omitempty"`
+
+	ShareToken string     `json:"-"`
+	ProjectID  int64      `json:"project_id,omitempty"`
+	ReportDir  string     `json:"-"`
+	QueuedAt   time.Time  `json:"queued_at"`
+	StartedAt  *time.Time `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at"`
 }
 
 // Active says the audit is still waiting or running.
 func (a Audit) Active() bool { return a.Status == AuditQueued || a.Status == AuditRunning }
 func (a Audit) Done() bool   { return a.Status == AuditDone }
 
-const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen`
+// Asked says a visitor waits for an answer about daily checks.
+func (a Audit) Asked() bool { return a.RequestedAt != nil }
+
+const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at`
 
 func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	var a Audit
 	var areas, seen string
 	var queued int64
-	var project, started, finished sql.NullInt64
+	var project, started, finished, requested sql.NullInt64
 	err := row.Scan(&a.ID, &a.URL, &a.Status, &a.Public, &a.Progress, &a.Stage, &a.Message, &a.Errors, &a.Warnings, &areas,
-		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen)
+		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -97,7 +105,7 @@ func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	if err := json.Unmarshal([]byte(seen), &a.Seen); err != nil {
 		return nil, err
 	}
-	a.ProjectID = project.Int64
+	a.ProjectID, a.RequestedAt = project.Int64, fromUnix(requested)
 	a.QueuedAt, a.StartedAt, a.FinishedAt = time.UnixMilli(queued).UTC(), fromUnix(started), fromUnix(finished)
 	return &a, nil
 }
@@ -274,8 +282,28 @@ func (s *Store) ShareAudit(ctx context.Context, id int64, on bool) (string, erro
 	return token, nil
 }
 
+// RequestMonitoring notes that the visitor of a public audit wants daily checks. Asking again replaces the first request.
+func (s *Store) RequestMonitoring(ctx context.Context, id int64, email, note string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE audits SET request_email=?, request_note=?, requested_at=? WHERE id=? AND public=1`, email, note, unix(time.Now()), id)
+	return err
+}
+
+// DropRequest forgets such a request and the address in it.
+func (s *Store) DropRequest(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE audits SET request_email='', request_note='', requested_at=NULL WHERE id=?`, id)
+	return err
+}
+
+// OpenRequests counts the visitors who wait for an answer.
+func (s *Store) OpenRequests(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM audits WHERE requested_at IS NOT NULL`).Scan(&n)
+	return n, err
+}
+
 func (s *Store) LinkAudit(ctx context.Context, id, projectID int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE audits SET project_id=? WHERE id=?`, projectID, id)
+	// A request for these checks is answered now. The address stays, so that the owner can still write to it.
+	_, err := s.db.ExecContext(ctx, `UPDATE audits SET project_id=?, requested_at=NULL WHERE id=?`, projectID, id)
 	return err
 }
 

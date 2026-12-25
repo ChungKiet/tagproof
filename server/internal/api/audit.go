@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -133,6 +134,14 @@ func (s *Server) auditView(a *store.Audit) auditView {
 	return v
 }
 
+func (s *Server) brandName(ctx context.Context) string {
+	name, err := s.Store.Setting(ctx, auditsvc.BrandName)
+	if err != nil {
+		s.Log.Warn("brand name", "err", err)
+	}
+	return name
+}
+
 func (s *Server) shareURL(a *store.Audit) string {
 	if a.ShareToken == "" {
 		return ""
@@ -140,14 +149,19 @@ func (s *Server) shareURL(a *store.Audit) string {
 	return s.PublicURL + "/r/" + a.ShareToken + "/"
 }
 
-// monitor turns a finished audit into a project that repeats its checks every day.
-func (s *Server) monitor(ctx context.Context, a *store.Audit) (*store.Project, int, error) {
+// monitor turns a finished audit into a project that repeats its checks every day. alertTo is an email address
+// or a webhook, or empty.
+func (s *Server) monitor(ctx context.Context, a *store.Audit, alertTo string) (*store.Project, int, error) {
 	if a.ProjectID != 0 {
 		p, err := s.Store.GetProject(ctx, a.ProjectID)
 		return p, 200, err
 	}
 	if !a.Done() {
 		return nil, 409, errors.New("the audit has not finished")
+	}
+	webhook, email, err := s.alertTo(alertTo)
+	if err != nil {
+		return nil, 400, err
 	}
 	var text [2]string
 	for i, f := range []string{"journeys.yaml", "tracking-plan.yaml"} {
@@ -159,12 +173,12 @@ func (s *Server) monitor(ctx context.Context, a *store.Audit) (*store.Project, i
 	}
 	name := strings.TrimPrefix(host(a.URL), "www.")
 	watch := true
-	in := projectInput{WatchChanges: &watch, Name: clip(name, 100), Journeys: text[0], Plan: text[1], Schedule: auditDaily}
+	in := projectInput{WebhookURL: webhook, AlertEmail: &email, WatchChanges: &watch, Name: clip(name, 100), Journeys: text[0], Plan: text[1], Schedule: auditDaily}
 	p := &store.Project{}
 	if code, err := s.apply(ctx, in, p); err != nil {
 		return nil, code, err
 	}
-	err := s.Store.CreateProject(ctx, p)
+	err = s.Store.CreateProject(ctx, p)
 	if isUniqueErr(err) {
 		p.Name = fmt.Sprintf("%s (audit %d)", p.Name, a.ID)
 		err = s.Store.CreateProject(ctx, p)
@@ -333,7 +347,18 @@ func (s *Server) apiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
-	p, code, err := s.monitor(r.Context(), a)
+	var in struct {
+		AlertTo string `json:"alert_to"`
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	if err == nil && len(bytes.TrimSpace(body)) > 0 { // the body is optional
+		err = json.Unmarshal(body, &in)
+	}
+	if err != nil {
+		writeErr(w, 400, "invalid JSON body")
+		return
+	}
+	p, code, err := s.monitor(r.Context(), a, in.AlertTo)
 	if err != nil {
 		if code == 500 {
 			s.fail(w, err)
@@ -455,6 +480,10 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
 	d["HasLog"] = slices.Contains(v.Files, "audit.log")
 	d["Report"] = v.report
+	d["AlertTo"] = clip(r.PostFormValue("alert_to"), 1000)
+	if d["AlertTo"] == "" && s.MailReady {
+		d["AlertTo"] = a.RequestEmail
+	}
 	if v.report != nil {
 		d["Look"], d["Improve"] = v.report.Summary.Checks, a.Warnings-v.report.Summary.Checks
 	}
@@ -521,7 +550,7 @@ func (s *Server) uiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
-	p, code, err := s.monitor(r.Context(), a)
+	p, code, err := s.monitor(r.Context(), a, r.PostFormValue("alert_to"))
 	if err != nil {
 		if code == 500 {
 			s.Log.Error("audit to project", "audit", a.ID, "err", err)
@@ -803,8 +832,19 @@ func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.A
 		page = bytes.Replace(page, []byte("</header>"), fmt.Appendf(nil, `</header><p style="margin:-12px 0 20px">This site was checked %d minutes ago; this is that report. Changed something since? <a href="%s">Check it again now</a>.</p>`,
 			max(1, int(time.Since(*a.FinishedAt).Minutes())), again), 1)
 	}
+	daily := ""
+	if s.canAsk(a) {
+		text, link := "Tracking breaks without warning when a theme, plugin or tag changes. These visits can be repeated every morning, with a message when something new is wrong.", "Ask for daily checks"
+		if a.ProjectID != 0 {
+			text, link = "This site is checked every morning.", "See the details"
+		} else if a.Asked() {
+			text, link = "You asked for daily checks of this site.", "See your request"
+		}
+		daily = `<section style="margin-top:40px;padding:20px 24px;border:1px solid var(--line)"><h2 style="margin:0 0 6px">Find out the day it breaks</h2><p style="margin:0 0 16px">` + text +
+			`</p><a href="/r/` + a.ShareToken + `/monitor" style="display:inline-block;padding:10px 18px;border:1px solid currentColor;font-weight:600;text-decoration:none">` + link + `</a></section>`
+	}
 	// Everything from the audited site is escaped in the report, so the first "<footer>" is its own.
-	page = bytes.Replace(page, []byte("<footer>"), []byte(`<p style="margin-top:40px">Fixed something? <a href="`+again+`">Check this site again</a>, or <a href="/audit">check another site</a>. This page is kept for 30 days.</p><footer>`), 1)
+	page = bytes.Replace(page, []byte("<footer>"), []byte(daily+`<p style="margin-top:40px">Fixed something? <a href="`+again+`">Check this site again</a>, or <a href="/audit">check another site</a>. This page is kept for 30 days.</p><footer>`), 1)
 	writeReport(w, page)
 }
 

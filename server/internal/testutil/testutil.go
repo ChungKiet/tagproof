@@ -86,13 +86,15 @@ func (s *Scanner) Run(ctx context.Context, job scanner.Job) (*report.Report, err
 type Notifier struct {
 	mu     sync.Mutex
 	Events []*alert.Event
+	To     []string
+	Err    error
 }
 
-func (n *Notifier) Send(ctx context.Context, url string, ev *alert.Event) error {
+func (n *Notifier) Send(ctx context.Context, target string, ev *alert.Event) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.Events = append(n.Events, ev)
-	return nil
+	n.Events, n.To = append(n.Events, ev), append(n.To, target)
+	return n.Err
 }
 
 func (n *Notifier) Kinds() []string {

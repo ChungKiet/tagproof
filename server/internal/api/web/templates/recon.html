@@ -7,7 +7,7 @@
     <div class="sub">
       <span>orders joined with what each tool recorded · unusual days in event volumes</span>
       <span>{{if $c.NextRunAt}}next run {{clock $c.NextRunAt}}{{else}}runs on demand{{end}}</span>
-      <span>alerts {{if $p.WebhookURL}}→ {{host $p.WebhookURL}}{{else}}off{{end}}</span>
+      <span>alerts {{with alertsto $p}}→ {{.}}{{else}}off{{end}}</span>
     </div>
   </div>
   <div class="head-side">
@@ -59,7 +59,7 @@
           <li>Give the purchases each <b>tool</b> recorded: the GA4 BigQuery export (.jsonl), or a CSV with transaction id, value, timestamp (Meta, TikTok, Ads).</li>
           <li>Optionally, <b>daily event counts</b> (date, event, count) to flag unusual days; a GA4 export provides them already.</li>
         </ol>
-        <p class="help">Upload files here, push them from a pipeline (<code>PUT /api/projects/{{$p.ID}}/recon/files/orders?run=1</code>), or give URLs the service downloads at every run (signed GCS / S3 links, an export endpoint). Alerts go to the project's webhook when a new problem appears.</p>
+        <p class="help">Upload files here, push them from a pipeline (<code>PUT /api/projects/{{$p.ID}}/recon/files/orders?run=1</code>), or give URLs the service downloads at every run (signed GCS / S3 links, an export endpoint). Alerts go where the other alerts of the project go when a new problem appears.</p>
       </div>
     </section>
     {{end}}
