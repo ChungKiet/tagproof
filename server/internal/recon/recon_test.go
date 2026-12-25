@@ -182,6 +182,22 @@ func TestLoadersAcceptCommonFormats(t *testing.T) {
 	}
 }
 
+func TestLoadHitsFromGA4DataAPI(t *testing.T) {
+	hits, err := recon.LoadHitsCSV(strings.NewReader("transactionId,date,ecommercePurchases,purchaseRevenue\n1001,20261220,1,50\n1002,20261220,2,40\n1003,20261221,0,-20\n(not set),20261221,1,9\n"), "ga4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 4 || hits[0].TxnID != "1001" || hits[0].Value != 50 || hits[1].Value != 20 || hits[2].TxnID != "1002" || hits[3].TxnID != "" {
+		t.Fatalf("%+v", hits)
+	}
+	if hits[0].Time.Format("2006-01-02") != "2026-12-20" {
+		t.Fatal(hits[0].Time)
+	}
+	if _, err := recon.LoadHitsCSV(strings.NewReader("transactionId,transactions\n1,x\n"), "ga4"); err == nil {
+		t.Fatal("a count that is no number must be refused")
+	}
+}
+
 func TestReconcileSmall(t *testing.T) {
 	at := time.Date(2026, 1, 14, 9, 0, 0, 0, time.UTC)
 	orders := []recon.Order{

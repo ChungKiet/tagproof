@@ -642,6 +642,7 @@ tr.msg td { border-top: 0; padding-top: 0; overflow-wrap: anywhere; }
 .probs-list .pv { font: 12px var(--mono); color: var(--ink-2); text-align: right; }
 .probs-list .pn { font: 600 13px var(--mono); color: var(--red); text-align: right; }
 .probs-list .warning .pn { color: var(--amber); }
+.probs-list .look .pn { color: var(--ink-3); }
 .probs-list .chev { width: 8px; height: 8px; border-right: 1.5px solid var(--ink-2); border-bottom: 1.5px solid var(--ink-2); rotate: 45deg; translate: 0 -2px; }
 .probs-list .fcard[open] .chev { rotate: 225deg; translate: 0 2px; }
 .probs-list .pbody { background: var(--sunken); padding: 4px 18px 16px 40px; }

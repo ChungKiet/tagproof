@@ -174,6 +174,10 @@ func (s *Server) monitor(ctx context.Context, a *store.Audit) (*store.Project, i
 	if err := s.Store.LinkAudit(ctx, a.ID, p.ID); err != nil {
 		return nil, 500, err
 	}
+	// The first scan now: tomorrow's is compared with it, so only what changed raises an alert.
+	if _, _, err := s.Store.Enqueue(ctx, p.ID, "manual", ""); err != nil {
+		s.Log.Error("first scan of an audited site", "project", p.ID, "err", err)
+	}
 	return p, 201, nil
 }
 
@@ -524,11 +528,6 @@ func (s *Server) uiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 		}
 		s.auditPage(w, r, code, err)
 		return
-	}
-	if code == 201 {
-		if _, _, err := s.Store.Enqueue(r.Context(), p.ID, "manual", ""); err != nil {
-			s.Log.Error("first scan of an audited site", "project", p.ID, "err", err)
-		}
 	}
 	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=created", p.ID), http.StatusSeeOther)
 }

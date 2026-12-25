@@ -81,18 +81,21 @@ var hitAliases = map[string][]string{
 	"value":    {"value", "revenue", "purchase_revenue", "amount", "total"},
 	"currency": {"currency", "currency_code"},
 	"time":     {"timestamp", "event_time", "time", "date", "created_at"},
+	// Rows of the GA4 Data API are totals per transaction id, not single events.
+	"count": {"ecommerce_purchases", "transactions"},
 }
 
 // columns maps logical fields to column indexes using the first alias present in the header.
+// Underscores do not count, so API field names work too: "transactionId" is transaction_id.
 func columns(header []string, aliases map[string][]string) map[string]int {
 	idx := map[string]int{}
 	for i, h := range header {
-		idx[normHeader(h)] = i
+		idx[strings.ReplaceAll(normHeader(h), "_", "")] = i
 	}
 	out := map[string]int{}
 	for field, names := range aliases {
 		for _, n := range names {
-			if i, ok := idx[n]; ok {
+			if i, ok := idx[strings.ReplaceAll(n, "_", "")]; ok {
 				out[field] = i
 				break
 			}
@@ -238,7 +241,9 @@ func LoadOrders(r io.Reader) ([]Order, error) {
 }
 
 // LoadHitsCSV reads purchases a destination received, one row per event (duplicates included):
-// transaction_id, value, currency, timestamp.
+// transaction_id, value, currency, timestamp. With a purchase count (GA4 Data API: ecommercePurchases
+// or transactions) a row is a total: 2 purchases become two hits that share the value, and 0 is
+// not a purchase (a refund carries the transaction id too).
 func LoadHitsCSV(r io.Reader, destination string) ([]Hit, error) {
 	cr := csv.NewReader(r)
 	cr.FieldsPerRecord = -1
@@ -262,6 +267,9 @@ func LoadHitsCSV(r io.Reader, destination string) ([]Hit, error) {
 			return nil, fmt.Errorf("%s line %d: %w", destination, line, err)
 		}
 		h := Hit{Destination: destination, RawTxnID: cell(rec, cols, "id"), Currency: strings.ToUpper(cell(rec, cols, "currency"))}
+		if h.RawTxnID == "(not set)" {
+			h.RawTxnID = ""
+		}
 		h.TxnID = NormID(h.RawTxnID)
 		if h.Value, h.HasValue, err = ParseMoney(cell(rec, cols, "value")); err != nil {
 			return nil, fmt.Errorf("%s line %d: %w", destination, line, err)
@@ -271,7 +279,18 @@ func LoadHitsCSV(r io.Reader, destination string) ([]Hit, error) {
 				return nil, fmt.Errorf("%s line %d: %w", destination, line, err)
 			}
 		}
-		out = append(out, h)
+		n := 1
+		if c := cell(rec, cols, "count"); c != "" {
+			if n, err = strconv.Atoi(c); err != nil || n < 0 || n > 1_000_000 {
+				return nil, fmt.Errorf("%s line %d: unrecognised number of purchases %q", destination, line, c)
+			}
+		}
+		if n > 1 {
+			h.Value /= float64(n)
+		}
+		for range n {
+			out = append(out, h)
+		}
 	}
 	return out, nil
 }

@@ -384,7 +384,7 @@ What the service does:
 | `GET /api/audits`, `GET/DELETE /api/audits/{id}` | list; progress, areas and findings of one |
 | `GET /api/audits/{id}/files/{file}` | `audit.html`, `audit.pdf`, `audit.json`, `audit.md`, `journeys.yaml`, `tracking-plan.yaml` |
 | `PUT /api/audits/{id}/share` `{"shared": true}` | turn the share link on or off |
-| `POST /api/audits/{id}/monitor` | make a project that repeats the audit's checks daily |
+| `POST /api/audits/{id}/monitor` | make a project that repeats the audit's checks daily, starting with a scan now |
 | `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}` | manage projects (plan and journeys are validated on save) |
 | `POST /api/projects/{id}/scans` | queue a scan now |
 | `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff |
@@ -403,7 +403,8 @@ Test journeys prove the tags work for one scripted customer. Real customers use 
 ```bash
 cd server && go build -o tagproof-recon ./cmd/tagproof-recon
 # orders.csv: Shopify / WooCommerce export, or any CSV with id, date, total
-# ga4_export.jsonl: GA4 BigQuery export; other tools: CSV with transaction_id, value, currency, timestamp
+# ga4_export.jsonl: GA4 BigQuery export; other tools: CSV with transaction_id, value, currency, timestamp;
+# GA4 Data API rows work too: transactionId, date, ecommercePurchases, purchaseRevenue (without the count, repeats cannot be told)
 ./tagproof-recon report --orders orders.csv \
   --tracked ga4=ga4_export.jsonl --tracked meta=meta_purchases.csv --out recon-report
 ./tagproof-recon demo --out recon-demo   # sample shop with known problems, no data needed

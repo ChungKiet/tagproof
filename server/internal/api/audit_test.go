@@ -220,6 +220,9 @@ func TestAuditAPI(t *testing.T) {
 	if resp, b := e.do("POST", "/api/audits/1/monitor", "", true); resp.StatusCode != 201 || !strings.Contains(fmt.Sprint(b["deploy_url"]), "/hooks/deploy/") {
 		t.Fatal(resp.StatusCode, b)
 	}
+	if e.do("GET", "/api/projects/1/scans", "", true); !strings.Contains(e.raw, `"trigger":"manual"`) && !strings.Contains(e.raw, `"trigger": "manual"`) {
+		t.Fatal("the daily check starts with a scan now, as on the web page:", e.raw)
+	}
 	if resp, _ := e.do("GET", "/api/audits/1/files/audit.json", "", true); resp.StatusCode != 200 {
 		t.Fatal(resp.StatusCode)
 	}
