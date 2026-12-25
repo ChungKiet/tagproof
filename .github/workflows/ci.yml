@@ -95,6 +95,7 @@ jobs:
       - name: Audit the demo shop from inside the container
         run: |
           node demo-shop/server.mjs --port 4173 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           docker run -d --name tp --network host -e TAGPROOF_ADDR=127.0.0.1:8080 -e TAGPROOF_API_TOKEN=ci tagproof tagproof-server -audit-allow-private
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/healthz && break; sleep 1; done
           api() { curl -sf -H "Authorization: Bearer ci" "$@"; }
@@ -106,7 +107,11 @@ jobs:
             sleep 3
           done
           api http://127.0.0.1:8080/api/audits/1 | jq '{status, message, errors, warnings, files}'
-          test "$status" = done
+          if [ "$status" != done ]; then
+            api http://127.0.0.1:8080/api/audits/1/files/audit.log || true
+            echo "::error::audit $status: $(api http://127.0.0.1:8080/api/audits/1 | jq -r .message | tr '\n' ' ')"
+            exit 1
+          fi
       - if: failure()
         run: docker logs tp
 
