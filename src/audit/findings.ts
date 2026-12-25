@@ -8,6 +8,7 @@ import type { CrawlAudit, CrawlFinding } from '../crawl/audit.js';
 import type { CrawlResult } from '../crawl/crawler.js';
 import { LOADER_NAME } from '../crawl/loaders.js';
 import type { Hit, RunResult, Severity, VendorDestination } from '../types.js';
+import { gcdDenied } from '../parsers/ga4.js';
 import { CONSENT_MODE_VENDORS, VENDOR_NAME } from '../vendors.js';
 import { cookieOwner, trackerName } from './trackers.js';
 import { EVENTS, isEvent, SHOP_VENDORS, STAGES, stageOf, type FunnelStage, type ShopVendor } from './events.js';
@@ -36,6 +37,12 @@ export interface AnalysisInput {
   isShop: boolean;
   productFound: boolean;
   price: number | null;
+  /** Servers of unknown tools that were contacted before the visitor chose anything. */
+  unknown?: string[];
+  /** Tools the site's own Content-Security-Policy keeps from sending. */
+  policyBlocked?: { tool: string; host: string }[];
+  /** The look at the other pages broke off without a result. */
+  crawlFailed?: boolean;
 }
 
 export interface Analysis {
@@ -47,16 +54,22 @@ export interface Analysis {
 }
 
 const uniq = <T>(xs: T[]) => [...new Set(xs)];
+/** Names in a title: all of a few, a number when there are many (the evidence lists every one). */
+const some = (xs: string[]) => (xs.length > 4 ? `${xs.length} tools` : list(xs));
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const isVendor = (h: Hit) => h.destination !== 'datalayer';
 const nameOf = (h: Hit) => VENDOR_NAME[h.destination as VendorDestination];
 
 /** Why a Google hit counts as "tracked", or null when Consent Mode marks it as refused. */
 function googleProblem(h: Hit): string | null {
+  if (!h.consentSignal && gcdDenied(`${h.request.url}&${h.request.body ?? ''}`)) return null;
   if (!h.consentSignal) return 'no Consent Mode signal, so Google treats the visitor as having agreed';
   if (h.consentSignal.analyticsStorage === 'granted' || h.consentSignal.adStorage === 'granted') return `it tells Google the visitor agreed (gcs=${h.consentSignal.raw})`;
   return null;
 }
+
+/** Google Ads conversions are identified by a label that says nothing to a reader. */
+const eventText = (h: Hit) => (h.destination === 'gads' && /[A-Z0-9]/.test(h.event) && h.event.length > 12 ? `a conversion (label ${h.event})` : `"${h.event}"`);
 
 interface Offence { tool: string; google: boolean; text: string }
 
@@ -69,7 +82,7 @@ function offences(v: VisitData, steps: (i: number) => boolean): Offence[] {
     const why = google ? googleProblem(h) : '';
     if (why === null) continue;
     const key = h.destination + why;
-    if (!out.has(key)) out.set(key, { tool: nameOf(h), google, text: `${nameOf(h)} sent "${h.event}"${h.trackingId ? ` to ${h.trackingId}` : ''}${why ? `: ${why}` : ''} (${v.label})` });
+    if (!out.has(key)) out.set(key, { tool: nameOf(h), google, text: `${nameOf(h)} sent ${eventText(h)}${h.trackingId ? ` to ${h.trackingId}` : ''}${why ? `: ${why}` : ''} (${v.label})` });
   }
   for (const t of v.run.trackers ?? []) {
     if (!steps(t.stepIndex) || t.userConsent === 'granted' || out.has(t.key)) continue;
@@ -153,7 +166,7 @@ export function analyse(input: AnalysisInput): Analysis {
     if (homeOffences.length || homeCookies.length) {
       add({
         id: 'consent-before', area: 'consent', severity: 'error',
-        title: homeOffences.length ? `${list(consentTools)} ${consentTools.length > 1 ? 'track' : 'tracks'} visitors before they answer the cookie banner` : 'Tracking cookies are stored before visitors answer the cookie banner',
+        title: homeOffences.length ? `${some(consentTools)} ${consentTools.length > 1 ? 'track' : 'tracks'} visitors before they answer the cookie banner` : 'Tracking cookies are stored before visitors answer the cookie banner',
         what: homeOffences.length
           ? 'The banner asks for permission, but these tools already receive data while it is still open.'
           : 'The banner asks for permission, but tracking cookies are already in the browser while it is still open.',
@@ -172,7 +185,7 @@ export function analyse(input: AnalysisInput): Analysis {
         const names = uniq(after.map((o) => o.tool));
         add({
           id: 'consent-after-reject', area: 'consent', severity: 'error',
-          title: `${list(names)} still ${names.length > 1 ? 'track' : 'tracks'} visitors who refuse cookies`,
+          title: `${some(names)} still ${names.length > 1 ? 'track' : 'tracks'} visitors who refuse cookies`,
           what: `After clicking "${banner.reject?.text || 'reject'}" and opening more pages, these tools keep receiving data as if the visitor had agreed.`,
           impact: 'This is the most serious consent problem: the visitor said no and is tracked anyway. It is what complaints and regulator checks look for first.',
           fix: fixFor(after),
@@ -237,7 +250,7 @@ export function analyse(input: AnalysisInput): Analysis {
     add({
       id: 'no-banner', area: 'consent', severity: 'warning',
       title: 'Visitors are tracked without a cookie banner',
-      what: `No cookie banner was found, and ${list(sent)} ${sent.length > 1 ? 'run' : 'runs'} right away.`,
+      what: `No cookie banner was found, and ${some(sent)} ${sent.length > 1 ? 'run' : 'runs'} right away.`,
       impact: 'If you have visitors from the EU, the UK or other places that require consent, they must be asked first. If the banner is only shown there, this is fine: the audit saw the site from where it ran.',
       fix: 'Show a cookie banner to visitors from those places, connected to Google Consent Mode.',
       evidence: [...mergeDevices(homeOffences.map((o) => o.text)), ...(homeCookies.length ? [cookieText(homeCookies)] : [])],
@@ -262,10 +275,11 @@ export function analyse(input: AnalysisInput): Analysis {
         evidence: loaded,
       });
     } else if (!loaded.length && !otherTrackers) {
+      const ownStats = homeCookies.some((c) => cookieOwner(c) === 'Shopify analytics');
       add({
         id: 'no-tracking', area: 'pages', severity: 'warning',
-        title: 'No analytics or ad tracking was found',
-        what: 'No known analytics or advertising tool runs on the pages that were checked.',
+        title: ownStats ? 'Only Shopify\'s own statistics are active' : 'No analytics or ad tracking was found',
+        what: `No ${ownStats ? 'other' : 'known'} analytics or advertising tool runs on the pages that were checked.`,
         impact: 'You cannot see where visitors come from or which ads lead to sales.',
         fix: 'If you want these numbers, install Google Analytics 4, for example through Google Tag Manager.',
         evidence: [`${crawl?.result.pages.length ?? visits[0]?.run.steps.length ?? 0} page(s) checked`],
@@ -284,6 +298,20 @@ export function analyse(input: AnalysisInput): Analysis {
         evidence: dead,
       });
     }
+  }
+
+  // ---------- Tools the site itself blocks ----------
+  const blocked = input.policyBlocked ?? [];
+  if (blocked.length) {
+    const names = uniq(blocked.map((b) => b.tool));
+    add({
+      id: 'policy-blocks', area: 'pages', severity: 'warning',
+      title: `Your site's own security rules block ${some(names)}`,
+      what: `The code of ${list(names)} runs, but the browser refuses to load or send its data, because the site's Content-Security-Policy does not list the server.`,
+      impact: 'What it wanted to send there never arrives, and nobody gets an error message.',
+      fix: 'If you want this tool, ask your developer to add the servers below to the Content-Security-Policy (script-src, img-src, connect-src). If not, remove its code.',
+      evidence: uniq(blocked.map((b) => `${b.tool}: ${b.host} is blocked`)),
+    });
   }
 
   // ---------- Shop events ----------
@@ -361,7 +389,8 @@ export function analyse(input: AnalysisInput): Analysis {
         const stage = stageOf(h);
         if (!stage || (stage === 'page' && !GOTO.includes(v.roles[i]))) continue;
         const what = stage === 'page' ? h.pageUrl : JSON.stringify(h.items ?? h.params.content_ids ?? h.params.contents ?? h.params.content_id ?? '');
-        const k = [h.destination, h.event.toLowerCase(), h.trackingId ?? '', h.userConsent, what].join('|');
+        // A page that reloads itself sends one page view per load; the crawl reports the reload.
+        const k = [h.destination, h.event.toLowerCase(), h.trackingId ?? '', h.userConsent, what, stage === 'page' ? h.doc ?? 0 : ''].join('|');
         groups.set(k, [...(groups.get(k) ?? []), h]);
       }
       for (const g of groups.values()) {
@@ -470,21 +499,24 @@ export function analyse(input: AnalysisInput): Analysis {
   }
 
   // ---------- All pages (crawl) ----------
+  const crawlFindings: AuditFinding[] = [];
   if (crawl) for (const f of crawl.audit.findings) {
     const mapped = mapCrawl(f, new URL(input.origin).hostname);
     if (!mapped) continue;
-    // Ten broken links are one job, not ten findings.
-    const same = f.template === undefined && ['http_error', 'pii_in_url'].includes(f.rule) ? findings.find((x) => x.id === `crawl-${f.rule}`) : undefined;
-    if (same) {
-      same.evidence.push(...mapped.evidence.filter((e) => !same.evidence.includes(e)));
-      same.what = `${same.evidence.length} addresses are affected. For example: ${same.what.replace(/^\d+ addresses are affected\. For example: /, '')}`;
-      continue;
-    }
-    add(['http_error', 'pii_in_url'].includes(f.rule) ? { ...mapped, id: `crawl-${f.rule}` } : mapped);
+    crawlFindings.push(mapped);
+  }
+  // Ten broken links, or one double installation seen on ten kinds of page, are one job and not ten findings.
+  for (const same of group(crawlFindings, (f) => f.id).values()) {
+    if (same.length === 1) { add(same[0]); continue; }
+    add({
+      ...same[0], severity: same.some((f) => f.severity === 'error') ? 'error' : 'warning',
+      what: `${uniq(same.map((f) => f.what)).slice(0, 3).join(' ')}${same.length > 3 ? ` The same was seen in ${same.length - 3} more places.` : ''}`,
+      evidence: uniq(same.flatMap((f) => f.evidence)).slice(0, 12),
+    });
   }
 
   // ---------- What was not checked ----------
-  limits.unshift('Purchases were not checked: the audit never places an order. Use a test order with a TagProof journey to check them.');
+  limits.unshift('Purchases were not checked: the audit never places an order. To check them, place a test order yourself with the TagProof browser extension open.');
   if (input.isShop && !input.productFound) limits.push('No product page with a working add-to-cart button was found, so shop events were not checked. Give the audit a product address to check them.');
   for (const [text, vs] of group(visits.filter((v) => v.stopped), (v) => v.stopped!)) limits.push(`${text} (${vs.map((v) => v.label).join(', ')}).`);
   if (input.isShop && input.productFound) {
@@ -493,6 +525,9 @@ export function analyse(input: AnalysisInput): Analysis {
   }
   limits.push('Forms were not filled in, so personal data sent from forms was not checked.');
   limits.push('The site was seen from the place where the audit ran. A cookie banner can behave differently in other countries.');
+  const unknown = input.unknown ?? [];
+  if (unknown.length) limits.push(`Before any choice, the start page also contacted servers TagProof does not know: ${unknown.slice(0, 8).join(', ')}${unknown.length > 8 ? ` and ${unknown.length - 8} more` : ''}. Whether they track visitors was not judged; ask whoever added them.`);
+  if (input.crawlFailed) limits.push('The other pages of the site could not be opened during this audit, so only the visits above were judged. Run the audit again later.');
   const failed = crawl?.result.pages.filter((p) => p.error || [401, 403, 429, 503].includes(p.status ?? 0)).length ?? 0;
   if (failed) limits.push(`${failed} page(s) refused the audit or did not load, and were left out.`);
 
@@ -504,7 +539,8 @@ export function analyse(input: AnalysisInput): Analysis {
     if (own.length) return { area, status: 'warning', note: `${own.length} thing${own.length > 1 ? 's' : ''} to improve` };
     if (area === 'shop' && !shopChecked) return { area, status: 'skipped', note: !input.isShop ? 'Not an online shop' : !active.length ? 'No tool to check' : 'Not checked' };
     if (area === 'quality' && !active.length) return { area, status: 'skipped', note: 'No events to check' };
-    if (area === 'consent' && !banner) return { area, status: 'pass', note: 'No banner, and nothing tracks visitors' };
+    if (area === 'consent' && banner && !tools.some((t) => t.key !== 'gtm') && !homeCookies.length) return { area, status: 'skipped', note: 'Banner found, but no known tracking tool that has to wait for it' };
+    if (area === 'consent' && !banner) return { area, status: 'pass', note: 'No banner, and no known tracking tool runs' };
     if (area === 'consent' && refuse.roles.indexOf('reject') < 0) return { area, status: 'pass', note: 'Tags wait for the choice' };
     if (area === 'privacy') return { area, status: 'pass', note: 'No email address in any page address or request' };
     if (area === 'pages' && !crawl) return { area, status: 'skipped', note: 'Not checked' };
@@ -526,6 +562,7 @@ const CRAWL_TEXT: Record<string, Pick<AuditFinding, 'title' | 'impact' | 'fix'> 
   container_missing: { title: 'Some pages miss your tag container', impact: 'Every tag managed in the container is silent on these pages.', fix: 'Add the container code to this page template.' },
   unexpected_container: { title: 'Some pages load a container the rest of the site does not', impact: 'An old or test container can send its own data that nobody checks.', fix: 'Remove it from the template if it is not needed.' },
   loaded_twice: { title: 'A tag library loads twice', severity: 'warning', impact: 'Tags in it can run twice, which doubles page views and conversions.', fix: 'Keep one copy: often a theme, a plugin and a tag manager each add their own.' },
+  page_reloads: { title: 'Some pages load twice, or move visitors on after their tags have run', impact: 'The tags run on both loads, so one visit counts as two page views, and visitors wait longer.', fix: 'Let the server redirect old addresses (301) instead of a script, and remove scripts that reload a page.', area: 'quality' },
   ga4_id_drift: { title: 'Some pages send to another GA4 property', impact: 'Their visits are missing from the reports you look at.', fix: 'Change the measurement id in this template to the one used on the rest of the site.' },
   no_page_view: { title: 'Some pages send no page view to GA4', impact: 'These pages are missing from page and landing page reports.', fix: 'Make the Google tag run on these pages too.' },
   duplicate_page_view: { title: 'Page views are counted more than once', area: 'quality', impact: 'Page views are inflated and engagement numbers are wrong.', fix: 'Two installations are active, for example a theme or plugin and Google Tag Manager. Keep one.' },
@@ -545,7 +582,7 @@ function mapCrawl(f: CrawlFinding, host: string): AuditFinding | null {
     if (domain && (host.endsWith(domain) || domain.endsWith(host.replace(/^www\./, '')))) return null;
   }
   return {
-    id: `crawl-${f.fingerprint}`, area: t.area ?? 'pages', severity: t.severity ?? f.severity, title: t.title,
+    id: `crawl-${f.rule}`, area: t.area ?? 'pages', severity: t.severity ?? f.severity, title: t.title,
     what: plain(f.message), impact: t.impact, fix: t.fix, evidence: f.pages.slice(0, 8).map(cleanUrl),
   };
 }

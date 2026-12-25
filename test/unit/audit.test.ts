@@ -5,7 +5,7 @@ import { AuditError, parseSiteUrl } from '../../src/audit/audit.js';
 import { consentText } from '../../src/audit/consent.js';
 import { rankProductLinks } from '../../src/audit/funnel.js';
 import { guardedFetchText, isPublicAddress, resolvePublic, startGuardProxy } from '../../src/audit/guard.js';
-import { cookieOwner, trackerOf } from '../../src/audit/trackers.js';
+import { cookieOwner, trackerOf, unknownReceiver } from '../../src/audit/trackers.js';
 import { parseRequest } from '../../src/parsers/index.js';
 import { BrowserPool } from '../../src/runner.js';
 
@@ -96,7 +96,23 @@ describe('other tools and cookies', () => {
   it('knows tracking cookies from necessary ones', () => {
     expect(cookieOwner('_ga_ABC123')).toBe('Google Analytics');
     expect(cookieOwner('_fbp')).toBe('Meta Pixel');
-    for (const c of ['cart', 'session_id', '_shopify_s', 'cf_clearance', 'gallery']) expect(cookieOwner(c), c).toBeUndefined();
+    for (const c of ['cart', 'session_id', '_shopify_essential', 'cf_clearance', 'gallery', 'AMP_TOKEN']) expect(cookieOwner(c), c).toBeUndefined();
+  });
+  it('accepts a Floodlight request that says the visitor refused', () => {
+    const f = trackerOf(new URL('https://ad.doubleclick.net/activity;src=1;type=a'))!;
+    expect(f.key).toBe('floodlight');
+    expect(f.refused!('https://ad.doubleclick.net/activity;src=1;gcs=G100;gcd=13p3p3p3p5', '')).toBe(true);
+    expect(f.refused!('https://ad.doubleclick.net/activity;src=1;gcd=13q3q3q3q5', '')).toBe(true);
+    expect(f.refused!('https://ad.doubleclick.net/activity;src=1;gcs=G111;gcd=13t3t3t3t5', '')).toBe(false);
+    expect(f.refused!('https://ad.doubleclick.net/activity;src=1;gcd=13l3l3l3l1l1', '')).toBe(false);
+  });
+  it('names servers of unknown tools, but not the site itself, images or consent tools', () => {
+    const who = (u: string, type: string, method = 'GET') => unknownReceiver(new URL(u), type, method, 'www.shop.co.uk');
+    expect(who('https://track.acme.io/e', 'ping', 'POST')).toBe('track.acme.io');
+    expect(who('https://px.acme.io/p.gif?url=https%3A%2F%2Fwww.shop.co.uk%2F&r=12345', 'image')).toBe('px.acme.io');
+    expect(who('https://stats.shop.co.uk/e', 'ping', 'POST')).toBeNull();
+    expect(who('https://cdn.acme.io/a.jpg?width=600&height=400&crop=center&v=1', 'image')).toBeNull();
+    expect(who('https://consent-api.service.consent.usercentrics.eu/consent/uw/3', 'fetch', 'POST')).toBeNull();
   });
   it('reads Meta hits posted as form data', () => {
     const b = '----x';

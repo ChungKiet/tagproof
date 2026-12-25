@@ -56,6 +56,8 @@ export interface PageVisit {
   pageErrors: string[];
   /** Was the consent selector found and clicked? */
   consentClicked: boolean;
+  /** Addresses of the documents the visit loaded without being asked to: more than one means a reload or a redirect by script. */
+  documents?: string[];
   links: number;
   durationMs: number;
 }
@@ -81,7 +83,16 @@ async function fetchText(url: string): Promise<string | null> {
   }
 }
 
-async function visit(browser: Browser, url: string, o: CrawlOptions): Promise<Omit<PageVisit, 'template' | 'depth' | 'source'> & { found: string[] }> {
+/** A page that breaks (or takes the browser with it) is one failed page, never the end of the crawl. */
+async function visit(browser: Browser, url: string, o: CrawlOptions): ReturnType<typeof visitPage> {
+  const t0 = Date.now();
+  return visitPage(browser, url, o).catch((err: unknown) => ({
+    url, finalUrl: url, status: null, title: '', error: (err instanceof Error ? err.message : String(err)).split('\n')[0],
+    loaders: [], hits: [], pageErrors: [], consentClicked: false, links: 0, durationMs: Date.now() - t0, found: [],
+  }));
+}
+
+async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promise<Omit<PageVisit, 'template' | 'depth' | 'source'> & { found: string[] }> {
   const profile = resolveDevice(o.device);
   const context = await browser.newContext({
     ...profile.options, ignoreHTTPSErrors: true,
@@ -91,10 +102,12 @@ async function visit(browser: Browser, url: string, o: CrawlOptions): Promise<Om
   const hits: Hit[] = [];
   const loaders: Loader[] = [];
   const pageErrors: string[] = [];
+  const documents: string[] = [];
   let phase = 0;
   let n = 0;
+  let docs = 0;
   const add = (h: Omit<Hit, 'id' | 'stepIndex' | 'userConsent' | 'timestamp'>) =>
-    hits.push({ ...h, id: `h${++n}`, stepIndex: phase, userConsent: phase ? 'granted' : 'unknown', timestamp: Date.now() });
+    hits.push({ ...h, id: `h${++n}`, stepIndex: phase, userConsent: phase ? 'granted' : 'unknown', timestamp: Date.now(), doc: docs });
 
   await context.route((u) => isTrackingUrl(u), async (route) => {
     const req = route.request();
@@ -111,7 +124,14 @@ async function visit(browser: Browser, url: string, o: CrawlOptions): Promise<Om
   }
   await context.exposeBinding('__tagproofDL', (source, entry: unknown) => {
     if (source.frame !== source.page?.mainFrame()) return;
-    if (entry && typeof entry === 'object' && '__tagproof_lifecycle' in entry) return;
+    if (entry && typeof entry === 'object' && '__tagproof_lifecycle' in entry) {
+      const e = entry as { __tagproof_lifecycle: string; url?: string };
+      if (e.__tagproof_lifecycle !== 'page' || !/^https?:/.test(e.url ?? '')) return;
+      docs++;
+      // A reload after the consent click is what many banners do on purpose.
+      if (phase === 0) documents.push(e.url ?? '');
+      return;
+    }
     const parsed = dataLayerToHit(entry);
     if (parsed) add({ destination: 'datalayer', ...parsed, request: { url: 'dataLayer.push', method: 'JS', body: JSON.stringify(entry) }, pageUrl: source.frame.url() });
   });
@@ -121,7 +141,7 @@ async function visit(browser: Browser, url: string, o: CrawlOptions): Promise<Om
   page.on('request', (req) => {
     if (req.frame() !== page.mainFrame() && req.resourceType() !== 'script') return;
     const l = loaderOf(req.url());
-    if (l) loaders.push(l);
+    if (l) loaders.push({ ...l, doc: docs, ...(req.frame() !== page.mainFrame() ? { frame: true } : {}) });
   });
   page.on('pageerror', (err) => pageErrors.push(err.message.split('\n')[0]));
 
@@ -138,17 +158,19 @@ async function visit(browser: Browser, url: string, o: CrawlOptions): Promise<Om
     title = await page.title().catch(() => '');
     found = await page.$$eval('a[href]', (as) => as.map((a) => (a as HTMLAnchorElement).href)).catch(() => []);
     // A library included twice is often fetched once (the second copy comes from cache), so count script elements too.
-    const srcs = await page.$$eval('script[src]', (ss) => ss.map((x) => (x as HTMLScriptElement).src)).catch(() => [] as string[]);
+    // Scripts a consent tool holds back (type="text/plain") do not run and do not count.
+    const srcs = await page.$$eval('script[src]', (ss) => (ss as HTMLScriptElement[]).filter((x) => !x.type || /javascript|module/i.test(x.type)).map((x) => x.src)).catch(() => [] as string[]);
     const fromDom = srcs.map(loaderOf).filter((l): l is Loader => !!l);
     const key = (l: Loader) => `${l.kind}|${l.id}`;
     for (const k of new Set(fromDom.map(key))) {
       const dom = fromDom.filter((l) => key(l) === k);
-      const net = loaders.filter((l) => key(l) === k).length;
-      for (let i = net; i < dom.length; i++) loaders.push(dom[i]);
+      const net = loaders.filter((l) => key(l) === k && !l.frame && l.doc === docs).length;
+      for (let i = net; i < dom.length; i++) loaders.push({ ...dom[i], doc: docs });
     }
     if (o.consentClick) {
       const btn = page.locator(o.consentClick).first();
-      if (await btn.isVisible().catch(() => false)) {
+      // Banners often come from a slow third party: give this one time before calling it missing.
+      if (await btn.waitFor({ state: 'visible', timeout: Math.max(o.settleMs * 1.5, 2_000) }).then(() => true, () => false)) {
         phase = 1;
         await btn.click({ timeout: 5_000 });
         consentClicked = true;
@@ -160,12 +182,13 @@ async function visit(browser: Browser, url: string, o: CrawlOptions): Promise<Om
   }
   const finalUrl = page.url();
   await context.close();
-  return { url, finalUrl, status, title, error, loaders, hits, pageErrors, consentClicked, links: found.length, durationMs: Date.now() - t0, found };
+  return { url, finalUrl, status, title, error, loaders, hits, pageErrors, consentClicked, documents, links: found.length, durationMs: Date.now() - t0, found };
 }
 
-/** Tag libraries and hits a page showed, as one comparable set. */
-const signature = (p: Pick<PageVisit, 'loaders' | 'hits'>) =>
-  new Set([...p.loaders.map((l) => `${l.kind}:${l.id}`), ...p.hits.filter((h) => h.destination !== 'datalayer').map((h) => h.destination)]);
+type Seen = Pick<PageVisit, 'loaders' | 'hits' | 'consentClicked'>;
+/** Banner, tag libraries and hits a page showed, as one comparable set. */
+const signature = (p: Seen) =>
+  new Set([...(p.consentClicked ? ['banner'] : []), ...p.loaders.map((l) => `${l.kind}:${l.id}`), ...p.hits.filter((h) => h.destination !== 'datalayer').map((h) => h.destination)]);
 
 /**
  * A slow page can end its visit before its tags load, which looks exactly like a page without tags. Pages that
@@ -176,11 +199,14 @@ async function recheck(browser: Browser, pages: PageVisit[], o: CrawlOptions): P
   const counts = new Map<string, number>();
   for (const p of good) for (const k of signature(p)) counts.set(k, (counts.get(k) ?? 0) + 1);
   const usual = [...counts].filter(([, n]) => n * 2 >= good.length).map(([k]) => k);
-  const lacks = (p: Pick<PageVisit, 'loaders' | 'hits'>) => usual.filter((k) => !signature(p).has(k)).length;
-  for (const p of pages.filter((x) => x.error || (good.includes(x) && lacks(x) > 0)).slice(0, 10)) {
+  const lacks = (p: Seen) => usual.filter((k) => !signature(p).has(k)).length;
+  const doubtful = pages.filter((x) => x.error || (good.includes(x) && lacks(x) > 0)).slice(0, 8);
+  const one = async (p: PageVisit) => {
     const { found: _found, ...again } = await visit(browser, p.url, { ...o, settleMs: Math.max(o.settleMs * 1.5, 1000) });
     if (!again.error && (p.error || lacks(again) < lacks(p))) Object.assign(p, again, { error: undefined });
-  }
+  };
+  // Two at a time: gentler than the crawl, without making a slow site wait for minutes.
+  await Promise.all([0, 1].map(async () => { for (let p = doubtful.shift(); p; p = doubtful.shift()) await one(p); }));
 }
 
 export async function crawl(o: CrawlOptions): Promise<CrawlResult> {

@@ -57,6 +57,11 @@ export function findClickable(q: FindQuery): Clickable | null {
       const all = tag + classes.map((c) => `.${CSS.escape(c)}`).join('');
       if (unique(root, all, el)) return all;
     }
+    // What the button says stays the same on every page; its position does not.
+    // XPath, because Playwright's text selectors miss a button whose text sits in a span.
+    const says = (e: Element) => (e.textContent ?? '').replace(/[ \t\r\n]+/g, ' ').trim();
+    const label = says(el);
+    if (root === document && /^(button|a)$/.test(tag) && label && label.length <= 40 && !label.includes('"') && [...root.querySelectorAll(tag)].filter((e) => says(e) === label).length === 1) return `xpath=//${tag}[normalize-space()="${label}"]`;
     // Position under the nearest ancestor that has a stable id.
     const parts: string[] = [];
     let cur: Element | null = el;
@@ -138,7 +143,7 @@ export interface PageFacts {
   price: number | null;
   currency: string | null;
   /** Same-origin links with what the page shows about them. */
-  links: { href: string; text: string; nearPrice: boolean; hasImage: boolean }[];
+  links: { href: string; text: string; nearPrice: boolean; hasImage: boolean; /** In a card that has its own add-to-cart. */ card?: boolean }[];
   /** Text of a page that only checks whether the visitor is human. */
   challenge: boolean;
   shopifyRoot: string | null;
@@ -205,7 +210,10 @@ export function readPage(): PageFacts {
       if (PRICE.test(t)) { nearPrice = true; break; }
       box = box.parentElement;
     }
-    links.push({ href: u.href, text: (a.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 80), nearPrice, hasImage: !!a.querySelector('img, picture, svg') || !!a.closest('li, article')?.querySelector('img') });
+    const inCard = a.closest('li, article, [data-product-id], [data-product], [class*="product-card" i], [class*="product-item" i]');
+    const card = !!inCard && (inCard.textContent ?? '').length < 1500
+      && !!inCard.querySelector('a[href*="action=add"], a[href*="add-to-cart="], form[action*="/cart/add"], [data-product_id], [data-product-id], button[class*="add-to-cart" i], button[class*="addtocart" i]');
+    links.push({ ...(card ? { card } : {}), href: u.href, text: (a.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 80), nearPrice, hasImage: !!a.querySelector('img, picture, svg') || !!a.closest('li, article')?.querySelector('img') });
     if (links.length >= 600) break;
   }
 
@@ -272,4 +280,58 @@ export function missingOptions(): OptionToPick[] {
     }
   }
   return out.slice(0, 4);
+}
+
+/**
+ * The next size / colour a shop offers as plain buttons (React storefronts), or null when every group has a
+ * choice. Buttons only count next to the button that adds to the cart, in groups of siblings, and never when
+ * they say that they do something else. Returns what identifies the button, because such markup has no stable ids.
+ */
+export function nextButtonOption(arg: { add: string; not: string; done: string[] }): { selector: string; group: string } | null {
+  const vis = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
+  const text = (el: Element) => ((el as HTMLElement).innerText || el.getAttribute('aria-label') || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+  const add = new RegExp(arg.add, 'iu');
+  const not = new RegExp(arg.not, 'iu');
+  const choose = /^(select|choose|pick) .{0,25}(option|size|colou?r|variant)s?$|^(chọn) .{0,25}$/i;
+  const submit = [...document.querySelectorAll('form button, form input[type=submit]')].find((b) => vis(b) && (add.test(text(b)) || choose.test(text(b))));
+  const form = submit?.closest('form');
+  if (!form || !submit) return null;
+  const other = /image|slide|thumb|previous|next|quantit|increase|decrease|wish|favou?rite|compare|share|review|description|detail|shipping|return|close|zoom|guide|chart|subscribe|menu|search|sign ?in|login|checkout|delivery|pick ?up/i;
+  const isOption = (b: Element) => {
+    const t = `${text(b)} ${b.getAttribute('aria-label') ?? ''}`;
+    return b !== submit && vis(b) && t.trim().length > 0 && t.length < 90 && !other.test(t) && !not.test(t) && !add.test(text(b))
+      && (b as HTMLButtonElement).type !== 'submit' && !b.hasAttribute('aria-expanded') && !b.hasAttribute('aria-haspopup');
+  };
+  const groups = new Map<Element, Element[]>();
+  for (const b of form.querySelectorAll('button, [role=radio]')) {
+    if (!isOption(b)) continue;
+    // Each option often sits in a wrapper of its own: go up while the wrapper holds nothing but this option.
+    let box = b.parentElement;
+    while (box && box !== form && box.querySelectorAll('button, [role=radio]').length === 1) box = box.parentElement;
+    if (box) groups.set(box, [...(groups.get(box) ?? []), b]);
+  }
+  const chosen = (b: Element) => ['aria-pressed', 'aria-checked', 'aria-selected', 'data-selected'].some((a) => b.getAttribute(a) === 'true')
+    || /^(checked|on|active|selected)$/.test(b.getAttribute('data-state') ?? '') || /(^|[-_\s])(is-)?(selected|active|checked)([-_\s]|$)/i.test(String(b.className)) || /selected/i.test(b.getAttribute('aria-label') ?? '');
+  for (const bs of groups.values()) {
+    if (bs.length < 2 && !/option|size|colou?r/i.test(bs[0].getAttribute('aria-label') ?? '')) continue;
+    // One group is known by its options, whatever the page redraws.
+    const group = bs.map((b) => b.getAttribute('aria-label') ?? text(b)).join('|').slice(0, 200);
+    const first = (bs[0].getAttribute('aria-label') ?? text(bs[0])).slice(0, 60);
+    if (arg.done.includes(first) || bs.some(chosen)) continue;
+    const b = bs.find((x) => !(x as HTMLButtonElement).disabled && x.getAttribute('aria-disabled') !== 'true');
+    if (!b) continue;
+    const tag = b.tagName.toLowerCase();
+    const label = b.getAttribute('aria-label');
+    return { selector: label ? `form ${tag}[aria-label=${JSON.stringify(label)}] >> visible=true` : `xpath=//form//${tag}[normalize-space()="${(b.textContent ?? '').replace(/[ \t\r\n]+/g, ' ').trim()}"] >> visible=true`, group: first || group };
+  }
+  return null;
+}
+
+/** How many different add-to-cart buttons a page shows: one or two on a product page, one per card on a listing. */
+export function countButtons(pattern: string): number {
+  const re = new RegExp(pattern, 'iu');
+  return [...document.querySelectorAll('button, a, input[type=submit], [role=button]')].filter((b) => {
+    const r = b.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && re.test(((b as HTMLElement).innerText || (b as HTMLInputElement).value || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim());
+  }).length;
 }

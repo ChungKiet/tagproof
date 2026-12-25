@@ -51,6 +51,7 @@ export const CRAWL_RULE_LABELS: Record<string, string> = {
   container_missing: 'Container missing',
   unexpected_container: 'Unexpected container',
   loaded_twice: 'Tag loaded twice',
+  page_reloads: 'Page loads itself again',
   ga4_id_drift: 'Wrong GA4 property',
   no_page_view: 'No page_view',
   duplicate_page_view: 'page_view sent twice',
@@ -79,6 +80,14 @@ const ga4Ids = (p: PageVisit) => uniq(vendorHits(p).filter((h) => h.destination 
 const containers = (p: PageVisit) => uniq(p.loaders.filter((l) => l.kind === 'gtm').map((l) => l.id));
 const pixelIds = (p: PageVisit, d: 'meta' | 'tiktok') =>
   uniq([...vendorHits(p).filter((h) => h.destination === d && h.trackingId).map((h) => h.trackingId!), ...p.loaders.filter((l) => l.kind === d && l.id).map((l) => l.id)]);
+
+function countBy<T>(xs: T[], key: (x: T) => string): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const x of xs) m.set(key(x), (m.get(key(x)) ?? 0) + 1);
+  return m;
+}
+
+const bare = (u: string) => u.replace(/#.*$/, '');
 
 /** Ids used by at least half of the pages that have any tracking: the site's intended setup. */
 function majority(pages: PageVisit[], ids: (p: PageVisit) => string[]): string[] {
@@ -133,9 +142,21 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
       }
     }
 
-    // The same library twice on one page.
+    // A second document in one visit (a reload or a redirect by script): both run their tags, although each tag is installed once.
+    const docs = p.documents ?? [];
+    if (docs.length > 1 && vendorHits(p, 0).some((h) => h.doc !== undefined && h.doc < Math.max(...vendorHits(p, 0).map((x) => x.doc ?? 0)))) {
+      const to = docs[docs.length - 1];
+      const same = bare(docs[0]) === bare(to);
+      add({ rule: 'page_reloads', severity: 'warning', key: same ? 'reload' : 'redirect', page: p, details: { documents: docs.map(redactUrl) },
+        text: (scope) => same
+          ? `The page reloads itself after its tags have run ${scope}. One visit counts as ${docs.length} page views.`
+          : `Visitors are moved on by a script after the tags have run ${scope} (for example from ${pathOf(docs[0])} to ${pathOf(to)}). One visit counts as ${docs.length} page views.` });
+    }
+
+    // The same library twice in one document. A copy in an iframe belongs to another page, and a reload loads everything anew.
     const loads = new Map<string, number>();
-    for (const l of p.loaders) loads.set(`${l.kind}|${l.id}`, (loads.get(`${l.kind}|${l.id}`) ?? 0) + 1);
+    const perDoc = countBy(p.loaders.filter((l) => !l.frame), (l) => `${l.kind}|${l.id}\u0000${l.doc ?? 0}`);
+    for (const [k, n] of perDoc) { const id = k.split('\u0000')[0]; loads.set(id, Math.max(n, loads.get(id) ?? 0)); }
     for (const [k, n] of loads) {
       if (n < 2) continue;
       const [kind, id] = k.split('|') as [keyof typeof LOADER_NAME, string];
@@ -152,13 +173,15 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
       add({ rule: 'no_page_view', severity: 'warning', key: '', page: p,
         text: (scope) => `GA4 receives no page_view ${scope}, although other pages send one. These pages are missing from page and landing-page reports.` });
     }
-    const pvById = new Map<string, number>();
-    // Per phase: a site may send its first page_view only once the visitor accepts.
-    for (const phase of [0, 1]) {
-      const n = new Map<string, number>();
-      for (const h of vendorHits(p, phase)) if (h.destination === 'ga4' && h.event === 'page_view') n.set(h.trackingId ?? '', (n.get(h.trackingId ?? '') ?? 0) + 1);
-      for (const [id, c] of n) pvById.set(id, Math.max(c, pvById.get(id) ?? 0));
-    }
+    // Per account, per document and per phase: two pixels are two accounts, and a site may send its first
+    // page view only once the visitor accepts.
+    const pageViews = (d: Hit['destination'], name: string) => {
+      const out = new Map<string, number>();
+      const n = countBy(vendorHits(p).filter((h) => h.destination === d && h.event.toLowerCase() === name.toLowerCase()), (h) => `${h.trackingId ?? ''}\u0000${h.stepIndex}|${h.doc ?? 0}`);
+      for (const [k, c] of n) { const id = k.split('\u0000')[0]; out.set(id, Math.max(c, out.get(id) ?? 0)); }
+      return out;
+    };
+    const pvById = pageViews('ga4', 'page_view');
     for (const [id, n] of pvById) {
       if (n < 2) continue;
       add({ rule: 'duplicate_page_view', severity: 'error', key: `ga4|${id}`, page: p, details: { count: n },
@@ -166,12 +189,10 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
     }
     for (const d of ['meta', 'tiktok'] as const) {
       const name = d === 'meta' ? 'PageView' : 'Pageview';
-      const same = vendorHits(p).filter((h) => h.destination === d && h.event.toLowerCase() === name.toLowerCase());
-      const byPhase = [0, 1].map((ph) => same.filter((h) => h.stepIndex === ph).length);
-      const n = Math.max(...byPhase);
-      if (n >= 2) {
-        add({ rule: 'duplicate_page_view', severity: 'error', key: d, page: p, details: { count: n },
-          text: (scope) => `${VENDOR_NAME[d]} ${name} is sent ${n} times per load ${scope}, so retargeting audiences and frequency data are off.` });
+      for (const [id, n] of pageViews(d, name)) {
+        if (n < 2) continue;
+        add({ rule: 'duplicate_page_view', severity: 'error', key: `${d}|${id}`, page: p, details: { count: n },
+          text: (scope) => `${VENDOR_NAME[d]} ${name} is sent ${n} times per load to ${id || 'the same pixel'} ${scope}, so retargeting audiences and frequency data are off.` });
       }
     }
 

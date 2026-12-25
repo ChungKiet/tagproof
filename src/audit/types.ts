@@ -8,7 +8,7 @@ export const AREAS: Record<Area, { name: string; question: string }> = {
   shop: { name: 'Shop events', question: 'Is each step to checkout tracked?' },
   pages: { name: 'Every page', question: 'Is the same tracking on all kinds of pages?' },
   quality: { name: 'Data quality', question: 'Are values right and counted once?' },
-  privacy: { name: 'Personal data', question: 'Do tools receive emails or names?' },
+  privacy: { name: 'Personal data', question: 'Do tools receive email addresses?' },
 };
 
 export interface AuditFinding {

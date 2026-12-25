@@ -17,19 +17,20 @@
       <button class="btn btn-go" type="submit">Check my site</button>
     </div>
     {{with .Error}}<p class="help t-red" id="audit-err" role="alert">{{.}}</p>{{end}}
-    <p class="muted">Free, no account. Usually one to two minutes. No order is placed and no form is sent.</p>
+    <p class="muted">Free, no account. Usually one to three minutes. No order is placed and no form is sent.</p>
   </form>
+  <p>Not sure what you will get? <a href="/audit/example"><u>See the report of our demo shop</u></a>, which has mistakes built in.</p>
   <ul class="pub-q">
-    <li><b>Cookie consent</b><span>Do Google, Meta and TikTok wait until the visitor agrees?</span></li>
+    <li><b>Cookie consent</b><span>Do Google, Meta, TikTok and other trackers wait until the visitor agrees?</span></li>
     <li><b>Shop events</b><span>Is every step from product to checkout measured, so ads can learn from it?</span></li>
     <li><b>Data quality</b><span>Are prices and currencies right, and is each event counted once?</span></li>
-    <li><b>Personal data</b><span>Do emails or names leak to advertising tools?</span></li>
+    <li><b>Personal data</b><span>Do email addresses leak to analytics or advertising tools?</span></li>
   </ul>
 {{template "pubbottom" .}}{{end}}
 
 {{define "sharedwait"}}{{template "pubtop" .}}
   <h1>{{host .Audit.URL}}</h1>
   {{if .Audit.Active}}{{template "auditwait" .}}
-  <p class="muted">Keep this address: it is the only way back to your report.</p>
+  <p class="muted">Keep this address: it is the only way back to your report{{if .Audit.Public}}, which is kept for 30 days{{end}}.</p>
   {{else}}<section class="panel verdict-card"><div class="panel-b"><span class="gate-pill gate-error">Could not run</span><p class="vc-say">{{.Audit.Message}}</p>{{if .PublicAudit}}<p style="margin-top:14px"><a class="btn" href="/audit?url={{.Audit.URL}}">Try again</a></p>{{end}}</div></section>{{end}}
 {{template "pubbottom" .}}{{end}}

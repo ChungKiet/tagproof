@@ -118,7 +118,7 @@ ${matrix(r)}
 <p class="muted" style="margin-top:10px">${r.banner.found ? `Cookie banner: ${esc(r.banner.cmp ?? 'found, tool not recognised')}${r.banner.reject ? '' : ', without a reject button'}.` : 'Cookie banner: none seen.'}</p></section>
 <section><h2>What was not checked</h2><ul class="limits">${r.limits.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>
 ${visits(r, b.screenshots)}
-<footer>The audit only reads: tracking requests were recorded and not delivered, so it leaves nothing in your reports. No form was sent and no order placed. It is a technical check, not legal advice.${b.name ? '' : ` Made with <a href="https://github.com/ChungKiet/tagproof">TagProof</a> ${esc(r.tool.version)}.`}</footer>
+<footer>The audit only reads: requests to the tracking tools it knows were recorded and not delivered, so they leave nothing in your reports. No form was sent and no order placed. It is a technical check, not legal advice.${b.name ? '' : ` Made with <a href="https://github.com/ChungKiet/tagproof">TagProof</a> ${esc(r.tool.version)}.`}</footer>
 </main></body></html>`;
 }
 

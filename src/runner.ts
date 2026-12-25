@@ -1,13 +1,14 @@
 import { chromium, devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { cookieOwner, trackerOf } from './audit/trackers.js';
+import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
 import type { JourneyDef, JourneyFile, StepDef } from './config.js';
 import { stepLabel } from './config.js';
-import { isVendorScript } from './crawl/loaders.js';
+import { isVendorScript, loaderOf } from './crawl/loaders.js';
 import { isTrackingUrl, parseRequest } from './parsers/index.js';
 import type { ConsentState, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
 import { parseMoney } from './util.js';
+import { VENDOR_NAME } from './vendors.js';
 
 type BrowserName = 'chromium' | 'webkit' | 'firefox';
 
@@ -177,6 +178,11 @@ export class Session {
   page!: Page;
   consent: ConsentState = 'unknown';
   private stepIndex = 0;
+  private doc = 0;
+  /** Servers that received something like a tracking request, but whose tool is unknown. */
+  readonly unknown: { host: string; stepIndex: number }[] = [];
+  /** Tracking requests the browser refused to send because of the site's own Content-Security-Policy. */
+  readonly policyBlocked: { tool: string; host: string }[] = [];
   private counter = 0;
   private context!: BrowserContext;
   private browserName: BrowserName = 'chromium';
@@ -195,7 +201,7 @@ export class Session {
   }
 
   private push(partial: Omit<Hit, 'id' | 'stepIndex' | 'userConsent' | 'timestamp'>): Hit {
-    const hit: Hit = { ...partial, id: `h${++this.counter}`, stepIndex: this.stepIndex, userConsent: this.consent, timestamp: Date.now() };
+    const hit: Hit = { ...partial, id: `h${++this.counter}`, stepIndex: this.stepIndex, userConsent: this.consent, timestamp: Date.now(), doc: this.doc };
     this.hits.push(hit);
     return hit;
   }
@@ -207,7 +213,7 @@ export class Session {
       await context.route((u) => !!trackerOf(u), async (route) => {
         const url = route.request().url();
         const t = trackerOf(new URL(url));
-        if (t && !t.silent) this.trackers.push({ key: t.key, url, stepIndex: this.stepIndex, userConsent: this.consent });
+        if (t && !t.silent && !t.refused?.(url, route.request().postData() ?? '')) this.trackers.push({ key: t.key, url, stepIndex: this.stepIndex, userConsent: this.consent });
         if (o.blockHits) await route.fulfill({ status: 204, body: '' });
         else await route.continue();
       });
@@ -242,6 +248,7 @@ export class Session {
       const life = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).__tagproof_lifecycle : undefined;
       if (life === 'page' || life === 'dom' || life === 'load') {
         const e = entry as { url?: string; referrer?: string };
+        if (life === 'page' && /^https?:/.test(e.url ?? '')) this.doc++;
         this.timeline.push({ kind: life, url: e.url ?? source.frame.url(), referrer: e.referrer || undefined, stepIndex, consent });
         return;
       }
@@ -257,6 +264,24 @@ export class Session {
     });
     await context.addInitScript(DATALAYER_HOOK);
     this.page = await context.newPage();
+    if (o.recordTrackers) {
+      const site = new URL(o.baseUrl).hostname;
+      this.page.on('request', (r) => {
+        const u = new URL(r.url());
+        const host = trackerOf(u) || isTrackingUrl(u) ? null : unknownReceiver(u, r.resourceType(), r.method(), site);
+        if (host && !this.unknown.some((x) => x.host === host)) this.unknown.push({ host, stepIndex: this.stepIndex });
+      });
+      this.page.on('requestfailed', (r) => {
+        if (r.failure()?.errorText !== 'csp') return;
+        const u = new URL(r.url());
+        const gone = this.unknown.findIndex((x) => x.host === u.hostname);
+        if (gone >= 0) this.unknown.splice(gone, 1);
+        const t = trackerOf(u);
+        const vendor = isTrackingUrl(u) ? parseRequest(r.url(), r.postData())[0]?.destination : loaderOf(r.url())?.kind;
+        const tool = t && !t.silent ? t.name : vendor === 'gtm' ? 'Google Tag Manager' : vendor === 'gtag' ? 'Google tag (gtag.js)' : vendor ? VENDOR_NAME[vendor] : null;
+        if (tool && !this.policyBlocked.some((x) => x.tool === tool && x.host === u.hostname)) this.policyBlocked.push({ tool, host: u.hostname });
+      });
+    }
   }
 
   /** Go to a page. A page whose `load` never fires (a hanging image, a chat widget) still counts once its DOM is ready. */

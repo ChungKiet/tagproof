@@ -36,6 +36,8 @@ export interface Hit {
   stepIndex: number;
   /** What the user had chosen on the consent banner when the hit was sent. */
   userConsent: ConsentState;
+  /** Which document of the visit sent it: a page that reloads itself sends its page view once per document. */
+  doc?: number;
 }
 
 export type SignalState = 'granted' | 'denied' | 'unset';

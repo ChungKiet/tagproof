@@ -39,6 +39,15 @@ export function decodeGcs(raw: string | null): ParsedEvent['consentSignal'] {
   return { raw, adStorage: state(raw[2]), analyticsStorage: state(raw[3]) };
 }
 
+/**
+ * Does a Google request carry a refusal in `gcd`, its newer consent parameter? Google does not document the
+ * letters, so they are only ever used in the site's favour: denied by default (p, q) or by an update (m, u).
+ */
+export function gcdDenied(request: string): boolean {
+  if (/[;?&]gcs=G1/.test(request)) return false;
+  return /[;?&]gcd=1\d[pqmu]\d[pqmu]/.test(request);
+}
+
 export function parseItem(encoded: string): TrackedItem {
   const item: TrackedItem = {};
   for (const part of encoded.split('~')) {

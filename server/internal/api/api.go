@@ -82,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 	// Public parts of the UI: assets and the sign-in page.
 	mux.HandleFunc("GET /static/", s.staticFile)
 	mux.HandleFunc("GET /audit", s.publicAuditForm)
+	mux.HandleFunc("GET /audit/example", s.exampleAudit)
 	mux.HandleFunc("POST /audit", s.publicAuditStart)
 	mux.HandleFunc("GET /r/{token}/{$}", s.sharedAudit)
 	mux.HandleFunc("GET /r/{token}", func(w http.ResponseWriter, r *http.Request) {

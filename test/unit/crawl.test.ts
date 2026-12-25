@@ -102,4 +102,18 @@ describe('site audit', () => {
     const a = auditCrawl(result([page('/', [pv(), pv()]), page('/a', [pv(), { ...pv(), stepIndex: 1 }])]), { consentRequired: true });
     expect(a.findings.map((f) => `${f.rule}:${new URL(f.pages[0]).pathname}`)).toEqual(['duplicate_page_view:/']);
   });
+
+  it('counts per account, per document and outside iframes', () => {
+    const meta = (id: string, extra: Partial<Hit> = {}) => hit('meta', 'PageView', id, { consentSignal: undefined, ...extra });
+    const gtm = { kind: 'gtm' as const, id: 'GTM-MAIN', url: '', firstParty: false };
+    const rules = (p: PageVisit) => auditCrawl(result([p]), { consentRequired: false }).findings.map((f) => f.rule);
+    expect(rules(page('/', [pv(), meta('1'), meta('2')]))).toEqual([]);
+    expect(rules(page('/', [pv(), meta('1'), meta('1')]))).toEqual(['duplicate_page_view']);
+    expect(rules(page('/', [pv()], { loaders: [gtm, { ...gtm, frame: true }] }))).toEqual([]);
+    expect(rules(page('/', [pv()], { loaders: [gtm, gtm] }))).toEqual(['loaded_twice']);
+    // The page reloads: one finding with the real cause, not three with wrong ones.
+    expect(rules(page('/', [{ ...pv(), doc: 1 }, { ...pv(), doc: 2 }], { loaders: [{ ...gtm, doc: 1 }, { ...gtm, doc: 2 }], documents: [O + '/', O + '/'] }))).toEqual(['page_reloads']);
+    // Moved on before any tag ran: nothing is counted twice.
+    expect(rules(page('/', [{ ...pv(), doc: 2 }], { loaders: [{ ...gtm, doc: 2 }], documents: [O + '/', O + '/en'] }))).toEqual([]);
+  });
 });

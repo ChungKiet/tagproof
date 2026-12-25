@@ -101,7 +101,7 @@ func TestAuditFromTheUI(t *testing.T) {
 	mustContain(t, list, "mine.example", "1 to fix")
 
 	resp, body = e.page("/audits/1/files/audit.html")
-	if resp.StatusCode != 200 || body != "<html>audit report</html>" || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'none'") {
+	if resp.StatusCode != 200 || body != "<html>audit report<footer></footer></html>" || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'none'") {
 		t.Fatal(resp.StatusCode, body)
 	}
 	if resp, _ = e.page("/audits/1/files/audit.pdf"); resp.Header.Get("Content-Disposition") != `attachment; filename="tracking-audit-mine.example.pdf"` {
@@ -127,7 +127,7 @@ func TestAuditShareLink(t *testing.T) {
 	_, page := e.page("/audits/1")
 	mustContain(t, page, "https://tp.example.com"+link)
 	resp, body := e.anon("GET", link, nil)
-	if resp.StatusCode != 200 || body != "<html>audit report</html>" || resp.Header.Get("X-Robots-Tag") != "noindex" {
+	if resp.StatusCode != 200 || body != "<html>audit report<footer></footer></html>" || resp.Header.Get("X-Robots-Tag") != "noindex" {
 		t.Fatal(resp.StatusCode, body)
 	}
 	if resp, _ := e.anon("GET", strings.TrimSuffix(link, "/"), nil); resp.Header.Get("Location") != link {
@@ -262,8 +262,11 @@ func TestPublicAudit(t *testing.T) {
 		t.Fatal("no progress page")
 	}
 	e.work()
-	if _, body := e.anon("GET", link, nil); body != "<html>audit report</html>" {
-		t.Fatal(body)
+	if _, body := e.anon("GET", link, nil); !strings.HasPrefix(body, "<html>audit report") || !strings.Contains(body, `<a href="/audit?url=https%3A%2F%2Fa.example`) {
+		t.Fatal("the report, with a way to check again:", body)
+	}
+	if resp, body := e.anon("GET", "/audit/example", nil); resp.StatusCode != 200 || !strings.Contains(body, "This is an example") || strings.Contains(body, "<script") {
+		t.Fatal("example report:", resp.StatusCode)
 	}
 	// A made-up X-Forwarded-For does not get around the limit.
 	for i := 2; i <= 6; i++ {

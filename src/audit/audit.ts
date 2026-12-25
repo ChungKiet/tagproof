@@ -66,7 +66,7 @@ export function parseSiteUrl(raw: string): URL {
 }
 
 function friendly(err: string, host: string): string {
-  if (/ERR_NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN/.test(err)) return `${host} does not exist, or its DNS does not answer. Check the spelling.`;
+  if (/ERR_NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN/.test(err)) return `${host} was not found on the internet. Check the spelling.`;
   if (/ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|ERR_TUNNEL|ERR_PROXY|ERR_CONNECTION_CLOSED/.test(err)) return `${host} did not accept the connection.`;
   if (/Timeout|ERR_TIMED_OUT|ERR_CONNECTION_TIMED_OUT/i.test(err)) return `${host} took too long to answer.`;
   if (/ERR_SSL|ERR_CERT/.test(err)) return `${host} has a problem with its HTTPS certificate.`;
@@ -196,7 +196,8 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const visitData = visits.map((v, i) => data(v, deviceLabel(devices[i])));
     const refuseData = data(refuse, 'computer');
     const crawlInput = crawled ? { result: crawled, audit: auditCrawl(crawled, { consentRequired: !!banner?.accept }) } : undefined;
-    const a = analyse({ origin: start.origin, banner, visits: visitData, refuse: refuseData, crawl: crawlInput, isShop, productFound: !!productPath, price });
+    const a = analyse({ origin: start.origin, banner, visits: visitData, refuse: refuseData, crawl: crawlInput, isShop, productFound: !!productPath, price, policyBlocked: [refuse.session, ...visits.map((v) => v.session)].flatMap((s) => s.policyBlocked), crawlFailed: maxPages > 0 && !crawled?.pages.some((p) => !p.error),
+      unknown: [...new Set(refuse.session.unknown.filter((x) => refuse.roles[x.stepIndex] === 'home').map((x) => x.host))].sort() });
     if (movedTo) a.limits.unshift(`${asked} forwards visitors to ${movedTo}, so ${movedTo} was checked.`);
     const files = monitorFiles({
       origin: start.origin, title: home.title, settleMs, hasBanner: !!banner?.accept,

@@ -20,6 +20,11 @@ import (
 //go:embed web/templates/*.html web/static
 var webFS embed.FS
 
+// exampleReport is a real report about the demo shop, made by scripts/example-report.mjs.
+//
+//go:embed web/example-audit.html
+var exampleReport []byte
+
 var staticFS, _ = fs.Sub(webFS, "web/static")
 
 // ---------- labels ----------

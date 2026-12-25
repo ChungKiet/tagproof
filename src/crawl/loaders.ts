@@ -12,6 +12,10 @@ export interface Loader {
   url: string;
   /** First-party host (server-side tagging) rather than the vendor's. */
   firstParty: boolean;
+  /** Loaded inside an iframe: another page's tag, not a second copy in this one. */
+  frame?: boolean;
+  /** Which document of the visit loaded it (a page may reload or redirect itself). */
+  doc?: number;
 }
 
 export const LOADER_NAME: Record<LoaderKind, string> = {

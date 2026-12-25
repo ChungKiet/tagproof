@@ -132,7 +132,7 @@ func (a *Auditor) Audit(ctx context.Context, job scanner.AuditJob) (*scanner.Aud
 	if a.Err != nil {
 		return nil, a.Err
 	}
-	files := map[string]string{"audit.json": auditJSON, "audit.html": "<html>audit report</html>", "audit.pdf": "%PDF-1.4", "audit.log": "log"}
+	files := map[string]string{"audit.json": auditJSON, "audit.html": "<html>audit report<footer></footer></html>", "audit.pdf": "%PDF-1.4", "audit.log": "log"}
 	if !a.NoPlan {
 		files["journeys.yaml"], files["tracking-plan.yaml"] = "base_url: https://mine.example\njourneys:\n  - name: Shop\n", "name: mine.example\n"
 	}

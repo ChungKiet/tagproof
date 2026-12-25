@@ -163,6 +163,39 @@ export const cartRefuses = () => serve({
   api: (_r, p) => (p === '/products.json' ? { products: [{ handle: 'a', variants: [{ available: true, price: '10' }] }] } : p === '/cart.js' ? { item_count: 0 } : undefined),
 });
 
+/**
+ * A headless storefront as built with React: no product data, sizes and colours are plain buttons, the cart is a
+ * drawer, cards show no price, the banner comes late. It also has what used to raise false alarms: two Meta
+ * pixels, and an iframe of another page with the same container. Its one real problem: an old address that is
+ * redirected by a script after its tags have run.
+ */
+export const headless = () => serve({
+  item: { id: 'H7', price: 55, currency: 'USD' },
+  head: `<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-HEAD1"></script>
+    <script>addEventListener('DOMContentLoaded', () => { const own = t; window.t = (e, i) => { own(e, i); if (e === 'page_view' && agreed()) new Image().src = 'https://www.facebook.com/tr/?id=888&ev=PageView&dl=' + encodeURIComponent(location.href); }; });</script>`,
+  banner: `<script>setTimeout(() => { if (localStorage.getItem('c')) return; const d = document.createElement('div'); d.className = 'cookie-ui';
+    d.innerHTML = '<p>We use cookies.</p><button onclick="choose(true); t(\\'page_view\\')">Accept all</button><button onclick="choose(false)">Reject all</button>'; document.body.append(d); }, 900);</script>`,
+  pages: {
+    '/': { body: `<header><button aria-label="0 items in cart, view bag"></button></header><h1>New in</h1>
+      <div class="grid"><div class="product-card" data-product-id="7"><a href="/runner-classic"><img src="${PIXEL}" width="80" height="80" alt="">Runner</a><button data-product-id="7" class="quick">Quick view</button></div></div><a href="/old">Spring sale</a><iframe src="/embed" width="50" height="50"></iframe>` },
+    '/embed': { plain: true, body: '<script src="https://www.googletagmanager.com/gtm.js?id=GTM-HEAD1"></script>survey' },
+    '/old': { body: '<h1>Sale</h1><script>setTimeout(() => location.replace("/about-us"), 250);</script>' },
+    '/runner-classic': {
+      event: 'view_item',
+      body: `<header><button id="bag" onclick="drawer.hidden = false"><span>0 items in cart, view bag</span></button></header><h1>Runner</h1><p>$55.00</p>
+        <form id="f"><button type="button" onclick="location='/pay'">Pay with PayPal</button><button type="button">Next image</button><button type="button">Previous image</button>
+        <div class="o"><div><button type="button" class="s"><span>39</span></button></div><div><button type="button" class="s">40</button></div></div>
+        <div class="o"><button type="button" class="c" aria-label="Pure blue" title="Pure blue">.</button><button type="button" class="c" aria-label="Ghost white">.</button></div>
+        <button id="add" disabled>Select options</button></form>
+        <div id="drawer" hidden><a href="/checkout/start"><span>Continue to <b>checkout</b></span></a></div>
+        <script>const pick = {}; for (const b of document.querySelectorAll('.s,.c')) b.onclick = () => { pick[b.className[0]] = 1; b.setAttribute('aria-pressed', 'true'); if (pick.s && pick.c) { add.disabled = false; add.textContent = 'Add to bag'; } };
+        f.onsubmit = (e) => { e.preventDefault(); t('add_to_cart', ITEM); bag.innerHTML = '<span>1 item in cart, view bag</span>'; };</script>`,
+    },
+    '/checkout/start': { body: '<h1>Contact</h1><button onclick="location=\'/place-order\'">Pay now</button><script>addEventListener("DOMContentLoaded", () => t("begin_checkout", ITEM));</script>' },
+    ...about,
+  },
+});
+
 /** Everything sold out. */
 export const soldOut = () => serve({
   item: { id: 'S1', price: 10, currency: 'USD' },
@@ -170,6 +203,13 @@ export const soldOut = () => serve({
 });
 
 export const botWall = () => serve({ item: { id: '', price: 0, currency: '' }, pages: { '/': { plain: true, status: 403, body: '<title>Just a moment...</title><p>Verify you are human</p>' } } });
+
+/** The site's Content-Security-Policy was never extended for the LinkedIn tag somebody added. */
+export const strictPolicy = () => serve({
+  item: { id: '-', price: 0, currency: 'USD' },
+  head: `<meta http-equiv="Content-Security-Policy" content="img-src 'self' data: https://www.facebook.com">`,
+  pages: { '/': { body: '<h1>We fix roofs</h1><script>new Image().src = "https://px.ads.linkedin.com/collect?v=2&pid=1&time=" + Date.now();</script>' }, ...about },
+});
 
 /** A plain site without any tracking. */
 export const noTags = () => serve({ item: { id: '', price: 0, currency: '' }, pages: { '/': { plain: true, body: '<title>Hello</title><h1>Hello</h1><a href="/b">B</a>' }, '/b': { plain: true, body: '<title>B</title>B' } } });

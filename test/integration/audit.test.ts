@@ -11,7 +11,7 @@ import type { AuditReport } from '../../src/audit/types.js';
 import { writeAudit } from '../../src/audit/write.js';
 import { loadJourneys, loadPlan } from '../../src/config.js';
 import { scan } from '../../src/scan.js';
-import { botWall, cartRefuses, germanIframe, leadGen, noTags, shopify, soldOut, wooVi, type Store } from '../fixtures/stores.js';
+import { botWall, cartRefuses, germanIframe, headless, leadGen, noTags, shopify, soldOut, strictPolicy, wooVi, type Store } from '../fixtures/stores.js';
 // @ts-expect-error plain JS module
 import { startServer } from '../../demo-shop/server.mjs';
 
@@ -65,11 +65,27 @@ describe('audit from an address alone', () => {
     expect(store.danger).toEqual([]);
   }, 60_000);
 
+  it('buys in a headless shop, and does not mistake two pixels, an iframe or a late banner for bugs', async () => {
+    const { report, store } = await run(headless());
+    expect(roles(report, 'phone')).toEqual(['home', 'accept', 'product', 'option', 'option', 'add_to_cart', 'cart', 'checkout']);
+    expect(report.tools.find((x) => x.key === 'meta')!.ids.sort()).toEqual(['888', '999']);
+    expect(ids(report)).toEqual(['crawl-page_reloads']);
+    expect(report.findings[0].what).toContain('from /old to /about-us');
+    expect(store.danger).toEqual([]);
+  }, 90_000);
+
   it('checks consent on a site that is not a shop', async () => {
     const { report } = await run(leadGen());
     expect(report.isShop).toBe(false);
     expect(ids(report)).toEqual(['consent-not-updated', 'no-reject']);
     expect(area(report, 'shop')).toBe('skipped');
+  }, 60_000);
+
+  it('finds a tool that the site itself blocks, and does not say that it tracks', async () => {
+    const { report } = await run(strictPolicy());
+    expect(ids(report)).toEqual(['no-banner', 'policy-blocks']);
+    expect(report.findings.find((f) => f.id === 'policy-blocks')!.evidence).toEqual(['LinkedIn Insight: px.ads.linkedin.com is blocked']);
+    expect(report.tools.map((x) => x.key)).toEqual(['ga4', 'meta']);
   }, 60_000);
 
   it('does not call an event missing when the product never reached the cart', async () => {

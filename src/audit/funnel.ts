@@ -6,7 +6,7 @@ import type { StepDef } from '../config.js';
 import type { Session } from '../runner.js';
 import type { StepResult } from '../types.js';
 import { findBanner } from './consent.js';
-import { findClickable, missingOptions, platformProducts, readPage, type Clickable, type PageFacts } from './dom.js';
+import { countButtons, findClickable, missingOptions, nextButtonOption, platformProducts, readPage, type Clickable, type PageFacts } from './dom.js';
 
 /** Part of the visit a step belongs to; findings and the generated plan are written in these terms. */
 export type Role = 'home' | 'accept' | 'reject' | 'product' | 'option' | 'add_to_cart' | 'cart' | 'checkout' | 'browse';
@@ -22,6 +22,8 @@ const NEVER = 'buy (it )?now|buy with|pay (now|with)|place (my |your )?order|com
 const OUT_OF_STOCK = 'sold out|out of stock|unavailable|notify me|pre-?order|ausverkauft|épuisé|agotado|esgotado|esaurito|uitverkocht|wyprzedan|slutsåld|hết hàng|tạm hết|売り切れ|품절|售罄|缺货';
 const CHECKOUT_KNOWN = ['button[name=checkout]', 'input[name=checkout]', '#checkout', '.wc-proceed-to-checkout .checkout-button', '.wc-block-cart__submit-button', 'button[data-role="proceed-to-checkout"]', '.checkout .btn[href*="order"]', '[data-testid="checkout"]', '[data-hook="CheckoutButtonDataHook.button"]'];
 const CHECKOUT_TEXT = '^((go to|proceed to|continue to|begin|start) )?(secure |safe )?check ?-?out( now| securely)?( ?[→›»>-].{0,20})?$|^(weiter )?(zur|zum) (kasse|checkout)( gehen)?$|^(passer|aller|procéder) (à la caisse|au paiement)$|^(finalizar|tramitar|proceder al?|ir al?) (compra|pago|pedido|checkout|caja|finalizar compra)$|^(finalizar compra|ir para o checkout|fechar pedido)$|^(vai alla cassa|procedi (al checkout|all\'ordine)|alla cassa)$|^(naar (de )?(kassa|afrekenen)|afrekenen|verder naar bestellen)$|^(przejdź do (kasy|płatności)|do kasy)$|^(till kassan|gå till kassan|gå til (kassen|kassa)|til kassen|kassalle)$|^((tiến hành|đi (đến|tới)|tiếp tục) )?(thanh toán)$|^(ご購入手続きへ|レジに進む|购物车结算|去结算|结算|前往結帳|結帳|결제)$';
+const CART_TOGGLE = ['cart', 'bag', 'basket'].flatMap((x) => [`header button[aria-label*="${x}" i]`, `button[aria-label*="${x}" i]:not([aria-label*="add" i])`]);
+const CART_TOGGLE_TEXT = '^\\d* ?.{0,20}(items? in (your |the )?(cart|bag|basket)|(view|open|show|your|my) (cart|bag|basket)|xem giỏ hàng|giỏ hàng).{0,20}$';
 const CART_LINK = '/(cart|basket|bag|shopping-cart|checkout/cart|warenkorb|panier|carrito|cesta|carrinho|carrello|winkelwagen|koszyk|varukorg|kurv|gio-hang)(\\.html?|\\.php)?/?(\\?|$)';
 
 const PRODUCT_PATH = /\/(products?|produkte?|produits?|productos?|produtos?|prodotti|producten|san-pham|p|dp|item|items)\/[^/]+|\/product[^/]*\.(html?|php)\?|\/product\?|[?&](product|product_id)=/i;
@@ -50,6 +52,24 @@ async function waitFor(s: Session, look: () => Promise<Clickable | null>, ms: nu
 export const findAddToCart = (s: Session, ms = 3000) => waitFor(s, () => find(s, ADD_KNOWN, ADD_TEXT, NEVER), ms);
 export const findCheckout = (s: Session, ms = 3000) => waitFor(s, () => find(s, CHECKOUT_KNOWN, CHECKOUT_TEXT, NEVER), ms);
 
+/** A choice for every size, colour and the like, so that the product can go in the cart. */
+async function chooseOptions(s: Session, act: (def: Partial<StepDef>) => Promise<StepResult>): Promise<void> {
+  for (const opt of await s.page.evaluate(missingOptions).catch(() => [])) {
+    await act(opt.kind === 'select'
+      ? { name: 'Choose an option', select: { selector: opt.selector, value: opt.value! } }
+      : { name: 'Choose an option', click: opt.selector });
+  }
+  const done: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const add = await find(s, ADD_KNOWN, ADD_TEXT, NEVER);
+    if (add && !add.disabled) return;
+    const next = await s.page.evaluate(nextButtonOption, { add: ADD_TEXT, not: NEVER, done }).catch(() => null);
+    if (!next) return;
+    done.push(next.group);
+    await act({ name: 'Choose an option', click: next.selector });
+  }
+}
+
 /** Links of a page most likely to be products, best first. */
 export function rankProductLinks(links: PageFacts['links']): string[] {
   return links
@@ -59,7 +79,7 @@ export function rankProductLinks(links: PageFacts['links']): string[] {
       let score = 0;
       const strong = PRODUCT_PATH.test(p);
       if (strong) score += 5;
-      if (l.nearPrice) score += 3;
+      if (l.nearPrice || l.card) score += 3;
       if (l.hasImage) score += 1;
       if (/\.html$/.test(u.pathname) && l.nearPrice) score += 1;
       // `/collections/x/products/y` is a product although it is under a collection.
@@ -97,7 +117,11 @@ export async function scoutProduct(s: Session, home: PageFacts, opts: { product?
     seen.add(path);
     tried++;
     if (!(await s.perform({ goto: path, expect: [], expect_none: [] })).ok) return null;
-    const add = await findAddToCart(s);
+    let add = await findAddToCart(s);
+    if (!add || add.disabled) {
+      await chooseOptions(s, (def) => s.perform({ expect: [], expect_none: [], ...def } as StepDef));
+      add = await findAddToCart(s);
+    }
     const f = await facts(s);
     if (!f || !add) return null;
     const label = add.text;
@@ -105,9 +129,10 @@ export async function scoutProduct(s: Session, home: PageFacts, opts: { product?
     const here = new URL(s.page.url());
     const bodyIsProduct = await s.page.evaluate(() => !!document.querySelector('body.single-product, body.catalog-product-view, body#product, body.template-product, body[class*="product-template"]')).catch(() => false);
     const productLike = f.isProduct || bodyIsProduct || (PRODUCT_PATH.test(here.pathname + here.search) && !LISTING.test(here.pathname));
-    if (!productLike && !opts.product) return null;
-    // Disabled and no choice to make: sold out.
-    if (add.disabled && !(await s.page.evaluate(missingOptions).catch(() => [])).length) return null;
+    // No product data and no telling address: still a product page when it sells one thing.
+    if (!productLike && !opts.product && (LISTING.test(here.pathname) || await s.page.evaluate(countButtons, ADD_TEXT).catch(() => 9) > 2)) return null;
+    // Still disabled after every choice: sold out.
+    if (add.disabled) return null;
     return { path: here.pathname + here.search, facts: f };
   };
 
@@ -179,6 +204,9 @@ export interface FunnelOptions {
   onStep?: (role: Role, ok: boolean) => void;
 }
 
+/** A browser error in words anyone understands. */
+const why = (e?: string) => (!e ? '' : /timeout/i.test(e) ? ': it did not react in time' : /ERR_|net::/.test(e) ? ': the connection failed' : '');
+
 /** Items in the cart, for platforms that expose it; null when unknown. */
 async function cartCount(s: Session): Promise<number | null> {
   return s.page.evaluate(async () => {
@@ -196,7 +224,7 @@ export async function walk(session: Session, o: FunnelOptions): Promise<Visit> {
   const go = async (role: Role, def: Partial<StepDef>) => { const r = await step(v, role, def, o.shots); o.onStep?.(role, r.ok); return r; };
 
   const home = await go('home', { name: 'Open the start page', goto: o.homePath });
-  if (!home.ok) { v.stopped = `The start page did not open: ${home.error}`; return v; }
+  if (!home.ok) { v.stopped = `The start page did not open${why(home.error)}`; return v; }
   const accept = o.acceptSelector ?? (await findBanner(session.page, 4000))?.accept?.selector;
   if (accept) {
     const visible = await session.page.locator(accept).first().isVisible().catch(() => false);
@@ -207,17 +235,15 @@ export async function walk(session: Session, o: FunnelOptions): Promise<Visit> {
     return v;
   }
   const product = await go('product', { name: 'Open a product', goto: o.productPath });
-  if (!product.ok) { v.stopped = `The product page did not open: ${product.error}`; return v; }
-  for (const opt of await session.page.evaluate(missingOptions).catch(() => [])) {
-    await go('option', opt.kind === 'select'
-      ? { name: 'Choose an option', select: { selector: opt.selector, value: opt.value! } }
-      : { name: 'Choose an option', click: opt.selector });
-  }
+  if (!product.ok) { v.stopped = `The product page did not open${why(product.error)}`; return v; }
+  // Let the page draw its form first, then choose.
+  await findAddToCart(session, 1500);
+  await chooseOptions(session, (def) => go('option', def));
   const add = await findAddToCart(session);
   if (!add) { v.stopped = 'No visible add-to-cart button on the product page'; return v; }
   if (add.disabled) { v.stopped = 'The add-to-cart button is disabled (sold out, or an option TagProof could not choose)'; return v; }
   const added = await go('add_to_cart', { name: 'Add to cart', click: add.selector });
-  if (!added.ok) { v.stopped = `The add-to-cart button could not be clicked: ${added.error}`; return v; }
+  if (!added.ok) { v.stopped = `The add-to-cart button could not be clicked${why(added.error)}`; return v; }
   const count = await cartCount(session);
   v.addConfirmed = (count ?? 0) > 0;
   if (count === 0) {
@@ -238,7 +264,12 @@ export async function walk(session: Session, o: FunnelOptions): Promise<Visit> {
   const cartHref = linked ?? o.cartPath;
   const here = new URL(session.page.url());
   if (cartHref && here.pathname + here.search !== cartHref) await go('cart', { name: 'Open the cart', goto: cartHref });
-  const checkout = await findCheckout(session);
+  let checkout = await findCheckout(session);
+  if (!checkout && !cartHref) {
+    // The cart is a drawer behind an icon, without a page of its own.
+    const icon = await find(session, CART_TOGGLE, CART_TOGGLE_TEXT, ADD_TEXT);
+    if (icon && (await go('cart', { name: 'Open the cart', click: icon.selector })).ok) checkout = await findCheckout(session);
+  }
   if (checkout) v.addConfirmed = true;
   if (checkout?.disabled) {
     // "I agree to the terms" must be ticked by a person: agreeing to terms is not ours to do.
@@ -255,6 +286,6 @@ export async function walk(session: Session, o: FunnelOptions): Promise<Visit> {
   const paying = await session.page.locator('input[autocomplete^="cc-"], input[name*="cardnumber" i], iframe[src*="js.stripe.com"][title*="card" i]').first().isVisible().catch(() => false);
   if (paying) { v.reached.add('checkout'); return v; }
   const res = await go('checkout', { name: 'Go to checkout', click: checkout.selector });
-  if (!res.ok) v.stopped = `The checkout button could not be clicked: ${res.error}`;
+  if (!res.ok) v.stopped = `The checkout button could not be clicked${why(res.error)}`;
   return v;
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -726,6 +727,10 @@ func (s *Server) sharedAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.Done() {
+		if a.Public && s.PublicAudit {
+			s.publicReport(w, r, a)
+			return
+		}
 		serveAuditFile(w, r, a, "audit.html")
 		return
 	}
@@ -739,6 +744,27 @@ func (s *Server) sharedAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "sharedwait", d)
 }
+
+// publicReport adds a way on to the report of a visitor's own audit; the file itself stays as it was written.
+func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.Audit) {
+	page, err := os.ReadFile(filepath.Join(a.ReportDir, "audit.html"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	// Everything from the audited site is escaped in the report, so the first "<footer>" is its own.
+	page = bytes.Replace(page, []byte("<footer>"), []byte(`<p style="margin-top:40px">Fixed something? <a href="/audit?url=`+url.QueryEscape(a.URL)+`">Check this site again</a>, or <a href="/audit">check another site</a>. This page is kept for 30 days.</p><footer>`), 1)
+	writeReport(w, page)
+}
+
+func writeReport(w http.ResponseWriter, page []byte) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Security-Policy", auditReportCSP)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(page)
+}
+
+func (s *Server) exampleAudit(w http.ResponseWriter, r *http.Request) { writeReport(w, exampleReport) }
 
 func (s *Server) sharedAuditPDF(w http.ResponseWriter, r *http.Request) {
 	a := s.sharedFor(w, r)

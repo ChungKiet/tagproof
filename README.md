@@ -50,18 +50,18 @@ npx github:ChungKiet/tagproof audit shop.example.com --pdf --brand-name "Your Ag
 | Cookie consent | tags that run before the visitor answers the banner, or after they refuse; tracking cookies stored without a choice; accepting that never reaches Google Consent Mode; no reject button |
 | Shop events | product view, add to cart and checkout, in GA4, Meta Pixel and TikTok Pixel, on a computer and on a phone |
 | Data quality | the same event sent twice, a value without a currency, no product in the event, tools that receive different amounts |
-| Every page | page types without tracking, with another GA4 property, or with a missing container |
+| Every page | page types without tracking, with another GA4 property, or with a missing container; pages that move visitors on by script after the tags have run; tools blocked by the site's own Content-Security-Policy |
 | Personal data | email addresses in page addresses or requests |
 
 It writes `audit.html`, `audit.pdf` (with `--pdf`), `audit.md`, `audit.json`, and two files, `journeys.yaml` and `tracking-plan.yaml`, that repeat the same visits with `tagproof run` whenever you want.
 
-**What it never does.** It never fills in or sends a form, places an order or clicks a pay button. Tracking requests are recorded and not delivered, so nothing appears in the site's reports. It does not get around bot protection: if a site turns it away, it says so. Its user agent contains `TagProof`, so site owners can allow or block it.
+**What it never does.** It never fills in or sends a form, places an order or clicks a pay button. Requests to the tracking tools it knows are recorded and not delivered, so these visits do not appear in their reports. Servers it does not know are contacted as in any visit, and the report names them. It does not get around bot protection: if a site turns it away, it says so. Its user agent contains `TagProof`, so site owners can allow or block it.
 
 **What it cannot see.** Purchases (it never buys), forms, and how the banner behaves in other countries. Each report lists what was not checked. A step it could not reach is reported as "not checked", never as a tracking bug.
 
-**How it finds its way.** The banner is recognised by the markup of 20 consent tools (OneTrust, Cookiebot, CookieYes, Didomi, Usercentrics, Complianz and others) and otherwise by what its buttons say, in 15 languages, also inside iframes and shadow DOM. Products come from the public catalogue of Shopify, Haravan and WooCommerce shops, and from links and structured data elsewhere. If it picks the wrong thing, `--product`, `--accept` and `--reject` tell it.
+**How it finds its way.** The banner is recognised by the markup of 20 consent tools (OneTrust, Cookiebot, CookieYes, Didomi, Usercentrics, Complianz and others) and otherwise by what its buttons say, in 15 languages, also inside iframes and shadow DOM. Products come from the public catalogue of Shopify, Haravan and WooCommerce shops, and from links, product cards and structured data elsewhere. Sizes and colours are chosen from lists, radio buttons or plain buttons, and the cart may be a page or a drawer. If it picks the wrong thing, `--product`, `--accept` and `--reject` tell it.
 
-**How it is tested.** [Eight storefronts with known bugs](test/fixtures/stores.ts) plus the demo shop, broken and fixed. The tests compare the complete list of findings, so a false alarm fails them just like a missed bug.
+**How it is tested.** [Ten small sites with known bugs](test/fixtures/stores.ts) plus the demo shop, broken and fixed. The tests compare the complete list of findings, so a false alarm fails them just like a missed bug. In December 2026 the results were also compared with an [independent recorder](scripts/record-requests.mjs) on ten public sites (Shopify, BigCommerce, Magento PWA, Saleor and Haravan storefronts, and sites with up to 19 trackers). That comparison found and fixed several false alarms; expect that your site can still show new ones, and please [report them](https://github.com/ChungKiet/tagproof/issues).
 
 For a site on your own machine or network add `--allow-private`. Without it, private addresses are refused, also when a public page or redirect points to one.
 
@@ -94,7 +94,7 @@ npx playwright install chromium webkit
 npm run demo:report        # scans the bundled demo shop, broken and fixed
 ```
 
-Open `reports/broken/report.html`. The demo shop ships with eleven planted bugs, one per real-world failure above, and TagProof catches all of them. The same journeys run against the fixed shop with zero errors and zero warnings, which shows the checks don't produce false alarms.
+Open `reports/broken/report.html`. The demo shop ships with eleven planted bugs, one per real-world failure above, and TagProof catches all of them. The same journeys run against the fixed shop with zero errors and zero warnings, which guards against false alarms on this shop.
 
 Scan your own site:
 
