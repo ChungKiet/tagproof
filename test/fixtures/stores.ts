@@ -58,7 +58,7 @@ interface Def {
   head?: string;
   item: { id: string; price: number; currency: string };
   /** Path → body HTML (tracking is added). `event` fires on load. */
-  pages: Record<string, { body: string; event?: 'view_item'; head?: string; status?: number; plain?: boolean }>;
+  pages: Record<string, { body: string; event?: 'view_item'; head?: string; status?: number; plain?: boolean; /** Answer this late (ms). */ delay?: number }>;
   api?: (req: IncomingMessage, path: string, state: { cart: number }) => unknown;
 }
 
@@ -67,7 +67,7 @@ function serve(def: Def): Promise<Store> {
   const state = { cart: 0 };
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const u = new URL(req.url ?? '/', 'http://x');
-    const send = (code: number, type: string, body: string) => res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }).end(body);
+    const send = (code: number, type: string, body: string) => { setTimeout(() => res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }).end(body), def.pages[u.pathname]?.delay ?? 0); };
     if (/^\/(place-order|pay|buy-now|subscribe|login)/.test(u.pathname)) danger.push(`${req.method} ${u.pathname}`);
     const json = def.api?.(req, u.pathname, state);
     if (json !== undefined) return send(200, 'application/json', JSON.stringify(json));
@@ -179,7 +179,9 @@ export const headless = () => serve({
     '/': { body: `<header><button aria-label="0 items in cart, view bag"></button></header><h1>New in</h1>
       <div class="grid"><div class="product-card" data-product-id="7"><a href="/runner-classic"><img src="${PIXEL}" width="80" height="80" alt="">Runner</a><button data-product-id="7" class="quick">Quick view</button></div></div><a href="/old">Spring sale</a><iframe src="/embed" width="50" height="50"></iframe>` },
     '/embed': { plain: true, body: '<script src="https://www.googletagmanager.com/gtm.js?id=GTM-HEAD1"></script>survey' },
-    '/old': { body: '<h1>Sale</h1><script>setTimeout(() => location.replace("/about-us"), 250);</script>' },
+    // Still loads a library while the next page, which loads the same one, is on its way.
+    '/old': { body: '<h1>Sale</h1><script>setTimeout(() => { location.replace("/moved"); setTimeout(() => { const s = document.createElement("script"); s.src = "https://connect.facebook.net/en_US/fbevents.js"; document.head.append(s); }, 100); }, 250);</script>' },
+    '/moved': { delay: 500, head: '<script async src="https://connect.facebook.net/en_US/fbevents.js"></script>', body: '<h1>Autumn sale</h1><script>history.replaceState(null, "", "/moved");</script>' },
     '/runner-classic': {
       event: 'view_item',
       body: `<header><button id="bag" onclick="drawer.hidden = false"><span>0 items in cart, view bag</span></button></header><h1>Runner</h1><p>$55.00</p>

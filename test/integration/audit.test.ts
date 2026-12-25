@@ -70,7 +70,7 @@ describe('audit from an address alone', () => {
     expect(roles(report, 'phone')).toEqual(['home', 'accept', 'product', 'option', 'option', 'add_to_cart', 'cart', 'checkout']);
     expect(report.tools.find((x) => x.key === 'meta')!.ids.sort()).toEqual(['888', '999']);
     expect(ids(report)).toEqual(['crawl-page_reloads']);
-    expect(report.findings[0].what).toContain('from /old to /about-us');
+    expect(report.findings[0].what).toContain('from /old to /moved');
     expect(store.danger).toEqual([]);
   }, 90_000);
 

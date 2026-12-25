@@ -1,4 +1,4 @@
-import { chromium, devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page, type Request } from 'playwright';
+import { chromium, devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
@@ -10,9 +10,15 @@ import type { ConsentState, Hit, ParamValue, RunResult, StepResult, TimelineEntr
 import { parseMoney } from './util.js';
 import { VENDOR_NAME } from './vendors.js';
 
-/** Is this the request for a new document in the page itself (not in an iframe)? */
-export function startsDocument(r: Request, page: Page): boolean {
-  try { return r.isNavigationRequest() && r.frame() === page.mainFrame(); } catch { return false; }
+/**
+ * Calls back when the page itself (not an iframe) switches to a new document. That moment is the only right border:
+ * the old document keeps sending while the next one is being fetched, and a message from the new document can come
+ * after its first requests. A change of address without a new document (single-page apps) does not count.
+ */
+export function onNewDocument(page: Page, cb: () => void): void {
+  let fetching = false;
+  page.on('request', (r) => { try { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) fetching = true; } catch { /* no frame yet */ } });
+  page.on('framenavigated', (f) => { if (fetching && f === page.mainFrame()) { fetching = false; cb(); } });
 }
 
 type BrowserName = 'chromium' | 'webkit' | 'firefox';
@@ -268,7 +274,7 @@ export class Session {
     });
     await context.addInitScript(DATALAYER_HOOK);
     this.page = await context.newPage();
-    this.page.on('request', (r) => { if (startsDocument(r, this.page)) this.doc++; });
+    onNewDocument(this.page, () => { this.doc++; });
     if (o.recordTrackers) {
       const site = new URL(o.baseUrl).hostname;
       this.page.on('request', (r) => {

@@ -7,7 +7,7 @@
  */
 import { chromium, type Browser } from 'playwright';
 import { isTrackingUrl, parseRequest } from '../parsers/index.js';
-import { DATALAYER_HOOK, dataLayerToHit, resolveDevice, startsDocument } from '../runner.js';
+import { DATALAYER_HOOK, dataLayerToHit, onNewDocument, resolveDevice } from '../runner.js';
 import type { Hit } from '../types.js';
 import { createFrontier, normalizeUrl, readSitemaps, templateOf } from './discover.js';
 import { isVendorScript, loaderOf, type Loader } from './loaders.js';
@@ -105,7 +105,6 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promis
   const documents: string[] = [];
   let phase = 0;
   let n = 0;
-  // Counted by navigation requests: they always come before anything the new document asks for, unlike a message from the page.
   let docs = 0;
   const add = (h: Omit<Hit, 'id' | 'stepIndex' | 'userConsent' | 'timestamp'>) =>
     hits.push({ ...h, id: `h${++n}`, stepIndex: phase, userConsent: phase ? 'granted' : 'unknown', timestamp: Date.now(), doc: docs });
@@ -138,8 +137,8 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions): Promis
   await context.addInitScript(DATALAYER_HOOK);
 
   const page = await context.newPage();
+  onNewDocument(page, () => { docs++; });
   page.on('request', (req) => {
-    if (startsDocument(req, page)) docs++;
     if (req.frame() !== page.mainFrame() && req.resourceType() !== 'script') return;
     const l = loaderOf(req.url());
     if (l) loaders.push({ ...l, doc: docs, ...(req.frame() !== page.mainFrame() ? { frame: true } : {}) });
