@@ -917,6 +917,9 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, code int, p
 	d["Upgrade"], d["OldPlan"] = s.upgradeOf(ctx, p), missesPageViews(p)
 	d["Project"], d["Scans"], d["Latest"], d["Busy"], d["Gate"] = p, scans, latest, busy, gate
 	d["Waiting"], d["Coming"] = waiting, comingRuns(p, 3)
+	if open, err := s.Store.Incidents(ctx, p.ID, true, maxIncidents); err == nil {
+		d["OpenProblems"] = len(slices.DeleteFunc(problemRows(open), func(x problemRow) bool { return x.Rule == diff.NotChecked }))
+	}
 	d["Deadband"] = buildDeadband(scans, 30, 960)
 	d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
 	d["PlanEvents"], d["JourneyCount"] = planEvents(p.Plan), len(journeyNames(p.Journeys))

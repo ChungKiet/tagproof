@@ -1,6 +1,7 @@
 {{define "ptabs"}}{{$p := .Project}}{{$t := .Tab}}<nav class="tabsbar">
   <a{{if not $t}} class="on"{{end}} href="/projects/{{$p.ID}}">Overview</a>
   <a href="{{if $t}}/projects/{{$p.ID}}{{end}}#history">Scans{{if not $t}}<span class="c">{{len .Scans}}</span>{{end}}</a>
+  <a{{if eq $t "problems"}} class="on"{{end}} href="/projects/{{$p.ID}}/problems">Problems{{with .OpenProblems}}<span class="c">{{.}}</span>{{end}}</a>
   <a{{if eq $t "baseline"}} class="on"{{end}} href="/projects/{{$p.ID}}/baseline">What is checked</a>
   <a{{if eq $t "recon"}} class="on"{{end}} href="/projects/{{$p.ID}}/recon">Real data</a>
   <a href="/projects/{{$p.ID}}/settings">Settings</a>

@@ -199,6 +199,8 @@ code, .mono { font-family: var(--mono); font-size: 12px; font-variant-numeric: t
 .list { list-style: none; margin: 0; padding: 0; }
 .list > li { border-top: 1px dashed var(--dash); }
 .list > li:first-child { border-top: 0; }
+.list > li.pb { padding: 14px 18px; overflow-wrap: anywhere; }
+.pb p { margin-top: 4px; }
 .item { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 18px; }
 a.item:hover { background: var(--sunken); text-decoration: none; }
 .item.on { background: var(--sunken); }

@@ -1,0 +1,47 @@
+{{define "problemrow"}}<li class="pb"><b>{{.Label}}</b>{{if gt .Times 1}} <span class="tag tag-amber">comes and goes</span>{{end}}{{if eq .State "fixed"}} <span class="tag tag-green">fixed</span>{{else if eq .State "closed"}} <span class="tag">closed</span>{{end}}
+  <p>{{.Message}}</p>
+  <p class="help">{{with .Journey}}{{if ne . "(all)"}}{{.}} · {{end}}{{end}}{{with .Device}}{{if ne . "(all)"}}{{.}} · {{end}}{{end}}{{with .StepText}}{{.}} · {{end}}since <a href="/scans/{{.FirstScan}}"><u>scan #{{.FirstScan}}</u></a>, {{clock (ptr .FirstAt)}} · seen in {{.Seen}} {{plural .Seen "scan" "scans"}}{{if eq .State "open"}}{{if ne .LastScan .FirstScan}}, last in <a href="/scans/{{.LastScan}}"><u>#{{.LastScan}}</u></a>{{end}}{{else}} · gone in <a href="/scans/{{.EndScan}}"><u>scan #{{.EndScan}}</u></a>, {{clock .EndAt}}{{end}}</p>
+  {{if and (eq .State "open") (gt .Clean 0)}}<p class="help">Not seen in the last {{.Clean}} of {{.Needed}} clean scans it takes, because it came back before.</p>{{end}}
+  {{with .Note}}<p class="help">{{capital .}}.</p>{{end}}</li>{{end}}
+
+{{define "problems"}}{{template "top" .}}
+{{$p := .Project}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / problems</div>
+    <h1>Problems</h1>
+    <div class="sub"><span>{{if .Wrong}}{{len .Wrong}} open{{else}}nothing open{{end}}</span>{{with .Latest}}<span>last scan {{ago (ptr .QueuedAt)}}</span>{{else}}<span>not scanned yet</span>{{end}}</div>
+  </div>
+</header>
+{{template "ptabs" .}}
+<div class="content">
+<div class="cols-2">
+  <div class="stack">
+    <section class="panel" id="open">
+      <div class="panel-h"><h2>Open</h2><span class="meta">{{len .Wrong}}</span></div>
+      {{if .Wrong}}<ul class="list">{{range .Wrong}}{{template "problemrow" .}}{{end}}</ul>
+      {{else}}<div class="panel-b muted">{{if .Latest}}No problem is open.{{else}}Run a first scan to see what is wrong.{{end}}</div>{{end}}
+    </section>
+    {{if .Unchecked}}<section class="panel" id="unchecked">
+      <div class="panel-h"><h2>Not checked</h2><span class="meta">{{len .Unchecked}}</span></div>
+      <ul class="list">{{range .Unchecked}}{{template "problemrow" .}}{{end}}</ul>
+    </section>{{end}}
+    {{if .Ended}}<section class="panel" id="ended">
+      <div class="panel-h"><h2>Gone</h2><span class="meta">the last {{len .Ended}}</span></div>
+      <ul class="list">{{range .Ended}}{{template "problemrow" .}}{{end}}</ul>
+    </section>{{end}}
+  </div>
+  <aside class="stack">
+    <section class="panel">
+      <div class="panel-h"><h2>How this list works</h2></div>
+      <div class="panel-b">
+        <p>One problem is told once, when it opens. Seeing it again in the next scans is no new message.</p>
+        <p style="margin-top:10px"><b>Fixed</b> means that a later scan with the same settings did the same visit to the end and no longer saw it.</p>
+        <p style="margin-top:10px"><b>Closed</b> means that it is gone, but the website, devices or files of the project were changed in between.</p>
+        <p style="margin-top:10px">A problem that comes back within a week needs three clean scans in a row.</p>
+      </div>
+    </section>
+  </aside>
+</div>
+</div>
+{{template "bottom" .}}{{end}}

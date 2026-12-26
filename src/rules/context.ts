@@ -34,6 +34,9 @@ export class IssueCollector {
       if (hitId) existing.hitIds = [...(existing.hitIds ?? []), hitId];
       const d = existing.details ?? (existing.details = {});
       d.occurrences = Number(d.occurrences ?? 1) + 1;
+      if (issue.stepIndex !== undefined && existing.stepIndex !== undefined && !(existing.steps ?? [existing.stepIndex]).includes(issue.stepIndex)) {
+        existing.steps = [...(existing.steps ?? [existing.stepIndex]), issue.stepIndex];
+      }
       return;
     }
     const fingerprint = fullKey ?? `${this.run.journey}|${this.run.device}|${issue.rule}|${issue.planEvent ?? ''}|${issue.stepIndex ?? ''}`;

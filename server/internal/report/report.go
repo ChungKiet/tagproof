@@ -86,6 +86,7 @@ type Issue struct {
 	Journey     string `json:"journey"`
 	Device      string `json:"device"`
 	StepIndex   *int   `json:"stepIndex,omitempty"`
+	Steps       []int  `json:"steps,omitempty"` // every step it was seen in, when there is more than one
 	PlanEvent   string `json:"planEvent,omitempty"`
 	// Where is missing in older reports and for issues of a whole run.
 	Where *diff.Where `json:"where,omitempty"`

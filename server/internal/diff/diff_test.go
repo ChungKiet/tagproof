@@ -48,6 +48,16 @@ func TestCompareStoppedJourney(t *testing.T) {
 	eq(t, "resolved", r.Resolved, "b")
 	r = Compare([]Finding{at("s", StepFailed, "buy", "iphone")}, []Finding{at("s2", StepFailed, "buy", "iphone")}, "")
 	eq(t, "a step that runs again is resolved", r.Resolved, "s")
+	// Stopped at an earlier step, it never came to the one that failed last time.
+	step := func(fp string, n int) Finding {
+		x := at(fp, StepFailed, "buy", "iphone")
+		x.Step = n
+		return x
+	}
+	r = Compare([]Finding{step("s", 4)}, []Finding{step("s2", 2)}, "")
+	eq(t, "not reached", r.Unverified, "s")
+	r = Compare([]Finding{step("s", 2)}, []Finding{step("s2", 4)}, "")
+	eq(t, "passed by", r.Resolved, "s")
 }
 
 func TestCompareFirstScan(t *testing.T) {

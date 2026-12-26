@@ -154,6 +154,13 @@ describe('rules', () => {
     expect(issues[0].message).toContain('j***@example.com');
   });
 
+  it('is one issue that names every step it was seen in', () => {
+    const leak = (stepIndex: number) => hit({ destination: 'meta', event: 'PageView', stepIndex, request: { url: 'https://www.facebook.com/tr/?ev=PageView&dl=x%3Dshop%40gmail.com', method: 'GET' } });
+    const leaks = (...steps: number[]) => evaluate(plan, journeys, [run(steps.map(leak))]).issues.filter((i) => i.rule === 'pii_leak');
+    expect(leaks(0, 2, 2, 0)).toMatchObject([{ stepIndex: 0, steps: [0, 2], details: { occurrences: 4 } }]);
+    expect(leaks(1, 1)[0].steps).toBeUndefined();
+  });
+
   it('finds PII inside JSON bodies (TikTok advanced matching) but accepts hashes', () => {
     const tiktok = (email: string) => hit({
       destination: 'tiktok', event: 'CompletePayment',

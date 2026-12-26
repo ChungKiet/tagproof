@@ -234,3 +234,55 @@ func TestDeletedProjectStopsItsScan(t *testing.T) {
 		t.Fatalf("alerts: %v", n.Kinds())
 	}
 }
+
+// What a person reads over three weeks of an unsteady shop: each change once, and nothing in between.
+func TestAlertsFollowIncidents(t *testing.T) {
+	a, b := testutil.Issue("a", "missing_event", "error"), testutil.Issue("b", "pii_leak", "error")
+	stop := testutil.Issue("s", "step_failed", "error")
+	left := testutil.Issue("n", "requirement_not_checked", "warning")
+	st, p, sc, n, w := setup(t, testutil.Report())
+	incomplete := func(is ...report.Issue) *report.Report {
+		r := testutil.Report(is...)
+		r.Summary.Status = store.StatusIncomplete
+		return r
+	}
+	for _, c := range []struct {
+		name string
+		rep  *report.Report
+		err  error
+		kind string // of the message, "" for none
+		says string
+	}{
+		{"a breaks", testutil.Report(a), nil, "new_errors", "1 new tracking error in scan #1 (1 open in total)"},
+		{"a step before it breaks and hides it", incomplete(stop), nil, "incomplete", "could not be checked to the end"},
+		{"the step works, a is still there", testutil.Report(a), nil, "recovered", "1 error fixed in scan #3, 1 still open"},
+		{"no result", nil, errors.New("timed out"), "scan_error", "timed out"},
+		{"no result again", nil, errors.New("timed out"), "", ""},
+		{"b breaks as well", testutil.Report(a, b), nil, "new_errors", "1 new tracking error in scan #6 (2 open in total)"},
+		{"b is repaired", testutil.Report(a), nil, "recovered", "1 error fixed in scan #7, 1 still open"},
+		{"a is repaired", testutil.Report(), nil, "recovered", "pass again in scan #8 (1 error fixed)"},
+		{"a is back", testutil.Report(a), nil, "new_errors", "[came back, it was gone in scan #8]"},
+		{"away", testutil.Report(), nil, "", ""},
+		{"back", testutil.Report(a), nil, "", ""},
+		{"clean 1", testutil.Report(), nil, "", ""},
+		{"clean 2", testutil.Report(), nil, "", ""},
+		{"clean 3", testutil.Report(), nil, "recovered", "pass again in scan #14 (1 error fixed)"},
+		{"the order is left out", incomplete(left), nil, "incomplete", "could not be checked"},
+		{"the order was tested", testutil.Report(), nil, "", ""},
+		{"left out again, as planned", incomplete(left), nil, "", ""},
+	} {
+		sc.Errs = []error{c.err}
+		if c.rep != nil {
+			sc.Results = []*report.Report{c.rep}
+		}
+		before := len(n.Events)
+		runScan(t, st, p, w)
+		var kind, text string
+		if len(n.Events) > before {
+			kind, text = n.Events[before].Kind, n.Events[before].Text
+		}
+		if kind != c.kind || !strings.Contains(text, c.says) || len(n.Events) > before+1 {
+			t.Errorf("%s: %s %q, want %s %q", c.name, kind, text, c.kind, c.says)
+		}
+	}
+}

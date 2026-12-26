@@ -135,11 +135,6 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 	}
 
 	out := alert.Outcome{Project: p.Name, ScanID: sc.ID, ReportURL: w.reportURL(sc.ID), After: sc.TriggerRef}
-	prev, prevErr := w.Store.PreviousCompleted(ctx, p.ID, sc.ID)
-	if last, err := w.lastFinishedBefore(ctx, p.ID, sc.ID); err == nil {
-		out.HadPrevious, out.PrevStatus = true, last.Status
-	}
-
 	if runErr != nil {
 		msg := runErr.Error()
 		var cfg *scanner.ConfigError
@@ -153,47 +148,64 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 			return err
 		}
 		out.Status, out.Message, out.ReportURL = store.StatusError, msg, ""
-		w.notify(ctx, p, out)
-		return nil
-	}
-
-	if err := w.Store.CompleteScan(ctx, sc.ID, rep, dir); err != nil {
-		return err
-	}
-	cur, err := w.Store.Findings(ctx, sc.ID)
-	if err != nil {
-		return err
-	}
-	var before []diff.Finding
-	note := ""
-	if prevErr == nil {
-		if before, err = w.Store.Findings(ctx, prev.ID); err != nil {
+	} else {
+		if err := w.Store.CompleteScan(ctx, sc.ID, rep, dir); err != nil {
 			return err
 		}
-		note = store.SettingsNote(p, prev, sc)
+		out.Status, out.Errors, out.Warnings = store.ScanStatus(rep), rep.Summary.Errors, rep.Summary.Warnings
 	}
-	out.Diff = diff.Compare(before, cur, note)
-	out.Status = store.ScanStatus(rep)
-	out.Errors, out.Warnings = rep.Summary.Errors, rep.Summary.Warnings
+	if err := w.whatChanged(ctx, sc, &out); err != nil {
+		return err
+	}
 	log.Info("scan finished", "status", out.Status, "errors", out.Errors, "warnings", out.Warnings,
-		"new", len(out.Diff.New), "resolved", len(out.Diff.Resolved), "took", time.Since(started).Round(time.Second))
+		"opened", len(out.Opened), "fixed", len(out.Fixed), "took", time.Since(started).Round(time.Second))
 	w.notify(ctx, p, out)
 	return nil
 }
 
-// lastFinishedBefore is the newest scan before this one that ended, including scans that errored,
-// so "could not scan" is reported once and not on every scheduled run.
-func (w *Worker) lastFinishedBefore(ctx context.Context, projectID, scanID int64) (*store.Scan, error) {
-	scans, err := w.Store.ListScans(ctx, projectID, 20)
+// whatChanged fills in what a scan opened and ended.
+func (w *Worker) whatChanged(ctx context.Context, sc *store.Scan, out *alert.Outcome) error {
+	opened, ended, err := w.Store.ScanIncidents(ctx, sc.ID)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	for _, s := range scans {
-		if s.ID < scanID && (s.Done() || s.Status == store.StatusError) {
-			return &s, nil
+	for _, x := range opened {
+		if x.Rule == diff.NotChecked && x.Before != 0 {
+			continue // left out by the settings, and said before
+		}
+		f := x.Finding
+		if x.Times > 1 {
+			f.Why = fmt.Sprintf("came back, it was gone in scan #%d", x.Before)
+		} else if x.Before != 0 {
+			f.Why = fmt.Sprintf("was seen before, until scan #%d", x.Before)
+		}
+		out.Opened = append(out.Opened, f)
+	}
+	for _, x := range ended {
+		f := x.Finding
+		switch {
+		case x.Kind == store.KindScanner:
+			out.Back = true
+		case x.Rule == diff.NotChecked:
+		case x.State == store.IncidentFixed:
+			out.Fixed = append(out.Fixed, f)
+		default:
+			f.Why = x.Note
+			out.Closed = append(out.Closed, f)
 		}
 	}
-	return nil, store.ErrNotFound
+	open, err := w.Store.Incidents(ctx, sc.ProjectID, true, 1000)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, x := range open {
+		if x.Kind != store.KindScanner && x.Rule != diff.NotChecked && !seen[x.Fingerprint] {
+			seen[x.Fingerprint] = true
+			out.Open++
+		}
+	}
+	return nil
 }
 
 func (w *Worker) reportURL(scanID int64) string {

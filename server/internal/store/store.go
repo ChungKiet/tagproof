@@ -222,6 +222,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := seeIncidents(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	return &Store{db: db}, nil
 }
 
@@ -686,8 +690,23 @@ func (s *Store) ScanSetup(ctx context.Context, id int64, setup string, version i
 
 // FailScan records that a scan could not run.
 func (s *Store) FailScan(ctx context.Context, id int64, msg, reportDir string) error {
-	return unlessCancelled(s.db.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message=?, report_dir=? WHERE id=? AND status<>?`,
-		StatusError, unix(time.Now()), msg, reportDir, id, StatusCancelled))
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := unlessCancelled(tx.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message=?, report_dir=? WHERE id=? AND status<>?`,
+		StatusError, unix(time.Now()), msg, reportDir, id, StatusCancelled)); err != nil {
+		return err
+	}
+	sc, err := scanScan(tx.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE id=?`, id))
+	if err != nil {
+		return err
+	}
+	if err := followFailure(ctx, tx, sc, msg); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ScanStatus is how a finished report is recorded.
@@ -736,6 +755,13 @@ func (s *Store) CompleteScan(ctx context.Context, id int64, rep *report.Report, 
 			}
 		}
 	}
+	sc, err := scanScan(tx.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE id=?`, id))
+	if err != nil {
+		return err
+	}
+	if err := follow(ctx, tx, sc, rep); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -776,7 +802,7 @@ func (s *Store) PreviousCompleted(ctx context.Context, projectID, scanID int64) 
 }
 
 func (s *Store) Findings(ctx context.Context, scanID int64) ([]diff.Finding, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT fingerprint, rule, severity, message, journey, device, plan_event FROM issues WHERE scan_id=? ORDER BY rowid`, scanID)
+	rows, err := s.db.QueryContext(ctx, `SELECT fingerprint, rule, severity, message, journey, device, plan_event, coalesce(step_index+1, 0) FROM issues WHERE scan_id=? ORDER BY rowid`, scanID)
 	if err != nil {
 		return nil, err
 	}
@@ -784,7 +810,7 @@ func (s *Store) Findings(ctx context.Context, scanID int64) ([]diff.Finding, err
 	var out []diff.Finding
 	for rows.Next() {
 		var f diff.Finding
-		if err := rows.Scan(&f.Fingerprint, &f.Rule, &f.Severity, &f.Message, &f.Journey, &f.Device, &f.Event); err != nil {
+		if err := rows.Scan(&f.Fingerprint, &f.Rule, &f.Severity, &f.Message, &f.Journey, &f.Device, &f.Event, &f.Step); err != nil {
 			return nil, err
 		}
 		out = append(out, f)

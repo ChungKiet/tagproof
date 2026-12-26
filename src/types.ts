@@ -100,6 +100,8 @@ export interface Issue {
   journey: string;
   device: string;
   stepIndex?: number;
+  /** Every step it was seen in, when there is more than one. */
+  steps?: number[];
   hitIds?: string[];
   planEvent?: string;
   /** Where in the journey it was seen. The address is masked. */

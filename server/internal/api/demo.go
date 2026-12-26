@@ -123,9 +123,10 @@ type demoAlert struct {
 	Lines []string
 }
 
-func newDemoAlert(sc store.Scan, prev string, before, now []diff.Finding) demoAlert {
+func newDemoAlert(sc store.Scan, before, now []diff.Finding) demoAlert {
+	cmp := diff.Compare(before, now, "")
 	ev := alert.Decide(alert.Outcome{Project: demoShop, ScanID: sc.ID, Status: sc.Status, Errors: sc.Errors, Warnings: sc.Warnings,
-		Diff: diff.Compare(before, now, ""), HadPrevious: true, PrevStatus: prev, After: sc.TriggerRef})
+		Opened: cmp.New, Fixed: cmp.Resolved, Open: sc.Errors, After: sc.TriggerRef})
 	a := demoAlert{Scan: sc}
 	if ev != nil {
 		a.Lines = strings.Split(strings.ReplaceAll(ev.Text, "*", ""), "\n") // *bold* in Slack
@@ -173,9 +174,9 @@ func (s *Server) demoMonitoring(w http.ResponseWriter, r *http.Request) {
 		for i, sc := range scans {
 			switch sc.TriggerRef {
 			case demoBreaks:
-				p["Broke"], p["Quiet"] = newDemoAlert(sc, store.StatusPassed, d.good.findings(), d.bad.findings()), scans[i-1]
+				p["Broke"], p["Quiet"] = newDemoAlert(sc, d.good.findings(), d.bad.findings()), scans[i-1]
 			case demoRepairs:
-				p["Fixed"] = newDemoAlert(sc, store.StatusFailed, d.bad.findings(), d.good.findings())
+				p["Fixed"] = newDemoAlert(sc, d.bad.findings(), d.good.findings())
 			}
 		}
 		p["Scans"], p["Deadband"], p["Gate"], p["Groups"] = scans, db, gateOf(scans[0].Status), groupFindings(d.bad.findings())

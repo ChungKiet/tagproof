@@ -38,84 +38,112 @@ type Event struct {
 
 // Outcome is what the worker knows after a scan.
 type Outcome struct {
-	Project     string
-	ScanID      int64
-	Status      string // passed | failed | incomplete | error
-	Errors      int
-	Warnings    int
-	Message     string
-	ReportURL   string
-	Diff        diff.Result
-	HadPrevious bool
-	PrevStatus  string
-	After       string // the release or change that started this scan
+	Project   string
+	ScanID    int64
+	Status    string // passed | failed | incomplete | error
+	Errors    int
+	Warnings  int
+	Message   string
+	ReportURL string
+	// Opened and Fixed are the problems this scan saw for the first time and the ones it proved repaired. Closed ones are
+	// gone too, but the settings changed, so nothing proves a repair. Why says more about a problem.
+	Opened, Fixed, Closed []diff.Finding
+	// Open is how many errors are open now, the new ones included.
+	Open int
+	// Back says that the scan before this one gave no result, and this one did.
+	Back  bool
+	After string // the release or change that started this scan
 }
 
-// Decide returns the alert to send, or nil when nothing worth a notification happened.
-// Alerts fire on change, not on every failing scan, so an hourly schedule does not spam the channel.
+// Decide returns the alert to send, or nil when nothing worth a notification happened. A problem is told when it opens
+// and when it is repaired, once each, so an hourly schedule does not spam the channel.
 func Decide(o Outcome) *Event {
 	ev := &Event{Project: o.Project, ScanID: o.ScanID, Status: o.Status, Errors: o.Errors, Warnings: o.Warnings, ReportURL: o.ReportURL, After: o.After}
 	link := ""
 	if o.ReportURL != "" {
 		link = " · " + o.ReportURL
 	}
+	after := ""
+	if o.After != "" {
+		after = "\nFirst scan after: " + o.After
+	}
+	o.Opened, o.Fixed, o.Closed = once(o.Opened), once(o.Fixed), once(o.Closed)
+	fresh := errorsOnly(o.Opened)
+	tracking := slices.ContainsFunc(fresh, func(f diff.Finding) bool { return f.Rule != diff.StepFailed })
+	ev.Resolved = errorsOnly(o.Fixed)
 	switch {
 	case o.Status == "error":
-		if o.HadPrevious && o.PrevStatus == "error" {
-			return nil
+		if len(o.Opened) == 0 {
+			return nil // known already
 		}
 		ev.Kind, ev.Message = "scan_error", o.Message
 		ev.Text = fmt.Sprintf("⚠️ TagProof could not scan *%s* (scan #%d): %s", o.Project, o.ScanID, firstLine(o.Message))
-	case o.Status == "incomplete":
-		// Reported once, and apart from tracking errors: the shop may have changed, or it kept the scan out.
-		if o.HadPrevious && o.PrevStatus == "incomplete" {
-			return nil
+		if why := o.Opened[0].Why; why != "" {
+			ev.Text += "\nThis " + why + "."
 		}
-		for _, f := range append(append([]diff.Finding{}, o.Diff.New...), o.Diff.Persisting...) {
-			if f.Rule == diff.StepFailed || f.Rule == diff.NotChecked {
-				ev.New = append(ev.New, f)
-			}
+		return ev
+	case tracking:
+		ev.Kind, ev.New = "new_errors", fresh
+		ev.Text = fmt.Sprintf("❌ *%s*: %s in scan #%d (%d open in total)%s%s%s", o.Project, count(len(fresh), "new tracking error"), o.ScanID, o.Open, link, after, bullets(fresh))
+	case len(o.Opened) > 0:
+		// Apart from tracking errors: the shop may have changed, or it kept the scan out.
+		ev.Kind, ev.New = "incomplete", o.Opened
+		none := " No tracking error in the part that ran."
+		if o.Open > len(fresh) {
+			none = ""
 		}
-		ev.Kind = "incomplete"
-		ev.Text = fmt.Sprintf("⚠️ *%s* could not be checked to the end in scan #%d. No tracking error in the part that ran.%s", o.Project, o.ScanID, link)
-		if o.After != "" {
-			ev.Text += "\nFirst scan after: " + o.After
-		}
-		for i, l := range messages(ev.New) {
-			if i == 5 {
-				break
-			}
-			ev.Text += "\n• " + l
-		}
-	case o.Diff.NewErrors() > 0:
-		ev.Kind = "new_errors"
-		ev.New = errorsOnly(o.Diff.New)
-		var b strings.Builder
-		fmt.Fprintf(&b, "❌ *%s*: %s in scan #%d (%d open in total)%s", o.Project, count(len(ev.New), "new tracking error"), o.ScanID, o.Errors, link)
-		if o.After != "" {
-			fmt.Fprintf(&b, "\nFirst scan after: %s", o.After)
-		}
-		lines := messages(ev.New)
-		for i, l := range lines {
-			if i == 5 {
-				fmt.Fprintf(&b, "\n• …and %d more", len(lines)-5)
-				break
-			}
-			b.WriteString("\n• " + l)
-		}
-		ev.Text = b.String()
-	case o.Status == "passed" && o.HadPrevious && o.PrevStatus != "passed":
+		ev.Text = fmt.Sprintf("⚠️ *%s* could not be checked to the end in scan #%d.%s%s%s%s", o.Project, o.ScanID, none, link, after, bullets(o.Opened))
+	case len(o.Fixed)+len(o.Closed) > 0 || o.Back:
 		ev.Kind = "recovered"
-		ev.Resolved = errorsOnly(o.Diff.Resolved)
 		what := count(len(ev.Resolved), "error") + " fixed"
-		if open := errorsOnly(o.Diff.Unverified); len(open) > 0 { // passing something else is not a repair
-			what += fmt.Sprintf(", %d cannot be compared: %s", len(open), open[0].Why)
+		if gone := errorsOnly(o.Closed); len(gone) > 0 { // passing something else is not a repair
+			what += fmt.Sprintf(", %d %s", len(gone), gone[0].Why)
 		}
-		ev.Text = fmt.Sprintf("✅ *%s*: tracking checks pass again in scan #%d (%s)%s", o.Project, o.ScanID, what, link)
+		switch {
+		case o.Status == "passed" && o.Open == 0:
+			if len(ev.Resolved)+len(o.Closed) == 0 {
+				what = "it could not be scanned before"
+			}
+			ev.Text = fmt.Sprintf("✅ *%s*: tracking checks pass again in scan #%d (%s)%s", o.Project, o.ScanID, what, link)
+		case len(ev.Resolved) > 0:
+			ev.Text = fmt.Sprintf("✅ *%s*: %s in scan #%d, %d still open%s%s", o.Project, what, o.ScanID, o.Open, link, bullets(ev.Resolved))
+		case o.Back:
+			ev.Text = fmt.Sprintf("✅ *%s* can be scanned again since scan #%d. %s still open.%s", o.Project, o.ScanID, count(o.Open, "known error"), link)
+		default:
+			return nil // no longer checked, while others are open: nothing to do about it
+		}
+		return ev
 	default:
 		return nil
 	}
+	if len(ev.Resolved) > 0 {
+		ev.Text += fmt.Sprintf("\n✅ %s fixed:%s", count(len(ev.Resolved), "earlier error"), bullets(ev.Resolved))
+	}
 	return ev
+}
+
+// once keeps one entry for a problem that was seen in several steps.
+func once(fs []diff.Finding) (out []diff.Finding) {
+	for _, f := range fs {
+		if !slices.ContainsFunc(out, func(x diff.Finding) bool { return x.Fingerprint == f.Fingerprint }) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// bullets lists up to five problems, one per line.
+func bullets(fs []diff.Finding) string {
+	var b strings.Builder
+	lines := messages(fs)
+	for i, l := range lines {
+		if i == 5 {
+			fmt.Fprintf(&b, "\n• …and %d more", len(lines)-5)
+			break
+		}
+		b.WriteString("\n• " + l)
+	}
+	return b.String()
 }
 
 func count(n int, noun string) string {
@@ -127,9 +155,12 @@ func count(n int, noun string) string {
 
 // messages writes each problem once and names the devices it was seen on.
 func messages(fs []diff.Finding) []string {
-	devices := map[string][]string{}
+	devices, why := map[string][]string{}, map[string]string{}
 	var order []string
 	for _, f := range fs {
+		if f.Why != "" {
+			why[f.Message] = f.Why
+		}
 		if _, ok := devices[f.Message]; !ok {
 			order = append(order, f.Message)
 			devices[f.Message] = nil
@@ -141,6 +172,9 @@ func messages(fs []diff.Finding) []string {
 	for i, m := range order {
 		if d := devices[m]; len(d) > 0 {
 			order[i] = m + " (" + strings.Join(d, ", ") + ")"
+		}
+		if why[m] != "" {
+			order[i] += " [" + why[m] + "]"
 		}
 	}
 	return order

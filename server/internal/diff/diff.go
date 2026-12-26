@@ -12,6 +12,8 @@ type Finding struct {
 	Journey     string `json:"journey"`
 	Device      string `json:"device"`
 	Event       string `json:"event,omitempty"` // the event of the plan it is about
+	// Step counts from 1; 0 is a finding about the whole journey. It is the first step when there are several.
+	Step int `json:"step,omitempty"`
 	// Why says, in a comparison, what the finding cannot be told apart from.
 	Why string `json:"why,omitempty"`
 	// Where is read from the report of the scan, not from the database.
@@ -70,13 +72,7 @@ func Compare(prev, cur []Finding, settings string) Result {
 	for _, f := range cur {
 		now[f.Fingerprint] = true
 	}
-	was, is := stoppedIn(prev), stoppedIn(cur)
-	silent := map[[3]string]bool{} // journey, device, event
-	for _, f := range cur {
-		if f.Event != "" && (f.Rule == missing || f.Rule == neverSeen) {
-			silent[[3]string{f.Journey, f.Device, f.Event}] = true
-		}
-	}
+	was, unproven := stoppedIn(prev), Absence(cur)
 	var r Result
 	for _, f := range cur {
 		old, seen := before[f.Fingerprint]
@@ -85,7 +81,7 @@ func Compare(prev, cur []Finding, settings string) Result {
 			if prev != nil && f.Rule != StepFailed && f.Rule != NotChecked {
 				if settings != "" {
 					f.Why = settings + ", so it may be older"
-				} else if was.at(f) {
+				} else if was.at(f) != "" {
 					f.Why = "the earlier scan did not get to the end here, so it may be older"
 				}
 			}
@@ -100,14 +96,8 @@ func Compare(prev, cur []Finding, settings string) Result {
 		if now[f.Fingerprint] {
 			continue
 		}
-		switch {
-		case settings != "":
-			f.Why = settings
-		case f.Rule == StepFailed || f.Rule == NotChecked:
-		case is.at(f):
-			f.Why = "the journey did not get to the end this time"
-		case f.Rule != missing && f.Rule != neverSeen && f.Event != "" && (silent[[3]string{f.Journey, f.Device, f.Event}] || silent[[3]string{all, all, f.Event}]):
-			f.Why = "the event itself was missing this time"
+		if f.Why = settings; f.Why == "" {
+			f.Why = unproven(f)
 		}
 		if f.Why != "" {
 			r.Unverified = append(r.Unverified, f)
@@ -127,19 +117,67 @@ const (
 	all       = "(all)" // journey and device of a finding about the whole scan
 )
 
-// stopped holds the journeys, by device, that did not get to their end.
-type stopped map[[2]string]bool
+// Absence tells for a problem that is not among the findings of a scan why that is no proof of a repair, or "" when it
+// is one: the scan did the same thing, to the end, and the tool still sent the event.
+func Absence(cur []Finding) func(Finding) string {
+	is := stoppedIn(cur)
+	silent := map[[3]string]bool{} // journey, device, event
+	for _, f := range cur {
+		if f.Event != "" && (f.Rule == missing || f.Rule == neverSeen) {
+			silent[[3]string{f.Journey, f.Device, f.Event}] = true
+		}
+	}
+	return func(f Finding) string {
+		if f.Rule == NotChecked {
+			return ""
+		}
+		if s := is[[2]string{f.Journey, f.Device}]; f.Rule == StepFailed && s.why != "" && (f.Step == 0 || s.step > f.Step) {
+			return "" // it got past this step
+		}
+		if why := is.at(f); why != "" {
+			return why
+		}
+		if f.Rule != missing && f.Rule != neverSeen && f.Event != "" && (silent[[3]string{f.Journey, f.Device, f.Event}] || silent[[3]string{all, all, f.Event}]) {
+			return "the event itself was missing this time"
+		}
+		return ""
+	}
+}
+
+// stopped holds the journeys, by device, that did not get to their end, and why.
+type stopped map[[2]string]stop
+
+type stop struct {
+	why  string
+	step int
+}
+
+const (
+	stoppedEarly = "the journey did not get to the end this time"
+	leftOut      = "the visit that buys was left out this time"
+)
 
 func stoppedIn(fs []Finding) stopped {
 	s := stopped{}
 	for _, f := range fs {
-		if f.Rule == StepFailed || f.Rule == NotChecked && f.Journey != all {
-			s[[2]string{f.Journey, f.Device}] = true
+		k := [2]string{f.Journey, f.Device}
+		if f.Rule == StepFailed {
+			s[k] = stop{stoppedEarly, f.Step}
+		} else if f.Rule == NotChecked && f.Journey != all && s[k].why == "" {
+			s[k] = stop{why: leftOut}
 		}
 	}
 	return s
 }
 
-func (s stopped) at(f Finding) bool {
-	return s[[2]string{f.Journey, f.Device}] || f.Journey == all && len(s) > 0
+func (s stopped) at(f Finding) string {
+	if why := s[[2]string{f.Journey, f.Device}].why; why != "" || f.Journey != all || len(s) == 0 {
+		return why
+	}
+	for _, x := range s {
+		if x.why == stoppedEarly {
+			return stoppedEarly
+		}
+	}
+	return leftOut
 }
