@@ -1,7 +1,7 @@
 // Runs the control set (test/control/cases.mjs): pages whose right answer was written down first.
 // For each page, a recorder that uses none of TagProof's code notes what leaves the browser, then TagProof runs and
 // its report is compared with the written answer. Needs `npm run build` first.
-//   node scripts/control-set.mjs [part of a case id] [--json file]
+//   node scripts/control-set.mjs [part of a case id] [--json file] [--part 1/2]
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -14,7 +14,11 @@ import { cases } from '../test/control/cases.mjs';
 const args = process.argv.slice(2);
 const jsonAt = args.indexOf('--json');
 const jsonFile = jsonAt < 0 ? undefined : args.splice(jsonAt, 2)[1];
-const wanted = cases.filter((c) => !args[0] || c.id.includes(args[0]));
+// --part 1/2: every second case, starting with the first; the parts together are the whole set.
+const partAt = args.indexOf('--part');
+const [part, parts] = partAt < 0 ? [1, 1] : args.splice(partAt, 2)[1].split('/').map(Number);
+if (!(part >= 1 && part <= parts)) throw new Error('--part takes a number like 1/2');
+const wanted = cases.filter((c) => !args[0] || c.id.includes(args[0])).filter((_, i) => i % parts === part - 1);
 const sorted = (a) => [...a].sort();
 const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 

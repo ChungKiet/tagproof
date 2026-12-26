@@ -8,10 +8,27 @@ on:
   schedule:
     - cron: '0 3 * * *' # nightly: tracking breaks without code changes (tag managers, vendor scripts)
 
+# A newer push to the same branch replaces the run of the older one. The nightly run is never replaced by a push.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The long checks run side by side, so a run takes as long as its longest check, not as long as all of them together.
 jobs:
   scanner:
-    name: Scanner (TypeScript)
+    name: Scanner (${{ matrix.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: tests 1 of 2, run: npm test -- --shard=1/2 }
+          - { name: tests 2 of 2, run: npm test -- --shard=2/2 }
+          # Pages whose right answer was written down first.
+          - { name: control set 1 of 2, run: node scripts/control-set.mjs --part 1/2 }
+          - { name: control set 2 of 2, run: node scripts/control-set.mjs --part 2/2 }
+          # The broken shop must fail, the fixed one must pass.
+          - { name: demo shop, run: node scripts/demo-report.mjs, reports: true }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -21,13 +38,9 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run build
-      - run: npm test
-      - name: Control set (answers written first)
-        run: node scripts/control-set.mjs
-      - name: Scan the demo shop (broken must fail, fixed must pass)
-        run: node scripts/demo-report.mjs
+      - run: ${{ matrix.run }}
       - name: Upload reports
-        if: always()
+        if: always() && matrix.reports
         uses: actions/upload-artifact@v4
         with:
           name: tagproof-reports
@@ -42,10 +55,6 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
       - name: gofmt
         working-directory: server
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
@@ -60,16 +69,35 @@ jobs:
         with:
           name: recon-demo-report
           path: recon-demo/
-      - name: End-to-end (Go worker + real CLI + demo shop)
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium webkit
-          npm run build
-          cd server && TAGPROOF_E2E=1 go test ./internal/e2e/ -v -count=1 -timeout 25m
-      - name: Progress and recovery in a browser
-        run: |
-          (cd server && go build -o ../dist/tagproof-server ./cmd/tagproof-server)
-          node scripts/test-progress-ui.mjs dist/tagproof-server
+
+  # The Go service, the real command line tool and the demo shop together.
+  whole:
+    name: Whole product (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: scan a broken shop then the repaired one, run: cd server && TAGPROOF_E2E=1 go test ./internal/e2e/ -v -count=1 -timeout 25m -run TestBrokenThenFixed }
+          # Every end-to-end test but the one above, so a new test runs without being named here.
+          - { name: audits and the rest, run: cd server && TAGPROOF_E2E=1 go test ./internal/e2e/ -v -count=1 -timeout 25m -skip TestBrokenThenFixed }
+          - { name: progress and recovery in a browser, run: node scripts/test-progress-ui.mjs dist/tagproof-server }
+          - { name: keyboard focus zoom small screen contrast, run: npm install --no-save axe-core@4 && node scripts/test-access-ui.mjs dist/tagproof-server }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run build
+      - run: cd server && go build -o ../dist/tagproof-server ./cmd/tagproof-server
+      - run: ${{ matrix.run }}
 
   wordpress:
     name: WordPress plugin (PHP ${{ matrix.php }}, WordPress ${{ matrix.wp }})
