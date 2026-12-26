@@ -29,22 +29,24 @@ Phones are emulated: screen, touch and browser engine, not a real device, and no
 
 | Platform | Audit up to the checkout | Purchase |
 |---|---|---|
-| Shopify | tested on test sites that copy its pages, and on public storefronts | one test order on our own development store, see [below](#shopify-what-one-test-order-shows); no merchant's store yet |
+| Shopify | tested on test sites that copy its pages, and on public storefronts | two test orders on our own development store, see [below](#shopify-what-two-test-orders-show); no merchant's store yet |
 | WooCommerce | tested on test sites and, for the plugin, in a real WordPress; no real WooCommerce order yet | not yet tested |
 | Haravan, headless and custom shops | tested on test sites and public storefronts | only where a journey is written |
 | Apps, tills, marketplaces | out of scope | out of scope |
 
-### Shopify: what one test order shows
+### Shopify: what two test orders show
 
-One order placed by hand on 25 December 2026, on our own development store with a GA4 custom pixel.
+Two orders placed by hand on 25 and 26 December 2026, on our own development store with a GA4 custom pixel: one with
+*Buy now*, one through *Add to cart*.
 
 | Layer | State |
 |---|---|
 | Custom pixel in Shopify's sandbox, up to the cart | checked with TagProof, desktop and emulated Android |
-| Purchase request in the browser | seen once: order id, value without shipping, shipping, tax, currency and item as expected. Noted by a small recorder, not by a TagProof journey |
-| Same order in the Shopify admin | id, goods, shipping and total compared by hand; they agree |
-| Reloading the thank-you page | not proven: it was open for only four seconds after the reload |
-| Google's answer to the request | not recorded |
+| From product to purchase in the browser | second order: `view_item`, `add_to_cart`, `begin_checkout` and `purchase`, each once, with the same value |
+| Purchase request in the browser | seen once per order: order id, value without shipping, shipping, tax, currency and item as expected. Noted by a small recorder, not by a TagProof journey |
+| Same orders in the Shopify admin | id, goods, shipping and total compared by hand; they agree |
+| Reloading the thank-you page | second order: no other purchase in the 75 seconds after it. Shopify moved on to its order page after three seconds |
+| Google's answer to the request | not recorded. GA4 shows that the stream receives traffic, not yet which events |
 | What GA4 reports, and whether it removes repeats | not checked yet |
 | Google & YouTube app, Shopify Admin API, GA4 Data API | not tested, not built |
 | A merchant's live store | not tested |
