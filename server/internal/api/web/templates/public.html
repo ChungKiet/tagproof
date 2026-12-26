@@ -21,7 +21,8 @@
       <button class="btn btn-go" type="submit">Check my site</button>
     </div>
     {{with .Error}}<p class="help t-red" id="audit-err" role="alert">{{.}}</p>{{end}}
-    <p class="muted">Free &middot; No account required &middot; Usually 1&ndash;3 minutes</p>
+    {{template "productpick" .}}
+    <p class="muted" style="margin-top:14px">Free &middot; No account required &middot; Usually 1&ndash;3 minutes</p>
   </form>
   <div class="audit-boundary"><b>Up to checkout only.</b> No order is placed and no form is sent. Purchases and GA4 reporting are not verified.</div>
   <div class="audit-example"><a href="/audit/example">View sample report <span aria-hidden="true">&rarr;</span></a><a href="/demo">Explore the full demo</a></div>
@@ -64,5 +65,5 @@
   <h1>{{host .Audit.URL}}</h1>
   {{if .Audit.Active}}{{template "auditwait" .}}
   <p class="muted">Keep this address: it is the only way back to your report{{if .Audit.Public}}, which is kept for 30 days{{end}}.</p>
-  {{else}}<section class="panel verdict-card"><div class="panel-b"><span class="gate-pill gate-error">Could not run</span><p class="vc-say">{{.Audit.Message}}</p>{{if .PublicAudit}}<p style="margin-top:14px"><a class="btn" href="/audit?url={{.Audit.URL}}">Try again</a></p>{{end}}</div></section>{{end}}
+  {{else}}<section class="panel verdict-card"><div class="panel-b"><span class="gate-pill gate-error">Could not run</span><p class="vc-say">{{.Audit.Message}}</p>{{if .PublicAudit}}<p style="margin-top:14px"><a class="btn" href="/audit?url={{.Audit.URL}}{{with .Audit.Product}}&amp;product={{.}}{{end}}">Try again</a></p>{{end}}</div></section>{{end}}
 {{template "pubbottom" .}}{{end}}

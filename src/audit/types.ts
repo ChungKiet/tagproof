@@ -1,4 +1,5 @@
 import type { Severity } from '../types.js';
+import type { StepDef } from '../config.js';
 import type { FunnelStage, ShopVendor } from './events.js';
 
 export type Area = 'consent' | 'shop' | 'leads' | 'pages' | 'quality' | 'privacy';
@@ -43,10 +44,13 @@ export interface AuditTool { key: string; name: string; ids: string[]; hits: num
 
 export interface MatrixCell { vendor: ShopVendor; stage: FunnelStage; device: string; /** null: the step was not reached or proves nothing. */ count: number | null }
 
+export type StepAction = Pick<StepDef, 'goto' | 'click' | 'fill' | 'select' | 'consent'>;
+
 export interface VisitSummary {
   name: string;
   device: string;
-  steps: { name: string; role: string; ok: boolean; error?: string; url: string; screenshot?: string; hits: { destination: string; event: string; consent?: string }[]; trackers: string[] }[];
+  /** `action`: what the step did, so that it can be repeated (see plan-draft.ts). */
+  steps: { name: string; role: string; action?: StepAction; ok: boolean; error?: string; url: string; screenshot?: string; hits: { destination: string; event: string; consent?: string }[]; trackers: string[] }[];
   stopped?: string;
 }
 
@@ -59,6 +63,8 @@ export interface AuditReport {
   durationMs: number;
   platform: string | null;
   isShop: boolean;
+  /** Path of the product that was put in the cart, and whether a person picked it. */
+  product?: { path: string; chosen: boolean } | null;
   banner: { found: boolean; cmp: string | null; accept: string | null; reject: string | null; acceptText: string | null; rejectText: string | null };
   tools: AuditTool[];
   findings: AuditFinding[];

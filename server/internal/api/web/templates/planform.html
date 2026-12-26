@@ -1,0 +1,160 @@
+{{define "productpick"}}<details class="lead-option"{{if or .Product .ProductError}} open{{end}}><summary>Choose the product yourself (optional)</summary>
+      <label class="label" for="product-url" style="margin-top:12px">Address of the product page</label>
+      <input id="product-url" type="text" name="product" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com/products/shirt" value="{{.Product}}"{{if .ProductError}} aria-invalid="true" aria-describedby="product-err"{{end}}>
+      {{with .ProductError}}<p class="help t-red" id="product-err" role="alert">{{.}}</p>{{end}}
+      <p class="help">Leave it empty and the audit looks for one that is in stock. It is put in the cart and never ordered.</p></details>{{end}}
+
+{{define "auditagain"}}{{$a := .Audit}}{{$p := ""}}{{with .Report}}{{with .Product}}{{$p = .Path}}{{end}}{{end}}
+{{if and (not $a.Active) (or $p $a.Product (eq $a.Status "error") (and .Report .Report.IsShop))}}<section class="panel">
+      <div class="panel-h"><h2>{{if eq $a.Status "error"}}Try again{{else}}Product used{{end}}</h2></div>
+      <form class="panel-b" method="post" action="/audits">
+        {{if eq $a.Status "error"}}<label class="label" for="again-url">Website address</label>
+        <input id="again-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" required value="{{$a.URL}}" style="margin-bottom:12px">
+        {{else}}<input type="hidden" name="url" value="{{$a.URL}}">
+        <p style="overflow-wrap:anywhere;margin-bottom:12px">{{if $p}}<code>{{$p}}</code>{{if $a.Product}}, chosen by you{{else}}, found by the audit{{end}}.{{else}}No product could be put in the cart, so the shop steps were not checked.{{end}}</p>{{end}}
+        <label class="label" for="again-product">{{if eq $a.Status "error"}}Product page <span class="opt">(optional)</span>{{else}}Check another product{{end}}</label>
+        <input id="again-product" type="text" name="product" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Address of the product page" value="{{if eq $a.Status "error"}}{{$a.Product}}{{end}}"{{if ne $a.Status "error"}} required{{end}}>
+        <button class="btn" type="submit" style="margin-top:12px">Start a new audit</button>
+      </form>
+    </section>{{end}}{{end}}
+
+{{define "plancard"}}{{if .Audit.Done}}<section class="panel">
+      <div class="panel-h"><h2>Say what must be tracked</h2></div>
+      <div class="panel-b"><p>An audit shows what the site sends. You decide what it has to send: choose the actions and the cookie rule, read the result and approve it. No files to write.</p>
+        <p style="margin-top:12px"><a class="btn" href="/audits/{{.Audit.ID}}/plan">Set requirements</a></p></div>
+    </section>{{end}}{{end}}
+
+{{define "planerr"}}{{range .}}<p class="help t-red" role="alert">{{.}}</p>{{end}}{{end}}
+
+{{define "planform"}}{{template "top" .}}<link rel="stylesheet" href="/static/plan.css">{{$f := .F}}{{$e := .Errs}}{{$a := .Audit}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/audits">Audits</a> / <a href="/audits/{{$a.ID}}">{{host $a.URL}}</a> / requirements</div>
+    <h1>What must be tracked?</h1>
+    <div class="sub"><span>choose</span><span>read</span><span>approve</span></div>
+  </div>
+</header>
+<div class="content">
+<form class="plan" method="post" action="/audits/{{$a.ID}}/plan" novalidate>
+  {{with index $e ""}}<div class="banner banner-amber" role="alert"><p>{{range .}}{{.}} {{end}}</p><a class="btn" href="/audits/{{$a.ID}}">Back to the audit</a></div>
+  {{else}}{{if .Problems}}<div class="banner banner-amber" role="alert"><p>{{.Problems}} {{plural .Problems "point needs" "points need"}} an answer. They are marked below.</p></div>{{end}}{{end}}
+  <p class="muted">Nothing is ticked for you. What the audit saw is only shown for comparison: a site can send the wrong thing, or miss something, and still be "as it was".</p>
+
+  <section class="panel">
+    <div class="panel-h"><h2>1. Which GA4?</h2></div>
+    <div class="panel-b">
+      <label class="label" for="mid">Measurement ID <span class="opt">(optional)</span></label>
+      <input class="narrow mono-in" id="mid" type="text" name="measurement_id" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="30" placeholder="G-ABC123DEF4" value="{{$f.MeasurementID}}"{{if index $e "measurement_id"}} aria-invalid="true"{{end}}>
+      {{template "planerr" (index $e "measurement_id")}}
+      <p class="help">In GA4: Admin, Data streams. With it, events that go to another GA4 property do not count. Empty: any property will do.{{with .Draft.GA4IDs}} The audit saw {{join . ", "}}.{{end}}</p>
+    </div>
+  </section>
+
+  <fieldset class="panel" aria-labelledby="acts-h">
+    <div class="panel-h"><h2 id="acts-h">2. What does a customer do that GA4 must report?</h2></div>
+    <ul class="plan-acts">{{range .Draft.Actions}}
+      <li><label class="check"><input type="checkbox" name="action" value="{{.Event}}"{{if $f.Has .Event}} checked{{end}}><span><b>{{.Label}}</b> <code>{{.Event}}</code><small>{{if .Reached}}In the audit: {{.Seen}}{{else}}{{.Seen}} It cannot be checked until it does.{{end}}</small></span></label></li>{{end}}
+    </ul>
+    {{with index $e "actions"}}<div style="padding:0 18px 14px">{{template "planerr" .}}</div>{{end}}
+    <div class="panel-b" style="border-top:1px solid var(--line)">
+      <p class="label">Each shop event must carry</p>
+      <div class="plan-radio">
+        <label class="check"><input type="checkbox" name="value" value="1"{{if $f.Value}} checked{{end}}><span>Value and currency</span></label>
+        <label class="check"><input type="checkbox" name="items" value="1"{{if $f.Items}} checked{{end}}><span>The products</span></label>
+      </div>
+      <label class="label" for="cur" style="margin-top:14px">The currency must be <span class="opt">(optional)</span></label>
+      <input id="cur" type="text" name="currency" maxlength="3" autocapitalize="characters" spellcheck="false" placeholder="USD" value="{{$f.Currency}}" style="max-width:110px"{{if index $e "currency"}} aria-invalid="true"{{end}}>
+      {{template "planerr" (index $e "currency")}}
+      <p class="label" style="margin-top:16px">Counting</p>
+      <label class="check"><input type="checkbox" name="once" value="1"{{if $f.Once}} checked{{end}}><span>Each action is reported once. A second copy is an error.</span></label>
+    </div>
+  </fieldset>
+
+  <fieldset class="panel" aria-labelledby="con-h">
+    <div class="panel-h"><h2 id="con-h">3. What may happen before a visitor accepts cookies?</h2></div>
+    <div class="panel-b"><div class="plan-radio">
+      <label class="check"><input type="radio" name="consent" value="strict"{{if eq $f.Consent "strict"}} checked{{end}}><span><b>Nothing</b><small>No tool may send anything before the visitor accepts, or after they refuse.</small></span></label>
+      <label class="check"><input type="radio" name="consent" value="cookieless"{{if eq $f.Consent "cookieless"}} checked{{end}}><span><b>Only signals without cookies from Google</b><small>For sites that use Google Consent Mode. All other tools have to wait.</small></span></label>
+      <label class="check"><input type="radio" name="consent" value="none"{{if eq $f.Consent "none"}} checked{{end}}><span><b>Everything</b><small>The site needs no consent. This is not checked.</small></span></label></div>
+      {{template "planerr" (index $e "consent")}}
+      <p class="help">Which rule the law asks for depends on where your visitors live. Ask the person who is responsible for privacy.{{if not .Draft.Banner.Accept}} The audit found no cookie banner on this site.{{end}}</p>
+    </div>
+  </fieldset>
+
+  <fieldset class="panel" aria-labelledby="buy-h">
+    <div class="panel-h"><h2 id="buy-h">4. May the purchase be tested?</h2></div>
+    <div class="panel-b"><div class="plan-radio">
+      <label class="check"><input type="radio" name="purchase" value="no"{{if not $f.Purchase.Test}} checked{{end}}><span><b>No</b><small>The check stops at the checkout. No order is placed, and the report says that the purchase was not checked.</small></span></label>
+      <label class="check"><input type="radio" name="purchase" value="allowed"{{if $f.Purchase.Test}} checked{{end}}><span><b>Yes, the owner allows test orders</b><small>Every run places one real order in the shop system. Best on a test copy of the shop, with a test payment method.</small></span></label></div>
+      <details class="lead-option"{{if $f.Purchase.Test}} open{{end}}><summary>Details of the test order</summary>
+        <label class="label" for="by" style="margin-top:14px">Who allowed it?</label>
+        <input class="narrow" id="by" type="text" name="purchase_by" maxlength="120" value="{{$f.Purchase.By}}" placeholder="The shop owner, 26 December"{{if index $e "purchase_by"}} aria-invalid="true"{{end}}>
+        {{template "planerr" (index $e "purchase_by")}}
+        <p class="label" style="margin-top:18px">From the checkout to the thank-you page</p>
+        <p class="help" style="margin:0">Write the words you see on the button or next to the field. Only test data: never a real card or a real customer. Fields inside a frame of a payment provider cannot be filled in.</p>
+        {{template "planerr" (index $e "purchase_steps")}}
+        <div class="pay-rows">
+          <div class="pay-row pay-head" aria-hidden="true"><span></span><b>Do this</b><b>Words on the page</b><b>What to fill in or choose</b></div>
+          {{range $i, $s := $f.Rows}}<div class="pay-row"><span>{{add $i 1}}</span>
+            <select name="step_do" aria-label="Step {{add $i 1}}: action">{{range $.Do}}<option value="{{.Value}}"{{if eq .Value $s.Do}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+            <input type="text" name="step_name" maxlength="200" aria-label="Step {{add $i 1}}: words on the page" value="{{$s.Name}}"{{if eq $i 0}} placeholder="Email"{{else if eq $i 1}} placeholder="Pay now"{{end}}>
+            <input type="text" name="step_value" maxlength="300" aria-label="Step {{add $i 1}}: what to fill in" autocomplete="off" value="{{$s.Value}}"{{if eq $i 0}} placeholder="test@example.com"{{end}}></div>{{end}}
+        </div>
+        <p class="help">The last step must lead to the thank-you page. GA4 must then report one <code>purchase</code> with the order number, value, currency and products, and no second one when that page is reloaded. For a developer: <code>css=#email</code> also works instead of the words.</p>
+      </details>
+    </div>
+  </fieldset>
+
+  <input type="hidden" name="name" value="{{$f.Name}}"><input type="hidden" name="when" value="{{$f.When}}">
+  <div class="plan-end"><button class="btn btn-go" type="submit" name="do" value="preview">Read it before it counts</button><a class="btn" href="/audits/{{$a.ID}}">Cancel</a><span class="muted small">Nothing is saved yet.</span></div>
+</form>
+</div>
+{{template "bottom" .}}{{end}}
+
+{{define "planpreview"}}{{template "top" .}}<link rel="stylesheet" href="/static/plan.css">{{$f := .F}}{{$e := .Errs}}{{$a := .Audit}}{{$r := .Result}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/audits">Audits</a> / <a href="/audits/{{$a.ID}}">{{host $a.URL}}</a> / requirements</div>
+    <h1>Are these your requirements?</h1>
+    <div class="sub"><span>every later check is compared with this, not with the audit</span></div>
+  </div>
+</header>
+<div class="content">
+<form class="plan" method="post" action="/audits/{{$a.ID}}/plan">
+  <input type="hidden" name="measurement_id" value="{{$f.MeasurementID}}">{{range $f.Actions}}<input type="hidden" name="action" value="{{.}}">{{end}}
+  <input type="hidden" name="value" value="{{if $f.Value}}1{{end}}"><input type="hidden" name="items" value="{{if $f.Items}}1{{end}}"><input type="hidden" name="once" value="{{if $f.Once}}1{{end}}">
+  <input type="hidden" name="currency" value="{{$f.Currency}}"><input type="hidden" name="consent" value="{{$f.Consent}}">
+  <input type="hidden" name="purchase" value="{{if $f.Purchase.Test}}allowed{{else}}no{{end}}"><input type="hidden" name="purchase_by" value="{{$f.Purchase.By}}">
+  {{range $f.Purchase.Steps}}<input type="hidden" name="step_do" value="{{.Do}}"><input type="hidden" name="step_name" value="{{.Name}}"><input type="hidden" name="step_value" value="{{.Value}}">{{end}}
+
+  {{if $r.OrdersPerRun}}<div class="banner banner-amber"><p><b>Every run places one order.</b> Allowed by: {{$f.Purchase.By}}. It only runs when you start it, or when your release calls the deploy address of the project.</p></div>{{end}}
+
+  <section class="panel">
+    <div class="panel-h"><h2>GA4 must receive</h2><span class="meta">{{if $f.MeasurementID}}{{upper $f.MeasurementID}}{{else}}any GA4 property{{end}}</span></div>
+    <table class="t plan-req"><thead><tr><th>When a customer</th><th>With</th><th>Checked on</th></tr></thead><tbody>
+      {{range $r.Requirements}}<tr><td><b>{{.Label}}</b><br><code>{{.Event}}</code></td>
+        <td>{{if .Must}}<ul>{{range .Must}}<li>{{.}}</li>{{end}}</ul>{{else}}<span class="muted">nothing more is asked</span>{{end}}</td>
+        <td>{{join .On ", "}}{{range .Gaps}}<p class="gap">{{.}}</p>{{end}}</td></tr>{{end}}
+    </tbody></table>
+  </section>
+  <section class="panel"><div class="panel-h"><h2>Cookies</h2></div><div class="panel-b">{{range $r.Consent}}<p>{{.}}</p>{{end}}</div></section>
+  <section class="panel"><div class="panel-h"><h2>Not checked</h2></div><div class="panel-b"><ul class="plain">{{range $r.Untested}}<li>{{.}}</li>{{end}}</ul></div></section>
+  <details class="panel more"><summary class="panel-h"><h2>The visits, step by step</h2></summary><div class="panel-b stack">{{range $r.Visits}}<div><p class="label">{{.Name}}</p><ol class="plan-visit">{{range .Steps}}<li>{{.Name}}{{range .Expects}} <code>{{.}}</code>{{end}}</li>{{end}}</ol></div>{{end}}</div></details>
+  <details class="panel more"><summary class="panel-h"><h2>For a developer: the files</h2></summary><div class="panel-b stack"><div><p class="label">tracking-plan.yaml</p><pre tabindex="0">{{$r.Plan}}</pre></div><div><p class="label">journeys.yaml</p><pre tabindex="0">{{$r.Journeys}}</pre></div></div></details>
+
+  <section class="panel"><div class="panel-h"><h2>Approve</h2></div><div class="panel-b">
+    <label class="label" for="name">Name of the project</label>
+    <input id="name" type="text" name="name" maxlength="120" required value="{{$f.Name}}" style="max-width:440px"{{if index $e "name"}} aria-invalid="true"{{end}}>
+    {{template "planerr" (index $e "name")}}
+    {{if $r.OrdersPerRun}}<input type="hidden" name="when" value="manual">
+    {{else}}<p class="label" style="margin-top:16px">When to check</p><div class="plan-radio">
+      <label class="check"><input type="radio" name="when" value="manual"{{if ne $f.When "daily"}} checked{{end}}><span>Only when I start it</span></label>
+      <label class="check"><input type="radio" name="when" value="daily"{{if eq $f.When "daily"}} checked{{end}}><span>Every morning at 06:00, and when Google Tag Manager or the theme changes</span></label></div>{{end}}
+    <label class="check" style="margin-top:16px;align-items:flex-start"><input type="checkbox" name="approved" value="1"><span>I have read this. It says what this site has to send.</span></label>
+    {{template "planerr" (index $e "approved")}}
+    <label class="check" style="margin-top:10px;align-items:flex-start"><input type="checkbox" name="run" value="1"{{if not $r.OrdersPerRun}} checked{{end}}><span>Run the first check now{{if $r.OrdersPerRun}} and place one test order{{end}}</span></label>
+    <div class="plan-end" style="margin-top:18px"><button class="btn btn-go" type="submit" name="do" value="approve">Approve</button><button class="btn" type="submit" name="do" value="edit" formnovalidate>Change something</button></div>
+  </div></section>
+</form>
+</div>
+{{template "bottom" .}}{{end}}

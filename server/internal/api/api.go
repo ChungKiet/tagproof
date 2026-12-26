@@ -130,6 +130,8 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("GET /audits/{id}/files/{file}", s.auditFile)
 	ui.HandleFunc("POST /audits/{id}/share", s.uiShareAudit)
 	ui.HandleFunc("POST /audits/{id}/monitor", s.uiMonitorAudit)
+	ui.HandleFunc("GET /audits/{id}/plan", s.uiPlanForm)
+	ui.HandleFunc("POST /audits/{id}/plan", s.uiPlanPost)
 	ui.HandleFunc("POST /audits/{id}/request/drop", s.uiDropRequest)
 	ui.HandleFunc("POST /audits/{id}/delete", s.uiDeleteAudit)
 	ui.HandleFunc("GET /brand/logo", s.uiBrandLogo)

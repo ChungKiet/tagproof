@@ -67,6 +67,7 @@
   </div>
 
   <aside class="stack">
+    {{template "auditagain" .}}
     {{if $a.Done}}
     {{if $a.RequestEmail}}<section class="panel">
       <div class="panel-h"><h2>{{if $a.Asked}}A visitor asks for daily checks{{else}}Asked for by a visitor{{end}}</h2></div>
@@ -89,6 +90,7 @@
       {{else}}<p>There is nothing to repeat: no tracking tool was seen on this site.</p>{{end}}
       </div>
     </section>
+    {{template "plancard" .}}
     <section class="panel">
       <div class="panel-h"><h2>Send the report</h2></div>
       <div class="panel-b">
@@ -105,7 +107,7 @@
     </section>{{end}}{{end}}
     {{end}}
     {{if not $a.Active}}<div class="aud-foot">
-      <form method="post" action="/audits"><input type="hidden" name="url" value="{{$a.URL}}"><button class="btn" type="submit">{{template "icon" "play"}}Run again</button></form>
+      <form method="post" action="/audits"><input type="hidden" name="url" value="{{$a.URL}}"><input type="hidden" name="product" value="{{$a.Product}}"><button class="btn" type="submit">{{template "icon" "play"}}Run again</button></form>
       <details class="del"><summary>Delete</summary><form method="post" action="/audits/{{$a.ID}}/delete"><p class="muted">Deletes the report and its share link for good.</p><button class="btn" type="submit">Delete this audit</button></form></details>
     </div>{{end}}
   </aside>

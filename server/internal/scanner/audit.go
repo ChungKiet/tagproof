@@ -17,6 +17,7 @@ import (
 // AuditJob is one audit of a site from its address.
 type AuditJob struct {
 	URL          string
+	Product      string // address of the product to put in the cart; empty: the audit looks for one
 	OutDir       string // audit.html / audit.json / audit.pdf / journeys.yaml / tracking-plan.yaml go here
 	BrandName    string
 	BrandLogo    string // image file
@@ -67,7 +68,11 @@ type AuditReport struct {
 	Title    string  `json:"title"`
 	Platform *string `json:"platform"`
 	IsShop   bool    `json:"isShop"`
-	Banner   struct {
+	Product  *struct {
+		Path   string `json:"path"`
+		Chosen bool   `json:"chosen"` // picked by a person
+	} `json:"product"`
+	Banner struct {
 		Found bool    `json:"found"`
 		CMP   *string `json:"cmp"`
 	} `json:"banner"`
@@ -123,6 +128,9 @@ func (c *CLI) Audit(ctx context.Context, job AuditJob) (*AuditReport, error) {
 	}
 	if job.BrandLogo != "" {
 		args = append(args, "--brand-logo="+job.BrandLogo)
+	}
+	if job.Product != "" {
+		args = append(args, "--product="+job.Product)
 	}
 	if job.AllowPrivate {
 		args = append(args, "--allow-private")

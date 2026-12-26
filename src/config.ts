@@ -29,6 +29,8 @@ const PlanEvent = z.object({
    * TikTok: `event` is the standard or custom event name, e.g. `CompletePayment`.
    */
   event: z.string(),
+  /** Only what is sent to this id counts, e.g. `G-ABC123` when the site also feeds another GA4 property. */
+  tracking_id: z.string().optional(),
   description: z.string().optional(),
   params: z.record(z.string(), ParamRule).default({}),
   items: ItemsRule.optional(),
@@ -78,6 +80,10 @@ export const PlanSchema = z.object({
 export type Plan = z.infer<typeof PlanSchema>;
 export type PlanEventDef = z.infer<typeof PlanEvent>;
 export type ParamRuleDef = z.infer<typeof ParamRule>;
+
+/** Is this hit the event the plan means? */
+export const isPlanned = (def: Pick<PlanEventDef, 'destination' | 'event' | 'tracking_id'>, hit: { destination: string; event: string; trackingId?: string }): boolean =>
+  hit.destination === def.destination && hit.event === def.event && (!def.tracking_id || hit.trackingId?.toUpperCase() === def.tracking_id.toUpperCase());
 
 // ---------- Journeys ----------
 

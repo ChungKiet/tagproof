@@ -1,4 +1,4 @@
-import type { JourneyDef, Plan, PlanEventDef } from '../config.js';
+import { isPlanned, type JourneyDef, type Plan, type PlanEventDef } from '../config.js';
 import type { Hit, Issue, RunResult } from '../types.js';
 import { VENDOR_NAME } from '../vendors.js';
 
@@ -14,7 +14,7 @@ export interface RuleContext {
 }
 
 export function describe(def: PlanEventDef): string {
-  return `${VENDOR_NAME[def.destination]} "${def.event}"`;
+  return `${VENDOR_NAME[def.destination]} "${def.event}"${def.tracking_id ? ` to ${def.tracking_id}` : ''}`;
 }
 
 /**
@@ -46,8 +46,7 @@ export class IssueCollector {
 
 export function createContext(plan: Plan, journey: JourneyDef, run: RunResult): RuleContext {
   const byId = new Map(plan.events.map((e) => [e.id, e]));
-  const byWire = new Map(plan.events.map((e) => [`${e.destination}:${e.event}`, e]));
-  const planEventOf = (hit: Hit) => byWire.get(`${hit.destination}:${hit.event}`);
+  const planEventOf = (hit: Hit) => plan.events.find((e) => isPlanned(e, hit));
   return {
     plan,
     run,
@@ -55,7 +54,7 @@ export function createContext(plan: Plan, journey: JourneyDef, run: RunResult): 
     byId,
     planEventOf,
     hitsOf: (def, stepIndex) =>
-      run.hits.filter((h) => h.destination === def.destination && h.event === def.event && (stepIndex === undefined || h.stepIndex === stepIndex)),
+      run.hits.filter((h) => isPlanned(def, h) && (stepIndex === undefined || h.stepIndex === stepIndex)),
     issues: new IssueCollector(run),
   };
 }

@@ -54,6 +54,7 @@ type AuditArea struct {
 type Audit struct {
 	ID       int64       `json:"id"`
 	URL      string      `json:"url"`
+	Product  string      `json:"product,omitempty"` // address of the product a person picked; empty: the audit looks for one
 	Status   string      `json:"status"`
 	Public   bool        `json:"public"` // asked for by a visitor without an account
 	Progress int         `json:"progress"`
@@ -85,7 +86,7 @@ func (a Audit) Done() bool   { return a.Status == AuditDone }
 // Asked says a visitor waits for an answer about daily checks.
 func (a Audit) Asked() bool { return a.RequestedAt != nil }
 
-const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at, for_project`
+const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at, for_project, product`
 
 func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	var a Audit
@@ -93,7 +94,7 @@ func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	var queued int64
 	var project, started, finished, requested, forProject sql.NullInt64
 	err := row.Scan(&a.ID, &a.URL, &a.Status, &a.Public, &a.Progress, &a.Stage, &a.Message, &a.Errors, &a.Warnings, &areas,
-		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested, &forProject)
+		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested, &forProject, &a.Product)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -114,28 +115,28 @@ func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 // EnqueueAudit queues an audit. The same address waiting already is returned instead of queued twice,
 // except for public audits: each visitor gets a private link of their own.
 func (s *Store) EnqueueAudit(ctx context.Context, url string) (*Audit, bool, error) {
-	return s.EnqueueOwnAudit(ctx, url, false)
+	return s.EnqueueOwnAudit(ctx, url, "", false)
 }
 
-// EnqueueOwnAudit is EnqueueAudit for a signed-in user, who may also ask to send one test enquiry.
-func (s *Store) EnqueueOwnAudit(ctx context.Context, url string, testLead bool) (*Audit, bool, error) {
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE url=? AND status=? AND public=0 AND for_project IS NULL AND test_lead=? ORDER BY id LIMIT 1`, url, AuditQueued, testLead))
+// EnqueueOwnAudit is EnqueueAudit for a signed-in user, who may also pick the product (or "") and ask to send one test enquiry.
+func (s *Store) EnqueueOwnAudit(ctx context.Context, url, product string, testLead bool) (*Audit, bool, error) {
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE url=? AND status=? AND public=0 AND for_project IS NULL AND test_lead=? AND product=? ORDER BY id LIMIT 1`, url, AuditQueued, testLead, product))
 	if err == nil {
 		return a, false, nil
 	}
 	if !errors.Is(err, ErrNotFound) {
 		return nil, false, err
 	}
-	a, err = scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at, test_lead) VALUES (?,?,?,?) RETURNING `+auditCols, url, AuditQueued, unix(time.Now()), testLead))
+	a, err = scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at, test_lead, product) VALUES (?,?,?,?,?) RETURNING `+auditCols, url, AuditQueued, unix(time.Now()), testLead, product))
 	return a, err == nil, err
 }
 
 // EnqueuePublicAudit queues an audit for a visitor, reachable only by its random link.
 // maxWaiting limits how many public audits may wait at once.
-func (s *Store) EnqueuePublicAudit(ctx context.Context, url string, maxWaiting int) (*Audit, error) {
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, share_token, queued_at)
-		SELECT ?,?,1,?,? WHERE (SELECT count(*) FROM audits WHERE public=1 AND status=?) < ? RETURNING `+auditCols,
-		url, AuditQueued, NewToken(), unix(time.Now()), AuditQueued, maxWaiting))
+func (s *Store) EnqueuePublicAudit(ctx context.Context, url, product string, maxWaiting int) (*Audit, error) {
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, share_token, queued_at, product)
+		SELECT ?,?,1,?,?,? WHERE (SELECT count(*) FROM audits WHERE public=1 AND status=?) < ? RETURNING `+auditCols,
+		url, AuditQueued, NewToken(), unix(time.Now()), product, AuditQueued, maxWaiting))
 	if errors.Is(err, ErrNotFound) {
 		return nil, ErrQueueFull
 	}
@@ -168,10 +169,10 @@ func (s *Store) AuditDuration(ctx context.Context) (time.Duration, error) {
 	return time.Duration(ms) * time.Millisecond, err
 }
 
-// RecentPublicAudit finds a finished public audit of the same address that is younger than since.
-func (s *Store) RecentPublicAudit(ctx context.Context, url string, since time.Time) (*Audit, error) {
-	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status=? AND rtrim(url, '/')=rtrim(?, '/') AND finished_at > ?
-		ORDER BY finished_at DESC LIMIT 1`, AuditDone, url, unix(since)))
+// RecentPublicAudit finds a finished public audit of the same address and product that is younger than since.
+func (s *Store) RecentPublicAudit(ctx context.Context, url, product string, since time.Time) (*Audit, error) {
+	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status=? AND rtrim(url, '/')=rtrim(?, '/') AND product=? AND finished_at > ?
+		ORDER BY finished_at DESC LIMIT 1`, AuditDone, url, product, unix(since)))
 }
 
 // AddPublicCopy records a finished audit for another visitor, with a private link of its own. copyFiles gets the new
@@ -188,8 +189,8 @@ func (s *Store) AddPublicCopy(ctx context.Context, from *Audit, copyFiles func(i
 	if from.FinishedAt != nil {
 		finished = unix(*from.FinishedAt)
 	}
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, progress, errors, warnings, areas, share_token, queued_at, started_at, finished_at)
-		VALUES (?,?,1,100,?,?,?,?,?,?,?) RETURNING `+auditCols, from.URL, AuditDone, from.Errors, from.Warnings, string(areas), NewToken(), unix(time.Now()), started, finished))
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, progress, errors, warnings, areas, share_token, queued_at, started_at, finished_at, product)
+		VALUES (?,?,1,100,?,?,?,?,?,?,?,?) RETURNING `+auditCols, from.URL, AuditDone, from.Errors, from.Warnings, string(areas), NewToken(), unix(time.Now()), started, finished, from.Product))
 	if err != nil {
 		return nil, err
 	}

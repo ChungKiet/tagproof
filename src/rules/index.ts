@@ -1,4 +1,4 @@
-import type { JourneyFile, Plan } from '../config.js';
+import { isPlanned, type JourneyFile, type Plan } from '../config.js';
 import type { Issue, RunResult } from '../types.js';
 import { globToRegex } from '../util.js';
 import { createContext } from './context.js';
@@ -51,7 +51,7 @@ export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[]) {
   const stopped = runs.some((r) => r.steps.some((x) => !x.ok));
   const coverage = plan.events.map((e) => ({
     planEvent: e.id,
-    observed: runs.reduce((n, r) => n + r.hits.filter((h) => h.destination === e.destination && h.event === e.event).length, 0),
+    observed: runs.reduce((n, r) => n + r.hits.filter((h) => isPlanned(e, h)).length, 0),
   }));
   // Neither does it when a request to that tool could not be read.
   const unread = new Set(runs.flatMap((r) => r.steps.flatMap((x) => x.unread ?? [])));

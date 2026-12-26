@@ -21,8 +21,12 @@
       <div class="no"><dt>Not checked</dt><dd>The purchase. The audit stops at the checkout and never orders.</dd></div>
     </dl>
     <form class="start-do" method="post" action="/audits">
+      <input type="hidden" name="from" value="start">
       <label class="label" for="start-url">Website address</label>
-      <div class="start-row"><input id="start-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required><button class="btn btn-go" type="submit">Start the audit</button></div>
+      <div class="start-row"><input id="start-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="start-err" autofocus{{end}}><button class="btn btn-go" type="submit">Start the audit</button></div>
+      {{with .Error}}<p class="help t-red" id="start-err" role="alert">{{.}}</p>{{end}}
+      {{template "productpick" .}}
+      <p class="help" style="margin-top:14px">Not ready? <a href="/demo/report"><u>Look at a finished example</u></a> of a shop with built-in mistakes.</p>
     </form>
   </section>
 
@@ -33,7 +37,10 @@
       <div><dt>It checks</dt><dd>Every step against your expectations, also whether a purchase is sent twice or with a wrong value.</dd></div>
       <div class="no"><dt>Not checked</dt><dd>Anything you did not write down, and whether GA4 or Meta counted what was sent.</dd></div>
     </dl>
-    <div class="start-do"><a class="btn" href="/projects/new">Describe the test</a><p class="help">For a developer. The steps and events are two text files; a template is filled in for you.</p></div>
+    <div class="start-do">{{if .Plans}}<p class="label">Choose the requirements in a form. Which audit lends its steps?</p>
+      <ul class="start-list">{{range .Plans}}<li><a href="/audits/{{.ID}}/plan">{{host .URL}}</a> <span class="muted small">{{ago .FinishedAt}}</span></li>{{end}}</ul>
+      {{else}}<p>The form needs an audit of the site first: it lends the way to the checkout. <a href="#website"><u>Audit the site first</u></a>.</p>{{end}}
+      <p class="help" style="margin-top:12px">For a developer: <a href="/projects/new"><u>write the two YAML files yourself</u></a>.</p></div>
   </section>
 
   <section class="panel start" id="orders">

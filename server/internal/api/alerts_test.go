@@ -48,7 +48,7 @@ func TestDailyCheckAsksWhereToSendAlerts(t *testing.T) {
 	// Without a destination the project says so and offers the field; the settings keep what they do not mention.
 	e.form("/audits", url.Values{"url": {"b.example"}}, "same-origin")
 	e.work()
-	if resp, _ := e.do("POST", "/api/audits/2/monitor", "", true); resp.StatusCode != 201 {
+	if resp, _ := e.do("POST", "/api/audits/2/monitor", `{"approved":true}`, true); resp.StatusCode != 201 {
 		t.Fatal(resp.StatusCode)
 	}
 	_, body = e.page("/projects/2")
@@ -78,10 +78,10 @@ func TestEmailNeedsAMailServer(t *testing.T) {
 	e := newAuditEnv(t, nil)
 	e.form("/audits", url.Values{"url": {"mine.example"}}, "same-origin")
 	e.work()
-	if resp, body := e.do("POST", "/api/audits/1/monitor", `{"alert_to":"me@x.com"}`, true); resp.StatusCode != 400 || !strings.Contains(e.raw, "not set up") {
+	if resp, body := e.do("POST", "/api/audits/1/monitor", `{"alert_to":"me@x.com","approved":true}`, true); resp.StatusCode != 400 || !strings.Contains(e.raw, "not set up") {
 		t.Fatal(resp.StatusCode, body)
 	}
-	if resp, _ := e.do("POST", "/api/audits/1/monitor", `{"alert_to":"https://hooks.example.com/x"}`, true); resp.StatusCode != 201 {
+	if resp, _ := e.do("POST", "/api/audits/1/monitor", `{"alert_to":"https://hooks.example.com/x","approved":true}`, true); resp.StatusCode != 201 {
 		t.Fatal(resp.StatusCode)
 	}
 	if e.do("PUT", "/api/projects/1", strings.Replace(projectJSON, `{"name"`, `{"alert_email":"me@x.com","name"`, 1), true); !strings.Contains(e.raw, "not set up") {

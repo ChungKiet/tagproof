@@ -34,6 +34,8 @@ type Scanner interface {
 	Validate(ctx context.Context, journeys, plan string) error
 	// UpgradePlan brings the checks of a newer audit into a plan and journeys in use.
 	UpgradePlan(ctx context.Context, job UpgradeJob) (*PlanUpgrade, error)
+	// DraftPlan writes a plan and journeys from requirements a person chose. auditFile lends the steps.
+	DraftPlan(ctx context.Context, auditFile string, choices PlanChoices) (*PlanDraft, error)
 	// Run executes the scan and returns the parsed report.json.
 	Run(ctx context.Context, job Job) (*report.Report, error)
 }

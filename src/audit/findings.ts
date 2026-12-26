@@ -42,6 +42,8 @@ export interface AnalysisInput {
   repeated?: string[];
   isShop: boolean;
   productFound: boolean;
+  /** The product a person picked for the audit. */
+  chosenProduct?: string;
   price: number | null;
   /** Servers of unknown tools that were contacted before the visitor chose anything. */
   unknown?: string[];
@@ -742,7 +744,8 @@ export function analyse(input: AnalysisInput): Analysis {
 
   // ---------- What was not checked ----------
   limits.unshift('Purchases were not checked: the audit never places an order. To check them, place a test order yourself with the TagProof browser extension open.');
-  if (input.isShop && !input.productFound) limits.push('No product page with a working add-to-cart button was found, so shop events were not checked. Give the audit a product address to check them.');
+  if (input.isShop && !input.productFound && input.chosenProduct) limits.push(`The product you chose (${input.chosenProduct}) could not be put in the cart, so shop events were not checked. It may be sold out, or the address may not be a product page. Choose another one.`);
+  else if (input.isShop && !input.productFound) limits.push('No product page with a working add-to-cart button was found, so shop events were not checked. Give the audit a product address to check them.');
   for (const [text, vs] of group(visits.filter((v) => v.stopped), (v) => v.stopped!)) limits.push(`${text} (${vs.map((v) => v.label).join(', ')}).`);
   if (input.isShop && input.productFound) {
     const unsure = visits.filter((v) => v.reached.has('add_to_cart') && !v.addConfirmed && !v.stopped);

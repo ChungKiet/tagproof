@@ -56,6 +56,7 @@ type Scanner struct {
 	Jobs        []scanner.Job
 	OnRun       func(serverRelay string) // called during Run, like the CLI working
 	Upgrades    []scanner.UpgradeJob
+	Drafts      []scanner.PlanChoices
 	Nothing     bool // the new audit has no check the plan lacks
 }
 
@@ -72,6 +73,32 @@ func (s *Scanner) UpgradePlan(ctx context.Context, job scanner.UpgradeJob) (*sca
 	}
 	up.Added, up.Journeys, up.Plan = []string{"GA4 page_view: checked at 3 more steps"}, job.Journeys+"# new check\n", job.Plan+"# new event\n"
 	return up, nil
+}
+
+// DraftPlan accepts any choice with an action or an allowed purchase, and a consent rule.
+func (s *Scanner) DraftPlan(ctx context.Context, auditFile string, c scanner.PlanChoices) (*scanner.PlanDraft, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Drafts = append(s.Drafts, c)
+	d := &scanner.PlanDraft{GA4IDs: []string{"G-TEST1"}, Actions: []scanner.DraftAction{{Event: "view_item", Label: "Looks at a product", Reached: true, Seen: "Sent on the computer."}, {Event: "begin_checkout", Label: "Starts the checkout", Seen: "The audit did not get this far."}}}
+	if len(c.Actions) == 0 && !c.Purchase.Test {
+		d.Errors = append(d.Errors, scanner.DraftError{Field: "actions", Message: "Choose at least one action."})
+	}
+	if c.Consent == "" {
+		d.Errors = append(d.Errors, scanner.DraftError{Field: "consent", Message: "Choose the consent rule."})
+	}
+	if len(d.Errors) > 0 {
+		return d, nil
+	}
+	r := &scanner.DraftResult{Journeys: "base_url: https://mine.example\njourneys:\n  - name: Customer\n", Plan: "name: requirements\n", Consent: []string{"Rule: " + c.Consent}, Untested: []string{"Whether GA4 counted it."}}
+	for _, a := range c.Actions {
+		r.Requirements = append(r.Requirements, scanner.DraftRequirement{Label: "Action", Event: a, On: []string{"computer"}})
+	}
+	if c.Purchase.Test {
+		r.OrdersPerRun = 1
+	}
+	d.Result = r
+	return d, nil
 }
 
 func (s *Scanner) Run(ctx context.Context, job scanner.Job) (*report.Report, error) {

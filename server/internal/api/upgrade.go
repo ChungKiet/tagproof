@@ -141,16 +141,16 @@ func (s *Server) mergePlan(ctx context.Context, p *store.Project, a *store.Audit
 
 // startUpgrade audits the project's site again. The project is only read.
 func (s *Server) startUpgrade(ctx context.Context, p *store.Project) (*store.Audit, bool, int, error) {
-	site := watch.Site(p)
+	site, product := watch.Site(p), ""
 	// The audit may have started below the root ("/en/"), which base_url does not say.
 	if a, err := s.Store.FirstAudit(ctx, p.ID); err == nil && strings.EqualFold(host(a.URL), host(site)) {
-		site = a.URL
+		site, product = a.URL, a.Product
 	}
 	u, err := siteURL(site, s.AuditAllowPrivate)
 	if err != nil {
 		return nil, false, 409, fmt.Errorf("The site of this project cannot be audited: %w", err)
 	}
-	a, created, err := s.Store.EnqueueUpgradeAudit(ctx, p.ID, u)
+	a, created, err := s.Store.EnqueueUpgradeAudit(ctx, p.ID, u, product)
 	if err != nil {
 		return nil, false, 500, err
 	}

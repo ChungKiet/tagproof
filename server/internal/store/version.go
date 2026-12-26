@@ -100,7 +100,7 @@ func (s *Store) PlanVersion(ctx context.Context, projectID, id int64) (*PlanVers
 }
 
 // EnqueueUpgradeAudit queues an audit that looks for new checks for a project. One that is under way is returned instead.
-func (s *Store) EnqueueUpgradeAudit(ctx context.Context, projectID int64, url string) (*Audit, bool, error) {
+func (s *Store) EnqueueUpgradeAudit(ctx context.Context, projectID int64, url, product string) (*Audit, bool, error) {
 	a, err := s.UpgradeAudit(ctx, projectID)
 	if err == nil && a.Active() {
 		return a, false, nil
@@ -108,7 +108,7 @@ func (s *Store) EnqueueUpgradeAudit(ctx context.Context, projectID int64, url st
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, false, err
 	}
-	a, err = scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at, for_project) VALUES (?,?,?,?) RETURNING `+auditCols, url, AuditQueued, unix(time.Now()), projectID))
+	a, err = scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at, for_project, product) VALUES (?,?,?,?,?) RETURNING `+auditCols, url, AuditQueued, unix(time.Now()), projectID, product))
 	return a, err == nil, err
 }
 

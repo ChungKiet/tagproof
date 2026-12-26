@@ -28,7 +28,7 @@ const api = createServer((req, res) => {
     if (url === '/api/audits?limit=1') return send(200, []);
     if (req.method === 'POST' && url === '/api/audits') { audit = { id: 7, url: JSON.parse(body).url, status: 'running', progress: 41, stage: 'Checked 3 pages', errors: 0, warnings: 0 }; return send(202, audit); }
     if (url === '/api/audits/7') return send(200, audit);
-    if (url === '/api/audits/7/monitor') return send(201, { id: 3, deploy_url: 'https://public.example/base/hooks/deploy/abc123' });
+    if (url === '/api/audits/7/monitor') return !body || JSON.parse(body).approved !== true ? send(400, { error: 'Read the report first' }) : send(201, { id: 3, deploy_url: 'https://public.example/base/hooks/deploy/abc123' });
     if (url === '/api/projects/3') return deleted ? send(404, { error: 'not found' }) : send(200, { id: 3, latest_scan: { status: 'failed', errors: 2 } });
     return send(404, { error: 'not found' });
   });
@@ -98,6 +98,7 @@ try {
 
   assert.equal((await inside()).option.deploy, '');
   await tool();
+  await page.getByLabel('I have read the full report').check();
   await click('Check every day and after changes');
   await sees('The last check found 2 problems.');
   assert.equal((await inside()).option.deploy, '/hooks/deploy/abc123');

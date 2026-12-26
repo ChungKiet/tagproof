@@ -5,6 +5,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { audit, AuditError } from './audit/audit.js';
+import { draftPlan } from './audit/plan-draft.js';
 import { writeAudit } from './audit/write.js';
 import { loadJourneys, loadPlan } from './config.js';
 import { auditCrawl, CRAWL_RULE_LABELS, pathOf } from './crawl/audit.js';
@@ -211,6 +212,16 @@ program
       const j = await loadJourneys(o.journeys, plan);
       console.log(green(`✓ journeys: ${j.journeys.length} journeys, ${j.journeys.reduce((n, x) => n + x.steps.length, 0)} steps`));
     }
+  });
+
+program
+  .command('plan-draft')
+  .description('Write a tracking plan and journeys from requirements chosen by a person, using the visits of an audit. Prints JSON (used by tagproof-server).')
+  .requiredOption('--from <file>', 'audit.json of a finished audit')
+  .requiredOption('--choices <file>', 'JSON file with the requirements')
+  .action(async (o) => {
+    const json = async (f: string) => JSON.parse(await readFile(f, 'utf8'));
+    console.log(JSON.stringify(draftPlan(await json(o.from), await json(o.choices))));
   });
 
 program

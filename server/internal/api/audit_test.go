@@ -217,7 +217,13 @@ func TestAuditAPI(t *testing.T) {
 	if _, b = e.do("PUT", "/api/audits/1/share", `{"shared":true}`, true); first == nil || b["share_url"] != first {
 		t.Fatal("asking twice must keep the link:", first, b["share_url"])
 	}
-	if resp, b := e.do("POST", "/api/audits/1/monitor", "", true); resp.StatusCode != 201 || !strings.Contains(fmt.Sprint(b["deploy_url"]), "/hooks/deploy/") {
+	// The same rule as on the web page: somebody has to have read the report.
+	for _, body := range []string{"", `{"approved":false}`} {
+		if resp, _ := e.do("POST", "/api/audits/1/monitor", body, true); resp.StatusCode != 400 || !strings.Contains(e.raw, "Read the report first") {
+			t.Fatal(resp.StatusCode, e.raw)
+		}
+	}
+	if resp, b := e.do("POST", "/api/audits/1/monitor", `{"approved":true}`, true); resp.StatusCode != 201 || !strings.Contains(fmt.Sprint(b["deploy_url"]), "/hooks/deploy/") {
 		t.Fatal(resp.StatusCode, b)
 	}
 	if e.do("GET", "/api/projects/1/scans", "", true); !strings.Contains(e.raw, `"trigger":"manual"`) && !strings.Contains(e.raw, `"trigger": "manual"`) {
@@ -350,7 +356,7 @@ func TestAuditTestEnquiry(t *testing.T) {
 	if fmt.Sprint(got) != "[false true false]" {
 		t.Fatal(got)
 	}
-	_, _, _ = e.st.EnqueueOwnAudit(ctx, "https://b.example", true)
+	_, _, _ = e.st.EnqueueOwnAudit(ctx, "https://b.example", "", true)
 	if a, _ := e.st.ClaimAudit(ctx); !a.TestLead {
 		t.Fatal("not asked for")
 	}

@@ -9,6 +9,7 @@
 import { auditCrawl } from '../crawl/audit.js';
 import { crawl, type CrawlResult } from '../crawl/crawler.js';
 import { normalizeUrl } from '../crawl/discover.js';
+import type { StepDef } from '../config.js';
 import { BrowserPool, Session, type SessionOptions } from '../runner.js';
 import { VERSION } from '../scan.js';
 import { VENDOR_NAME } from '../vendors.js';
@@ -20,7 +21,7 @@ import { contactPath } from './leads.js';
 import { SHOP_VENDORS } from './events.js';
 import { monitorFiles } from './monitor.js';
 import { trackerName } from './trackers.js';
-import type { AuditReport, VisitSummary } from './types.js';
+import type { AuditReport, StepAction, VisitSummary } from './types.js';
 
 export interface AuditOptions {
   url: string;
@@ -34,6 +35,7 @@ export interface AuditOptions {
   /** Selectors and product page, when the automatic search picks the wrong thing. */
   accept?: string;
   reject?: string;
+  /** An address on the audited site, or a path. Another site is refused. */
   product?: string;
   /** Allow localhost and private networks (your own staging site). Never set for URLs typed by strangers. */
   allowPrivate?: boolean;
@@ -66,7 +68,19 @@ export const USER_AGENT_SUFFIX = 'TagProof/1.0 (+https://github.com/ChungKiet/ta
 /** Links that change something (log out, add to cart, delete) or lead into private areas are never followed. */
 const CRAWL_EXCLUDE = /(log-?out|sign-?out|log-?in|sign-?in|register|add[-_]?to[-_]?(cart|wishlist|compare)|remove|delete|unsubscribe|\/(cart|basket|checkout|account|my-account|customer|wishlist|compare|wp-admin|admin|gio-hang)(\/|$|\?|\.)|[?&](add|action|orderby|sort|filter|sort_by|replytocom)[^=]*=)/i;
 
+/** Path of a product page that a person picked. */
+export function productPathOf(given: string, start: URL, asked: string): string {
+  const bare = (h: string) => h.toLowerCase().replace(/^www\./, '');
+  let u: URL;
+  try { u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(given) || given.startsWith('/') ? given : `https://${given}`, start.origin); } catch { throw new AuditError(`"${given}" is not the address of a product page.`); }
+  if (!/^https?:$/.test(u.protocol)) throw new AuditError(`"${given}" is not the address of a product page.`);
+  if (![bare(start.hostname), bare(asked)].includes(bare(u.hostname))) throw new AuditError(`The product is on ${u.hostname}, but ${start.hostname} is being checked. Choose a product of the same site.`);
+  if (u.pathname === '/' && !u.search) throw new AuditError('The product address leads to the start page. Open the product in the shop and copy its address.');
+  return u.pathname + u.search;
+}
+
 const LABELS: Record<string, string> = { 'desktop-chrome': 'computer', 'desktop-safari': 'computer (Safari)', 'desktop-firefox': 'computer (Firefox)', android: 'phone', iphone: 'iPhone', ipad: 'tablet' };
+const actionOf = ({ goto, click, fill, select, consent }: StepDef): StepAction => ({ goto, click, fill, select, consent });
 export const deviceLabel = (d: string) => LABELS[d] ?? d;
 
 /** Accept what people type: "shop.com", "https://shop.com/path". */
@@ -158,6 +172,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     if (/\/password\/?$/.test(start.pathname) && (home.platform === 'Shopify' || await first.page.locator('form[action$="/password"]').count().catch(() => 0))) throw new AuditError('The shop is protected by a password. Remove the password page, or audit it after launch.');
     const movedTo = start.hostname.replace(/^www\./, '') !== asked.replace(/^www\./, '') ? start.hostname : null;
     refuse.steps[0].goto = pathOf(start);
+    const chosen = o.product ? productPathOf(o.product.trim(), start, asked) : undefined;
 
     progress(12, 'Looking for the cookie banner');
     const found = await findBanner(first.page, o.bannerWaitMs ?? 6000);
@@ -202,13 +217,12 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       const scout = await session('desktop-chrome', { settleMs: 600 });
       await scout.perform({ goto: pathOf(start), expect: [], expect_none: [] });
       if (banner?.accept) await scout.perform({ click: banner.accept.selector, consent: 'granted', expect: [], expect_none: [] });
-      const product = o.product ? pathOf(new URL(o.product, start.origin)) : undefined;
-      const r = await scoutProduct(scout, home, { product, sitemap: [] });
+      const r = await scoutProduct(scout, home, { product: chosen, sitemap: [] });
       productPath = r.product?.path ?? null;
       price = r.product?.facts.price ?? null;
       isShop = r.shop || !!r.product;
       await scout.close();
-      progress(30, productPath ? 'Found a product. Walking to the checkout on each device' : isShop ? 'No product to add to the cart was found' : 'Not an online shop. Checking pages');
+      progress(30, productPath ? 'Found a product. Walking to the checkout on each device' : chosen ? 'The product you chose could not be put in the cart' : isShop ? 'No product to add to the cart was found' : 'Not an online shop. Checking pages');
     }
 
     const formPath = o.formPage ? pathOf(new URL(o.formPage, start.origin)) : contactPath(home.links, pathOf(start));
@@ -251,7 +265,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const leadData = lead && asData(lead, 'computer');
     const refuseData = asData(refuse, 'computer');
     const crawlInput = crawled ? { result: crawled, audit: auditCrawl(crawled, { consentRequired: !!banner?.accept }) } : undefined;
-    const a = analyse({ origin: start.origin, banner, visits: visitData, refuse: refuseData, lead: leadData, repeated, crawl: crawlInput, isShop, productFound: !!productPath, price, policyBlocked: [refuse.session, ...visits.map((v) => v.session), ...(lead ? [lead.session] : [])].flatMap((s) => s.policyBlocked), crawlFailed: maxPages > 0 && !crawled?.pages.some((p) => !p.error),
+    const a = analyse({ origin: start.origin, banner, visits: visitData, refuse: refuseData, lead: leadData, repeated, crawl: crawlInput, isShop, productFound: !!productPath, chosenProduct: chosen, price, policyBlocked: [refuse.session, ...visits.map((v) => v.session), ...(lead ? [lead.session] : [])].flatMap((s) => s.policyBlocked), crawlFailed: maxPages > 0 && !crawled?.pages.some((p) => !p.error),
       unknown: [...new Set(refuse.session.unknown.filter((x) => refuse.roles[x.stepIndex] === 'home').map((x) => x.host))].sort() });
     if (crawled?.cutShort) a.limits.push(crawled.pages.some((p) => /bot check/.test(p.error ?? '')) ? 'The site started to ask for a bot check, so the audit stopped opening more of its pages.' : `The site answers slowly, so only ${crawled.pages.length} of its pages were opened.`);
     if (movedTo) a.limits.unshift(`${asked} forwards visitors to ${movedTo}, so ${movedTo} was checked.`);
@@ -260,10 +274,10 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       visits: visits.map((v, i) => ({ ...visitData[i], steps: v.steps, device: devices[i] })),
       refuse: { ...refuseData, steps: refuse.steps, device: 'desktop-chrome' },
     });
-    const summary = (v: VisitData, name: string): VisitSummary => ({
+    const summary = (v: VisitData, name: string, steps?: StepDef[]): VisitSummary => ({
       name, device: v.label, stopped: v.stopped,
       steps: v.run.steps.map((s, i) => ({
-        name: s.label, role: v.roles[i], ok: s.ok, error: s.error, url: s.url, screenshot: s.screenshot,
+        name: s.label, role: v.roles[i], ...(steps?.[i] ? { action: actionOf(steps[i]) } : {}), ok: s.ok, error: s.error, url: s.url, screenshot: s.screenshot,
         hits: v.run.hits.filter((h) => h.stepIndex === i && h.destination !== 'datalayer').map((h) => ({ destination: h.destination, event: h.event, ...(h.consentSignal ? { consent: h.consentSignal.raw } : {}) })),
         trackers: [...new Set((v.run.trackers ?? []).filter((t) => t.stepIndex === i).map((t) => t.key))],
       })),
@@ -272,10 +286,10 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const report: AuditReport = {
       tool: { name: 'tagproof', version: VERSION },
       url: start.href, origin: start.origin, title: home.title, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started,
-      platform: home.platform, isShop,
+      platform: home.platform, isShop, product: productPath ? { path: productPath, chosen: !!chosen } : null,
       banner: { found: !!banner, cmp: banner?.cmp ?? null, accept: banner?.accept?.selector ?? null, reject: banner?.reject?.selector ?? null, acceptText: banner?.accept?.text ?? null, rejectText: banner?.reject?.text ?? null },
       tools: a.tools, findings: a.findings, areas: a.areas, matrix: a.matrix, leads: a.leads, devices: visitData.map((v) => v.label),
-      visits: [...visitData.map((v) => summary(v, banner?.accept ? 'Accepts cookies' : 'Visits the site')), summary(refuseData, banner?.reject ? 'Refuses cookies' : 'Does not answer'), ...(leadData ? [summary(leadData, 'Sends one test enquiry')] : [])],
+      visits: [...visitData.map((v, i) => summary(v, banner?.accept ? 'Accepts cookies' : 'Visits the site', visits[i].steps)), summary(refuseData, banner?.reject ? 'Refuses cookies' : 'Does not answer', refuse.steps), ...(leadData ? [summary(leadData, 'Sends one test enquiry')] : [])],
       pages: { visited: crawled?.pages.length ?? 0, templates: crawlInput?.audit.templates.length ?? 0, skipped: Object.values(crawled?.skipped ?? {}).reduce((n, x) => n + x, 0) },
       limits: a.limits,
       summary: { errors, warnings: a.findings.length - errors, checks: a.findings.filter((f) => f.certainty === 'check').length, complete: a.complete, passed: errors === 0 && a.complete },

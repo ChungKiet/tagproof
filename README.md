@@ -151,6 +151,7 @@ ignore_events: ["gtm.*", "gtag.*"]
 events:
   - id: ga4.purchase
     destination: ga4            # ga4 | meta | datalayer
+    # tracking_id: G-ABC1234567  # optional: only this property counts
     event: purchase
     params:
       transaction_id: { type: string, required: true, pattern: "^ORD-\\d+$" }
@@ -341,7 +342,9 @@ Open `http://localhost:8080`, sign in with the token (tick *keep me signed in* t
 
 **Which check do I need?** *New* (`/start`) offers four: a website audit, a test run before a release, real orders against what a tool recorded, and a daily check. Each says what you have to give, what it checks and what it leaves out. A daily check starts only after you tick that you have read the audit it will be compared with.
 
-**Audits in the service.** Type an address on the first page and watch the audit run. The result page lists what to fix in order, and offers three things: a PDF, a **share link** that shows only that report (turn it off any time), and **Check daily**, which makes a project from the audit so its visits (cookie choice, other tools and tracking cookies included, product, cart, checkout, contact page and phone tap) are repeated every morning with history and alerts. It asks who to tell when something breaks: an email address or a Slack link, with a button to send a test. No order is placed in the daily check, so mistakes in the purchase itself need [a journey with a test order](#the-two-files). The look at the site's other pages is not part of it either; run the audit again, or `tagproof crawl`, for that. Put your own name and logo on the reports under *Audits*. For your own site, tick *send one test enquiry* to have the contact form tried for real.
+**Say what must be tracked, without writing files.** From a finished audit, *Set requirements* asks four things: which GA4 property, which actions GA4 must report and with what, what may happen before a visitor accepts cookies, and whether the purchase may be tested. Nothing is ticked for you: what the audit saw is shown next to each action, but a site that sends the wrong thing is not a requirement. You read the result in plain words, change it, and approve it; only then a project exists. A purchase is included only after you write down who allowed it and how to get from the checkout to the thank-you page. Every run then places one order, so such a project has no daily schedule. Card fields inside a payment provider's frame cannot be filled in.
+
+**Audits in the service.** Type an address on the first page and watch the audit run. The audit looks for a product in stock by itself; *Choose the product yourself* takes the address of another one on the same site. The result page lists what to fix in order, and offers three things: a PDF, a **share link** that shows only that report (turn it off any time), and **Check daily**, which makes a project from the audit so its visits (cookie choice, other tools and tracking cookies included, product, cart, checkout, contact page and phone tap) are repeated every morning with history and alerts. It asks who to tell when something breaks: an email address or a Slack link, with a button to send a test. No order is placed in the daily check, so mistakes in the purchase itself need [a journey with a test order](#the-two-files). The look at the site's other pages is not part of it either; run the audit again, or `tagproof crawl`, for that. Put your own name and logo on the reports under *Audits*. For your own site, tick *send one test enquiry* to have the contact form tried for real.
 
 **A demo without an account.** `/demo` walks a visitor through all three parts on a sample shop: the audit report, the daily check with its alert, and real orders against GA4 and Meta. It says what each part needs and what it cannot see. It is read-only, shows nothing of your projects and works on every server. The report and scans in it are real runs on the demo shop; the dates and the orders are made up and labelled so (`node scripts/demo-data.mjs` makes them again).
 
@@ -395,11 +398,11 @@ What the service does:
 
 | Endpoint | |
 |---|---|
-| `POST /api/audits` `{"url": "shop.example.com"}` | start an audit; `"test_lead": true` sends one test enquiry through the contact form (your own site only) |
+| `POST /api/audits` `{"url": "shop.example.com"}` | start an audit; `"product": "shop.example.com/products/shirt"` picks the product for the cart; `"test_lead": true` sends one test enquiry through the contact form (your own site only) |
 | `GET /api/audits`, `GET/DELETE /api/audits/{id}` | list; progress, areas and findings of one |
 | `GET /api/audits/{id}/files/{file}` | `audit.html`, `audit.pdf`, `audit.json`, `audit.md`, `journeys.yaml`, `tracking-plan.yaml` |
 | `PUT /api/audits/{id}/share` `{"shared": true}` | turn the share link on or off |
-| `POST /api/audits/{id}/monitor` | make a project that repeats the audit's checks daily, starting with a scan now; `{"alert_to": "you@example.com"}` (or a webhook URL) says who is told |
+| `POST /api/audits/{id}/monitor` `{"approved": true}` | make a project that repeats the audit's checks daily, starting with a scan now. `approved` says that a person has read the report, which later checks are compared with (400 without it); `"alert_to": "you@example.com"` (or a webhook URL) says who is told |
 | `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}` | manage projects (plan and journeys are validated on save) |
 | `GET/POST/DELETE /api/projects/{id}/plan-upgrade` | the proposed new checks; audit the site again to get some; forget them |
 | `POST /api/projects/{id}/plan-upgrade/apply` `{"reviewed": "…"}` | use the proposal you read (`reviewed` comes with it; 409 when the plan has changed since) |

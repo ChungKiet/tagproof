@@ -9,11 +9,13 @@ The two results are real audits of the [sample shop](../../../demo-shop/) made o
 | Address, What we do, Check | one field, then what will and will not be done | the same |
 | Result | verdict and what each problem costs | evidence, how to see it, how to fix it |
 | Ticket | a text to pass on | the same text, with a choice of problems |
-| Check again | fixed, still open, new, not checked | the same, with evidence |
+| Check again | fixed, still open, new, could not compare, not checked | the same, with evidence |
 
 Neither role sees a configuration file.
 
-**Not in the product yet:** the choice of a product, the ticket text, and the before and after comparison of two audits.
+"Fixed" is only said when the same step was checked again. The second button on the ticket screen shows a check that did not reach the checkout; that gap is made up, the findings are real.
+
+**Not in the product yet:** one ticket for several problems, and the before and after comparison of two audits. The choice of a product is.
 
 ## Questions for a test person
 

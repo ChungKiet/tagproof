@@ -27,7 +27,7 @@ func TestAuditFromAddress(t *testing.T) {
 	_ = st.SetSetting(ctx, auditsvc.BrandName, "--headed") // a name that looks like an option is still a name
 
 	shop := startShop(t, false)
-	a, _, _ := st.EnqueueAudit(ctx, shop+"/")
+	a, _, _ := st.EnqueueOwnAudit(ctx, shop+"/", shop+"/product.html?id=p2", false)
 	if _, err := r.RunNext(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -43,6 +43,20 @@ func TestAuditFromAddress(t *testing.T) {
 	html, _ := os.ReadFile(filepath.Join(a.ReportDir, "audit.html"))
 	if !strings.Contains(string(html), "<span>--headed</span>") || !strings.Contains(string(html), `href="audit.pdf"`) {
 		t.Error("report lacks the brand name or the PDF link")
+	}
+	if rep, err := scanner.LoadAudit(filepath.Join(a.ReportDir, "audit.json")); err != nil || rep.Product == nil || rep.Product.Path != "/product.html?id=p2" || !rep.Product.Chosen {
+		t.Errorf("the chosen product was not used: %+v %v", rep, err)
+	}
+	// Requirements chosen in the form become files the CLI accepts.
+	d, err := sc.DraftPlan(ctx, filepath.Join(a.ReportDir, "audit.json"), scanner.PlanChoices{Actions: []string{"view_item", "begin_checkout"}, Consent: "strict"})
+	if err != nil || d.Result == nil || len(d.Result.Requirements) != 2 || len(d.Result.Visits) != 3 || len(d.GA4IDs) == 0 {
+		t.Fatalf("draft: %+v %v", d, err)
+	}
+	if err := sc.Validate(ctx, d.Result.Journeys, d.Result.Plan); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := sc.DraftPlan(ctx, filepath.Join(a.ReportDir, "audit.json"), scanner.PlanChoices{}); err != nil || d.Result != nil || len(d.Errors) != 2 {
+		t.Fatalf("nothing chosen: %+v %v", d, err)
 	}
 	j, _ := os.ReadFile(filepath.Join(a.ReportDir, "journeys.yaml"))
 	p, _ := os.ReadFile(filepath.Join(a.ReportDir, "tracking-plan.yaml"))

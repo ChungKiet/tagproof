@@ -1,0 +1,40 @@
+/* Requirements form and its preview. Uses the tokens and parts of app.css. */
+.plan { max-width: 940px; display: grid; gap: 16px; }
+.plan fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.plan .panel-h h2 { white-space: normal; }
+.plan .label { color: var(--ink); }
+.plan .narrow { max-width: 320px; }
+.plan-acts { list-style: none; margin: 0; padding: 0; }
+.plan-acts li { padding: 12px 18px; border-top: 1px dashed var(--dash); }
+.plan-acts li:first-child { border-top: 0; }
+.plan-acts .check { align-items: flex-start; color: var(--ink); }
+.plan-acts .check input, .plan-radio input { flex: none; margin-top: 3px; }
+.plan-acts code { font: 12px/18px var(--mono); color: var(--ink-3); }
+.plan-acts small { display: block; font-size: 13px; line-height: 19px; color: var(--ink-2); }
+.plan-radio { display: grid; gap: 12px; }
+.plan-radio .check { align-items: flex-start; color: var(--ink); }
+.plan-radio small { display: block; font-size: 13px; line-height: 19px; color: var(--ink-2); }
+.pay-rows { display: grid; gap: 8px; margin-top: 10px; }
+.pay-row { display: grid; grid-template-columns: 20px 170px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+.pay-row > span { color: var(--ink-3); font: 12px var(--mono); }
+.pay-row select, .pay-row input { min-width: 0; width: 100%; }
+.pay-head { color: var(--ink-2); font-size: 13px; }
+.plan-req td { vertical-align: top; }
+.plan-req ul { margin: 0; padding: 0; list-style: none; }
+.plan-req .gap { color: var(--amber); font-size: 13px; line-height: 19px; }
+.plan-visit { margin: 0; padding: 0 0 0 22px; display: grid; gap: 4px; }
+.plan-visit code { font: 12px/18px var(--mono); }
+.plan pre { margin: 0; max-height: 320px; overflow: auto; font: 12px/18px var(--mono); padding: 12px 14px; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.plan-end { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+@media (max-width: 720px) {
+  .pay-row { grid-template-columns: 20px minmax(0, 1fr); gap: 6px 8px; padding-bottom: 12px; border-bottom: 1px dashed var(--dash); }
+  .pay-row > :nth-child(n+3) { grid-column: 2; }
+  .pay-head { display: none; }
+  .plan .btn { min-height: 44px; }
+  .plan-req thead { display: none; }
+  .plan-req tr, .plan-req td { display: block; }
+  .plan-req tr { padding: 12px 18px; border-top: 1px dashed var(--dash); }
+  .plan-req tr:first-child { border-top: 0; }
+  .plan-req td { padding: 0; border: 0; }
+  .plan-req td + td { margin-top: 6px; }
+}

@@ -1,7 +1,7 @@
 # What is verified, and what is not
 
 This page is for people who want to check TagProof before they trust it. It says what it is built for, which test stands
-behind each promise, and where it is known to be wrong or blind. Last updated: 25 December 2026.
+behind each promise, and where it is known to be wrong or blind. Last updated: 26 December 2026.
 
 - [Scope](#scope)
 - [Control set: answers written first](#control-set-answers-written-first)
@@ -103,6 +103,8 @@ applied right, not that every real shop is read right.
 | "Proven" findings are shown by recorded requests | `audit.test.ts`; second look at what is missing on one device only | |
 | Files for daily checks from an audit | `monitor.test.ts`; `audit.test.ts`, *writes a report and monitoring files that run*; `TestAuditToDailyProject` | up to the checkout. Files made before 25 December 2026 miss page views and late cart events: upgrade them (next line) |
 | A newer audit adds its checks to a plan in use, and removes nothing | `upgrade.test.ts`; `TestPlanUpgrade` (same project, schedule, recipients and history; cancelling writes nothing; restoring gives back the exact files) | events, expected events, journeys and settings are added. Stricter rules for an event you already have are not proposed |
+| A product you choose is the one put in the cart; one of another site is refused | `plan-draft.test.ts` and `audit_test.go` (end to end) | |
+| Requirements from a form: nothing is assumed from what the audit saw, and nothing is saved before approval | `plan-draft.test.ts` (unit and integration), `planform_test.go` | our demo shop only. A test order is described by hand; card fields inside a payment provider's frame cannot be filled in. Nobody outside the project has tried the form yet |
 | GTM container audit and root cause | `gtm.test.ts`, `simulate.test.ts`, `gtm-mode.test.ts` | one demo container, broken and repaired; server containers are not read |
 | Whole-site crawl | `crawl.test.ts` (unit and integration) | a sample of pages of each kind |
 | Browser against server events | `server.test.ts`, `server-events.test.ts` | needs a test system whose server events can be pointed at TagProof |
@@ -137,6 +139,9 @@ the Measurement Protocol always counts as two, and that a shop of 50,000 pages i
 - Expected events are waited for up to five seconds more (`late_events_ms`). Later than that, they are reported as missing.
 - A browser shows what was sent. Whether the tool accepted, filtered or deduplicated it can only be seen in the tool.
 - Sites that turn automated visitors away are reported as *not checked*. TagProof does not try to get around that.
+- A tool's file that misses days in the **middle** of the period is not recognised: the orders of those days are reported as
+  missing. Only days before its first and after its last purchase are set aside as *not compared*. Check that the export is
+  complete before you act on a gap.
 - With prices that include tax, Shopify's subtotal contains the tax; the comparison of GA4 values then does too.
 
 ## Test runs

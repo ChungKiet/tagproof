@@ -4,7 +4,7 @@ import path from 'node:path';
 import { isBotCheck, launchChromium, launchOptions, moveMouse, onDocument, tagClock, watchPage, type LaunchSettings, type Watch, type WatchLimits } from './browser.js';
 import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
 import type { JourneyDef, JourneyFile, Plan, PlanEventDef, StepDef } from './config.js';
-import { stepLabel, valueChecks } from './config.js';
+import { isPlanned, stepLabel, valueChecks } from './config.js';
 import { isVendorScript, loaderOf } from './crawl/loaders.js';
 import { closingHook, holdNextPage, type ClosingRequest, type Leaving } from './leaving.js';
 import { isTrackingUrl, parseRequest, vendorOf } from './parsers/index.js';
@@ -129,7 +129,7 @@ export function dataLayerToHit(entry: unknown): Pick<Hit, 'event' | 'params' | '
   return { event: typeof event === 'string' ? event : '(message)', params: flatten(rest), items };
 }
 
-interface AwaitedEvents { events: { destination: Destination; event: string; min: number }[]; forMs: number; repeats: boolean }
+interface AwaitedEvents { events: { destination: Destination; event: string; tracking_id?: string; min: number }[]; forMs: number; repeats: boolean }
 
 export interface RunOptions {
   headed?: boolean;
@@ -429,7 +429,7 @@ export class Session {
   /** A tag manager can be slow: an expected event is called missing only after it had `forMs` more to arrive. */
   private async awaitEvents(step: number, { events, forMs, repeats }: AwaitedEvents): Promise<void> {
     const here = events.filter((e) => e.min > 0);
-    const missing = () => here.some((e) => this.hits.filter((h) => h.stepIndex === step && h.destination === e.destination && h.event === e.event).length < e.min);
+    const missing = () => here.some((e) => this.hits.filter((h) => h.stepIndex === step && isPlanned(e, h)).length < e.min);
     // An order may be sent again seconds later, and the next step would close the page before that.
     if (repeats) return this.page.waitForTimeout(forMs);
     if (!missing()) return;
@@ -476,7 +476,7 @@ function awaitedBy(step: StepDef, plan: Plan | undefined, forMs: number): Awaite
   if (!step.expect.length && !repeats) return undefined;
   const events = step.expect.flatMap((x) => {
     const def = plan.events.find((e) => e.id === (typeof x === 'string' ? x : x.event));
-    return def ? [{ destination: def.destination, event: def.event, min: typeof x === 'string' ? 1 : x.min }] : [];
+    return def ? [{ destination: def.destination, event: def.event, tracking_id: def.tracking_id, min: typeof x === 'string' ? 1 : x.min }] : [];
   });
   return { events, forMs, repeats };
 }

@@ -49,7 +49,10 @@ func siteURL(raw string, allowPrivate bool) (string, error) {
 	if raw == "" {
 		return "", errors.New("Type the address of a site, for example shop.example.com.")
 	}
-	bad := fmt.Errorf("%q is not a web address.", clip(raw, 80))
+	bad := fmt.Errorf("%q is not a web address. It should look like shop.example.com.", clip(raw, 80))
+	if strings.Contains(raw, "@") && !strings.ContainsAny(raw, "/:") {
+		return "", errors.New("This is an email address. Type the address of the website, for example shop.example.com.")
+	}
 	if len(raw) > 2000 || !utf8.ValidString(raw) || strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) {
 		return "", bad
 	}
@@ -77,6 +80,39 @@ func siteURL(raw string, allowPrivate bool) (string, error) {
 		return "", bad
 	}
 	u.Host = strings.ToLower(u.Host)
+	u.Fragment, u.RawFragment = "", ""
+	return u.String(), nil
+}
+
+// productURL checks the product page a person picked, "" when they left it empty. It has to be on the audited site: the
+// CLI looks again, because only then it is known where the site forwards visitors to.
+func productURL(raw, site string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	bad := fmt.Errorf("%q is not the address of a product page. Open the product in your shop and copy its address.", clip(raw, 80))
+	base, err := url.Parse(site)
+	if err != nil || len(raw) > 2000 || !utf8.ValidString(raw) || strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) {
+		return "", bad
+	}
+	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
+		raw = base.Scheme + "://" + base.Host + raw
+	} else if !reScheme.MatchString(raw) {
+		raw = base.Scheme + "://" + strings.TrimPrefix(raw, "//")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) {
+		return "", bad
+	}
+	bare := func(h string) string { return strings.TrimPrefix(strings.ToLower(h), "www.") }
+	if bare(u.Hostname()) != bare(base.Hostname()) || u.Port() != base.Port() {
+		return "", fmt.Errorf("This product is on %s, but the website is %s. Choose a product of the same site.", clip(u.Host, 80), base.Host)
+	}
+	if strings.Trim(u.Path, "/") == "" && u.RawQuery == "" {
+		return "", errors.New("This is the start page, not a product. Open the product in your shop and copy its address.")
+	}
+	u.Scheme, u.Host = strings.ToLower(u.Scheme), strings.ToLower(u.Host)
 	u.Fragment, u.RawFragment = "", ""
 	return u.String(), nil
 }
@@ -150,9 +186,11 @@ func (s *Server) shareURL(a *store.Audit) string {
 	return s.PublicURL + "/r/" + a.ShareToken + "/"
 }
 
+var errNotApproved = errors.New("Read the report first, then approve it. The daily checks are compared with it.")
+
 // monitor turns a finished audit into a project that repeats its checks every day. alertTo is an email address
-// or a webhook, or empty.
-func (s *Server) monitor(ctx context.Context, a *store.Audit, alertTo string) (*store.Project, int, error) {
+// or a webhook, or empty. approved: a person has read the report, which is what later checks are compared with.
+func (s *Server) monitor(ctx context.Context, a *store.Audit, alertTo string, approved bool) (*store.Project, int, error) {
 	if a.ForProject != 0 { // it belongs to a project already
 		p, err := s.Store.GetProject(ctx, a.ForProject)
 		return p, 200, err
@@ -163,6 +201,9 @@ func (s *Server) monitor(ctx context.Context, a *store.Audit, alertTo string) (*
 	}
 	if !a.Done() {
 		return nil, 409, errors.New("the audit has not finished")
+	}
+	if s.auditView(a).CanFollow && !approved {
+		return nil, 400, errNotApproved
 	}
 	webhook, email, err := s.alertTo(alertTo)
 	if err != nil {
@@ -274,6 +315,7 @@ func (s *Server) apiListAudits(w http.ResponseWriter, r *http.Request) {
 func (s *Server) apiStartAudit(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		URL      string `json:"url"`
+		Product  string `json:"product"`
 		TestLead bool   `json:"test_lead"`
 	}
 	if err := decode(r, &in); err != nil {
@@ -285,7 +327,12 @@ func (s *Server) apiStartAudit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	a, created, err := s.Store.EnqueueOwnAudit(r.Context(), u, in.TestLead)
+	product, err := productURL(in.Product, u)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	a, created, err := s.Store.EnqueueOwnAudit(r.Context(), u, product, in.TestLead)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -353,7 +400,8 @@ func (s *Server) apiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		AlertTo string `json:"alert_to"`
+		AlertTo  string `json:"alert_to"`
+		Approved bool   `json:"approved"`
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
 	if err == nil && len(bytes.TrimSpace(body)) > 0 { // the body is optional
@@ -363,7 +411,10 @@ func (s *Server) apiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid JSON body")
 		return
 	}
-	p, code, err := s.monitor(r.Context(), a, in.AlertTo)
+	p, code, err := s.monitor(r.Context(), a, in.AlertTo, in.Approved)
+	if errors.Is(err, errNotApproved) {
+		err = fmt.Errorf(`%w Send "approved": true once a person has read it.`, err)
+	}
 	if err != nil {
 		if code == 500 {
 			s.fail(w, err)
@@ -425,14 +476,34 @@ func auditAreaRows(as []store.AuditArea) []auditAreaRow {
 	return out
 }
 
-func (s *Server) auditsPage(w http.ResponseWriter, r *http.Request, code int, typed string, formErr error) {
+// auditStart is what somebody typed to start an audit, and what is wrong with it.
+type auditStart struct {
+	URL, Product  string
+	Err, ErrThere error // about the address; about the product
+}
+
+func (a auditStart) into(d map[string]any) {
+	d["URL"], d["Product"], d["Error"], d["ProductError"] = a.URL, a.Product, a.Err, a.ErrThere
+}
+
+// readAuditStart checks both addresses. The returned url and product are only of use when nothing is wrong.
+func readAuditStart(r *http.Request, allowPrivate bool) (in auditStart, url, product string, ok bool) {
+	in.URL, in.Product = r.PostFormValue("url"), r.PostFormValue("product")
+	if url, in.Err = siteURL(in.URL, allowPrivate); in.Err == nil {
+		product, in.ErrThere = productURL(in.Product, url)
+	}
+	return in, url, product, in.Err == nil && in.ErrThere == nil
+}
+
+func (s *Server) auditsPage(w http.ResponseWriter, r *http.Request, code int, typed auditStart) {
 	as, err := s.Store.ListAudits(r.Context(), 100)
 	if err != nil {
 		http.Error(w, "internal error", 500)
 		return
 	}
 	d := s.page(r, "Audits", "audits")
-	d["Audits"], d["URL"], d["Error"] = as, typed, formErr
+	d["Audits"] = as
+	typed.into(d)
 	for _, a := range as {
 		if a.Active() {
 			d["SoftRefresh"] = 5
@@ -451,7 +522,7 @@ func (s *Server) auditsPage(w http.ResponseWriter, r *http.Request, code int, ty
 
 // uiAudits also takes ?url= from the browser extension: the address is filled in, never started by a link.
 func (s *Server) uiAudits(w http.ResponseWriter, r *http.Request) {
-	s.auditsPage(w, r, 200, clip(r.URL.Query().Get("url"), 2000), nil)
+	s.auditsPage(w, r, 200, auditStart{URL: clip(r.URL.Query().Get("url"), 2000), Product: clip(r.URL.Query().Get("product"), 2000)})
 }
 
 func (s *Server) uiStartAudit(w http.ResponseWriter, r *http.Request) {
@@ -459,13 +530,16 @@ func (s *Server) uiStartAudit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	raw := r.PostFormValue("url")
-	u, err := siteURL(raw, s.AuditAllowPrivate)
-	if err != nil {
-		s.auditsPage(w, r, 400, raw, err)
+	in, u, product, ok := readAuditStart(r, s.AuditAllowPrivate)
+	if !ok {
+		if r.PostFormValue("from") == "start" {
+			s.startPage(w, r, 400, in)
+		} else {
+			s.auditsPage(w, r, 400, in)
+		}
 		return
 	}
-	a, _, err := s.Store.EnqueueOwnAudit(r.Context(), u, r.PostFormValue("test_lead") == "1")
+	a, _, err := s.Store.EnqueueOwnAudit(r.Context(), u, product, r.PostFormValue("test_lead") == "1")
 	if err != nil {
 		http.Error(w, "internal error", 500)
 		return
@@ -562,12 +636,7 @@ func (s *Server) uiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
-	// Later checks are compared with this audit, so a person has to have read it. The API leaves that to its caller.
-	if a.ProjectID == 0 && a.ForProject == 0 && s.auditView(a).CanFollow && r.PostFormValue("approved") != "1" {
-		s.auditPage(w, r, 400, errors.New("Read the report first, then tick that you have read it. The daily checks are compared with it."))
-		return
-	}
-	p, code, err := s.monitor(r.Context(), a, r.PostFormValue("alert_to"))
+	p, code, err := s.monitor(r.Context(), a, r.PostFormValue("alert_to"), r.PostFormValue("approved") == "1")
 	if err != nil {
 		if code == 500 {
 			s.Log.Error("audit to project", "audit", a.ID, "err", err)
@@ -609,12 +678,12 @@ func (s *Server) uiSaveBranding(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxLogo+64<<10)
 	if err := r.ParseMultipartForm(maxLogo + 64<<10); err != nil {
-		s.auditsPage(w, r, 400, "", errors.New("The logo must be smaller than 1 MB."))
+		s.auditsPage(w, r, 400, auditStart{Err: errors.New("The logo must be smaller than 1 MB.")})
 		return
 	}
 	name := strings.TrimSpace(r.PostFormValue("brand_name"))
 	if len(name) > 200 || utf8.RuneCountInString(name) > 80 || !utf8.ValidString(name) {
-		s.auditsPage(w, r, 400, "", errors.New("The name can have 80 characters at most."))
+		s.auditsPage(w, r, 400, auditStart{Err: errors.New("The name can have 80 characters at most.")})
 		return
 	}
 	err := func() error {
@@ -647,7 +716,7 @@ func (s *Server) uiSaveBranding(w http.ResponseWriter, r *http.Request) {
 		return s.Store.SetSetting(r.Context(), auditsvc.BrandLogo, "logo"+ext)
 	}()
 	if errors.Is(err, errBadLogo) {
-		s.auditsPage(w, r, 400, "", err)
+		s.auditsPage(w, r, 400, auditStart{Err: err})
 		return
 	}
 	if err == nil {
@@ -724,9 +793,10 @@ func (s *Server) visitor(r *http.Request) string {
 	return ip
 }
 
-func (s *Server) renderPublicAudit(w http.ResponseWriter, r *http.Request, code int, typed string, err error) {
+func (s *Server) renderPublicAudit(w http.ResponseWriter, r *http.Request, code int, typed auditStart) {
 	d := s.page(r, "Free tracking and cookie consent audit", "")
-	d["URL"], d["Error"], d["Fresh"] = typed, err, r.FormValue("fresh") == "1"
+	typed.into(d)
+	d["Fresh"] = r.FormValue("fresh") == "1"
 	s.renderCode(w, code, "public", d)
 }
 
@@ -735,7 +805,7 @@ func (s *Server) publicAuditForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/audits", http.StatusSeeOther)
 		return
 	}
-	s.renderPublicAudit(w, r, 200, clip(r.URL.Query().Get("url"), 2000), nil)
+	s.renderPublicAudit(w, r, 200, auditStart{URL: clip(r.URL.Query().Get("url"), 2000), Product: clip(r.URL.Query().Get("product"), 2000)})
 }
 
 func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
@@ -748,25 +818,26 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	raw := r.PostFormValue("url")
-	u, err := siteURL(raw, false)
-	if err != nil {
-		s.renderPublicAudit(w, r, 400, raw, err)
+	in, u, product, ok := readAuditStart(r, false)
+	if !ok {
+		s.renderPublicAudit(w, r, 400, in)
 		return
 	}
 	if !s.visitors.allow(s.visitor(r), time.Now(), publicPerHour) {
-		s.renderPublicAudit(w, r, 429, raw, fmt.Errorf("You have started %d audits in the last hour. Please try again later.", publicPerHour))
+		in.Err = fmt.Errorf("You have started %d audits in the last hour. Please try again later.", publicPerHour)
+		s.renderPublicAudit(w, r, 429, in)
 		return
 	}
 	if r.PostFormValue("fresh") != "1" {
-		if a := s.reusePublicAudit(r.Context(), u); a != nil {
+		if a := s.reusePublicAudit(r.Context(), u, product); a != nil {
 			http.Redirect(w, r, "/r/"+a.ShareToken+"/", http.StatusSeeOther)
 			return
 		}
 	}
-	a, err := s.Store.EnqueuePublicAudit(r.Context(), u, publicMaxWaiting)
+	a, err := s.Store.EnqueuePublicAudit(r.Context(), u, product, publicMaxWaiting)
 	if errors.Is(err, store.ErrQueueFull) {
-		s.renderPublicAudit(w, r, 503, raw, errors.New("Many audits are waiting right now. Please try again in a few minutes."))
+		in.Err = errors.New("Many audits are waiting right now. Please try again in a few minutes.")
+		s.renderPublicAudit(w, r, 503, in)
 		return
 	}
 	if err != nil {
@@ -779,8 +850,8 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 
 // reusePublicAudit answers with a copy of a report made a moment ago, so that a link shared with many people does not
 // open the same shop again and again. Every visitor still gets a private link. nil: a new audit is needed.
-func (s *Server) reusePublicAudit(ctx context.Context, u string) *store.Audit {
-	from, err := s.Store.RecentPublicAudit(ctx, u, time.Now().Add(-publicReuse))
+func (s *Server) reusePublicAudit(ctx context.Context, u, product string) *store.Audit {
+	from, err := s.Store.RecentPublicAudit(ctx, u, product, time.Now().Add(-publicReuse))
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
@@ -845,6 +916,9 @@ func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.A
 		return
 	}
 	again := "/audit?fresh=1&amp;url=" + url.QueryEscape(a.URL)
+	if a.Product != "" {
+		again += "&amp;product=" + url.QueryEscape(a.Product)
+	}
 	if a.FinishedAt != nil && a.QueuedAt.After(*a.FinishedAt) {
 		page = bytes.Replace(page, []byte("</header>"), fmt.Appendf(nil, `</header><p style="margin:-12px 0 20px">This site was checked %d minutes ago; this is that report. Changed something since? <a href="%s">Check it again now</a>.</p>`,
 			max(1, int(time.Since(*a.FinishedAt).Minutes())), again), 1)

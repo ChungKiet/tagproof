@@ -105,7 +105,11 @@ class TagProof_Admin {
 	public static function handle_monitor(): void {
 		self::guard( 'monitor' );
 		$id = (int) TagProof_Client::settings()['audit'];
-		$p  = TagProof_Client::api( 'POST', '/api/audits/' . $id . '/monitor' );
+		// Later checks are compared with the report, so somebody has to have read it. The nonce was checked in guard().
+		if ( empty( $_POST['approved'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			self::back( __( 'Read the full report first, then tick that you have read it. The daily checks are compared with it.', 'tagproof' ) );
+		}
+		$p = TagProof_Client::api( 'POST', '/api/audits/' . $id . '/monitor', array( 'approved' => true ) );
 		if ( is_wp_error( $p ) ) {
 			self::back( $p->get_error_message() );
 		}
@@ -136,6 +140,9 @@ class TagProof_Admin {
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;margin:0 8px 0 0">';
 		echo '<input type="hidden" name="action" value="' . esc_attr( 'tagproof_' . $act ) . '">';
 		wp_nonce_field( 'tagproof_' . $act );
+		if ( 'monitor' === $act ) {
+			echo '<label style="display:block;margin:0 0 8px"><input type="checkbox" name="approved" value="1" required> ' . esc_html__( 'I have read the full report. Compare later checks with it.', 'tagproof' ) . '</label>';
+		}
 		echo '<button class="' . esc_attr( $css ) . '">' . esc_html( $label ) . '</button></form>';
 	}
 

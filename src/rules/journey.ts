@@ -1,4 +1,4 @@
-import { valueChecks, type ExpectationDef } from '../config.js';
+import { isPlanned, valueChecks, type ExpectationDef } from '../config.js';
 import type { Destination, Hit } from '../types.js';
 import { describe, type RuleContext } from './context.js';
 import { VENDOR_NAME } from '../vendors.js';
@@ -78,9 +78,10 @@ export function checkJourney(ctx: RuleContext): void {
       const hits = ctx.hitsOf(def, result.index);
       if (hits.length < min) {
         const unread = result.unread?.includes(def.destination);
+        const elsewhere = def.tracking_id && !hits.length ? [...new Set(ctx.run.hits.filter((h) => h.stepIndex === result.index && isPlanned({ ...def, tracking_id: undefined }, h)).map((h) => h.trackingId ?? 'an unknown id'))] : [];
         ctx.issues.add(null, {
           rule: 'missing_event', severity: unread ? 'warning' : 'error', stepIndex: result.index, planEvent: def.id,
-          message: `${describe(def)} was not sent after "${result.label}"${min > 1 ? ` (expected at least ${min}, got ${hits.length})` : ''}.${unread ? ` Not proven: the page sent ${VENDOR_NAME[def.destination]} something while it closed that could not be read.` : ''}`,
+          message: `${describe(def)} was not sent after "${result.label}"${min > 1 ? ` (expected at least ${min}, got ${hits.length})` : ''}.${elsewhere.length ? ` It was sent to ${elsewhere.join(', ')} instead.` : ''}${unread ? ` Not proven: the page sent ${VENDOR_NAME[def.destination]} something while it closed that could not be read.` : ''}`,
         });
       } else if (hits.length > max) {
         ctx.issues.add(null, {

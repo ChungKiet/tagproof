@@ -190,6 +190,7 @@ func addColumns(db *sql.DB) error {
 		{"audits", "restarts", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "test_lead", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "seen", "TEXT NOT NULL DEFAULT '[]'"},
+		{"audits", "product", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		var n int
 		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.name).Scan(&n); err != nil {
