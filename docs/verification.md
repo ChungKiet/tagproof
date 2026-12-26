@@ -29,10 +29,25 @@ Phones are emulated: screen, touch and browser engine, not a real device, and no
 
 | Platform | Audit up to the checkout | Purchase |
 |---|---|---|
-| Shopify | tested on test sites that copy its pages, and on public storefronts | **not yet tested on a real Shopify store with orders**. Up to the cart, a GA4 custom pixel was checked on our own Shopify development store (December 2026), sandbox included; the Google & YouTube app was not |
+| Shopify | tested on test sites that copy its pages, and on public storefronts | one test order on our own development store, see [below](#shopify-what-one-test-order-shows); no merchant's store yet |
 | WooCommerce | tested on test sites and, for the plugin, in a real WordPress; no real WooCommerce order yet | not yet tested |
 | Haravan, headless and custom shops | tested on test sites and public storefronts | only where a journey is written |
 | Apps, tills, marketplaces | out of scope | out of scope |
+
+### Shopify: what one test order shows
+
+One order placed by hand on 25 December 2026, on our own development store with a GA4 custom pixel.
+
+| Layer | State |
+|---|---|
+| Custom pixel in Shopify's sandbox, up to the cart | checked with TagProof, desktop and emulated Android |
+| Purchase request in the browser | seen once: order id, value without shipping, shipping, tax, currency and item as expected. Noted by a small recorder, not by a TagProof journey |
+| Same order in the Shopify admin | id, goods, shipping and total compared by hand; they agree |
+| Reloading the thank-you page | not proven: it was open for only four seconds after the reload |
+| Google's answer to the request | not recorded |
+| What GA4 reports, and whether it removes repeats | not checked yet |
+| Google & YouTube app, Shopify Admin API, GA4 Data API | not tested, not built |
+| A merchant's live store | not tested |
 
 ## Control set: answers written first
 
@@ -75,7 +90,7 @@ applied right, not that every real shop is read right.
 |---|---|---|
 | Finds the twelve planted mistakes of the demo shop, and reports nothing on the repaired one | `test/integration/demo-shop.test.ts` | our own shop |
 | Purchase sent twice, or again on reload | control set *Repeated orders* and *Missing or late*; `rules.test.ts` | a repeat more than five seconds later is not seen. It reports what was **sent**. What GA4, Meta or Google Ads counted is not visible in a browser |
-| An event of a click that opens the next page is seen, counts for the right step and does not reach the vendor | `test/integration/leaving.test.ts` (a tag that queues like GA4, Chromium and WebKit) | what a tool sends in the very moment a page closes is dropped and not reported, for example GA4's own `user_engagement` |
+| An event of a click that opens the next page is seen, counts for the right step and does not reach the vendor | `test/integration/leaving.test.ts` (a tag that queues like GA4, and ten ways to send only while the page closes; Chromium and WebKit; requests are counted where they would arrive) | not read: closing frames of another site, and binary data, which is reported as *not proven*. GA4's own `user_engagement` is stopped but not listed |
 | Purchase value differs from the page or includes shipping | control set *Order value*; `rules.test.ts` | the page comparison needs a selector in the journey |
 | Works on desktop and on phone | `demo-shop.test.ts` (Chromium and WebKit) | emulated phones |
 | Ignored cookie choice | control set *Cookie choice*; `audit.test.ts` | technical check, not legal advice. How the banner behaves in other countries is not seen |
@@ -97,13 +112,22 @@ applied right, not that every real shop is read right.
 Found with the first test order on our own Shopify store, 25 December 2026: GA4 holds events for up to five seconds and
 sends the rest while the page closes. Until then TagProof did not see those: a button that sent `add_to_cart` and opened
 the next page at once could be reported as *not sent*, and that request reached Google although hits are answered
-locally. Results of earlier versions about such buttons and forms are worth running again.
+locally. Results of earlier versions about such buttons and forms are worth running again. The first repair still missed
+events that only come into being while the page closes, and let them out when a library had kept its own reference to
+`sendBeacon`. An independent review found that; both are covered now.
 
 Taken back while this table was written: that a repeated purchase multiplies revenue, that a purchase sent by gtag and by
 the Measurement Protocol always counts as two, and that a shop of 50,000 pages is audited in minutes (never measured).
 
 ## Known limits
 
+- Hits are answered locally in every way we know a page to send them, and the tests count what arrives at a server. That is
+  not a guarantee: a tool may find another way, for example through a form or a service worker. Where not a single request may
+  reach production analytics, test on a staging site or block the tools' addresses in the network as well.
+- On pages that load Google's tag a page change waits up to 5.3 seconds for GA4's queue. A visit with ten such changes can take
+  53 seconds longer.
+- If the only page view of a site breaks the cookie choice, the daily checks written by an audit do not insist on it. Should
+  the tag disappear later, that is a warning, not an error. Run a new audit once the consent problem is repaired.
 - An event nobody expects that is sent seconds after the last step is not seen. Orders are the exception: a page where a
   step names one is watched for five seconds (`late_events_ms`), which makes such a step up to five seconds longer. A
   repeat after that is missed.

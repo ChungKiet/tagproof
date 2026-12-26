@@ -6,8 +6,8 @@ import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
 import type { JourneyDef, JourneyFile, Plan, PlanEventDef, StepDef } from './config.js';
 import { stepLabel, valueChecks } from './config.js';
 import { isVendorScript, loaderOf } from './crawl/loaders.js';
-import { dropWhenClosing, holdNextPage, type Leaving } from './leaving.js';
-import { isTrackingUrl, parseRequest } from './parsers/index.js';
+import { closingHook, holdNextPage, type ClosingRequest, type Leaving } from './leaving.js';
+import { isTrackingUrl, parseRequest, vendorOf } from './parsers/index.js';
 import type { ConsentState, Destination, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
 import { parseMoney } from './util.js';
 import { VENDOR_NAME } from './vendors.js';
@@ -231,6 +231,24 @@ export class Session {
     return hit;
   }
 
+  private record(request: Hit['request'], frameUrl: string): Hit[] {
+    return parseRequest(request.url, request.body).map((ev) => this.push({ ...ev, request, pageUrl: ev.pageUrl ?? frameUrl }));
+  }
+
+  /** What the page that just closed sent at the end. It belongs to the click that left it, or to the step before a goto. */
+  private takeClosing(r: ClosingRequest, stepIndex: number, unread: Set<Destination>): void {
+    const url = new URL(r.url);
+    const tool = trackerOf(url);
+    if (tool && this.o.recordTrackers && !tool.silent && !tool.refused?.(r.url, r.body ?? '')) this.trackers.push({ key: tool.key, url: r.url, stepIndex, userConsent: this.consent });
+    const vendor = vendorOf(r.url);
+    if (!vendor) return;
+    if (r.unread) { unread.add(vendor); return; }
+    const from = this.hits.length;
+    for (const hit of this.record({ url: r.url, method: r.method, body: r.body }, r.page)) Object.assign(hit, { stepIndex, timestamp: r.at, doc: this.doc - 1 });
+    // GA4 measures by itself how long a page was open. Every page sends that, and it says nothing about the setup.
+    this.hits.splice(from, Infinity, ...this.hits.slice(from).filter((h) => !(h.destination === 'ga4' && h.event === 'user_engagement' && !h.explicit)));
+  }
+
   private async capture(): Promise<void> {
     const { context, o } = this;
     // Playwright tries the last matching route first, so the vendors that are parsed are registered last.
@@ -248,20 +266,7 @@ export class Session {
       const body = req.postData();
       let frameUrl = '';
       try { frameUrl = req.frame().url(); } catch { /* service worker or detached frame */ }
-      for (const ev of parseRequest(req.url(), body)) {
-        this.push({
-          destination: ev.destination,
-          event: ev.event,
-          params: ev.params,
-          items: ev.items,
-          trackingId: ev.trackingId,
-          eventId: ev.eventId,
-          consentSignal: ev.consentSignal,
-          explicit: ev.explicit,
-          request: { url: req.url(), method: req.method(), body: body ?? undefined },
-          pageUrl: ev.pageUrl ?? frameUrl,
-        });
-      }
+      this.record({ url: req.url(), method: req.method(), body: body ?? undefined }, frameUrl);
       if (o.blockHits) await route.fulfill({ status: 204, body: '' });
       else await route.continue();
     });
@@ -290,7 +295,7 @@ export class Session {
     });
     // Registered last, so it sees a page change first.
     this.leaving = await holdNextPage(context, () => this.page, (holding) => { this.queuedFrom = holding && this.opening ? Math.max(0, this.stepIndex - 1) : undefined; });
-    if (o.blockHits) await context.addInitScript(dropWhenClosing(!!o.recordTrackers));
+    await context.addInitScript(closingHook({ allTools: !!o.recordTrackers, block: o.blockHits, record: true }));
     await context.addInitScript(DATALAYER_HOOK);
     this.clock = tagClock(context);
     this.page = await context.newPage();
@@ -361,6 +366,7 @@ export class Session {
     const i = this.steps.length;
     this.stepIndex = i;
     this.opening = step.goto !== undefined || !!step.reload;
+    const leftFrom = this.opening ? Math.max(0, i - 1) : i;
     const t0 = Date.now();
     const result: StepResult = { index: i, label: stepLabel(step, i), ok: true, url: '', durationMs: 0, at: t0 };
     const base = o.baseUrl.endsWith('/') ? o.baseUrl : `${o.baseUrl}/`;
@@ -392,6 +398,9 @@ export class Session {
         await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
         await this.clock.settle(page, o.settleMs);
       }
+      const unread = new Set<Destination>();
+      for (const r of await this.leaving.collect()) this.takeClosing(r, leftFrom, unread);
+      if (unread.size) (this.steps[leftFrom] ?? result).unread = [...unread];
       if (this.turnedAway) throw new Error(`BOTCHECK ${this.turnedAway}`);
       if (awaited) await this.awaitEvents(i, awaited);
       for (const { selector } of valueChecks(step)) {

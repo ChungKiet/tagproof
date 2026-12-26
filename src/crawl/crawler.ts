@@ -6,7 +6,7 @@
  * records the "after consent" phase on the same page.
  */
 import type { Browser } from 'playwright';
-import { dropWhenClosing } from '../leaving.js';
+import { closingHook } from '../leaving.js';
 import { isBotCheck, launchChromium, moveMouse, onDocument, tagClock, watchPage, type Watch } from '../browser.js';
 import { isTrackingUrl, parseRequest } from '../parsers/index.js';
 import { DATALAYER_HOOK, dataLayerToHit, onNewDocument, resolveDevice } from '../runner.js';
@@ -153,7 +153,7 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions, usual: 
     const parsed = dataLayerToHit(entry);
     if (parsed) add({ destination: 'datalayer', ...parsed, request: { url: 'dataLayer.push', method: 'JS', body: JSON.stringify(entry) }, pageUrl: source.frame.url() });
   });
-  if (!o.passthrough) await context.addInitScript(dropWhenClosing(false));
+  if (!o.passthrough) await context.addInitScript(closingHook({ allTools: false, block: true, record: false }));
   await context.addInitScript(DATALAYER_HOOK);
 
   const clock = tagClock(context);

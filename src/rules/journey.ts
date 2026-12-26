@@ -1,6 +1,7 @@
 import { valueChecks, type ExpectationDef } from '../config.js';
 import type { Destination, Hit } from '../types.js';
 import { describe, type RuleContext } from './context.js';
+import { VENDOR_NAME } from '../vendors.js';
 import { doublePageViewCause } from './pageview.js';
 
 /** Plan events a step should send. */
@@ -76,9 +77,10 @@ export function checkJourney(ctx: RuleContext): void {
       const def = ctx.byId.get(event)!;
       const hits = ctx.hitsOf(def, result.index);
       if (hits.length < min) {
+        const unread = result.unread?.includes(def.destination);
         ctx.issues.add(null, {
-          rule: 'missing_event', severity: 'error', stepIndex: result.index, planEvent: def.id,
-          message: `${describe(def)} was not sent after "${result.label}"${min > 1 ? ` (expected at least ${min}, got ${hits.length})` : ''}.`,
+          rule: 'missing_event', severity: unread ? 'warning' : 'error', stepIndex: result.index, planEvent: def.id,
+          message: `${describe(def)} was not sent after "${result.label}"${min > 1 ? ` (expected at least ${min}, got ${hits.length})` : ''}.${unread ? ` Not proven: the page sent ${VENDOR_NAME[def.destination]} something while it closed that could not be read.` : ''}`,
         });
       } else if (hits.length > max) {
         ctx.issues.add(null, {

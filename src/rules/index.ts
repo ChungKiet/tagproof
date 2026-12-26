@@ -53,7 +53,9 @@ export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[]) {
     planEvent: e.id,
     observed: runs.reduce((n, r) => n + r.hits.filter((h) => h.destination === e.destination && h.event === e.event).length, 0),
   }));
-  const result = coverage.map((c) => (stopped && c.observed === 0 ? { ...c, notChecked: true } : c));
+  // Neither does it when a request to that tool could not be read.
+  const unread = new Set(runs.flatMap((r) => r.steps.flatMap((x) => x.unread ?? [])));
+  const result = coverage.map((c) => (c.observed === 0 && (stopped || unread.has(plan.events.find((e) => e.id === c.planEvent)!.destination)) ? { ...c, notChecked: true } : c));
   for (const c of result) {
     if (c.observed === 0 && !('notChecked' in c)) {
       issues.push({

@@ -105,6 +105,16 @@ describe('upgrading a plan in use', () => {
     expect(expects(up)[0]).toBe('ga4.page_view');
   });
 
+  it('reads expectations written as plain names, in an existing step and in a new journey', () => {
+    const short = (f: PlanFiles) => ({ ...f, journeys: f.journeys.replace(/- event: (\S+)\n\s+min: 1/g, '- $1') });
+    const more = short({ ...now, journeys: `${now.journeys}  - name: Phone\n    steps:\n      - goto: /\n        expect: [ga4.page_view]\n` });
+    const renamed = { plan: old.plan.replace('id: ga4.page_view', 'id: pv'), journeys: old.journeys };
+    const up = upgradePlan(renamed, more, old);
+    expect(expects(up)).toEqual(['pv', 'ga4.view_item+pv', 'ga4.add_to_cart', 'pv+ga4.begin_checkout']);
+    expect(parse(up.journeys).journeys[1].steps[0].expect).toEqual(['pv']);
+    expect(up.journeys).not.toMatch(/^\s*"?0"?:/m);
+  });
+
   it('refuses files that are not valid', () => {
     expect(() => upgradePlan({ ...old, plan: 'name: x\nevents: []\n' }, now)).toThrow(/Invalid/);
   });

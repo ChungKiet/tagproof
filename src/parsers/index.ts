@@ -1,3 +1,4 @@
+import type { VendorDestination } from '../types.js';
 import { isGa4Url, parseGa4, type ParsedEvent } from './ga4.js';
 import { isGadsUrl, parseGads } from './gads.js';
 import { isMetaUrl, parseMeta } from './meta.js';
@@ -9,11 +10,11 @@ export { parseMeta } from './meta.js';
 export { parseTikTok } from './tiktok.js';
 export { parseGads } from './gads.js';
 
-const VENDORS: [(u: URL) => boolean, (u: URL, body?: string | null) => ParsedEvent[]][] = [
-  [isGa4Url, parseGa4],
-  [isMetaUrl, parseMeta],
-  [isTikTokUrl, parseTikTok],
-  [isGadsUrl, parseGads],
+const VENDORS: [(u: URL) => boolean, (u: URL, body?: string | null) => ParsedEvent[], VendorDestination][] = [
+  [isGa4Url, parseGa4, 'ga4'],
+  [isMetaUrl, parseMeta, 'meta'],
+  [isTikTokUrl, parseTikTok, 'tiktok'],
+  [isGadsUrl, parseGads, 'gads'],
 ];
 
 export function isTrackingUrl(raw: string | URL): boolean {
@@ -23,6 +24,12 @@ export function isTrackingUrl(raw: string | URL): boolean {
   } catch {
     return false;
   }
+}
+
+/** The tool a request goes to, whether or not its events can be read. */
+export function vendorOf(url: string): VendorDestination | undefined {
+  const u = new URL(url);
+  return VENDORS.find(([is]) => is(u))?.[2];
 }
 
 /** Turn one network request into zero or more analytics events. */

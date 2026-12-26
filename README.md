@@ -118,7 +118,7 @@ node dist/cli.js run --journeys journeys.yaml --plan tracking-plan.yaml --out re
 | `--fail-on error\|warning\|never` | Exit code policy for CI (default `error`) |
 | `--screenshots` | Save a screenshot after every step |
 | `--headed` | Watch the browser |
-| `--passthrough` | Let hits reach Google/Meta. By default they are answered locally, so test traffic never pollutes your real data. |
+| `--passthrough` | Let hits reach Google/Meta. By default they are answered locally, to keep test traffic out of your real data ([limits](docs/verification.md#known-limits)). |
 
 `node dist/cli.js validate --plan tracking-plan.yaml --journeys journeys.yaml` checks both files without opening a browser.
 

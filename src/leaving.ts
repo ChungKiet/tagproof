@@ -4,7 +4,7 @@
  * GA4 collects events for up to five seconds and sends what is left at the moment the page closes. A browser tool no
  * longer sees requests of that moment, and cannot stop them: the event looks missing although it was sent, and it
  * reaches the vendor although hits are meant to be answered locally. So the next page is held back until the queue
- * has gone out by itself, and what a page still sends while closing is dropped inside the page.
+ * has gone out by itself, and what a page still sends while closing is noted and stopped inside the page.
  */
 import type { BrowserContext, Page, Request } from 'playwright';
 import { TRACKERS } from './audit/trackers.js';
@@ -19,27 +19,98 @@ const TRACKING = [
   /(^|\.)(googleadservices\.com|googleads\.g\.doubleclick\.net|google\.com)\/pagead\/([\w-]*conversion|1p-user-list)\//,
 ];
 
-/** Injected into every page: from `pagehide` on, requests to tracking tools go nowhere. Anything else still works. */
-export function dropWhenClosing(allTools: boolean): string {
-  const list = [...TRACKING, ...(allTools ? TRACKERS.map((t) => t.hit) : [])].map((r) => [r.source, r.flags]);
+/** Where a closing page leaves what it sent, for the visit to read once the next page is there. */
+const KEY = '__tagproof_closing_';
+
+/** A request to a tracking tool made while its page was closing. */
+export interface ClosingRequest {
+  url: string;
+  method: string;
+  body?: string;
+  /** There was a body, but not in a form that can be read at that moment. */
+  unread?: boolean;
+  page: string;
+  at: number;
+}
+
+/**
+ * Injected into every page. The functions that send are wrapped from the start, because a library may keep its own
+ * reference to them; until `pagehide` the wrappers only pass on. From then on, requests to tracking tools are noted
+ * (`record`) and go nowhere (`block`). Anything else still works.
+ */
+export function closingHook(o: { allTools: boolean; block: boolean; record: boolean }): string {
+  const list = [...TRACKING, ...(o.allTools ? TRACKERS.map((t) => t.hit) : [])].map((r) => [r.source, r.flags]);
   return `(() => {
+  if (window.__tagproofClosing) return;
+  let closing = false;
+  Object.defineProperty(window, '__tagproofClosing', { value: () => closing });
+  // A script of the closing page may use the functions of a frame inside it.
+  const over = () => { if (closing) return true; try { return window.top.__tagproofClosing(); } catch (e) { return false; } };
+  addEventListener('pagehide', () => { closing = true; }, true);
+  addEventListener('pageshow', () => { closing = false; }, true); // back from the browser's page cache
+
   const list = ${JSON.stringify(list)}.map(([s, f]) => new RegExp(s, f));
-  const tracks = (raw) => { try { const u = new URL(raw, location.href); return list.some((r) => r.test(u.hostname + u.pathname)); } catch (e) { return false; } };
-  let restore = null;
-  addEventListener('pagehide', () => {
-    if (restore) return;
-    const { fetch } = window, { sendBeacon } = Navigator.prototype, { open, send } = XMLHttpRequest.prototype;
-    window.fetch = function (input, init) {
-      return tracks(input && input.url || input) ? Promise.resolve(new Response(null, { status: 204 })) : fetch.apply(this, arguments);
-    };
-    Navigator.prototype.sendBeacon = function (url) { return tracks(url) || sendBeacon.apply(this, arguments); };
-    const dropped = new WeakSet();
-    XMLHttpRequest.prototype.open = function (method, url) { if (tracks(url)) dropped.add(this); return open.apply(this, arguments); };
-    XMLHttpRequest.prototype.send = function () { if (!dropped.has(this)) return send.apply(this, arguments); };
-    restore = () => { window.fetch = fetch; Navigator.prototype.sendBeacon = sendBeacon; Object.assign(XMLHttpRequest.prototype, { open, send }); restore = null; };
-  }, true);
-  // Back from the browser's page cache: a normal page again.
-  addEventListener('pageshow', () => { if (restore) restore(); }, true);
+  const address = (raw) => { try { return new URL(raw && raw.url || raw, document.baseURI); } catch (e) { return null; } };
+  const tracks = (raw) => { const u = address(raw); return !!u && list.some((r) => r.test(u.hostname + u.pathname)); };
+
+  const key = '${KEY}' + Math.random().toString(36).slice(2);
+  const noted = [];
+  const blobs = new WeakMap();
+  const text = (b) => {
+    if (b === undefined || b === null) return '';
+    if (typeof b === 'string') return b;
+    if (b instanceof URLSearchParams) return b.toString();
+    if (b instanceof FormData) return new URLSearchParams([...b].map(([k, v]) => [k, typeof v === 'string' ? v : ''])).toString();
+    if (b instanceof ArrayBuffer || ArrayBuffer.isView(b)) return new TextDecoder().decode(b);
+    return blobs.get(b);
+  };
+  const note = (raw, method, body) => {
+    if (!${o.record}) return;
+    try {
+      const t = text(body);
+      noted.push({ url: address(raw).href, method, ...(t === undefined ? { unread: true } : t ? { body: t } : {}), page: location.href, at: Date.now() });
+      localStorage.setItem(key, JSON.stringify(noted));
+    } catch (e) { /* no storage here */ }
+  };
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith('${KEY}') && !(JSON.parse(localStorage.getItem(k))[0].at > Date.now() - 120000)) localStorage.removeItem(k);
+    }
+  } catch (e) { /* no storage here */ }
+
+  const wrap = (owner, name, apply) => { if (typeof owner[name] === 'function') owner[name] = new Proxy(owner[name], { apply }); };
+  // The body of a blob cannot be read while a page closes, so remember the text it was made of.
+  const RealBlob = window.Blob;
+  window.Blob = new Proxy(RealBlob, { construct(target, args, self) {
+    const blob = Reflect.construct(target, args, self);
+    if (Array.isArray(args[0]) && blob.size < 65536 && args[0].every((p) => typeof p === 'string')) blobs.set(blob, args[0].join(''));
+    return blob;
+  } });
+  RealBlob.prototype.constructor = window.Blob;
+  wrap(window, 'fetch', (send, self, args) => {
+    if (!over() || !tracks(args[0])) return Reflect.apply(send, self, args);
+    const [input, init] = args, request = input instanceof Request ? input : null;
+    note(input, init && init.method || request && request.method || 'GET', init && init.body !== undefined ? init.body : request && request.body);
+    return ${o.block} ? Promise.resolve(new Response(null, { status: 204 })) : Reflect.apply(send, self, args);
+  });
+  wrap(Navigator.prototype, 'sendBeacon', (send, self, args) => {
+    if (!over() || !tracks(args[0])) return Reflect.apply(send, self, args);
+    note(args[0], 'POST', args[1]);
+    return ${o.block} || Reflect.apply(send, self, args);
+  });
+  const opened = new WeakMap();
+  wrap(XMLHttpRequest.prototype, 'open', (open, self, args) => { opened.set(self, args); return Reflect.apply(open, self, args); });
+  wrap(XMLHttpRequest.prototype, 'send', (send, self, args) => {
+    const [method, url] = opened.get(self) || [];
+    if (!over() || !url || !tracks(url)) return Reflect.apply(send, self, args);
+    note(url, method, args[0]);
+    if (!${o.block}) return Reflect.apply(send, self, args);
+  });
+  const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+  Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set(url) {
+    if (over() && tracks(url)) { note(url, 'GET'); if (${o.block}) return; }
+    src.set.call(this, url);
+  } });
 })();`;
 }
 
@@ -50,6 +121,8 @@ export interface Leaving {
   done(): Promise<void>;
   /** Page changes begun so far. */
   readonly count: number;
+  /** What closed pages sent at the end, each request once. Only pages of the sites visited, not frames of others. */
+  collect(): Promise<ClosingRequest[]>;
 }
 
 /** Longest wait for a page to answer after it was let through. */
@@ -96,5 +169,20 @@ export async function holdNextPage(context: BrowserContext, page: () => Page | u
     setTimeout(mine.over, ANSWER_MS).unref();
     await route.fallback().catch(() => undefined);
   });
-  return { active: () => { last = Date.now(); }, done: () => change, get count() { return count; } };
+  let collected = 0;
+  const read = new Map<string, number>();
+  const collect = async () => {
+    if (collected === count) return [];
+    collected = count;
+    const { origins } = await context.storageState().catch(() => ({ origins: [] }));
+    return origins.flatMap((x) => x.localStorage).filter((x) => x.name.startsWith(KEY)).flatMap(({ name, value }) => {
+      try {
+        const all = JSON.parse(value) as ClosingRequest[];
+        const fresh = all.slice(read.get(name) ?? 0);
+        read.set(name, all.length);
+        return fresh;
+      } catch { return []; }
+    });
+  };
+  return { active: () => { last = Date.now(); }, done: () => change, get count() { return count; }, collect };
 }

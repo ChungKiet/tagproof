@@ -17,6 +17,8 @@ export interface MonitorInput {
   settleMs: number;
 }
 
+/** Consent Mode at work: the hit itself says that nothing may be stored (the same test as the consent rule). */
+const cookieless = (h: Hit) => h.destination === 'ga4' && h.consentSignal?.analyticsStorage === 'denied' && h.consentSignal.adStorage !== 'granted';
 const has = (h: Hit, k: string) => h.params[k] !== undefined && h.params[k] !== '';
 
 export function monitorFiles(input: MonitorInput): { journeys: string; plan: string } | null {
@@ -63,9 +65,12 @@ export function monitorFiles(input: MonitorInput): { journeys: string; plan: str
         devices: [v.device],
         steps: v.steps.flatMap((step, i) => {
           if (!v.run.steps[i]?.ok || ['chat', 'empty_form', 'test_lead', 'thanks'].includes(v.roles[i])) return [];
-          // What a tag sends before the visitor agreed is reported as a problem. Expecting it too would raise an alarm once that is fixed.
-          const tooEarly = input.hasBanner && i < v.roles.indexOf('accept');
-          const expect = tooEarly ? [] : [...seen].filter(([, e]) => expectedSteps(input.visits, e, v).has(i)).map(([id]) => ({ event: id, min: 1 }));
+          // What a tag sends before the visitor agreed is reported as a problem. Expecting it too would raise an alarm once
+          // that is fixed. A Google hit that says storage is denied is allowed there, and has to keep coming.
+          const early = input.hasBanner && i < v.roles.indexOf('accept');
+          const allowed = (e: { vendor: ShopVendor; stage: FunnelStage }) => !early || input.visits
+            .flatMap((x) => x.run.hits.filter((h) => x.roles[h.stepIndex] === v.roles[i] && isEvent(h, e.vendor, e.stage))).every(cookieless);
+          const expect = [...seen].filter(([, e]) => expectedSteps(input.visits, e, v).has(i) && allowed(e)).map(([id]) => ({ event: id, min: 1 }));
           return [clean(step, expect)];
         }),
       })),

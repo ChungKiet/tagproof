@@ -23,6 +23,8 @@ type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 const ACTIONS = ['goto', 'click', 'fill', 'select', 'reload', 'wait'] as const;
 const actionOf = (s: Raw) => JSON.stringify(ACTIONS.filter((a) => s[a] !== undefined).map((a) => [a, s[a]]));
 const idOf = (e: unknown): string => (typeof e === 'string' ? e : (e as Raw).event);
+/** The same expectation under the id the merged plan uses, written as it was: `ga4.page_view` or `{ event, min, max }`. */
+const withId = (e: string | Raw, id: string) => (typeof e === 'string' ? id : { ...e, event: id });
 const sameEvent = (a: Raw, b: Raw) => a.destination === b.destination && String(a.event).toLowerCase() === String(b.event).toLowerCase();
 const eventName = (e: Raw) => `${VENDOR_SHORT[e.destination as Destination] ?? e.destination} ${e.event}`;
 
@@ -113,7 +115,7 @@ export function upgradePlan(current: PlanFiles, proposed: PlanFiles, base?: Plan
       if (before) { notes.push(`Journey "${nj.name}": taken out or rewritten before, so it is left alone.`); continue; }
       const steps = nj.steps.map((s: Raw) => {
         const { expect, ...rest } = s;
-        const known = (expect ?? []).filter((x: unknown) => ids.has(idOf(x))).map((x: Raw) => ({ ...x, event: ids.get(idOf(x)) }));
+        const known = (expect ?? []).filter((x: unknown) => ids.has(idOf(x))).map((x: string | Raw) => withId(x, ids.get(idOf(x))!));
         return known.length ? { ...rest, expect: known } : rest;
       });
       seq.add(jDoc.createNode({ ...nj, steps }));
@@ -147,7 +149,7 @@ export function upgradePlan(current: PlanFiles, proposed: PlanFiles, base?: Plan
           left(id, 'the step is shared with others through a YAML alias', where);
           continue;
         }
-        const entry = { ...(x as Raw), event: id };
+        const entry = withId(x, id);
         if (isSeq(list)) list.add(jDoc.createNode(entry)); else node.set('expect', jDoc.createNode([entry]));
         grown++;
         more.set(id, (more.get(id) ?? new Set()).add(`${at}/${si}`));

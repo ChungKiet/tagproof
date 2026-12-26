@@ -9,18 +9,18 @@ import type { Hit, RunResult } from '../../src/types.js';
 const ROLES: Role[] = ['home', 'accept', 'product', 'add_to_cart', 'cart'];
 type Sent = Partial<Record<number, string[]>>;
 
-function runOf(sent: Sent, name: string, device: string, until = ROLES.length): RunResult {
+function runOf(sent: Sent, name: string, device: string, until = ROLES.length, early = 'G111'): RunResult {
   let n = 0;
   const hits = Object.entries(sent).flatMap(([i, events]) => events!.map((event): Hit => ({
     id: `h${++n}`, destination: 'ga4', event, params: {}, request: { url: '', method: 'GET' }, pageUrl: '', timestamp: 0, stepIndex: Number(i), userConsent: Number(i) ? 'granted' : 'unknown',
-    consentSignal: { raw: 'G111', adStorage: 'granted', analyticsStorage: 'granted' },
+    consentSignal: Number(i) || early === 'G111' ? { raw: 'G111', adStorage: 'granted', analyticsStorage: 'granted' } : { raw: 'G100', adStorage: 'denied', analyticsStorage: 'denied' },
   })));
   return { journey: name, device, browser: 'chromium', hits, sensitiveValues: [], startedAt: '', durationMs: 0, steps: ROLES.slice(0, until).map((label, index) => ({ index, label, ok: true, url: '', durationMs: 0 })) };
 }
 
-function files(visits: { label: string; device: string; sent: Sent }[]) {
+function files(visits: { label: string; device: string; sent: Sent }[], early?: string) {
   const steps = [{ goto: '/' }, { click: '#yes', consent: 'granted' }, { goto: '/p' }, { click: '#add' }, { goto: '/cart' }] as MonitorInput['refuse']['steps'];
-  const data = (v: { label: string; device: string; sent: Sent }) => ({ label: v.label, device: v.device, run: runOf(v.sent, v.label, v.device), roles: ROLES, reached: new Set(ROLES), addConfirmed: true, steps });
+  const data = (v: { label: string; device: string; sent: Sent }) => ({ label: v.label, device: v.device, run: runOf(v.sent, v.label, v.device, ROLES.length, early), roles: ROLES, reached: new Set(ROLES), addConfirmed: true, steps });
   const f = monitorFiles({ origin: 'https://shop.example', title: '', hasBanner: true, settleMs: 100, visits: visits.map(data),
     refuse: { ...data({ label: 'computer', device: 'desktop-chrome', sent: {} }), roles: ['home', 'reject'], steps: [{ goto: '/' }, { click: '#no', consent: 'denied' }] as MonitorInput['refuse']['steps'], run: { ...runOf({}, 'r', 'desktop-chrome', 2) } } })!;
   const plan = parsePlan(f.plan);
@@ -52,6 +52,13 @@ describe('daily checks written by an audit', () => {
   it('does not expect what was sent before the visitor agreed: that is the bug, not the target', () => {
     const f = files([{ label: 'computer', device: 'desktop-chrome', sent: { ...normal, 0: ['page_view'] } }]);
     expect(expected(f, 0)).toEqual(['', 'page_view', 'page_view+view_item', 'add_to_cart', 'page_view']);
+  });
+  it('expects a cookieless page view before the choice, which is allowed, and fails when it is gone', () => {
+    const f = files([{ label: 'computer', device: 'desktop-chrome', sent: { 0: ['page_view'] } }], 'G100');
+    expect(expected(f, 0)).toEqual(['page_view', '', '', '', '']);
+    const errors = (sent: Sent) => evaluate(f.plan, f.journeys, [runOf(sent, 'Visit on a computer', 'desktop-chrome', ROLES.length, 'G100'), runOf({}, 'Visitor refuses cookies', 'desktop-chrome', 2)]).issues.filter((i) => i.severity === 'error').map((i) => `${i.rule} ${i.stepIndex}`);
+    expect(errors({ 0: ['page_view'] })).toEqual([]);
+    expect(errors({})).toEqual(['missing_event 0']);
   });
   it('expects nothing from a visitor who refuses', () => {
     const f = files([{ label: 'computer', device: 'desktop-chrome', sent: normal }]);

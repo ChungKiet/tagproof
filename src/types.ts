@@ -106,6 +106,8 @@ export interface Issue {
 }
 
 export interface StepResult {
+  /** Tools that got a request while the page closed whose content could not be read: a missing event proves nothing. */
+  unread?: Destination[];
   index: number;
   label: string;
   ok: boolean;
