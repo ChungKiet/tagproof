@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,15 +23,10 @@ import (
 	"tagproof/server/internal/store"
 )
 
-type Notifier interface {
-	Send(ctx context.Context, target string, ev *alert.Event) error
-}
-
 type Runner struct {
 	Store     *store.Store
 	DataDir   string
 	PublicURL string
-	Notifier  Notifier
 	Fetcher   *Fetcher
 	Log       *slog.Logger
 	Poll      time.Duration
@@ -67,6 +63,9 @@ func (r *Runner) Loop(ctx context.Context) {
 		poll = 3 * time.Second
 	}
 	for ctx.Err() == nil {
+		if err := r.TellAll(ctx); err != nil && ctx.Err() == nil {
+			r.Log.Error("alerts not queued", "err", err)
+		}
 		worked, err := r.RunNext(ctx)
 		if err != nil && ctx.Err() == nil {
 			r.Log.Error("recon runner", "err", err)
@@ -93,8 +92,7 @@ func (r *Runner) process(ctx context.Context, run *store.ReconRun) error {
 		if err := r.Store.FailRecon(ctx, run.ID, msg, dir); err != nil {
 			return err
 		}
-		r.alertError(ctx, p, run, msg)
-		return nil
+		return r.tell(ctx, run.ID)
 	}
 	cfg, err := r.Store.GetReconConfig(ctx, p.ID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -124,27 +122,61 @@ func (r *Runner) process(ctx context.Context, run *store.ReconRun) error {
 	}
 	log.Info("recon run done", "orders", orders, "findings", sum.Findings, "incidents", sum.Incidents)
 
-	var prev []store.ReconIssue
-	hadPrev := false
-	if pr, err := r.Store.PreviousReconDone(ctx, p.ID, run.ID); err == nil {
-		hadPrev = true
-		prev, _ = r.Store.ReconIssues(ctx, pr.ID)
-	}
-	if ev := Decide(p.Name, run.ID, r.runURL(p.ID), sum, issues, prev, hadPrev); ev != nil {
-		r.notify(ctx, p, ev)
-	}
-	return nil
+	return r.tell(ctx, run.ID)
 }
 
-func (r *Runner) notify(ctx context.Context, p *store.Project, ev *alert.Event) {
-	if r.Notifier == nil {
-		return
+// TellAll queues the messages about runs that finished, but were not told: the server stopped right then.
+func (r *Runner) TellAll(ctx context.Context) error {
+	ids, err := r.Store.Untold(ctx, store.FromRecon)
+	for _, id := range ids {
+		err = errors.Join(err, r.tell(ctx, id))
 	}
-	for _, to := range p.AlertTargets() {
-		if err := r.Notifier.Send(ctx, to, ev); err != nil {
-			r.Log.Warn("recon alert failed", "recon_run", ev.ReconRunID, "project", p.Name, "err", err)
-		}
+	return err
+}
+
+// tell queues the message about a finished run, if it is worth one, from what is stored.
+func (r *Runner) tell(ctx context.Context, id int64) error {
+	run, err := r.Store.GetReconRun(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
 	}
+	if err != nil {
+		return err
+	}
+	p, err := r.Store.GetProject(ctx, run.ProjectID)
+	if err != nil {
+		return err
+	}
+	var ev *alert.Event
+	if run.Status == store.ReconError {
+		ev, err = r.failure(ctx, p, run)
+	} else {
+		ev, err = r.news(ctx, p, run)
+	}
+	if err != nil {
+		return err
+	}
+	if ev == nil {
+		return r.Store.Tell(ctx, store.FromRecon, run.ID, p.ID, "", nil, nil)
+	}
+	return r.Store.Tell(ctx, store.FromRecon, run.ID, p.ID, ev.Kind, ev, p.AlertTargets())
+}
+
+func (r *Runner) news(ctx context.Context, p *store.Project, run *store.ReconRun) (*alert.Event, error) {
+	issues, err := r.Store.ReconIssues(ctx, run.ID)
+	if err != nil {
+		return nil, err
+	}
+	var prev []store.ReconIssue
+	before, err := r.Store.PreviousReconDone(ctx, p.ID, run.ID)
+	hadPrev := err == nil
+	if hadPrev {
+		prev, err = r.Store.ReconIssues(ctx, before.ID)
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	return Decide(p.Name, run.ID, r.runURL(p.ID), run.Summary, issues, prev, hadPrev), nil
 }
 
 func (r *Runner) runURL(projectID int64) string {
@@ -154,14 +186,17 @@ func (r *Runner) runURL(projectID int64) string {
 	return fmt.Sprintf("%s/projects/%d/recon", r.PublicURL, projectID)
 }
 
-func (r *Runner) alertError(ctx context.Context, p *store.Project, run *store.ReconRun, msg string) {
-	// Once per streak: no alert if the previous run failed too.
-	if runs, err := r.Store.ListReconRuns(ctx, p.ID, 2); err == nil && len(runs) == 2 && runs[1].Status == store.ReconError {
-		return
+// failure is told once per streak: not when the run before it failed too.
+func (r *Runner) failure(ctx context.Context, p *store.Project, run *store.ReconRun) (*alert.Event, error) {
+	runs, err := r.Store.ListReconRuns(ctx, p.ID, 100)
+	if err != nil {
+		return nil, err
 	}
-	ev := &alert.Event{Kind: "recon_error", Project: p.Name, ReconRunID: run.ID, Status: "error", Message: msg, ReportURL: r.runURL(p.ID),
-		Text: fmt.Sprintf("⚠️ TagProof could not reconcile *%s* (run #%d): %s", p.Name, run.ID, msg)}
-	r.notify(ctx, p, ev)
+	if i := slices.IndexFunc(runs, func(x store.ReconRun) bool { return x.ID < run.ID }); i >= 0 && runs[i].Status == store.ReconError {
+		return nil, nil
+	}
+	return &alert.Event{Kind: "recon_error", Project: p.Name, ReconRunID: run.ID, Status: "error", Message: run.Message, ReportURL: r.runURL(p.ID),
+		Text: fmt.Sprintf("⚠️ TagProof could not reconcile *%s* (run #%d): %s", p.Name, run.ID, run.Message)}, nil
 }
 
 // inputs downloads URL sources into the run folder and points uploaded ones at their files.

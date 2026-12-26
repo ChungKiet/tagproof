@@ -224,7 +224,7 @@ func (s *Store) ClaimRecon(ctx context.Context) (*ReconRun, error) {
 }
 
 func (s *Store) FailRecon(ctx context.Context, id int64, msg, dir string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE recon_runs SET status=?, finished_at=?, message=?, report_dir=? WHERE id=?`, ReconError, unix(time.Now()), msg, dir, id)
+	_, err := s.db.ExecContext(ctx, `UPDATE recon_runs SET status=?, finished_at=?, message=?, report_dir=?, told=0 WHERE id=?`, ReconError, unix(time.Now()), msg, dir, id)
 	return err
 }
 
@@ -236,7 +236,7 @@ func (s *Store) CompleteRecon(ctx context.Context, id int64, orders int, sum Rec
 	}
 	defer tx.Rollback()
 	b, _ := json.Marshal(sum)
-	if _, err := tx.ExecContext(ctx, `UPDATE recon_runs SET status=?, finished_at=?, orders=?, summary=?, report_dir=?, message='' WHERE id=?`,
+	if _, err := tx.ExecContext(ctx, `UPDATE recon_runs SET status=?, finished_at=?, orders=?, summary=?, report_dir=?, message='', told=0 WHERE id=?`,
 		ReconDone, unix(time.Now()), orders, string(b), dir, id); err != nil {
 		return err
 	}

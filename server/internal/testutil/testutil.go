@@ -12,7 +12,9 @@ import (
 	"sync"
 	"testing"
 
+	"log/slog"
 	"tagproof/server/internal/alert"
+	"tagproof/server/internal/deliver"
 	"tagproof/server/internal/report"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/store"
@@ -183,6 +185,21 @@ func (n *Notifier) Kinds() []string {
 		out = append(out, e.Kind)
 	}
 	return out
+}
+
+// Deliver sends every message that is due.
+func Deliver(t testing.TB, st *store.Store, n deliver.Notifier) {
+	t.Helper()
+	r := &deliver.Runner{Store: st, Notifier: n, Log: slog.New(slog.DiscardHandler)}
+	for {
+		worked, err := r.RunNext(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !worked {
+			return
+		}
+	}
 }
 
 // Auditor writes the files of an audit like the real CLI.

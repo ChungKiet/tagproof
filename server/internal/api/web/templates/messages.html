@@ -1,0 +1,36 @@
+{{define "msgstate"}}{{if .Trouble}}<span class="tag tag-red">not delivered</span>{{else if eq .State "sent"}}<span class="tag tag-green">accepted</span>{{else if eq .State "dropped"}}<span class="tag">not sent</span>{{else}}<span class="tag tag-amber">on its way</span>{{end}}{{end}}
+
+{{define "messages"}}{{template "top" .}}
+{{$p := .Project}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / messages</div>
+    <h1>Messages</h1>
+    <div class="sub"><span>{{with alertsto $p}}alerts go to {{.}}{{else}}nobody is told{{end}}</span></div>
+  </div>
+</header>
+{{template "ptabs" .}}
+<div class="content">
+<div class="cols-2">
+  <section class="panel">
+    <div class="panel-h"><h2>Sent and waiting</h2><span class="meta">{{len .Messages}}{{if eq (len .Messages) .Max}} newest{{end}}</span></div>
+    {{if .Messages}}<ul class="list">{{range .Messages}}<li class="pb"><b>{{.To}}</b> {{template "msgstate" .}}
+      <p>{{.Title}}</p>
+      <p class="help">written {{clock (ptr .CreatedAt)}} · {{.Says}}</p>
+      {{if .Trouble}}<p class="help">Last answer: {{.Error}}</p>{{end}}
+      {{if eq .State "failed"}}<form method="post" action="/projects/{{$p.ID}}/messages/{{.ID}}/resend" style="margin-top:10px"><button class="btn btn-sm" type="submit">Send again<span class="sr-only"> to {{.To}}</span></button></form>{{end}}</li>{{end}}</ul>
+    {{else}}<div class="panel-b muted">No message yet. One is written when a problem opens, when it is fixed, and when a scan cannot run.</div>{{end}}
+  </section>
+  <aside class="stack">
+    <section class="panel">
+      <div class="panel-h"><h2>What the states mean</h2></div>
+      <div class="panel-b">
+        <p><b>Accepted</b> means that the mail server or the webhook took the message. A mail can still end in the spam folder.</p>
+        <p style="margin-top:10px"><b>Not delivered</b> means that it was refused or that nobody answered. It is tried six times within nine hours, then it waits here for you.</p>
+        <p style="margin-top:10px">Each recipient gets their own message, so one wrong address stops nobody else's.</p>
+      </div>
+    </section>
+  </aside>
+</div>
+</div>
+{{template "bottom" .}}{{end}}

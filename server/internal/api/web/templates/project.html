@@ -24,6 +24,7 @@
   <div class="stack">
     {{with .Busy}}<div class="banner"><p><b>Scan #{{.ID}} is {{.Status}}.</b> This page refreshes on its own.</p><a class="btn btn-sm" href="/scans/{{.ID}}">Watch scan #{{.ID}}</a></div>{{end}}
     {{if $p.PausedAt}}<div class="banner banner-amber"><p><b>Automatic checks are paused</b> since {{clock $p.PausedAt}}. The schedule, deploys and changes on the site start nothing. You can still run a scan yourself.</p><form method="post" action="/projects/{{$p.ID}}/pause"><button class="btn btn-sm" type="submit">Resume</button></form></div>{{end}}
+    {{range .Recipients}}{{if and .Last .Last.Trouble}}<div class="banner banner-amber"><p><b>Alerts do not reach {{.To}}.</b> {{capital .Last.Error}}{{if ne .Last.State "failed"}}. TagProof keeps trying{{end}}.</p><a class="btn btn-sm" href="/projects/{{$p.ID}}/messages">See the messages</a></div>{{end}}{{end}}
     {{with .Waiting}}<div class="banner"><p><b>Scan #{{.ID}} starts {{ago .NotBefore}}</b>, {{$p.DeployDelay}} {{plural $p.DeployDelay "minute" "minutes"}} after the deploy{{with .TriggerRef}} of {{.}}{{end}}.</p><form method="post" action="/scans/{{.ID}}/now"><button class="btn btn-sm" type="submit">Start now</button></form><form method="post" action="/scans/{{.ID}}/cancel"><button class="btn btn-sm" type="submit">Cancel</button></form></div>{{end}}
     {{template "upgradepanel" .}}
     {{if .LastDone}}{{$l := .LastDone}}{{$bad := eq $l.Status "failed"}}
@@ -126,9 +127,10 @@
       <div class="panel-h"><h2>Alerts</h2>{{if alertsto $p}}<span class="tag tag-green">on</span>{{else}}<span class="tag tag-amber">nobody is told</span>{{end}}</div>
       <div class="panel-b">
       {{if alertsto $p}}<p style="overflow-wrap:anywhere">A message goes to <b>{{alertsto $p}}</b> when something new breaks, and when it works again.</p>
+        {{range .Recipients}}<p class="help" style="overflow-wrap:anywhere">{{.To}}: {{with .Last}}{{.Says}}{{else}}no message yet{{end}}</p>{{end}}
         {{with .AlertError}}<p class="help t-red" role="alert">{{.}}</p>{{end}}
         <form method="post" action="/projects/{{$p.ID}}/alerts/test" style="margin-top:14px"><button class="btn" type="submit">Send a test</button></form>
-        <p class="help"><a href="/projects/{{$p.ID}}/settings#schedule"><u>Change where alerts go</u></a></p>
+        <p class="help"><a href="/projects/{{$p.ID}}/settings#schedule"><u>Change where alerts go</u></a> · <a href="/projects/{{$p.ID}}/messages"><u>All messages</u></a></p>
       {{else}}<p>The checks run, but a problem is only visible on this page.</p>
         <form method="post" action="/projects/{{$p.ID}}/alerts" style="margin-top:14px">{{template "alertto" .}}<button class="btn btn-go" type="submit">Save and send a test</button></form>
       {{end}}

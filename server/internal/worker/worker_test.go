@@ -19,6 +19,9 @@ import (
 	"tagproof/server/internal/worker"
 )
 
+// outbox gets the messages of the scans of runScan.
+var outbox *testutil.Notifier
+
 func setup(t *testing.T, results ...*report.Report) (*store.Store, *store.Project, *testutil.Scanner, *testutil.Notifier, *worker.Worker) {
 	t.Helper()
 	st := testutil.OpenStore(t)
@@ -28,8 +31,9 @@ func setup(t *testing.T, results ...*report.Report) (*store.Store, *store.Projec
 	}
 	sc := &testutil.Scanner{Results: results}
 	n := &testutil.Notifier{}
-	w := &worker.Worker{Name: "w1", Store: st, Scanner: sc, Notifier: n, DataDir: t.TempDir(), PublicURL: "https://tp.example.com",
+	w := &worker.Worker{Name: "w1", Store: st, Scanner: sc, DataDir: t.TempDir(), PublicURL: "https://tp.example.com",
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	outbox = n
 	return st, p, sc, n, w
 }
 
@@ -43,6 +47,7 @@ func runScan(t *testing.T, st *store.Store, p *store.Project, w *worker.Worker) 
 	if worked, err := w.RunNext(ctx); !worked || err != nil {
 		t.Fatalf("RunNext: %v %v", worked, err)
 	}
+	testutil.Deliver(t, st, outbox)
 	got, _ := st.GetScan(ctx, sc.ID)
 	return got
 }
@@ -87,6 +92,7 @@ func TestAlertNamesTheChangesBeforeTheScan(t *testing.T) {
 	if _, err := w.RunNext(ctx); err != nil {
 		t.Fatal(err)
 	}
+	testutil.Deliver(t, st, n)
 	if len(n.Events) != 1 || n.Events[0].After != "GTM-A version 42, theme B" || !strings.Contains(n.Events[0].Text, "\nFirst scan after: GTM-A version 42, theme B\n") {
 		t.Fatalf("%+v", n.Events)
 	}

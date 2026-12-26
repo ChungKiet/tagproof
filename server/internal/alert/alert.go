@@ -34,6 +34,8 @@ type Event struct {
 	Message    string         `json:"message,omitempty"`
 	// After names the change this scan was started for ("GTM-ABC version 42"): the first suspect, not a proof.
 	After string `json:"after,omitempty"`
+	// DeliveryID is the same each time one message is tried: a receiver that keeps it can leave out a repeated one.
+	DeliveryID string `json:"delivery_id,omitempty"`
 }
 
 // Outcome is what the worker knows after a scan.

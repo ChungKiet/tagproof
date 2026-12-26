@@ -103,19 +103,20 @@ try {
   check(true, 'and on to a second audit and its comparison');
 
   // ---- something to look at on every page
-  await api('/api/audits/1/monitor', { approved: true });
+  const nobody = 'http://127.0.0.1:1/hook'; // alerts that cannot be delivered
+  await api('/api/audits/1/monitor', { approved: true, alert_to: nobody });
   for (let i = 0; i < 200; i++) { const s = await api('/api/projects/1/scans'); if (s.length && s.every((x) => x.finished_at)) break; await new Promise((r) => setTimeout(r, 1000)); }
   await fetch(`${B}/api/audits/1/share`, { method: 'PUT', body: '{"shared":true}' });
   // A scan that waits after a deploy, one that was cancelled, and a project that is paused.
   const { name, base_url, journeys, plan } = await api('/api/projects/1');
-  await api('/api/projects/1', { name, base_url, journeys, plan, schedule: '30 7 * * 1', timezone: 'Europe/Berlin', deploy_delay: 60 }, 'PUT');
+  await api('/api/projects/1', { name, base_url, journeys, plan, schedule: '30 7 * * 1', timezone: 'Europe/Berlin', deploy_delay: 60, webhook_url: nobody }, 'PUT');
   const waiting = (await api(new URL((await api('/api/projects/1')).deploy_url, B).pathname, { ref: 'v1.4.2' })).scan.id;
   const cancelled = (await api('/api/projects/1/scans', {})).scan.id;
   await api(`/api/scans/${cancelled}/cancel`, {});
   await api('/api/projects', { name: 'Paused shop', base_url, journeys, plan, schedule: '0 6 * * *', timezone: 'Asia/Tokyo' });
   await api('/api/projects/2/pause', {});
   const share = new URL((await api('/api/audits/1')).share_url).pathname;
-  const pages = ['/', '/start', '/about', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
+  const pages = ['/', '/start', '/about', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/projects/1/messages', '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
   // 640 × 450 is what a window of 1280 × 900 becomes at 200% zoom.
   const views = [[1280, 900, 'light'], [1280, 900, 'dark'], [640, 450, 'light'], [360, 740, 'dark']];
   for (const at of pages) {

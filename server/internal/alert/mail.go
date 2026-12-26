@@ -89,14 +89,18 @@ func (m *Mailer) message(to string, ev *Event, now time.Time) []byte {
 	if r := []rune(subject); len(r) > 150 {
 		subject = string(r[:150]) + "…"
 	}
-	id := make([]byte, 12)
-	_, _ = rand.Read(id)
+	id := ev.DeliveryID // the same on every try: mail programs show a repeated message once
+	if id == "" {
+		b := make([]byte, 12)
+		_, _ = rand.Read(b)
+		id = hex.EncodeToString(b)
+	}
 	domain := from.Address[strings.LastIndexByte(from.Address, '@')+1:]
 
 	var b bytes.Buffer
 	for _, h := range [][2]string{
 		{"From", from.String()}, {"To", to}, {"Subject", mime.QEncoding.Encode("utf-8", subject)},
-		{"Date", now.Format(time.RFC1123Z)}, {"Message-ID", "<" + hex.EncodeToString(id) + "@" + domain + ">"},
+		{"Date", now.Format(time.RFC1123Z)}, {"Message-ID", "<" + id + "@" + domain + ">"},
 		{"Auto-Submitted", "auto-generated"}, {"MIME-Version", "1.0"},
 		{"Content-Type", `text/plain; charset="utf-8"`}, {"Content-Transfer-Encoding", "quoted-printable"},
 	} {

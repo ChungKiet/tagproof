@@ -90,13 +90,14 @@ func TestRunnerReconcilesUploadsAndURLs(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := &notifier{}
-	r := &reconsvc.Runner{Store: st, DataDir: data, PublicURL: "https://tp.example.com", Notifier: n,
+	r := &reconsvc.Runner{Store: st, DataDir: data, PublicURL: "https://tp.example.com",
 		Fetcher: &reconsvc.Fetcher{AllowPrivate: true}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 
 	run1, _, _ := st.EnqueueRecon(ctx, p.ID, "manual")
 	if ok, err := r.RunNext(ctx); !ok || err != nil {
 		t.Fatalf("run: %v %v", ok, err)
 	}
+	testutil.Deliver(t, st, n)
 	got, _ := st.GetReconRun(ctx, run1.ID)
 	if got.Status != store.ReconDone || got.Orders == 0 || len(got.Summary.Destinations) != 2 {
 		t.Fatalf("run 1: %+v", got)
@@ -128,6 +129,7 @@ func TestRunnerReconcilesUploadsAndURLs(t *testing.T) {
 	// Same data again: nothing new, no alert.
 	st.EnqueueRecon(ctx, p.ID, "schedule")
 	r.RunNext(ctx)
+	testutil.Deliver(t, st, n)
 	if len(n.events) != 0 {
 		t.Fatalf("unchanged data alerted: %s", n.events[0].Text)
 	}
@@ -138,6 +140,7 @@ func TestRunnerReconcilesUploadsAndURLs(t *testing.T) {
 	for range 2 {
 		st.EnqueueRecon(ctx, p.ID, "schedule")
 		r.RunNext(ctx)
+		testutil.Deliver(t, st, n)
 	}
 	runs, _ := st.ListReconRuns(ctx, p.ID, 1)
 	if runs[0].Status != store.ReconError || !strings.Contains(runs[0].Message, "meta purchases") || strings.Contains(runs[0].Message, "wrong") {

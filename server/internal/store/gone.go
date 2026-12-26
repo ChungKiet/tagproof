@@ -62,6 +62,7 @@ func (s *Store) DeleteBefore(ctx context.Context, before time.Time) (int64, erro
 	for _, q := range []string{
 		`DELETE FROM scans WHERE finished_at < ?`,
 		`DELETE FROM incidents WHERE coalesce(end_at, last_at) < ?`,
+		`DELETE FROM deliveries WHERE coalesce(end_at, created_at) < ?`,
 		`DELETE FROM recon_runs WHERE finished_at < ?`,
 		`DELETE FROM audits WHERE finished_at < ? AND status IN ('done','error')`,
 	} {

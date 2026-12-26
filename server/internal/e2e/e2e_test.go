@@ -105,7 +105,7 @@ func TestBrokenThenFixed(t *testing.T) {
 
 	st := testutil.OpenStore(t)
 	n := &testutil.Notifier{}
-	w := &worker.Worker{Name: "e2e", Store: st, Scanner: sc, Notifier: n, AllowPrivate: true, DataDir: t.TempDir(),
+	w := &worker.Worker{Name: "e2e", Store: st, Scanner: sc, AllowPrivate: true, DataDir: t.TempDir(),
 		Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}
 	port := freePort(t)
 	shop, stop := shopAt(t, port, false)
@@ -118,6 +118,7 @@ func TestBrokenThenFixed(t *testing.T) {
 		if worked, err := w.RunNext(ctx); !worked || err != nil {
 			t.Fatalf("worker: %v %v", worked, err)
 		}
+		testutil.Deliver(t, st, n)
 		got, _ := st.GetScan(ctx, s.ID)
 		return got
 	}

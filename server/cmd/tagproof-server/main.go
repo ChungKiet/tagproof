@@ -22,6 +22,7 @@ import (
 	"tagproof/server/internal/alert"
 	"tagproof/server/internal/api"
 	"tagproof/server/internal/auditsvc"
+	"tagproof/server/internal/deliver"
 	"tagproof/server/internal/ingest"
 	"tagproof/server/internal/reconsvc"
 	"tagproof/server/internal/scanner"
@@ -137,6 +138,12 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		log.Warn("audits interrupted by the last stop: running them again", "count", n)
 	}
 
+	if n, err := st.RecoverDeliveries(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		log.Warn("messages that were being sent when the server stopped: sending them again", "count", n)
+	}
+
 	mailer, err := alert.MailerFromEnv()
 	if err != nil {
 		return err
@@ -160,14 +167,18 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	hub := ingest.NewHub()
 	var wg sync.WaitGroup
 	for i := range max(1, workers) {
-		w := &worker.Worker{Name: fmt.Sprintf("w%d", i+1), Store: st, Scanner: sc, Notifier: sender, DataDir: dataDir, PublicURL: publicURL, Log: log, Ingest: hub, AllowPrivate: ao.allowPrivate}
+		w := &worker.Worker{Name: fmt.Sprintf("w%d", i+1), Store: st, Scanner: sc, DataDir: dataDir, PublicURL: publicURL, Log: log, Ingest: hub, AllowPrivate: ao.allowPrivate}
 		wg.Go(func() { w.Loop(ctx) })
 	}
-	rr := &reconsvc.Runner{Store: st, DataDir: dataDir, PublicURL: publicURL, Notifier: sender, Fetcher: &reconsvc.Fetcher{AllowPrivate: reconPrivate}, Log: log}
+	rr := &reconsvc.Runner{Store: st, DataDir: dataDir, PublicURL: publicURL, Fetcher: &reconsvc.Fetcher{AllowPrivate: reconPrivate}, Log: log}
 	wg.Go(func() { rr.Loop(ctx) })
 	for range max(1, ao.workers) {
 		ar := &auditsvc.Runner{Store: st, Auditor: sc, DataDir: dataDir, AllowPrivate: ao.allowPrivate, Log: log}
 		wg.Go(func() { ar.Loop(ctx) })
+	}
+	for range 4 { // one that hangs holds up only the messages to itself
+		dr := &deliver.Runner{Store: st, Notifier: sender, Log: log}
+		wg.Go(func() { dr.Loop(ctx) })
 	}
 	keeper := &tidy.Keeper{Store: st, DataDir: dataDir, Keep: time.Duration(keepDays) * 24 * time.Hour, Log: log}
 	wg.Go(func() { keeper.Loop(ctx) })

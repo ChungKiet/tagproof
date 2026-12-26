@@ -104,12 +104,16 @@ func (s *Server) testAlert(w http.ResponseWriter, r *http.Request, p *store.Proj
 	}
 	ev := &alert.Event{Kind: "test", Project: p.Name, Status: "test", ReportURL: fmt.Sprintf("%s/projects/%d", s.PublicURL, p.ID),
 		Text: fmt.Sprintf("👋 *%s*: test message from TagProof\nA message like this one arrives when tracking breaks, and when it works again.", p.Name)}
+	var bad []string
 	for _, to := range targets {
 		if err := s.Notifier.Send(r.Context(), to, ev); err != nil {
 			s.Log.Warn("test alert", "project", p.ID, "err", err)
-			s.projectPage(w, r, http.StatusBadGateway, p, "", fmt.Errorf("The test message was not delivered: %w", err))
-			return
+			bad = append(bad, targetName(to)+": "+err.Error())
 		}
+	}
+	if len(bad) > 0 {
+		s.projectPage(w, r, http.StatusBadGateway, p, "", errors.New("The test message was not delivered. "+strings.Join(bad, "; ")))
+		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=alert-sent", p.ID), http.StatusSeeOther)
 }

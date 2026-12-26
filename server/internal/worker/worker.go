@@ -1,4 +1,4 @@
-// Package worker takes scans off the queue, runs them, stores the results and sends alerts.
+// Package worker takes scans off the queue, runs them, stores the results and queues what has to be told about them.
 package worker
 
 import (
@@ -17,15 +17,10 @@ import (
 	"tagproof/server/internal/store"
 )
 
-type Notifier interface {
-	Send(ctx context.Context, target string, ev *alert.Event) error
-}
-
 type Worker struct {
 	Name      string
 	Store     *store.Store
 	Scanner   scanner.Scanner
-	Notifier  Notifier
 	DataDir   string // reports are written to <DataDir>/reports/<scan id>
 	PublicURL string // e.g. https://tagproof.example.com, used for links in alerts
 	Log       *slog.Logger
@@ -134,7 +129,7 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 		return store.ErrCancelled
 	}
 
-	out := alert.Outcome{Project: p.Name, ScanID: sc.ID, ReportURL: w.reportURL(sc.ID), After: sc.TriggerRef}
+	status, bad, warnings := store.StatusError, 0, 0
 	if runErr != nil {
 		msg := runErr.Error()
 		var cfg *scanner.ConfigError
@@ -147,20 +142,51 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 		if err := w.Store.FailScan(ctx, sc.ID, msg, dir); err != nil {
 			return err
 		}
-		out.Status, out.Message, out.ReportURL = store.StatusError, msg, ""
 	} else {
 		if err := w.Store.CompleteScan(ctx, sc.ID, rep, dir); err != nil {
 			return err
 		}
-		out.Status, out.Errors, out.Warnings = store.ScanStatus(rep), rep.Summary.Errors, rep.Summary.Warnings
+		status, bad, warnings = store.ScanStatus(rep), rep.Summary.Errors, rep.Summary.Warnings
+	}
+	log.Info("scan finished", "status", status, "errors", bad, "warnings", warnings, "took", time.Since(started).Round(time.Second))
+	return w.tell(ctx, sc.ID)
+}
+
+// TellAll queues the messages about scans that finished, but were not told: the server stopped right then.
+func (w *Worker) TellAll(ctx context.Context) error {
+	ids, err := w.Store.Untold(ctx, store.FromScan)
+	for _, id := range ids {
+		err = errors.Join(err, w.tell(ctx, id))
+	}
+	return err
+}
+
+// tell queues the message about a finished scan, if it is worth one. It only uses what is stored, so that it can be done
+// again after a restart.
+func (w *Worker) tell(ctx context.Context, id int64) error {
+	sc, err := w.Store.GetScan(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil // deleted meanwhile
+	}
+	if err != nil {
+		return err
+	}
+	p, err := w.Store.GetProject(ctx, sc.ProjectID)
+	if err != nil {
+		return err
+	}
+	out := alert.Outcome{Project: p.Name, ScanID: sc.ID, After: sc.TriggerRef, Status: sc.Status, Errors: sc.Errors, Warnings: sc.Warnings, Message: sc.Message}
+	if sc.Status != store.StatusError {
+		out.ReportURL = w.reportURL(sc.ID)
 	}
 	if err := w.whatChanged(ctx, sc, &out); err != nil {
 		return err
 	}
-	log.Info("scan finished", "status", out.Status, "errors", out.Errors, "warnings", out.Warnings,
-		"opened", len(out.Opened), "fixed", len(out.Fixed), "took", time.Since(started).Round(time.Second))
-	w.notify(ctx, p, out)
-	return nil
+	ev := alert.Decide(out)
+	if ev == nil {
+		return w.Store.Tell(ctx, store.FromScan, sc.ID, p.ID, "", nil, nil)
+	}
+	return w.Store.Tell(ctx, store.FromScan, sc.ID, p.ID, ev.Kind, ev, p.AlertTargets())
 }
 
 // whatChanged fills in what a scan opened and ended.
@@ -215,21 +241,6 @@ func (w *Worker) reportURL(scanID int64) string {
 	return fmt.Sprintf("%s/scans/%d", w.PublicURL, scanID)
 }
 
-func (w *Worker) notify(ctx context.Context, p *store.Project, out alert.Outcome) {
-	if w.Notifier == nil {
-		return
-	}
-	ev := alert.Decide(out)
-	if ev == nil {
-		return
-	}
-	for _, to := range p.AlertTargets() {
-		if err := w.Notifier.Send(ctx, to, ev); err != nil {
-			w.Log.Warn("alert not delivered", "project", p.Name, "scan", out.ScanID, "err", err)
-		}
-	}
-}
-
 // Loop processes scans until ctx is cancelled.
 func (w *Worker) Loop(ctx context.Context) {
 	poll := w.Poll
@@ -237,6 +248,9 @@ func (w *Worker) Loop(ctx context.Context) {
 		poll = 2 * time.Second
 	}
 	for ctx.Err() == nil {
+		if err := w.TellAll(ctx); err != nil && ctx.Err() == nil {
+			w.Log.Error("alerts not queued", "err", err)
+		}
 		worked, err := w.RunNext(ctx)
 		if err != nil && ctx.Err() == nil {
 			w.Log.Error("worker", "err", err)

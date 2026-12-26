@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,8 +69,10 @@ func (p Project) AlertTargets() []string {
 	if p.WebhookURL != "" {
 		out = append(out, p.WebhookURL)
 	}
-	if p.AlertEmail != "" {
-		out = append(out, "mailto:"+p.AlertEmail)
+	for a := range strings.SplitSeq(p.AlertEmail, ", ") { // one message each: a wrong address stops nobody else's
+		if a != "" && !slices.Contains(out, "mailto:"+a) {
+			out = append(out, "mailto:"+a)
+		}
 	}
 	return out
 }
@@ -208,7 +211,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	for _, ddl := range []string{reconSchema, auditSchema, watchSchema, versionSchema, orderSchema, goneSchema} {
+	for _, ddl := range []string{reconSchema, auditSchema, watchSchema, versionSchema, orderSchema, goneSchema, deliverySchema} {
 		if _, err := db.Exec(ddl); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("migrate: %w", err)
@@ -308,6 +311,8 @@ func addColumns(db *sql.DB) error {
 		{"plan_versions", "approved_at", "INTEGER"},
 		{"plan_versions", "approved_by", "TEXT NOT NULL DEFAULT ''"},
 		{"scans", "plan_version", "INTEGER NOT NULL DEFAULT 0"},
+		{"scans", "told", "INTEGER NOT NULL DEFAULT 1"}, // 0: finished, and its alerts are not queued yet
+		{"recon_runs", "told", "INTEGER NOT NULL DEFAULT 1"},
 	} {
 		var n int
 		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.name).Scan(&n); err != nil {
@@ -327,6 +332,8 @@ func addColumns(db *sql.DB) error {
 		return err
 	}
 	_, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != '';
+CREATE INDEX IF NOT EXISTS scans_untold ON scans(id) WHERE told=0;
+CREATE INDEX IF NOT EXISTS recon_runs_untold ON recon_runs(id) WHERE told=0;
 CREATE TRIGGER IF NOT EXISTS scans_outdated AFTER UPDATE OF base_url, devices, journeys, plan ON projects
 WHEN OLD.base_url<>NEW.base_url OR OLD.devices<>NEW.devices OR OLD.journeys<>NEW.journeys OR OLD.plan<>NEW.plan
 BEGIN UPDATE scans SET outdated=1 WHERE project_id=NEW.id AND status='running'; END`)
@@ -695,7 +702,7 @@ func (s *Store) FailScan(ctx context.Context, id int64, msg, reportDir string) e
 		return err
 	}
 	defer tx.Rollback()
-	if err := unlessCancelled(tx.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message=?, report_dir=? WHERE id=? AND status<>?`,
+	if err := unlessCancelled(tx.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message=?, report_dir=?, told=0 WHERE id=? AND status<>?`,
 		StatusError, unix(time.Now()), msg, reportDir, id, StatusCancelled)); err != nil {
 		return err
 	}
@@ -728,7 +735,7 @@ func (s *Store) CompleteScan(ctx context.Context, id int64, rep *report.Report, 
 	}
 	defer tx.Rollback()
 	status := ScanStatus(rep)
-	if err := unlessCancelled(tx.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, runs=?, hits=?, errors=?, warnings=?, report_dir=?, message='' WHERE id=? AND status<>?`,
+	if err := unlessCancelled(tx.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, runs=?, hits=?, errors=?, warnings=?, report_dir=?, message='', told=0 WHERE id=? AND status<>?`,
 		status, unix(time.Now()), rep.Summary.Runs, rep.Summary.Hits, rep.Summary.Errors, rep.Summary.Warnings, reportDir, id, StatusCancelled)); err != nil {
 		return err
 	}
