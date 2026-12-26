@@ -78,7 +78,7 @@
     <div class="panel-h"><h2>What broke in scan #{{.Broke.Scan.ID}}</h2><span class="meta">open a line for the fix</span></div>
     <div class="probs-list">{{range .Groups}}
       <details class="fcard {{.Severity}}">
-        <summary><span class="dot" aria-hidden="true"></span><span class="pt">{{.Label}}</span><span class="pv">{{.Vendors}}</span><span class="pn">{{len .Findings}}</span><span class="chev" aria-hidden="true"></span></summary>
+        <summary><span class="dot" aria-hidden="true"></span><span class="pt">{{.Label}}<small>{{if eq .Severity "error"}}Error{{else}}Warning{{end}}</small></span><span class="pv">{{.Vendors}}</span><span class="pn">{{len .Findings}}</span><span class="chev" aria-hidden="true"></span></summary>
         <div class="pbody"><ul>{{range .Findings}}<li><span>{{.Message}}</span>{{template "where" .}}</li>{{end}}</ul>
           {{with .Hint}}<div class="howto"><b>How to fix</b><p>{{.}}</p></div>{{end}}</div>
       </details>{{end}}

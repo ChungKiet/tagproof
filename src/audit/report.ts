@@ -39,7 +39,7 @@ const pageOf = (url: string) => { try { const u = new URL(url); return u.pathnam
 
 function seen(f: AuditFinding): string {
   if (!f.seen?.length) return '';
-  return `<div class="scroll"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody>${f.seen.map((s) => `<tr><td>${s.n ? `${s.n}. ` : ''}${esc(s.step)}<div class="muted">${esc(s.visit)}</div></td><td>${esc(s.device)}</td><td>${esc(s.consent)}</td><td class="mono">${esc(pageOf(s.url))}</td><td class="mono">${s.at ? esc(clock(s.at)) : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody>${f.seen.map((s) => `<tr><td>${s.n ? `${s.n}. ` : ''}${esc(s.step)}<div class="muted">${esc(s.visit)}</div></td><td>${esc(s.device)}</td><td>${esc(s.consent)}</td><td class="mono">${esc(pageOf(s.url))}</td><td class="mono">${s.at ? esc(clock(s.at)) : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 function finding(f: AuditFinding, n: number): string {
@@ -62,7 +62,7 @@ const RESULT = { measured: ['✓ measured', 'good'], not_measured: ['✗ not mea
 function leads(r: AuditReport): string {
   if (!r.leads.length) return '';
   return `<section><h2>From visitor to enquiry</h2><p class="muted">The ways to get in touch that the audit found, and whether a tool learns when somebody uses them.</p>
-    <div class="scroll"><table><thead><tr><th>Way</th><th>Result</th><th>What happened</th></tr></thead><tbody>${r.leads.map((l) => `<tr><td><strong>${esc(l.name)}</strong></td><td class="${RESULT[l.result][1]}">${RESULT[l.result][0]}</td><td>${esc(l.note)}</td></tr>`).join('')}</tbody></table></div></section>`;
+    <div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table><thead><tr><th>Way</th><th>Result</th><th>What happened</th></tr></thead><tbody>${r.leads.map((l) => `<tr><td><strong>${esc(l.name)}</strong></td><td class="${RESULT[l.result][1]}">${RESULT[l.result][0]}</td><td>${esc(l.note)}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
 
 function matrix(r: AuditReport): string {
@@ -75,7 +75,7 @@ function matrix(r: AuditReport): string {
   };
   return `<section><h2>From product to checkout</h2>
     <p class="muted">What each tool was told while the audit put a product in the cart and opened the checkout.</p>
-    <div class="scroll"><table><thead><tr><th>Step</th>${vendors.map((v) => `<th colspan="${r.devices.length}">${esc(VENDOR_NAME[v])}</th>`).join('')}</tr>
+    <div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table><thead><tr><th>Step</th>${vendors.map((v) => `<th colspan="${r.devices.length}">${esc(VENDOR_NAME[v])}</th>`).join('')}</tr>
     <tr><th></th>${vendors.map(() => r.devices.map((d) => `<th class="sub">${esc(d)}</th>`).join('')).join('')}</tr></thead>
     <tbody>${STAGES.map((s) => `<tr><td><strong>${esc(s.label)}</strong><div class="muted mono">${vendors.map((v) => esc(EVENTS[v][s.stage])).filter((x, i, a) => a.indexOf(x) === i).join(' · ')}</div></td>${vendors.map((v) => r.devices.map((d) => cell(v, s.stage, d)).join('')).join('')}</tr>`).join('')}</tbody></table></div></section>`;
 }
@@ -191,7 +191,7 @@ ${compared(r.compared)}
 ${proven.length ? `<section><h2>What to do, in order</h2><p class="muted" style="margin-bottom:12px">Proven: the audit recorded each of these.</p>${proven.map((f, i) => finding(f, i + 1)).join('')}</section>` : ''}
 ${open.length ? `<section><h2>Worth a look</h2><p class="muted" style="margin-bottom:12px">Signs, not proof: something the audit cannot see from a browser could explain them. Each says how to find out.</p>${open.map((f, i) => finding(f, proven.length + i + 1)).join('')}</section>` : ''}
 ${matrix(r)}${leads(r)}
-<section><h2>Tools on this site</h2>${r.tools.length ? `<div class="scroll"><table><thead><tr><th>Tool</th><th>Account</th></tr></thead><tbody>${r.tools.map((t) => `<tr><td>${esc(t.name)}</td><td class="mono">${t.ids.length ? esc(t.ids.join(', ')) : '<span class="muted">not shown in its requests</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No analytics or advertising tool was seen.</p>'}
+<section><h2>Tools on this site</h2>${r.tools.length ? `<div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table><thead><tr><th>Tool</th><th>Account</th></tr></thead><tbody>${r.tools.map((t) => `<tr><td>${esc(t.name)}</td><td class="mono">${t.ids.length ? esc(t.ids.join(', ')) : '<span class="muted">not shown in its requests</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No analytics or advertising tool was seen.</p>'}
 <p class="muted" style="margin-top:10px">${r.banner.found ? `Cookie banner: ${esc(r.banner.cmp ?? 'found, tool not recognised')}${r.banner.reject ? '' : ', without a reject button'}.` : 'Cookie banner: none seen.'}</p></section>
 <section id="limits"><h2>What was not checked</h2><ul class="limits">${r.limits.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>
 ${visits(r, b.screenshots)}

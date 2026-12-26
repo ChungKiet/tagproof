@@ -104,11 +104,11 @@ function runSection(run: RunResult, issues: Issue[]): string {
       <ul class="hits">${hits.map((h) => `<li class="${flagged.has(h.id) ? 'flagged' : ''}">
         <details><summary><span class="dest ${h.destination}">${DEST_LABEL[h.destination]}</span>
           <span class="mono ev">${esc(h.event)}</span> <span class="muted mono small">${esc(keyParams(h))}</span></summary>
-          <pre>${esc(JSON.stringify({ params: h.params, items: h.items, trackingId: h.trackingId, userConsent: h.userConsent, request: h.request }, null, 2))}</pre>
+          <pre tabindex="0">${esc(JSON.stringify({ params: h.params, items: h.items, trackingId: h.trackingId, userConsent: h.userConsent, request: h.request }, null, 2))}</pre>
         </details></li>`).join('') || '<li class="muted small">no hits</li>'}${server.map((h) => `<li class="srv ${flagged.has(h.id) ? 'flagged' : ''}">
         <details><summary><span class="dest srv">${API_SHORT[h.destination]}</span>
           <span class="mono ev">${esc(h.event)}</span> <span class="muted mono small">${esc(serverParams(h))}</span></summary>
-          <pre>${esc(JSON.stringify({ params: h.params, userData: h.userData, eventTime: h.eventTime, actionSource: h.actionSource, userConsent: h.userConsent, request: h.request }, null, 2))}</pre>
+          <pre tabindex="0">${esc(JSON.stringify({ params: h.params, userData: h.userData, eventTime: h.eventTime, actionSource: h.actionSource, userConsent: h.userConsent, request: h.request }, null, 2))}</pre>
         </details></li>`).join('')}</ul>
     </li>`;
   }).join('');
@@ -131,7 +131,7 @@ export function renderHtml(report: ScanReport): string {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tracking QA report · ${esc(report.plan)}</title>
 <style>
-  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e4e4df; --err:#c4372d; --err-bg:#fdecea; --warn:#a86a00; --warn-bg:#fff4dc; --ok:#1f7a4d; --ok-bg:#e5f5ec; }
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e4e4df; --err:#c4372d; --err-bg:#fdecea; --warn:#965e00; --warn-bg:#fff4dc; --ok:#1f7a4d; --ok-bg:#e5f5ec; }
   @media (prefers-color-scheme: dark) { :root { --bg:#161615; --card:#1f1f1d; --ink:#ececea; --muted:#a3a39d; --line:#33332f; --err:#ff7b6e; --err-bg:#3a1f1c; --warn:#f0b54a; --warn-bg:#382c14; --ok:#5fd39a; --ok-bg:#163223; } }
   * { box-sizing: border-box; }
   body { margin:0; font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }

@@ -20,12 +20,12 @@ References that shaped it (style only, nothing copied): a threat-monitoring "dea
 | ink / 2 / 3 | `#0C0C0D` / `#4F4F55` / `#85847F` | `#F0F0EB` / `#A2A2A8` / `#66666D` | text, labels |
 | frame | `#17171A` | `#2E2E34` | panel, header and table-head rules: the instrument casing |
 | line / dash | `#D6D3C9` / `#C9C6BB` | `#1E1E22` / `#29292E` | inner rules / inner separators (dashed) |
-| red | `#E0361A` | `#FF5A36` | errors, BLOCKED (solid fill on the gate pill) |
-| amber | `#C27400` | `#FFB224` | warnings |
-| green | `#12884C` | `#3DDC84` | pass, fixed |
-| signal (lime) | `#D4FF3A` on `#0C0C0D` text | same | primary button, active nav marker, focus ring, selection |
+| red | `#C92F16` | `#FF5A36` | errors. BLOCKED is white on `#B92D16` in both themes |
+| amber | `#9A5B00` | `#FFB224` | warnings |
+| green | `#0F7441` | `#3DDC84` | pass, fixed |
+| signal (lime) | `#D4FF3A` on `#0C0C0D` text | same | primary button, active nav marker, selection |
 | hit | `#BDBDB6` | `#3A3A41` | captured hits in charts |
-| accent | `#2B4BE0` | `#8FA4FF` | links, deploy markers |
+| accent | `#2B4BE0` | `#8FA4FF` | links, deploy markers, focus ring |
 
 ## Type
 

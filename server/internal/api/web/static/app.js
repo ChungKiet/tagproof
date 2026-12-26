@@ -69,6 +69,18 @@
     again(every);
   }
 
+  // A table that is wider than the screen can be scrolled with the keyboard too.
+  const scrollers = $$('.table-wrap, .matrix');
+  const reach = () => scrollers.forEach((el) => {
+    const wide = el.scrollWidth > el.clientWidth + 1;
+    el.tabIndex = wide ? 0 : -1;
+    el.setAttribute('role', wide ? 'region' : 'presentation');
+    el.setAttribute('aria-label', wide ? (el.closest('.panel')?.querySelector('h2')?.textContent.trim() || 'Table') + ', scrolls sideways' : '');
+  });
+  reach();
+  window.addEventListener('resize', reach);
+  document.addEventListener('toggle', reach, true);
+
   // Copy buttons: <button data-copy="#input-id">
   $$('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
     const el = document.querySelector(btn.dataset.copy);

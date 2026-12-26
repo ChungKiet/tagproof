@@ -85,13 +85,13 @@
         <details class="fcard {{.Severity}}" id="rule-{{.Rule}}" data-rule="{{.Rule}}">
           <summary>
             <span class="dot" aria-hidden="true"></span>
-            <span class="pt">{{.Label}}<small>{{.Rule}}</small></span>
+            <span class="pt">{{.Label}}<small>{{if eq .Severity "error"}}Error{{else}}Warning{{end}} · {{.Rule}}</small></span>
             <span class="pv">{{.Vendors}}</span>
             <span class="pn" data-n>{{len .Findings}}</span>
             <span class="chev" aria-hidden="true"></span>
           </summary>
           <div class="pbody">
-            <ul>{{range .Findings}}<li data-sev="{{.Severity}}"><span>{{.Message}}</span>{{template "where" .}}</li>{{end}}</ul>
+            <ul>{{$sev := .Severity}}{{range .Findings}}<li data-sev="{{.Severity}}"><span>{{if ne .Severity $sev}}Warning: {{end}}{{.Message}}</span>{{template "where" .}}</li>{{end}}</ul>
             {{with .Hint}}<div class="howto"><b>How to fix</b><p>{{.}}</p></div>{{end}}
             {{with .Ticket}}<div class="ticket-tools" hidden>
               <button type="button" class="btn btn-sm">Copy issue</button>

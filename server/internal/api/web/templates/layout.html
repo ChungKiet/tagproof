@@ -12,6 +12,7 @@
 </head>{{end}}
 
 {{define "top"}}{{template "head" .}}<body>
+<a class="skip" href="#main">Skip to content</a>
 <div class="app">
   <aside class="rail" aria-label="Main">
     <a class="workspace-brand" href="/" aria-label="TagProof home"><span class="logo">{{template "icon" "logo"}}</span><span>TagProof</span></a>
@@ -27,7 +28,7 @@
       {{if .Auth}}<form method="post" action="/logout"><button class="signout" type="submit" title="Sign out" aria-label="Sign out">{{template "icon" "logout"}}</button></form>{{end}}
     </div>
   </aside>
-  <main class="main">
+  <main class="main" id="main" tabindex="-1">
 {{end}}
 
 {{define "bottom"}}

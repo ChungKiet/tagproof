@@ -1,0 +1,148 @@
+/**
+ * Can the service be used with a keyboard, a screen reader, 200% zoom and a small screen? A whole audit with the
+ * keyboard alone, then every page: where the focus goes and whether it can be seen, whether an action is lost on a small
+ * screen, and the rules of axe-core. Starts its own server and demo shop.
+ *   npm install --no-save axe-core && node scripts/test-access-ui.mjs [server binary] [path of axe.min.js] [screenshot directory]
+ */
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const [bin = 'dist/tagproof-server', axeFile = 'node_modules/axe-core/axe.min.js', shots] = process.argv.slice(2);
+const PORT = 8089, SHOP = 4189, B = `http://127.0.0.1:${PORT}`;
+const axe = await readFile(axeFile, 'utf8');
+const data = await mkdtemp(path.join(os.tmpdir(), 'tp-access-'));
+const env = { ...process.env }; delete env.TAGPROOF_API_TOKEN;
+const up = async (url) => { for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) return; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 200)); } throw new Error(`${url} did not start`); };
+const gone = (p) => new Promise((r) => { if (p.exitCode !== null) r(); else { p.on('exit', r); p.kill(); } });
+const api = async (at, body) => { const r = await fetch(B + at, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }); if (!r.ok) throw new Error(`${at}: ${r.status} ${await r.text()}`); return r.json(); };
+const problems = [];
+const check = (ok, what) => { if (ok) console.log(`✓ ${what}`); else { problems.push(what); console.log(`✗ ${what}`); } };
+
+const shop = spawn(process.execPath, ['demo-shop/server.mjs', '--port', String(SHOP)], { stdio: 'ignore' });
+const server = spawn(path.resolve(bin), ['-addr', `127.0.0.1:${PORT}`, '-cli', 'dist/cli.js', '-data', data, '-public-audit', '-audit-allow-private'], { env, stdio: 'ignore' });
+// The sign-in page only exists on a server with a token.
+const LOCKED = `http://127.0.0.1:${PORT + 1}`;
+const locked = spawn(path.resolve(bin), ['-addr', `127.0.0.1:${PORT + 1}`, '-cli', 'dist/cli.js', '-data', path.join(data, 'locked')], { env: { ...env, TAGPROOF_API_TOKEN: 'made-up-for-this-test' }, stdio: 'ignore' });
+const browser = await chromium.launch();
+
+/** Presses Tab until an element with this name has the focus. */
+async function tabTo(page, name, max = 80) {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab');
+    const at = await page.evaluate(() => { const e = document.activeElement; return e.getAttribute('aria-label') || e.labels?.[0]?.textContent || e.placeholder || e.textContent || ''; });
+    if (name.test(at.trim().replace(/\s+/g, ' '))) return true;
+  }
+  throw new Error(`the keyboard does not get to ${name}`);
+}
+
+/** Walks through the page with Tab: what cannot be reached, and what does not show that it has the focus. */
+async function walk(page) {
+  const total = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.type !== 'hidden' && e.checkVisibility({ visibilityProperty: true }));
+    all.forEach((e, i) => { e.dataset.stop = String(i); });
+    document.body.tabIndex = -1; document.body.focus(); window.scrollTo(0, 0);
+    // One tab stop for a group of radio buttons.
+    return all.map((e) => ({ name: (e.getAttribute('aria-label') || e.textContent || e.name || e.id).trim().replace(/\s+/g, ' ').slice(0, 50), radio: e.type === 'radio' ? e.name : '' }));
+  });
+  const seen = new Set(), faint = new Set(), hidden = new Set();
+  for (let i = 0; i < total.length * 2 + 5; i++) {
+    await page.keyboard.press('Tab');
+    const f = await page.evaluate(() => {
+      const e = document.activeElement;
+      if (!e || e === document.body || e === document.documentElement) return null;
+      if (!e.dataset.stop) return { stop: '' }; // the browser makes boxes that scroll a stop of their own
+      const r = e.getBoundingClientRect();
+      const lit = (x) => { const s = getComputedStyle(x); return s.outlineStyle === 'auto' || s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2 && !/, 0\)$/.test(s.outlineColor); };
+      let shown = false;
+      for (let x = e, n = 0; x && n < 3; x = x.parentElement, n++) shown ||= lit(x);
+      const box = r.width > 1 && r.height > 1 ? r : (e.closest('label') ?? e).getBoundingClientRect();
+      return { stop: e.dataset.stop, radio: e.type === 'radio' ? e.name : '', shown, inView: box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth };
+    });
+    if (!f) { if (seen.size) break; continue; }
+    if (!f.stop) continue;
+    seen.add(f.stop); if (f.radio) total.forEach((t, k) => { if (t.radio === f.radio) seen.add(String(k)); });
+    if (!f.shown) faint.add(total[f.stop].name);
+    if (!f.inView) hidden.add(total[f.stop].name);
+  }
+  return { lost: total.filter((_, i) => !seen.has(String(i))).map((t) => t.name), faint: [...faint], hidden: [...hidden] };
+}
+
+const actions = (page) => page.evaluate(() => [...document.querySelectorAll('main a[href], main button, main summary, main input:not([type=hidden]), main select, main textarea')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest('.table-wrap, .matrix, svg'))
+  .map((e) => (e.getAttribute('aria-label') || e.labels?.[0]?.textContent || e.textContent || e.name).trim().replace(/\s+/g, ' ').slice(0, 60)));
+
+try {
+  await up(`http://127.0.0.1:${SHOP}/`); await up(`${B}/healthz`); await up(`${LOCKED}/healthz`);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await context.newPage();
+
+  // ---- a whole audit without a mouse
+  await page.goto(`${B}/audits`);
+  await page.keyboard.press('Tab');
+  check(/skip/i.test(await page.evaluate(() => document.activeElement.textContent)), 'the first Tab offers to skip the navigation');
+  await page.keyboard.press('Enter');
+  check(await page.evaluate(() => document.activeElement.closest('main') !== null || document.activeElement.id === 'main'), 'and that moves the focus to the content');
+  await tabTo(page, /website|address|shop/i);
+  await page.keyboard.type(`http://127.0.0.1:${SHOP}`);
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/audits\/\d+$/);
+  check(await page.locator('[role=progressbar]').getAttribute('aria-label') !== null, 'the progress has a name');
+  await page.locator('#findings').waitFor({ timeout: 240_000 });
+  await tabTo(page, /^(Fix|Check|Improve) first/);
+  await page.keyboard.press('Enter');
+  await tabTo(page, /^Copy issue/);
+  await page.keyboard.press('Enter');
+  await page.getByText('Issue copied.').waitFor();
+  check((await page.evaluate(() => navigator.clipboard.readText())).includes('Expected:'), 'from the address to a copied ticket with the keyboard alone');
+  await tabTo(page, /^Check again/);
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/audits\/2$/);
+  await page.locator('#compared').waitFor({ timeout: 240_000 });
+  check(true, 'and on to a second audit and its comparison');
+
+  // ---- something to look at on every page
+  await api('/api/audits/1/monitor', { approved: true });
+  for (let i = 0; i < 200; i++) { const s = await api('/api/projects/1/scans'); if (s.length && s.every((x) => x.finished_at)) break; await new Promise((r) => setTimeout(r, 1000)); }
+  await fetch(`${B}/api/audits/1/share`, { method: 'PUT', body: '{"shared":true}' });
+  const share = new URL((await api('/api/audits/1')).share_url).pathname;
+  const pages = ['/', '/start', '/about', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/1/settings', '/projects/1/recon', '/projects/1/upgrade', '/scans/1', '/scans/1?tab=all', '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
+  // 640 × 450 is what a window of 1280 × 900 becomes at 200% zoom.
+  const views = [[1280, 900, 'light'], [1280, 900, 'dark'], [640, 450, 'light'], [360, 740, 'dark']];
+  for (const at of pages) {
+    const wrong = new Map();
+    const add = (what, view) => wrong.set(what, [...(wrong.get(what) ?? []), view]);
+    let wide;
+    for (const [width, height, colorScheme] of views) {
+      const view = `${width} ${colorScheme}`;
+      const c = await browser.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });
+      const p = await c.newPage();
+      await p.goto(new URL(at, B).href);
+      await p.evaluate(() => { document.fonts.ready; for (const d of document.querySelectorAll('details')) d.open = true; });
+      if (shots) await p.screenshot({ path: path.join(shots, `${at.replace(/^.*\/r\/\w+/, 'shared').replace(/^http.*\//, '').replace(/\W+/g, '-') || 'home'}-${width}-${colorScheme}.png`), fullPage: true });
+      // How bad a problem is must be a word, not only a colour.
+      for (const x of await p.evaluate(() => [...document.querySelectorAll('.fcard > summary')].filter((s) => !/\b(Error|Warning|Fix|Improve|Check)\b/.test(s.innerText)).map((s) => s.innerText))) add(`only a colour says how bad it is: ${x}`, view);
+      const w = await p.evaluate(() => document.documentElement.scrollWidth);
+      if (w > width) add(`${w - width} px too wide`, view);
+      const now = await actions(p);
+      if (!wide) wide = now; else for (const a of new Set(wide)) if (!now.includes(a)) add(`action lost: ${a}`, view);
+      const f = await walk(p);
+      for (const x of f.lost) add(`not reached with Tab: ${x}`, view);
+      for (const x of f.faint) add(`focus not visible: ${x}`, view);
+      for (const x of f.hidden) add(`focus outside the screen: ${x}`, view);
+      // The rules run outside the page's own security policy.
+      const session = await c.newCDPSession(p);
+      const run = async (expression) => { const r = await session.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
+      await run(`${axe};0`);
+      for (const v of await run(`axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => ({ id: v.id, help: v.help, n: v.nodes.length, at: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ' ' + (n.any[0]?.message ?? '').slice(0, 130)) })))`)) add(`${v.id}: ${v.help} (${v.n}) ${v.at.join(' | ')}`, view);
+      await c.close();
+    }
+    check(!wrong.size, `${at.replace(LOCKED, '').replace(/\/r\/\w+/, '/r/…')}${[...wrong].map(([w, v]) => `\n    ${w} [${v.join(', ')}]`).join('')}`);
+  }
+} finally {
+  await browser.close();
+  await gone(server); await gone(locked); shop.kill();
+  await rm(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }).catch(() => undefined);
+}
+if (problems.length) { console.log(`${problems.length} problems`); process.exit(1); }

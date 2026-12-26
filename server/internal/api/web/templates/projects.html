@@ -69,7 +69,7 @@
           <td class="r num {{if and .Latest (gt .Latest.Errors 0)}}t-red{{end}}">{{with .Latest}}{{if .Done}}{{.Errors}}{{else}}–{{end}}{{else}}–{{end}}</td>
           <td class="r num {{if and .Latest (gt .Latest.Warnings 0)}}t-amber{{end}}">{{with .Latest}}{{if .Done}}{{.Warnings}}{{else}}–{{end}}{{else}}–{{end}}</td>
           <td class="r num {{if .HasDelta}}{{if gt .Delta 0}}t-red{{else if lt .Delta 0}}t-green{{end}}{{end}}">{{if .HasDelta}}{{signed .Delta}}{{else}}–{{end}}</td>
-          <td>{{if .Strip}}<span class="strip">{{range .Strip}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</span>{{end}}</td>
+          <td>{{if .Strip}}<span class="strip" role="img" aria-label="Latest scans, oldest first: {{range $i, $x := .Strip}}{{if $i}}, {{end}}{{$x.Title}}{{end}}">{{range .Strip}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</span>{{end}}</td>
           <td class="mono muted">{{scheduleFor .Schedule}}</td>
         </tr>{{end}}
         </tbody>
