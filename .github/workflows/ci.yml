@@ -36,9 +36,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # A download that hangs would hold the job for hours.
-      - run: timeout -k 10 240 npx playwright install --with-deps chromium webkit firefox || npx playwright install --with-deps chromium webkit firefox
-        timeout-minutes: 12
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: browsers-${{ runner.os }}-chromium-webkit-firefox-${{ hashFiles('package-lock.json') }}
+      - run: bash scripts/ci-browsers.sh chromium webkit firefox
       - run: npm run build
       - run: ${{ matrix.run }}
       - name: Upload reports
@@ -96,9 +98,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # A download that hangs would hold the job for hours.
-      - run: timeout -k 10 240 npx playwright install --with-deps chromium webkit || npx playwright install --with-deps chromium webkit
-        timeout-minutes: 12
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: browsers-${{ runner.os }}-chromium-webkit-${{ hashFiles('package-lock.json') }}
+      - run: bash scripts/ci-browsers.sh chromium webkit
       - run: npm run build
       - run: cd server && go build -o ../dist/tagproof-server ./cmd/tagproof-server
       - run: (${{ matrix.run }}) 2>&1 | tee "$RUNNER_TEMP/check.log"
@@ -126,9 +130,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # A download that hangs would hold the job for hours.
-      - run: timeout -k 10 240 npx playwright install --with-deps chromium || npx playwright install --with-deps chromium
-        timeout-minutes: 12
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: browsers-${{ runner.os }}-chromium-${{ hashFiles('package-lock.json') }}
+      - run: bash scripts/ci-browsers.sh chromium
       - run: node scripts/test-wordpress.mjs ${{ matrix.php }} ${{ matrix.wp }}
 
   docker:
