@@ -116,6 +116,10 @@ func summary(rep reconreport.Report, out string) {
 	if r := rep.Recon; r != nil {
 		fmt.Printf("%d orders, %s to %s\n", r.Orders, r.Period[0], r.Period[1])
 		for _, d := range r.Destinations {
+			if d.Orders == 0 {
+				fmt.Printf("  %-6s nothing compared\n", d.Name)
+				continue
+			}
 			fmt.Printf("  %-6s received %5.1f%%  missing %s  duplicated %d  wrong value %d  unknown ids %d\n",
 				d.Name, d.Match.P*100, recon.Money(d.MissingRevenue), d.Duplicated, d.Mismatched, d.Orphans)
 		}

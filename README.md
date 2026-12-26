@@ -444,6 +444,7 @@ What it reports, per tool:
 - **Duplicates:** orders received more than once, and what they add if the tool counts them again. The GA4 BigQuery export holds every event; GA4's own reports normally keep one purchase per `transaction_id` and user.
 - **Wrong values:** purchases whose value differs from the order. GA4 defines `value` without shipping and tax, ad tools usually get the order total, so with a *Subtotal* column in the orders file each tool is compared with the amount most of its purchases agree with, and the report says which. Without that column a GA4 difference is a warning, not an error. In shops with prices including tax, Shopify's subtotal contains the tax.
 - **Unknown ids:** tracked purchases matching no order (test orders, or the tag sends something other than the order number).
+- **Not compared:** orders from days a tool's file does not cover. An export of ten days against a month of orders is not reported as twenty days of lost purchases. When only the purchases show where a file ends, the report says that either the export stops there or the tracking did.
 - **Where:** the same by device, browser, channel and day. A segment is flagged only when its 95% Wilson interval lies entirely below the tool's overall rate, and a low segment is marked *explained by* another dimension when its mix there predicts its rate (mobile is low only because most mobile orders come from Safari). So the report names the cause, not every symptom.
 
 ![Coverage by browser](docs/images/recon-segments.png)

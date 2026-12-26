@@ -48,12 +48,16 @@ var flagText = map[string]string{"low_match": "low coverage", "high_duplicates":
 
 // dailyChart: match rate per day, one line per destination.
 func dailyChart(r *recon.Result) string {
-	if len(r.Destinations) == 0 || len(r.Destinations[0].Daily) < 2 {
-		return ""
+	labels := []string{} // files may cover different days
+	for _, d := range r.Destinations {
+		for _, p := range d.Daily {
+			labels = append(labels, p.Day)
+		}
 	}
-	labels := []string{}
-	for _, p := range r.Destinations[0].Daily {
-		labels = append(labels, p.Day)
+	slices.Sort(labels)
+	labels = slices.Compact(labels)
+	if len(labels) < 2 {
+		return ""
 	}
 	c := lineChart{ID: "daily-match", Title: "Share of orders each tool received, per day", Labels: labels, Format: "pct", YMax: 1, Shade: [2]int{-1, -1}}
 	lo := 1.0
@@ -195,6 +199,7 @@ func segmentTables(r *recon.Result) []segTable {
 					rows[s.Value] = row
 					order = append(order, s.Value)
 				}
+				row.Orders = max(row.Orders, s.Orders)
 				cell := segCell{Rate: s.Match.P, Overall: d.Match.P, Lo: s.Match.Lo, Hi: s.Match.Hi, Color: seriesVars[min(di, len(seriesVars)-1)],
 					Dup: s.Duplicate.P, Mis: s.Mismatch.P}
 				for _, f := range s.Flags {

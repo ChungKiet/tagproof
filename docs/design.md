@@ -70,6 +70,8 @@ Goal: measure how much data is actually lost, not only whether a test journey wo
 
 **Reconciliation.** Join on normalised order id. Per tool: coverage (Wilson interval), missing revenue, duplicates and the revenue they add, value mismatches (first hit vs order total, tolerance max(0.01, 0.5%)), missing values, currency mismatches, orphan ids, hits for excluded orders. Breakdowns by device, browser, channel and day.
 
+**Same period.** Orders outside the days a file covers are counted as *not compared*, not as missing. A GA4 export tells its days by its other events. For a purchases-only file the days are inferred: unmatched orders at the start or the end count as outside when there are at least five of them and the loss in between makes such a run less likely than 1 in 1,000. That looks the same as tracking that stopped, so the finding is *serious* and names both explanations. A hole in the middle of a file is still counted as missing.
+
 **Segment flags without false alarms.** A segment is flagged only when its 95% interval excludes the overall rate (and it has at least 30 orders). Confounding is handled by direct standardisation: for a low segment, the expected rate given its mix on each other dimension is computed; if that lies inside the segment's interval, the segment is marked *explained by* that dimension and is not reported as a separate finding. In the demo, Safari loses GA4 purchases; mobile and tablet look low too, but only through their Safari share, and the report says so.
 
 **Anomaly detection.** Per event and per funnel ratio:

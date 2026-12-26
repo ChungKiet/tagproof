@@ -52,6 +52,7 @@ func Build(in Inputs) (reconreport.Report, error) {
 		return rep, errors.New("give orders with tracked purchases, and/or daily event counts")
 	}
 	hits := map[string][]recon.Hit{}
+	spans := map[string][2]string{}
 	var names []string
 	var daily recon.DailyCounts
 	for _, t := range in.Tracked {
@@ -66,6 +67,9 @@ func Build(in Inputs) (reconreport.Report, error) {
 		if IsGA4Export(t.File) {
 			var d recon.DailyCounts
 			hs, d, err = recon.LoadGA4Export(f)
+			if first, last, ok := d.Span("purchase"); ok {
+				spans[t.Name] = [2]string{first, last}
+			}
 			if daily == nil {
 				daily = d
 			}
@@ -97,7 +101,7 @@ func Build(in Inputs) (reconreport.Report, error) {
 		}
 		opt := recon.DefaultOptions()
 		opt.ExcludeStatuses = strings.Split(cmpOr(in.Exclude, DefaultExclude), ",")
-		opt.From, opt.To = in.From, in.To
+		opt.From, opt.To, opt.Spans = in.From, in.To, spans
 		if in.WindowDays > 0 && opt.From.IsZero() && len(orders) > 0 {
 			newest := orders[0].Created
 			for _, o := range orders {

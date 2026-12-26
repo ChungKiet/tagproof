@@ -35,9 +35,9 @@
       <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">run #{{$l.ID}} · {{$l.Orders}} orders{{with $l.Summary.Period}}{{if index . 0}} · {{index . 0}} → {{index . 1}}{{end}}{{end}}</span></div>
       {{if .Dests}}<ul class="recv">{{range .Dests}}
         <li class="{{.Class}}">
-          <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{.Pct}}%</span></div>
-          <div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received, 95% interval {{.Lo}}–{{.Hi}}%"><span style="width:{{.Width}}%"></span></div>
-          <div class="rv-m mono small muted">95% CI {{.Lo}}–{{.Hi}}% · missing revenue {{money .MissingRevenue}}{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} wrong value</span>{{end}}</div>
+          <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{if .NothingShared}}Not compared{{else}}{{.Pct}}%{{end}}</span></div>
+          {{if .NothingShared}}<div class="rv-m small muted">Its file and the orders have no day in common.</div>{{else}}<div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received, 95% interval {{.Lo}}–{{.Hi}}%"><span style="width:{{.Width}}%"></span></div>
+          <div class="rv-m mono small muted">95% CI {{.Lo}}–{{.Hi}}% · missing revenue {{money .MissingRevenue}}{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} wrong value</span>{{end}}{{if .NotCompared}} · <span class="t-amber">{{.NotCompared}} not compared</span>{{end}}</div>{{end}}
         </li>{{end}}</ul>
       {{else}}<div class="panel-b muted">No orders file: only unusual days are checked.</div>{{end}}
     </section>
@@ -65,7 +65,7 @@
     {{end}}
 
     <section class="panel" id="sources">
-      <div class="panel-h"><h2>Data sources</h2><span class="st">upload a file or give a URL · one per row</span></div>
+      <div class="panel-h"><h2>Data sources</h2><span class="st">upload a file or give a URL · same dates in every file</span></div>
       <form class="fields" method="post" action="/projects/{{$p.ID}}/recon" enctype="multipart/form-data">
         {{template "reconsrc" (srcRow "orders" "Orders" "orders.csv · order id, created at, total, status" .Orders)}}
         <div>

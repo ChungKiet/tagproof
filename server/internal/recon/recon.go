@@ -20,6 +20,9 @@ type Options struct {
 	// "goods" (the subtotal, without shipping and tax). A destination without one gets the amount most of its
 	// purchases agree with, so one odd definition is not reported as thousands of wrong orders.
 	Basis map[string]string
+	// Spans is the first and last day (YYYY-MM-DD) a destination's file is known to cover, e.g. from the other
+	// events of a GA4 export. Without one it is inferred from the orders the file matches.
+	Spans map[string][2]string
 	// Segments with fewer orders are shown but never flagged.
 	MinSegment int
 	// Confidence level for segment intervals, as a z value (1.96 = 95%).
@@ -95,8 +98,15 @@ type Destination struct {
 	NoValue      int  `json:"no_value"`      // matched orders whose hits carry no value
 	CurrencyDiff int  `json:"currency_diff"` // matched orders tracked in another currency
 	Orphans      int  `json:"orphans"`       // tracked ids not found among the orders
+	OutsideHits  int  `json:"outside_hits"`  // purchases from days the orders file does not cover
 	Excluded     int  `json:"excluded_hits"` // hits for excluded (e.g. cancelled) orders
 	Hits         int  `json:"hits"`
+
+	// Orders before the first or after the last day the file covers. They are in none of the other numbers: nothing
+	// says whether the export stops there or the tracking did.
+	NotCompared        int     `json:"not_compared"`
+	NotComparedRevenue float64 `json:"not_compared_revenue"`
+	early, late        []Order
 
 	// Basis is the amount of the order its values were compared with: total or goods.
 	Basis string `json:"value_basis"`
@@ -207,10 +217,17 @@ func Reconcile(orders []Order, hits map[string][]Hit, destOrder []string, opt Op
 	known := map[string]bool{}
 	excludedIDs := map[string]bool{}
 	var kept []Order
+	var first, last time.Time // of every order in the file, left out or not
 	res := Result{}
 	cur := map[string]bool{}
 	for _, o := range orders {
 		known[o.ID] = true
+		if !o.Created.IsZero() && (first.IsZero() || o.Created.Before(first)) {
+			first = o.Created
+		}
+		if o.Created.After(last) {
+			last = o.Created
+		}
 		if excluded[o.Status] {
 			excludedIDs[o.ID] = true
 			res.Excluded++
@@ -249,7 +266,7 @@ func Reconcile(orders []Order, hits map[string][]Hit, destOrder []string, opt Op
 	res.Dimensions = dims
 
 	for _, name := range destOrder {
-		d := reconcileOne(name, kept, hits[name], known, excludedIDs, dims, opt)
+		d := reconcileOne(name, kept, hits[name], known, excludedIDs, [2]time.Time{first, last}, dims, opt)
 		res.Destinations = append(res.Destinations, d)
 		cur := ""
 		if len(res.Currencies) == 1 {
@@ -262,12 +279,76 @@ func Reconcile(orders []Order, hits map[string][]Hit, destOrder []string, opt Op
 	return res
 }
 
-func reconcileOne(name string, orders []Order, hits []Hit, known, excludedIDs map[string]bool, dims []string, opt Options) Destination {
-	d := Destination{Name: name, Orders: len(orders), Hits: len(hits)}
+// notCovered counts the orders at the start and at the end that lie outside the days a destination's file covers.
+// orders are sorted by time. An order the file does hold always ends the run.
+func notCovered(orders []Order, hits []Hit, byTxn map[string][]Hit, span [2]string) (early, late int) {
+	day := func(t time.Time) string { return t.Format(time.DateOnly) }
+	n, matched := len(orders), 0
+	for _, o := range orders {
+		if len(byTxn[o.ID]) > 0 {
+			matched++
+		}
+	}
+	run := func(at func(int) Order, outside func(Order) bool) int {
+		k := 0
+		for k < n && len(byTxn[at(k).ID]) == 0 && outside(at(k)) {
+			k++
+		}
+		return k
+	}
+	fromStart := func(i int) Order { return orders[i] }
+	fromEnd := func(i int) Order { return orders[n-1-i] }
+	if span[0] != "" {
+		early = run(fromStart, func(o Order) bool { return day(o.Created) < span[0] })
+		if early < n {
+			late = run(fromEnd, func(o Order) bool { return day(o.Created) > span[1] })
+		}
+		return early, late
+	}
+	var lo, hi time.Time // of the purchases in the file, matched or not
+	for _, h := range hits {
+		if h.Time.IsZero() {
+			continue
+		}
+		if lo.IsZero() || h.Time.Before(lo) {
+			lo = h.Time
+		}
+		if h.Time.After(hi) {
+			hi = h.Time
+		}
+	}
+	const slack = 24 * time.Hour // dates without a time, and time zones
+	if matched == 0 {
+		if n > 0 && !lo.IsZero() && (lo.After(orders[n-1].Created.Add(slack)) || hi.Before(orders[0].Created.Add(-slack))) {
+			return n, 0 // no day in common
+		}
+		return 0, 0
+	}
+	any := func(Order) bool { return true }
+	early, late = run(fromStart, any), run(fromEnd, any)
+	// A few lost orders in a row are ordinary loss. The run counts only when the loss in between makes it all but impossible.
+	loss := 1 - float64(matched)/float64(n-early-late)
+	chance := func(k int) bool { return k < 5 || math.Pow(loss, float64(k)) >= 0.001 }
+	// A purchase of another order (a test, a refund) in those days shows that the file does cover them.
+	if chance(early) || !lo.IsZero() && lo.Before(orders[early].Created.Add(-slack)) {
+		early = 0
+	}
+	if chance(late) || hi.After(orders[n-1-late].Created.Add(slack)) {
+		late = 0
+	}
+	return early, late
+}
+
+func reconcileOne(name string, orders []Order, hits []Hit, known, excludedIDs map[string]bool, period [2]time.Time, dims []string, opt Options) Destination {
+	d := Destination{Name: name, Hits: len(hits)}
 	byTxn := map[string][]Hit{}
 	orphans := map[string]bool{}
 	for _, h := range hits {
 		switch {
+		case !known[h.TxnID] && !h.Time.IsZero() && !period[0].IsZero() &&
+			(h.Time.Format(time.DateOnly) < period[0].Format(time.DateOnly) || h.Time.Format(time.DateOnly) > period[1].Format(time.DateOnly)):
+			d.OutsideHits++
+			continue
 		case h.TxnID == "" || !known[h.TxnID]:
 			if !orphans[h.RawTxnID] {
 				orphans[h.RawTxnID] = true
@@ -286,6 +367,15 @@ func reconcileOne(name string, orders []Order, hits []Hit, known, excludedIDs ma
 		}
 	}
 
+	early, late := notCovered(orders, hits, byTxn, opt.Spans[name])
+	d.early, d.late = orders[:early], orders[len(orders)-late:]
+	orders = orders[early : len(orders)-late]
+	d.Orders, d.NotCompared = len(orders), early+late
+	for _, part := range [][]Order{d.early, d.late} {
+		for _, o := range part {
+			d.NotComparedRevenue += o.Revenue
+		}
+	}
 	d.Basis = basisOf(name, orders, byTxn, opt)
 	type acc struct {
 		n, matched, dup, mism int
@@ -448,7 +538,7 @@ func reconcileOne(name string, orders []Order, hits []Hit, known, excludedIDs ma
 		}
 		s.ExplainedBy = best
 	}
-	for _, p := range []*float64{&d.OrderRevenue, &d.TrackedRevenue, &d.MissingRevenue, &d.ExtraRevenue, &d.ValueGap} {
+	for _, p := range []*float64{&d.OrderRevenue, &d.TrackedRevenue, &d.MissingRevenue, &d.ExtraRevenue, &d.ValueGap, &d.NotComparedRevenue} {
 		*p = round2(*p)
 	}
 	return d
@@ -494,8 +584,31 @@ func findings(d Destination, cur string, opt Options) []Finding {
 	add := func(sev, kind, format string, a ...any) {
 		out = append(out, Finding{Severity: sev, Destination: d.Name, Kind: kind, Subject: subject, Text: fmt.Sprintf(format, a...)})
 	}
+	if d.NotCompared > 0 {
+		if d.Orders == 0 {
+			add("critical", "not_compared", "The %s file and the orders have no day in common, so nothing was compared. Export both for the same dates.", name)
+			return out
+		}
+		var parts []string
+		for i, side := range [][]Order{d.early, d.late} {
+			if len(side) > 0 {
+				parts = append(parts, fmt.Sprintf("%s %s", []string{"up to", "from"}[i], []Order{side[len(side)-1], side[0]}[i].Created.Format(time.DateOnly)))
+			}
+		}
+		_, known := opt.Spans[d.Name]
+		if known {
+			add("warning", "not_compared", "%s (%s, worth %s) were not compared: the %s file does not cover those days. Export both for the same dates.",
+				count(d.NotCompared, "order"), strings.Join(parts, " and "), money(d.NotComparedRevenue), name)
+		} else {
+			add("serious", "not_compared", "The %s file holds none of the %s %s, worth %s. Either the export does not cover those days, or %s recorded no purchases then. They are not counted as missing: export both for the same dates to find out.",
+				name, count(d.NotCompared, "order"), strings.Join(parts, " and "), money(d.NotComparedRevenue), name)
+		}
+	}
+	if d.OutsideHits > 0 {
+		add("warning", "outside_hits", "%s in the %s file are from days the orders file does not cover, and were not compared.", count(d.OutsideHits, "purchase"), name)
+	}
 	if d.Orders == 0 {
-		return nil
+		return out
 	}
 	miss := 1 - d.Match.P
 	sev := "warning"

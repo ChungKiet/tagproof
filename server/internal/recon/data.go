@@ -374,6 +374,22 @@ func (d DailyCounts) Add(event, day string, n float64) {
 	d[event][day] += n
 }
 
+// Span is the first and last day with any event other than except: the days a file covers, whatever happened to except.
+func (d DailyCounts) Span(except string) (first, last string, ok bool) {
+	for event, days := range d {
+		if event == except {
+			continue
+		}
+		for day := range days {
+			if first == "" || day < first {
+				first = day
+			}
+			last = max(last, day)
+		}
+	}
+	return first, last, first != ""
+}
+
 // LoadGA4Export reads the GA4 BigQuery export as newline-delimited JSON
 // (`bq extract --destination_format NEWLINE_DELIMITED_JSON`, or a query result saved as JSONL).
 // It returns the purchases and the daily count of every event in the file.

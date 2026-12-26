@@ -59,12 +59,13 @@ code{font-size:12px}
 <p class="lead">Every real order checked against the purchases GA4 and Meta recorded.</p>
 {{range $i, $d := .Destinations}}<div class="dest"><h3><i style="{{swatch $i}}"></i>{{label $d.Name}}</h3>
 <div class="tiles">
-<div class="tile hero"><b>{{pct $d.Match.P}}</b><span>of orders received ({{num $d.Matched}} of {{num $d.Orders}})</span></div>
+{{if $d.Orders}}<div class="tile hero"><b>{{pct $d.Match.P}}</b><span>of orders received ({{num $d.Matched}} of {{num $d.Orders}})</span></div>
 <div class="tile"><b>{{money $d.MissingRevenue}}</b><span>revenue it never saw ({{num $d.Missing}} orders)</span></div>
 <div class="tile"><b>{{num $d.Duplicated}}</b><span>orders received twice or more (+{{money $d.ExtraRevenue}} if counted again)</span></div>
 <div class="tile"><b>{{num $d.Mismatched}}</b><span>orders without the right value: {{if eq $d.Basis "goods"}}the goods without shipping and tax{{else}}the order total{{end}}, in the currency of the order</span></div>
 <div class="tile"><b>{{num $d.Orphans}}</b><span>purchases matching no order</span></div>
-</div></div>{{end}}
+{{end}}{{if $d.NotCompared}}<div class="tile"><b>{{num $d.NotCompared}}</b><span>orders not compared: the file holds nothing from their days</span></div>
+{{end}}</div></div>{{end}}
 
 <h2>Findings</h2>
 <ul class="findings">{{range .Findings}}<li>{{sev .Severity}}<span class="chip">{{label .Destination}}</span><span>{{.Text}}</span></li>{{else}}<li>No problems found.</li>{{end}}</ul>
@@ -103,6 +104,7 @@ code{font-size:12px}
 <h2>How this was measured</h2>
 <ul class="method">
 <li>Orders and tracked purchases are joined on the order number (a leading "#" and letter case are ignored). Cancelled, voided, refunded and test orders are left out.</li>
+<li>Both files must cover the same dates. Orders before the first or after the last day of a tool's file are shown as not compared, never as missing.</li>
 <li>A value differs when it is off by more than 0.5% (at least 0.01). Only the first purchase of an order is compared; repeats count as duplicates.</li>
 <li>Segment intervals are Wilson 95% intervals. A low segment is "explained" when the match rates of its mix on another dimension predict its rate within that interval (direct standardisation): mobile can be low only because most mobile orders come from Safari.</li>
 <li>Unusual days: expected value = median of the same weekday over the previous 4 weeks, corrected by the recent level; spread = median absolute deviation of out-of-sample errors over 28 days. The shaded band is the usual range (±2.5 robust standard deviations). A single day is flagged beyond 5; three days in a row outside the usual range, in the same direction, are flagged together.</li>

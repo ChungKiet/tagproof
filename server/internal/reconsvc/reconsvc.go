@@ -241,7 +241,7 @@ func Digest(rep reconreport.Report) (store.ReconSummary, []store.ReconIssue) {
 		sum.Period = rc.Period
 		for _, d := range rc.Destinations {
 			sum.Destinations = append(sum.Destinations, store.ReconDest{
-				Name: d.Name, Received: round(d.Match.P), Low: round(d.Match.Lo), High: round(d.Match.Hi),
+				Name: d.Name, NothingShared: d.Orders == 0, NotCompared: d.NotCompared, Received: round(d.Match.P), Low: round(d.Match.Lo), High: round(d.Match.Hi),
 				MissingRevenue: math.Round(d.MissingRevenue*100) / 100, Duplicated: d.Duplicated, Mismatched: d.Mismatched,
 			})
 		}

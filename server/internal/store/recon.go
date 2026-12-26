@@ -102,7 +102,9 @@ type ReconSummary struct {
 
 type ReconDest struct {
 	Name           string  `json:"name"`
-	Received       float64 `json:"received"` // share of orders the tool got
+	NothingShared  bool    `json:"nothing_shared,omitempty"` // no order could be compared: Received says nothing
+	NotCompared    int     `json:"not_compared,omitempty"`   // orders outside the days its file covers
+	Received       float64 `json:"received"`                 // share of orders the tool got
 	Low            float64 `json:"received_low"`
 	High           float64 `json:"received_high"`
 	MissingRevenue float64 `json:"missing_revenue"`

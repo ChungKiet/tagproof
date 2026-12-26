@@ -411,6 +411,8 @@ func reconDestRows(ds []store.ReconDest) []reconDestRow {
 	for _, x := range ds {
 		row := reconDestRow{ReconDest: x, Pct: fmt.Sprintf("%.1f", x.Received*100), Lo: fmt.Sprintf("%.1f", x.Low*100), Hi: fmt.Sprintf("%.1f", x.High*100), Width: int(x.Received*100 + 0.5)}
 		switch {
+		case x.NothingShared:
+			row.Class = "warn"
 		case x.Received >= 0.95:
 			row.Class = "ok"
 		case x.Received >= 0.85:
