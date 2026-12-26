@@ -30,7 +30,7 @@ func oldProject(t *testing.T) (*auditEnv, func() *store.Project) {
 	e := newAuditEnv(t, func(s *api.Server) { s.MailReady = true })
 	e.form("/audits", url.Values{"url": {"mine.example/en/"}}, "")
 	e.work()
-	if resp, body := e.form("/audits/1/monitor", url.Values{"alert_to": {"client@example.com"}}, "same-origin"); resp.StatusCode != 303 {
+	if resp, body := e.form("/audits/1/monitor", url.Values{"approved": {"1"}, "alert_to": {"client@example.com"}}, "same-origin"); resp.StatusCode != 303 {
 		t.Fatal(resp.StatusCode, body)
 	}
 	get := func() *store.Project {

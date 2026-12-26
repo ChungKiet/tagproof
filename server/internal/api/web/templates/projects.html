@@ -7,25 +7,18 @@
   </div>
   <div class="head-side">
     {{if .Blocked}}<span class="gate-pill gate-blocked">{{.Blocked}} {{if gt .Blocked 1}}projects{{else}}project{{end}} blocked</span>{{else if .Rows}}<span class="gate-pill gate-passing">All projects passing</span>{{end}}
-    <a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a>
+    {{if .Rows}}<a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a>{{end}}
   </div>
 </header>
 
 <div class="content">
 {{template "auditbox" .}}
 {{if not .Rows}}
-  <section class="panel">
-    <div class="empty">
-      <h3 style="font-size:20px">Or describe your own checks</h3>
-      <p>An audit can be turned into a daily check with one click. Set up a project by hand when you want exact journeys and a tracking plan of your own.</p>
-      <ol class="steps-n">
-        <li><div><b>Describe the journeys</b><span>The paths to click through: open a product, add to cart, pay, reject cookies.</span></div></li>
-        <li><div><b>Write the tracking plan</b><span>What GA4, Meta, TikTok and Google Ads must receive at each step, and in what shape.</span></div></li>
-        <li><div><b>Choose when to check</b><span>On a schedule, and after each deploy through the deploy hook. Alerts go to Slack.</span></div></li>
-      </ol>
-      <a class="btn" href="/projects/new">Set up a project by hand</a>
-    </div>
-  </section>
+  <div class="audit-options">
+    <a href="/audit/example"><b>View sample report</b><span>See a demo shop's issues, evidence and recommended fixes.</span></a>
+    <a href="/start"><b>Choose a check</b><span>Compare orders, test a release or set up daily checks.</span></a>
+    <a href="/projects/new"><b>New project</b><span>Define custom journeys and events with a template or YAML.</span></a>
+  </div>
 {{else}}
 <section class="kpis">
   <div class="kpi"><span class="k">Projects</span><span class="n">{{len .Rows}}</span><span class="s">{{if .NextRun}}next scan {{clock .NextRun}}{{else}}no schedule{{end}}</span></div>

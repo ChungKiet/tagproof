@@ -122,6 +122,7 @@ func (s *Server) Handler() http.Handler {
 	ui := http.NewServeMux()
 	ui.HandleFunc("GET /{$}", s.uiProjects)
 	ui.HandleFunc("GET /about", s.uiAbout)
+	ui.HandleFunc("GET /start", s.uiStart)
 	ui.HandleFunc("GET /audits", s.uiAudits)
 	ui.HandleFunc("POST /audits", s.uiStartAudit)
 	ui.HandleFunc("POST /audits/branding", s.uiSaveBranding)

@@ -2,13 +2,13 @@
 <section class="panel auditbox" id="audit">
   <form method="post" action="/audits">
     <label class="ab-t" for="audit-url">Check a website</label>
-    <p class="muted">Type its address. TagProof visits it in a real browser and tells you what is wrong with the tracking and the cookie consent. Nothing to install, usually one to three minutes.</p>
+    <p class="muted">Check consent and tracking on desktop and mobile in 1&ndash;3 minutes. The audit stops before purchase and cannot verify GA4 reports.</p>
     <div class="ab-row">
       <input id="audit-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="audit-err"{{end}}>
       <button class="btn btn-go" type="submit">Start the audit</button>
     </div>
-    <label class="check" style="margin-top:12px"><input type="checkbox" name="test_lead" value="1"><span>Also send <b>one test enquiry</b> through the contact form, to see how it is counted. It really arrives, as "TagProof Test", so tick this only for your own site or with the owner's permission.</span></label>
     {{with .Error}}<p class="help t-red" id="audit-err" role="alert">{{.}}</p>{{end}}
+    <details class="lead-option"><summary>Optional test enquiry</summary><label class="check" style="margin-top:12px"><input type="checkbox" name="test_lead" value="1"><span>Also send <b>one test enquiry</b> through the contact form, to see how it is counted. It really arrives, as "TagProof Test", so tick this only for your own site or with the owner's permission.</span></label></details>
   </form>
 </section>
 {{end}}

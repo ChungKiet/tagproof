@@ -43,12 +43,14 @@
     <section class="panel verdict-card"><div class="panel-b">
       {{template "gatepill" .Gate}}
       <p class="vc-say">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}. Start at the top of the list.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
+      <p class="audit-boundary"><b>Browser activity only.</b> Purchases and GA4 reporting were not verified.</p>
+      {{with $a.Findings}}<a class="audit-jump" href="#findings">View first issue &rarr; {{(index . 0).Title}}</a>{{end}}
     </div>
     {{template "auditareas" .Areas}}
     </section>
 
     {{if $a.Findings}}
-    <section class="panel">
+    <section class="panel" id="findings">
       <div class="panel-h"><h2>What to do, in order</h2></div>
       {{template "auditfindings" $a.Findings}}
     </section>
@@ -75,13 +77,15 @@
         <form method="post" action="/audits/{{$a.ID}}/request/drop" style="margin-top:10px"><button class="btn-text" type="submit">Remove the request and the address</button></form>
       </div>
     </section>{{end}}
-    <section class="panel">
+    <section class="panel" id="daily">
       <div class="panel-h"><h2>Check it every day</h2></div>
       <div class="panel-b">
       {{if .Project}}<p>This site is checked by the project <a href="/projects/{{.Project.ID}}"><u>{{.Project.Name}}</u></a>.</p>
       {{else if $a.CanFollow}}<p>Tracking breaks without warning when a theme, plugin or tag changes. Repeat the visits above every morning (cookie choice, product, cart, checkout) and see what is new.</p>
         <p class="muted" style="margin-top:8px">No order is placed, so a broken purchase count is not seen this way. That needs a <a href="https://github.com/ChungKiet/tagproof#the-two-files" target="_blank" rel="noopener noreferrer"><u>journey with a test order</u></a>, best on a test copy of the shop.</p>
-        <form method="post" action="/audits/{{$a.ID}}/monitor" style="margin-top:14px"><p style="margin-bottom:10px"><b>Who should be told when it breaks?</b></p>{{template "alertto" .}}<button class="btn btn-go" type="submit">Check daily at 06:00</button></form>
+        <form method="post" action="/audits/{{$a.ID}}/monitor" style="margin-top:14px"><p style="margin-bottom:10px"><b>Who should be told when it breaks?</b></p>{{template "alertto" .}}
+          <label class="check" style="margin-bottom:14px;align-items:flex-start"><input type="checkbox" name="approved" value="1" required><span>I have read this report. Compare every day with what it shows{{if $a.Errors}}, including the {{$a.Errors}} {{plural $a.Errors "problem" "problems"}} to fix{{end}}.</span></label>
+          <button class="btn btn-go" type="submit">Check daily at 06:00</button></form>
       {{else}}<p>There is nothing to repeat: no tracking tool was seen on this site.</p>{{end}}
       </div>
     </section>

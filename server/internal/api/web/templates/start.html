@@ -1,0 +1,64 @@
+{{define "start"}}{{template "top" .}}
+<header class="head">
+  <div>
+    <h1>What do you want to check?</h1>
+    <div class="sub"><span>four checks · each needs something different from you</span></div>
+  </div>
+</header>
+<div class="content">
+<nav class="check-index" aria-label="Jump to a check">
+  <a href="#website">Website audit<span>Site address</span></a>
+  <a href="#release">Test a release<span>Plan and permission</span></a>
+  <a href="#orders">Compare orders<span>Two exports</span></a>
+  <a href="#daily">Daily checks<span>Completed audit</span></a>
+</nav>
+<div class="starts">
+  <section class="panel start" id="website">
+    <div class="panel-h"><h2>Is my website's tracking right?</h2><span class="meta">Website audit</span></div>
+    <dl class="needs">
+      <div><dt>You give</dt><dd>The address of the site. Nothing else.</dd></div>
+      <div><dt>It checks</dt><dd>Cookie choice, page views, product, cart and the way to the checkout, on a computer and a phone. On a site without a shop, the phone number and the contact form.</dd></div>
+      <div class="no"><dt>Not checked</dt><dd>The purchase. The audit stops at the checkout and never orders.</dd></div>
+    </dl>
+    <form class="start-do" method="post" action="/audits">
+      <label class="label" for="start-url">Website address</label>
+      <div class="start-row"><input id="start-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required><button class="btn btn-go" type="submit">Start the audit</button></div>
+    </form>
+  </section>
+
+  <section class="panel start" id="release">
+    <div class="panel-h"><h2>Is it safe to release?</h2><span class="meta">Test run with a purchase</span></div>
+    <dl class="needs">
+      <div><dt>You give</dt><dd>What should happen: the steps of a customer, and the events and values each tool must receive. For a purchase also the owner's permission to place test orders, best on a test copy of the shop.</dd></div>
+      <div><dt>It checks</dt><dd>Every step against your expectations, also whether a purchase is sent twice or with a wrong value.</dd></div>
+      <div class="no"><dt>Not checked</dt><dd>Anything you did not write down, and whether GA4 or Meta counted what was sent.</dd></div>
+    </dl>
+    <div class="start-do"><a class="btn" href="/projects/new">Describe the test</a><p class="help">For a developer. The steps and events are two text files; a template is filled in for you.</p></div>
+  </section>
+
+  <section class="panel start" id="orders">
+    <div class="panel-h"><h2>How many real orders are missing?</h2><span class="meta">Orders against GA4, Meta and others</span></div>
+    <dl class="needs">
+      <div><dt>You give</dt><dd>Two files for the same dates: the orders of the shop, and the purchases a tool recorded.</dd></div>
+      <div><dt>It checks</dt><dd>Orders a tool never received, received twice, or received with another value or currency.</dd></div>
+      <div class="no"><dt>Not checked</dt><dd>Days that only one file covers. They are listed as not compared, never as missing. The cause is a separate check: run an audit.</dd></div>
+    </dl>
+    <div class="start-do">{{if .Projects}}<p class="label">Which site?</p>
+      <ul class="start-list">{{range .Projects}}<li><a href="/projects/{{.ID}}/recon">{{.Name}}</a></li>{{end}}</ul>{{if .MoreProjects}}<p class="help"><a href="/"><u>All projects</u></a></p>{{end}}
+      {{else}}<p>The files belong to a project, and there is none yet. Audit the site and turn on daily checks, or <a href="/projects/new"><u>create a project</u></a>.</p>{{end}}</div>
+  </section>
+
+  <section class="panel start" id="daily">
+    <div class="panel-h"><h2>Tell me when it breaks</h2><span class="meta">Daily check</span></div>
+    <dl class="needs">
+      <div><dt>You give</dt><dd>A finished audit that you have read and approved. Every later check is compared with it.</dd></div>
+      <div><dt>It checks</dt><dd>The visits of that audit, every morning. If you give an email address or a webhook, you get a message when something new breaks.</dd></div>
+      <div class="no"><dt>Not checked</dt><dd>The purchase, as in the audit. Problems that are there today are known and raise no new alert.</dd></div>
+    </dl>
+    <div class="start-do">{{if .Audits}}<p class="label">Which audit?</p>
+      <ul class="start-list">{{range .Audits}}<li><a href="/audits/{{.ID}}#daily">{{host .URL}}</a> <span class="muted small">{{ago .FinishedAt}} · {{if .Errors}}<span class="t-red">{{.Errors}} to fix first</span>{{else}}nothing proven wrong{{end}}</span></li>{{end}}</ul>
+      {{else}}<p>There is no finished audit without a daily check. <a href="#website"><u>Audit the site first</u></a>.</p>{{end}}</div>
+  </section>
+</div>
+</div>
+{{template "bottom" .}}{{end}}

@@ -18,7 +18,7 @@
     <nav class="stops">
       <a class="stop{{if eq .Stop "audits"}} on{{end}}" href="/audits"{{if eq .Stop "audits"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "search"}}{{with .Requests}}<b class="stop-n">{{.}}</b>{{end}}</span>{{with .Requests}}<span class="sr-only">{{.}} {{plural . "request" "requests"}} for daily checks in</span>{{end}}<span>Audits</span></a>
       <a class="stop{{if eq .Stop "projects"}} on{{end}}" href="/"{{if eq .Stop "projects"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "folder"}}</span><span>Projects</span></a>
-      <a class="stop{{if eq .Stop "new"}} on{{end}}" href="/projects/new"{{if eq .Stop "new"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "plus"}}</span><span>New</span></a>
+      <a class="stop{{if eq .Stop "new"}} on{{end}}" aria-label="Choose a check" href="/start"{{if eq .Stop "new"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "plus"}}</span><span>Checks</span></a>
       <a class="stop{{if eq .Stop "about"}} on{{end}}" href="/about"{{if eq .Stop "about"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "info"}}</span><span>About</span></a>
     </nav>
     <div class="rail-foot">

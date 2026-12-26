@@ -150,11 +150,11 @@ func TestAuditShareLink(t *testing.T) {
 func TestAuditToDailyProject(t *testing.T) {
 	e := newAuditEnv(t, nil)
 	e.form("/audits", url.Values{"url": {"www.mine.example"}}, "")
-	if resp, _ := e.form("/audits/1/monitor", nil, "same-origin"); resp.StatusCode != 409 {
+	if resp, _ := e.form("/audits/1/monitor", url.Values{"approved": {"1"}}, "same-origin"); resp.StatusCode != 409 {
 		t.Fatalf("monitor before the end: %d", resp.StatusCode)
 	}
 	e.work()
-	resp, _ := e.form("/audits/1/monitor", nil, "same-origin")
+	resp, _ := e.form("/audits/1/monitor", url.Values{"approved": {"1"}}, "same-origin")
 	if resp.StatusCode != 303 || !strings.HasPrefix(resp.Header.Get("Location"), "/projects/1") {
 		t.Fatal(resp.StatusCode, resp.Header.Get("Location"))
 	}
@@ -166,12 +166,12 @@ func TestAuditToDailyProject(t *testing.T) {
 		t.Fatal("the first scan should start at once")
 	}
 	// Twice: the same project. A second audit of the site: another project with its own name.
-	if resp, _ := e.form("/audits/1/monitor", nil, "same-origin"); !strings.HasPrefix(resp.Header.Get("Location"), "/projects/1") {
+	if resp, _ := e.form("/audits/1/monitor", url.Values{"approved": {"1"}}, "same-origin"); !strings.HasPrefix(resp.Header.Get("Location"), "/projects/1") {
 		t.Fatal(resp.Header.Get("Location"))
 	}
 	e.form("/audits", url.Values{"url": {"www.mine.example"}}, "")
 	e.work()
-	e.form("/audits/2/monitor", nil, "same-origin")
+	e.form("/audits/2/monitor", url.Values{"approved": {"1"}}, "same-origin")
 	if p, err := e.st.GetProject(context.Background(), 2); err != nil || p.Name != "mine.example (audit 2)" {
 		t.Fatalf("%+v %v", p, err)
 	}
@@ -188,7 +188,7 @@ func TestAuditToDailyProject(t *testing.T) {
 	e.work()
 	_, body := e.page("/audits/3")
 	mustContain(t, body, "nothing to repeat")
-	if resp, _ := e.form("/audits/3/monitor", nil, "same-origin"); resp.StatusCode != 409 {
+	if resp, _ := e.form("/audits/3/monitor", url.Values{"approved": {"1"}}, "same-origin"); resp.StatusCode != 409 {
 		t.Fatal(resp.StatusCode)
 	}
 }

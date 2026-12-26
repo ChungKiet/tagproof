@@ -20,12 +20,12 @@ func TestDailyCheckAsksWhereToSendAlerts(t *testing.T) {
 	_, body := e.page("/audits/1")
 	mustContain(t, body, "Who should be told when it breaks?", `name="alert_to"`, "No order is placed")
 	for _, bad := range []string{"nobody", "ftp://x.com/a", "a@x.com, b"} {
-		resp, body := e.form("/audits/1/monitor", url.Values{"alert_to": {bad}}, "same-origin")
+		resp, body := e.form("/audits/1/monitor", url.Values{"approved": {"1"}, "alert_to": {bad}}, "same-origin")
 		if resp.StatusCode != 400 || !strings.Contains(body, `value="`+bad+`"`) {
 			t.Errorf("%q: %d", bad, resp.StatusCode)
 		}
 	}
-	if resp, _ := e.form("/audits/1/monitor", url.Values{"alert_to": {" me@x.com "}}, "same-origin"); resp.StatusCode != 303 {
+	if resp, _ := e.form("/audits/1/monitor", url.Values{"approved": {"1"}, "alert_to": {" me@x.com "}}, "same-origin"); resp.StatusCode != 303 {
 		t.Fatal(resp.StatusCode)
 	}
 	if p, _ := e.st.GetProject(context.Background(), 1); p.AlertEmail != "me@x.com" || p.WebhookURL != "" || !p.WatchChanges {
@@ -135,7 +135,7 @@ func TestVisitorAsksForDailyChecks(t *testing.T) {
 	mustContain(t, body, "wants daily checks", `class="stop-n">1<`)
 	_, body = e.page("/audits/1")
 	mustContain(t, body, "A visitor asks for daily checks", "&lt;b&gt;hi&lt;/b&gt;", `value="visitor@a.example"`)
-	if resp, _ := e.form("/audits/1/monitor", url.Values{"alert_to": {"visitor@a.example"}}, "same-origin"); resp.StatusCode != 303 {
+	if resp, _ := e.form("/audits/1/monitor", url.Values{"approved": {"1"}, "alert_to": {"visitor@a.example"}}, "same-origin"); resp.StatusCode != 303 {
 		t.Fatal(resp.StatusCode)
 	}
 	if _, body = e.page("/audits"); strings.Contains(body, "stop-n") || strings.Contains(body, "wants daily checks") {

@@ -562,6 +562,11 @@ func (s *Server) uiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
+	// Later checks are compared with this audit, so a person has to have read it. The API leaves that to its caller.
+	if a.ProjectID == 0 && a.ForProject == 0 && s.auditView(a).CanFollow && r.PostFormValue("approved") != "1" {
+		s.auditPage(w, r, 400, errors.New("Read the report first, then tick that you have read it. The daily checks are compared with it."))
+		return
+	}
 	p, code, err := s.monitor(r.Context(), a, r.PostFormValue("alert_to"))
 	if err != nil {
 		if code == 500 {

@@ -107,6 +107,7 @@ applied right, not that every real shop is read right.
 | Whole-site crawl | `crawl.test.ts` (unit and integration) | a sample of pages of each kind |
 | Browser against server events | `server.test.ts`, `server-events.test.ts` | needs a test system whose server events can be pointed at TagProof |
 | Alerts on change, scans after a GTM or theme change | `alert_test.go`, `watch_test.go`, `e2e` | sees published containers and Shopify themes only |
+| Orders and a tool's file cover different dates: *not compared*, never *missing* | `TestDifferentPeriods` (eleven cases, worked out by hand) | until 26 December 2026 such orders were reported as lost. A file with purchases only cannot tell an export that ends early from tracking that stopped: the report names both. A gap in the middle of a file is still counted as missing |
 | Orders against exports, segments, unusual days | ten orders by hand; `TestReconcileFindsPlantedProblems`; `TestCalibrationAcrossSeeds` (40 generated shops) | generated data; no real shop has been compared yet |
 | Slow, broken and hostile sites are survived | `test/integration/hostile.test.ts`; `TestHangingAuditIsStopped` | |
 | Chrome extension, WordPress plugin, GitHub Action, Docker image, n8n workflows | `extension.test.ts`; CI jobs `wordpress`, `action`, `docker`; `scripts/test-n8n.mjs` (outside services simulated; run by hand, not in CI) | not published in a store yet |
