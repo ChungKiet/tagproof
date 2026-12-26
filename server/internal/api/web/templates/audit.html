@@ -1,14 +1,31 @@
 {{define "auditareas"}}<ul class="areas">{{range .}}<li class="{{.Class}}"><b>{{.Label}}</b><span>{{.Name}}</span><small>{{.Note}}</small></li>{{end}}</ul>{{end}}
 
-{{define "auditfindings"}}<div class="probs-list">
+{{define "auditfindings"}}
+      <div class="audit-tools" hidden>
+        <div class="audit-filters" role="group" aria-label="Filter findings">
+          <button type="button" data-kind="all" aria-pressed="true">All</button>
+          <button type="button" data-kind="error" aria-pressed="false">Fix</button>
+          <button type="button" data-kind="warning" aria-pressed="false">Improve</button>
+          <button type="button" data-kind="look" aria-pressed="false">Check</button>
+        </div>
+        <label class="issue-search">{{template "icon" "search"}}<input type="search" placeholder="Search issues or evidence" aria-label="Search issues or evidence"></label>
+        <output aria-live="polite"></output>
+        <button type="button" class="clear-issues" hidden>Reset filters</button>
+      </div>
+      <div class="probs-list audit-issues">
         {{range $i, $f := .}}
         <details class="fcard {{if $f.NeedsLook}}look{{else}}{{$f.Severity}}{{end}}"{{if eq $i 0}} open{{end}}>
           <summary><span class="dot" aria-hidden="true"></span><span class="pt">{{$f.Title}}</span><span class="pv">{{areaname $f.Area}}</span><span class="pn">{{if eq $f.Severity "error"}}Fix{{else if $f.NeedsLook}}Check{{else}}Improve{{end}}</span><span class="chev" aria-hidden="true"></span></summary>
           <div class="pbody af">
-            <p>{{$f.What}}</p>
+            <p class="observed">{{$f.What}}</p>
             <p><b>Why it matters.</b> {{$f.Impact}}</p>
             {{if $f.NeedsLook}}<div class="howto"><b>Not proven. Check first</b><p>{{$f.Verify}}</p></div>{{end}}
             <div class="howto"><b>{{if $f.NeedsLook}}If it is true{{else}}How to fix{{end}}</b><p>{{$f.Fix}}</p></div>
+            <div class="ticket-tools" hidden>
+              <button type="button" class="btn btn-sm">Copy issue</button>
+              <span role="status"></span>
+              <textarea readonly hidden aria-label="Issue text to copy" rows="6"></textarea>
+            </div>
             {{if $f.Evidence}}<details class="ev"><summary>Evidence</summary><ul>{{range $f.Evidence}}<li>{{.}}</li>{{end}}</ul>{{if and $f.Verify (not $f.NeedsLook)}}<p class="muted"><b>See it yourself.</b> {{$f.Verify}}</p>{{end}}</details>{{end}}
           </div>
         </details>
@@ -25,7 +42,7 @@
   </div>
   <div class="head-side"><div class="actions">
     {{if .HasPDF}}<a class="btn" href="/audits/{{$a.ID}}/files/audit.pdf">Download PDF</a>{{end}}
-    {{if .HasHTML}}<a class="btn btn-ink" href="/audits/{{$a.ID}}/files/audit.html" target="_blank" rel="noopener">{{template "icon" "external"}}Full report</a>{{end}}
+    {{if .HasHTML}}<a class="btn btn-ink" href="/audits/{{$a.ID}}/files/audit.html" target="_blank" rel="noopener">{{template "icon" "external"}}Read-only report</a>{{end}}
   </div></div>
 </header>
 <div class="content">
@@ -44,9 +61,9 @@
       {{template "gatepill" .Gate}}
       <p class="vc-say">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}. Start at the top of the list.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
       <p class="audit-boundary"><b>Browser activity only.</b> Purchases and GA4 reporting were not verified.</p>
-      {{with $a.Findings}}<a class="audit-jump" href="#findings">View first issue &rarr; {{(index . 0).Title}}</a>{{end}}
+      {{with $a.Findings}}<a class="audit-jump" href="#findings"><span>First issue</span><b>{{(index . 0).Title}}</b><u>View details &rarr;</u></a>{{end}}
     </div>
-    {{template "auditareas" .Areas}}
+    <details class="coverage"><summary>Review coverage by category</summary>{{template "auditareas" .Areas}}</details>
     </section>
 
     {{if $a.Findings}}

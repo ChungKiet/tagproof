@@ -1,38 +1,67 @@
 {{define "projects"}}{{template "top" .}}
 <header class="head">
   <div>
-    <div class="eyebrow">Workspace / projects · {{len .Rows}} {{plural (len .Rows) "project" "projects"}}{{if .Blocked}} · {{.Blocked}} blocked{{end}}</div>
+    {{if .Rows}}<div class="eyebrow">Workspace / projects · {{len .Rows}} {{plural (len .Rows) "project" "projects"}}{{if .Blocked}} · {{.Blocked}} blocked{{end}}</div>{{else}}<div class="eyebrow">Workspace</div>{{end}}
     <h1>Projects</h1>
-    <div class="sub">{{if .LastScan}}<span>last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>next scheduled {{clock .NextRun}}</span>{{end}}{{if not .Rows}}<span>no projects yet</span>{{end}}</div>
+    <div class="sub">{{if .LastScan}}<span>last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>next scheduled {{clock .NextRun}}</span>{{end}}{{if not .Rows}}<span>Start with a website audit or configure your own checks.</span>{{end}}</div>
   </div>
   <div class="head-side">
-    {{if .Blocked}}<span class="gate-pill gate-blocked">{{.Blocked}} {{if gt .Blocked 1}}projects{{else}}project{{end}} blocked</span>{{else if .Rows}}<span class="gate-pill gate-passing">All projects passing</span>{{end}}
+    {{if .Blocked}}<span class="gate-pill gate-blocked">{{.Blocked}} {{if gt .Blocked 1}}projects{{else}}project{{end}} blocked</span>{{else if .Unchecked}}<span class="gate-pill gate-running">{{.Unchecked}} awaiting a result</span>{{else if .Rows}}<span class="gate-pill gate-passing">All projects passing</span>{{end}}
     {{if .Rows}}<a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a>{{end}}
   </div>
 </header>
 
-<div class="content">
-{{template "auditbox" .}}
+<div class="content{{if not .Rows}} first-project{{end}}">
 {{if not .Rows}}
+  <div class="first-audit">
+    {{template "auditbox" .}}
+    <svg class="audit-map" viewBox="0 0 284 154" fill="none" aria-hidden="true">
+      <g stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="14" y="24" width="150" height="108" rx="10" fill="var(--panel)"/>
+        <path d="M14 45h150M27 35h1m6 0h1m6 0h1M58 35h64"/>
+        <rect x="28" y="59" width="52" height="58" rx="5" fill="var(--sunken)" stroke="var(--dash)"/>
+        <path d="M42 82h24l2 20H40zM49 85v-7a5 5 0 0 1 10 0v7M92 69h45m-45 9h30m-30 9h16"/>
+        <rect x="91" y="99" width="48" height="13" rx="4" fill="var(--signal)" stroke="#739411"/>
+        <path d="M121 105h62V29h27m-27 48h27m-27 28v22h27" stroke-dasharray="3 5"/>
+        <circle cx="183" cy="77" r="3" fill="currentColor"/>
+        <g fill="var(--panel)"><rect x="209" y="14" width="62" height="30" rx="7"/><rect x="209" y="62" width="62" height="30" rx="7"/><rect x="209" y="112" width="62" height="30" rx="7"/></g>
+        <path d="m219 29 4 4 7-9m-11 53 4 4 7-9m-11 55 4 4 7-9" stroke="var(--green)" stroke-width="2.5"/>
+        <path d="M240 29h20m-20 48h20m-20 50h20" stroke="var(--ink-3)"/>
+      </g>
+    </svg>
+  </div>
+  <h2 class="option-title">Other ways to start</h2>
   <div class="audit-options">
-    <a href="/audit/example"><b>View sample report</b><span>See a demo shop's issues, evidence and recommended fixes.</span></a>
-    <a href="/start"><b>Choose a check</b><span>Compare orders, test a release or set up daily checks.</span></a>
-    <a href="/projects/new"><b>New project</b><span>Define custom journeys and events with a template or YAML.</span></a>
+    <a href="/demo/report">{{template "icon" "eye"}}<b>View sample report</b><span>See a demo shop's issues, evidence and recommended fixes.</span></a>
+    <a href="/start">{{template "icon" "search"}}<b>Choose a check</b><span>Compare orders, test a release or set up daily checks.</span></a>
+    <a href="/projects/new">{{template "icon" "folder"}}<b>New project</b><span>Define custom journeys and events with a template or YAML.</span></a>
   </div>
 {{else}}
+{{template "auditbox" .}}
 <section class="kpis">
   <div class="kpi"><span class="k">Projects</span><span class="n">{{len .Rows}}</span><span class="s">{{if .NextRun}}next scan {{clock .NextRun}}{{else}}no schedule{{end}}</span></div>
-  <div class="kpi{{if .Blocked}} bad{{end}}"><span class="k">Releases blocked</span><span class="n">{{.Blocked}}</span><span class="s">{{if .Blocked}}release at risk{{else}}all gates passing{{end}}</span></div>
+  <div class="kpi{{if .Blocked}} bad{{end}}"><span class="k">Releases blocked</span><span class="n">{{.Blocked}}</span><span class="s">{{if .Blocked}}release at risk{{else if .Unchecked}}no confirmed blocks{{else}}all gates passing{{end}}</span></div>
   <div class="kpi{{if .OpenErrors}} bad{{end}}"><span class="k">Open errors</span><span class="n">{{.OpenErrors}}</span><span class="s">in the latest scans</span></div>
   <div class="kpi"><span class="k">Scans · 7 days</span><span class="n">{{.Week.Scans}}</span><span class="s"><span class="t-red">{{.Week.Blocked}} blocked</span> · <span class="t-green">{{.Week.Passed}} passed</span></span></div>
 </section>
-<div class="cols-2">
-  <div class="stack">
-    <section class="panel">
-      <div class="table-wrap"><table class="t">
+<section class="panel project-list">
+      <div class="project-filters" hidden>
+        <label class="issue-search">{{template "icon" "search"}}<input type="search" aria-label="Search projects" placeholder="Project or website"></label>
+        <select aria-label="Filter by status">
+          <option value="">All statuses</option>
+          <option value="blocked">Release blocked</option>
+          <option value="passing">Passed</option>
+          <option value="running">Queued or scanning</option>
+          <option value="error">Incomplete or failed to run</option>
+          <option value="none">No scans yet</option>
+        </select>
+        <output aria-live="polite"></output>
+        <button class="clear-issues" type="button" hidden>Reset filters</button>
+      </div>
+      <div class="table-wrap" role="region" aria-label="Project status and scan history" tabindex="0"><table class="t">
         <thead><tr><th>Status</th><th>Project</th><th>Site</th><th>Last scan</th><th class="r">Errors</th><th class="r">Warn</th><th class="r">vs previous</th><th>History</th><th>Schedule</th></tr></thead>
         <tbody>
-        {{range .Rows}}<tr>
+        {{range .Rows}}<tr data-status="{{.Gate.Class}}">
           <td>{{template "gatepill" .Gate}}</td>
           <td class="pcell"><div class="name"><a href="/projects/{{.ID}}">{{.Name}}</a></div><div class="s">{{.Journeys}} {{plural .Journeys "journey" "journeys"}}{{with .Devices}} · {{join . ", "}}{{end}}</div></td>
           <td class="mono muted">{{if .BaseURL}}{{host .BaseURL}}{{else}}–{{end}}</td>
@@ -47,17 +76,17 @@
       </table></div>
     </section>
 
+<div class="cols-2 project-insights">
     <div class="duo">
       <section class="panel">
         <div class="panel-h"><h2>Most frequent problem</h2></div>
-        <div class="panel-b">{{with .TopRule}}<p class="t-red">{{upper .Rule}} · {{.Count}} open · {{.Projects}} {{plural .Projects "project" "projects"}}</p><p>{{.Label}} in the latest blocked scans.</p>{{else}}<p class="t-green">nothing open</p><p>No blocked project right now.</p>{{end}}</div>
+        <div class="panel-b">{{with .TopRule}}<p class="t-red">{{upper .Rule}} · {{.Count}} open · {{.Projects}} {{plural .Projects "project" "projects"}}</p><p>{{.Label}} in the latest blocked scans.</p>{{else}}<p class="muted">No recurring issue identified</p><p>No blocked project right now.</p>{{end}}</div>
       </section>
       <section class="panel">
         <div class="panel-h"><h2>Deploy hooks</h2></div>
         <div class="panel-b">{{with .LastDeploy}}<p>{{$.Week.Deploys}} {{plural $.Week.Deploys "deploy" "deploys"}} scanned this week</p><p>Last: {{$.LastDeployProject}} {{if .TriggerRef}}<code>{{.TriggerRef}}</code>{{end}} at {{clock (ptr .QueuedAt)}} · <a href="/scans/{{.ID}}" class="{{if eq .Status "passed"}}t-green{{else if eq .Status "failed"}}t-red{{end}}">{{(gate .Status).Short}}</a></p>{{else}}<p>no deploy scans this week</p><p>Call a project's deploy hook from CI to scan right after each release.</p>{{end}}</div>
       </section>
     </div>
-  </div>
 
   <aside class="stack">
     <section class="panel">

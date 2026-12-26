@@ -176,6 +176,10 @@ func TestUICreateProjectViaForm(t *testing.T) {
 	if resp.StatusCode != 303 {
 		t.Fatalf("create: %d", resp.StatusCode)
 	}
+	_, overview := e.page("/")
+	if !strings.Contains(overview, "No scans yet") || !strings.Contains(overview, "1 awaiting a result") || strings.Contains(overview, "All projects passing") {
+		t.Fatal("an unscanned project must not be shown as passing")
+	}
 	loc := resp.Header.Get("Location")
 	if !strings.HasPrefix(loc, "/projects/") || !strings.HasSuffix(loc, "?done=created") {
 		t.Fatalf("redirect: %q", loc)

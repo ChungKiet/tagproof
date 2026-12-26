@@ -37,7 +37,7 @@
         <li class="{{.Class}}">
           <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{if .NothingShared}}Not compared{{else}}{{.Pct}}%{{end}}</span></div>
           {{if .NothingShared}}<div class="rv-m small muted">Its file and the orders have no day in common.</div>{{else}}<div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received, 95% interval {{.Lo}}–{{.Hi}}%"><span style="width:{{.Width}}%"></span></div>
-          <div class="rv-m mono small muted">95% CI {{.Lo}}–{{.Hi}}% · missing revenue {{money .MissingRevenue}}{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} wrong value</span>{{end}}{{if .NotCompared}} · <span class="t-amber">{{.NotCompared}} not compared</span>{{end}}</div>{{end}}
+          <div class="rv-m mono small muted">95% CI {{.Lo}}–{{.Hi}}% · value of unmatched orders {{money .MissingRevenue}}{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} wrong value</span>{{end}}{{if .NotCompared}} · <span class="t-amber">{{.NotCompared}} not compared</span>{{end}}</div>{{end}}
         </li>{{end}}</ul>
       {{else}}<div class="panel-b muted">No orders file: only unusual days are checked.</div>{{end}}
     </section>
@@ -53,7 +53,7 @@
     <section class="panel">
       <div class="panel-h"><h2>How it works</h2></div>
       <div class="panel-b">
-        <p>Journeys prove the tags work for one scripted customer. This page measures what real customers lose: Safari with tracking protection, ad blockers, banners, broken deploys.</p>
+        <p>Compare store orders with reported purchases. A gap in tracking does not establish a loss of sales.</p>
         <ol class="steps-mini">
           <li>Give the <b>orders</b> (Shopify / WooCommerce export, or any CSV with order id, date, total).</li>
           <li>Give the purchases each <b>tool</b> recorded: the GA4 BigQuery export (.jsonl), or a CSV with transaction id, value, timestamp (Meta, TikTok, Ads).</li>

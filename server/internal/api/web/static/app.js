@@ -2,6 +2,28 @@
 (() => {
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
+  const rail = document.querySelector('.rail-toggle');
+  if (rail) {
+    const desktop = matchMedia('(min-width: 1100px)');
+    let compact = false;
+    try { compact = localStorage.getItem('tagproof.compactNav') === '1'; } catch {}
+    const updateRail = () => {
+      const collapsed = desktop.matches && compact;
+      rail.hidden = !desktop.matches;
+      rail.closest('.app').classList.toggle('compact-nav', collapsed);
+      rail.setAttribute('aria-expanded', String(!collapsed));
+      rail.setAttribute('aria-label', collapsed ? 'Expand navigation' : 'Collapse navigation');
+      rail.title = rail.getAttribute('aria-label');
+    };
+    rail.addEventListener('click', () => {
+      compact = !compact;
+      try { localStorage.setItem('tagproof.compactNav', compact ? '1' : '0'); } catch {}
+      updateRail();
+    });
+    desktop.addEventListener('change', updateRail);
+    updateRail();
+  }
+
   // Pages with forms refresh while work is running, but never while somebody is filling something in.
   const soft = document.querySelector('meta[name=soft-refresh]');
   if (soft) {
@@ -91,6 +113,108 @@
       document.querySelector('#journeys-yaml')?.focus();
     }
   }));
+
+  const projects = document.querySelector('.project-filters');
+  if (projects) {
+    const rows = Array.from(document.querySelectorAll('.project-list tbody tr'));
+    const status = projects.querySelector('select');
+    const query = projects.querySelector('input');
+    const clear = projects.querySelector('button');
+    const apply = () => {
+      let count = 0;
+      const q = query.value.trim().toLowerCase();
+      for (const row of rows) {
+        const text = row.querySelector('.name').textContent + ' ' + row.cells[2].textContent;
+        row.hidden = (status.value && status.value !== row.dataset.status) || !text.toLowerCase().includes(q);
+        if (!row.hidden) count++;
+      }
+      projects.querySelector('output').textContent = count ? count + ' of ' + rows.length : 'No matches';
+      clear.hidden = !status.value && !q;
+    };
+    query.addEventListener('input', apply);
+    status.addEventListener('change', apply);
+    clear.addEventListener('click', () => {
+      status.value = query.value = '';
+      apply();
+      query.focus();
+    });
+    projects.hidden = false;
+    apply();
+  }
+
+  // The report stays readable without JS. Filter on the evidence as well as the title.
+  const tools = document.querySelector('.audit-tools');
+  if (tools) {
+    const cards = $$('.audit-issues > .fcard');
+    const buttons = $$('[data-kind]', tools);
+    const search = tools.querySelector('input');
+    const reset = tools.querySelector('.clear-issues');
+    const output = tools.querySelector('output');
+    let kind = 'all';
+    const matches = (card, k) => k === 'all' || card.classList.contains(k);
+    const rows = cards.map(card => ({
+      card, text: $$('summary:first-child, .af > p, .howto, .ev', card).map(el => el.textContent).join(' ').toLowerCase(),
+    }));
+    function filterIssues() {
+      const query = search.value.trim().toLowerCase();
+      let count = 0;
+      for (const {card, text} of rows) {
+        card.hidden = !matches(card, kind) || !text.includes(query);
+        if (!card.hidden) count++;
+      }
+      for (const button of buttons) button.setAttribute('aria-pressed', String(kind === button.dataset.kind));
+      output.textContent = count ? count + ' of ' + cards.length + ' shown' : 'No matching issues';
+      reset.hidden = kind === 'all' && !query;
+    }
+    for (const button of buttons) {
+      const n = cards.filter(card => matches(card, button.dataset.kind)).length;
+      button.textContent += ' ' + n;
+      button.disabled = !n;
+      button.addEventListener('click', () => { kind = button.dataset.kind; filterIssues(); });
+    }
+    function clearIssues() {
+      search.value = '';
+      kind = 'all';
+      filterIssues();
+    }
+    reset.addEventListener('click', () => { clearIssues(); search.focus(); });
+    search.addEventListener('input', filterIssues);
+    document.querySelector('.audit-jump')?.addEventListener('click', () => {
+      clearIssues();
+      cards[0].open = true;
+    });
+    tools.hidden = !cards.length;
+    filterIssues();
+
+    for (const card of cards) {
+      const copy = card.querySelector('.ticket-tools');
+      const status = copy.querySelector('[role=status]');
+      const manual = copy.querySelector('textarea');
+      const read = selector => card.querySelector(selector)?.textContent.trim();
+      copy.hidden = false;
+      copy.querySelector('button').addEventListener('click', async () => {
+        // Exclude raw request evidence, private report links and query strings.
+        const text = [
+          '[' + read('.pn') + '] ' + read('.pt'),
+          'Site: ' + (document.querySelector('.demo-site')?.textContent || document.querySelector('h1').textContent.trim()),
+          'Category: ' + read('.pv'),
+          'Observed: ' + read('.observed'),
+          ...$$('.howto', card).map(box => box.querySelector('b').textContent + ': ' + box.querySelector('p').textContent),
+          read('.ev .muted') || '',
+        ].filter(Boolean).join('\n');
+        try {
+          await navigator.clipboard.writeText(text);
+          manual.hidden = true;
+          status.textContent = 'Issue copied without raw evidence.';
+        } catch {
+          manual.value = text;
+          manual.hidden = false;
+          manual.select();
+          status.textContent = 'Select and copy the text below.';
+        }
+      });
+    }
+  }
 
   // Findings: severity chips + text search; counts per card.
   const list = document.querySelector('[data-findings]');

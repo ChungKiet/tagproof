@@ -272,6 +272,16 @@ func serveAuditFile(w http.ResponseWriter, r *http.Request, a *store.Audit, name
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Security-Policy", auditReportCSP)
 	switch filepath.Ext(name) {
+	case ".html":
+		if name == "audit.html" && themeOf(r) != "system" {
+			page, err := os.ReadFile(filepath.Join(a.ReportDir, name))
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			writeReport(w, r, page)
+			return
+		}
 	case ".yaml", ".md", ".log":
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	case ".pdf":
@@ -936,17 +946,22 @@ func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.A
 	}
 	// Everything from the audited site is escaped in the report, so the first "<footer>" is its own.
 	page = bytes.Replace(page, []byte("<footer>"), []byte(daily+`<p style="margin-top:40px">Fixed something? <a href="`+again+`">Check this site again</a>, or <a href="/audit">check another site</a>. This page is kept for 30 days.</p><footer>`), 1)
-	writeReport(w, page)
+	writeReport(w, r, page)
 }
 
-func writeReport(w http.ResponseWriter, page []byte) {
+func writeReport(w http.ResponseWriter, r *http.Request, page []byte) {
+	if theme := themeOf(r); theme != "system" {
+		page = bytes.Replace(page, []byte(`<html lang="en">`), []byte(`<html lang="en" data-theme="`+theme+`">`), 1)
+	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Security-Policy", auditReportCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(page)
 }
 
-func (s *Server) exampleAudit(w http.ResponseWriter, r *http.Request) { writeReport(w, exampleReport) }
+func (s *Server) exampleAudit(w http.ResponseWriter, r *http.Request) {
+	writeReport(w, r, exampleReport)
+}
 
 func (s *Server) sharedAuditPDF(w http.ResponseWriter, r *http.Request) {
 	a := s.sharedFor(w, r)

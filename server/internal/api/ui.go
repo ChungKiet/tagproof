@@ -484,7 +484,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := make([]projectRow, 0, len(ps))
 	var activity []logEntry
-	var blocked, scans7, blocked7, passed7, deploys7, openErrors int
+	var blocked, unchecked, scans7, blocked7, passed7, deploys7, openErrors int
 	var lastScan, nextRun *time.Time
 	var lastDeploy *store.Scan
 	var lastDeployProject string
@@ -507,6 +507,8 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		}
 		if row.Gate.Class == "blocked" {
 			blocked++
+		} else if row.Gate.Class != "passing" {
+			unchecked++
 		}
 		var latestDone *store.Scan
 		for i := range scans {
@@ -567,6 +569,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		activity = activity[:9]
 	}
 	d := s.page(r, "Projects", "projects")
+	d["Unchecked"] = unchecked
 	d["Rows"], d["Activity"], d["Blocked"], d["OpenErrors"] = rows, activity, blocked, openErrors
 	d["LastScan"], d["NextRun"] = lastScan, nextRun
 	d["Week"] = map[string]int{"Scans": scans7, "Blocked": blocked7, "Passed": passed7, "Deploys": deploys7}

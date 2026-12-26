@@ -4,25 +4,14 @@
   <div>
     <div class="eyebrow"><a href="/">Projects</a> / {{if .Editing}}<a href="/projects/{{.Project.ID}}">{{.Project.Name}}</a> / settings{{else}}new project{{end}}</div>
     <h1>{{if .Editing}}Project settings{{else}}New project{{end}}</h1>
-    <div class="sub"><span>a project = one site + journeys + tracking plan</span><span>one per environment</span>{{if .Editing}}<span>changes apply to the next scan</span>{{end}}</div>
+    <div class="sub"><span>Set up the site, its checks and alerts</span><span>Use a separate project for staging</span>{{if .Editing}}<span>changes apply to the next scan</span>{{end}}</div>
   </div>
 </header>
 
 <div class="content">
+{{if .Error}}<div role="alert" class="banner banner-amber"><a href="#review"><u>Review the setup errors before saving</u></a></div>{{end}}
+<nav class="setup-nav" aria-label="Project setup"><a href="#site">Site</a><a href="#journeys">Checks</a><a href="#schedule">Schedule</a><a href="#server">Server events</a><a href="#review">Review</a></nav>
 <div class="form-grid">
-  <aside class="sticky">
-    <section class="panel">
-      <div class="panel-h"><h2>Checks</h2>{{if .Error}}<span class="tag tag-red">1 error</span>{{else if .Editing}}<span class="tag tag-green">saved</span>{{end}}</div>
-      <ul class="list checks">{{range .Checks}}<li class="{{.Class}}"><a href="#{{.Anchor}}">{{.Text}}</a><span class="ic">{{if eq .Class "bad"}}✗{{else if eq .Class "ok"}}✓{{else}}·{{end}}</span></li>{{end}}</ul>
-    </section>
-    {{if and .Error (not .PlanError) (not .JourneyError)}}<div class="err-line" role="alert">{{.Error}}</div>{{end}}
-    {{if .Editing}}<button class="btn btn-ink btn-block" type="submit" form="project-form">Save changes</button>{{else}}<button class="btn btn-ink btn-block" type="submit" form="project-form" name="and_scan" value="1">Create and run first scan</button>
-    <button class="btn btn-block" type="submit" form="project-form">Create only</button>{{end}}
-    <a class="btn btn-block" href="{{.Cancel}}">Cancel</a>
-    <p class="help" style="text-align:center">the files are checked when you save</p>
-  </aside>
-
-  <div class="stack">
     <form id="project-form" class="stack" method="post" action="{{.Action}}">
       <section class="panel section" id="site">
         <div class="panel-h"><h2>1 · Site</h2><span class="st">what to scan, on which devices</span></div>
@@ -129,6 +118,17 @@
         </div>
       </section>
     </form>
+  <aside class="sticky" id="review">
+    <section class="panel">
+      <div class="panel-h"><h2>Review setup</h2>{{if .Error}}<span class="tag tag-red">1 error</span>{{else if .Editing}}<span class="tag tag-green">saved</span>{{end}}</div>
+      <ul class="list checks">{{range .Checks}}<li class="{{.Class}}"><a href="#{{.Anchor}}">{{.Text}}</a><span class="ic">{{if eq .Class "bad"}}✗{{else if eq .Class "ok"}}✓{{else}}·{{end}}</span></li>{{end}}</ul>
+    </section>
+    {{if and .Error (not .PlanError) (not .JourneyError)}}<div class="err-line" role="alert">{{.Error}}</div>{{end}}
+    {{if .Editing}}<button class="btn btn-ink btn-block" type="submit" form="project-form">Save changes</button>{{else}}<button class="btn btn-ink btn-block" type="submit" form="project-form" name="and_scan" value="1">Create and run first scan</button>
+    <button class="btn btn-block" type="submit" form="project-form">Create only</button>{{end}}
+    <a class="btn btn-block" href="{{.Cancel}}">Cancel</a>
+    <p class="help" style="text-align:center">the files are checked when you save</p>
+  </aside>
 
     {{if .Editing}}
     <section class="panel danger">
@@ -141,7 +141,6 @@
       </form>
     </section>
     {{end}}
-  </div>
 </div>
 </div>
 <template id="tpl-journeys">{{.StarterJourneys}}</template>

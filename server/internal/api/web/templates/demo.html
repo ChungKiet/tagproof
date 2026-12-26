@@ -5,7 +5,7 @@
   {{if .Step}}<nav class="demo-nav" aria-label="Demo">
     <a href="/demo/report"{{if eq .Step 1}} aria-current="page"{{end}}><b>1</b>The report</a>
     <a href="/demo/monitoring"{{if eq .Step 2}} aria-current="page"{{end}}><b>2</b>Every day</a>
-    <a href="/demo/orders"{{if eq .Step 3}} aria-current="page"{{end}}><b>3</b>Real orders</a>
+    <a href="/demo/orders"{{if eq .Step 3}} aria-current="page"{{end}}><b>3</b>Sample orders</a>
   </nav>{{end}}{{end}}
 
 {{define "demoown"}}<section class="panel demo-own"><div class="panel-b">
@@ -21,7 +21,7 @@
   <ol class="demo-cards">
     <li><a class="panel" href="/demo/report"><b>1. The report</b><span>What is wrong with the shop's tracking today, why it matters and how to fix it.</span><i>{{.Audit.Summary.Errors}} proven problems found</i></a></li>
     <li><a class="panel" href="/demo/monitoring"><b>2. Every day</b><span>The visits repeated each morning, and at once when a tag manager change goes live. Here with a test order.</span><i>One bad change, caught and named</i></a></li>
-    <li><a class="panel" href="/demo/orders"><b>3. Real orders</b><span>The shop's own orders compared with the purchases GA4 and Meta recorded.</span>{{with index .Recon.Destinations 0}}<i>{{vendor .Name}} missed {{pct (missed .Received)}} of orders</i>{{end}}</a></li>
+    <li><a class="panel" href="/demo/orders"><b>3. Sample orders</b><span>Compare generated orders with sample GA4 and Meta purchases.</span>{{with index .Recon.Destinations 0}}<i>{{vendor .Name}} missed {{pct (missed .Received)}} of orders</i>{{end}}</a></li>
   </ol>
   <div><a class="btn btn-ink" href="/demo/report">Start with the report</a></div>
   <section class="panel">
@@ -39,20 +39,22 @@
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-report"}}{{template "demotop" .}}{{$s := .Audit.Summary}}
-  <h1>What is wrong today</h1>
-  <p class="lede">You type the address of a site. A real browser visits it like a customer: it answers the cookie banner, opens a product, fills the cart and stops at the checkout. This is what it found on {{.Shop}}.</p>
+  <h1>Tracking audit</h1>
+  <p class="lede">Sample report &middot; <span class="demo-site">{{.Shop}}</span> &middot; Desktop and mobile</p>
   <section class="panel verdict-card">
     <div class="panel-b">{{template "gatepill" .Gate}}
       <p class="vc-say">{{$s.Errors}} proven {{plural $s.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{if $s.Checks}} {{$s.Checks}} {{plural $s.Checks "point needs" "points need"}} a look from you.{{end}}</p>
+      <p class="audit-boundary"><b>Up to checkout.</b> Purchase and GA4 reports were not verified.</p>
+      {{with .Audit.Findings}}<a class="audit-jump" href="#findings"><span>First issue</span><b>{{(index . 0).Title}}</b><u>View details &rarr;</u></a>{{end}}
     </div>
-    {{template "auditareas" .Areas}}
+    <details class="coverage"><summary>Review coverage by category</summary>{{template "auditareas" .Areas}}</details>
   </section>
-  <section class="panel">
-    <div class="panel-h"><h2>What to do, in order</h2><span class="meta">open a line for the reason and the fix</span></div>
+  <section class="panel" id="findings">
+    <div class="panel-h"><h2>What to do, in order</h2></div>
     {{template "auditfindings" .Audit.Findings}}
   </section>
   <p class="muted">All this comes from the address alone: the browser belongs to TagProof, so it can read every message the page sends to the tracking tools. No order was placed, so nothing is said here about the purchase.</p>
-  <div class="demo-next"><a class="btn" href="/audit/example">{{template "icon" "external"}}Full report with screenshots</a><a class="btn btn-ink" href="/demo/monitoring">Next: every day</a></div>
+  <div class="demo-next"><a class="btn" href="/audit/example">{{template "icon" "external"}}Read-only report with screenshots</a><a class="btn btn-ink" href="/demo/monitoring">Next: every day</a></div>
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-monitoring"}}{{template "demotop" .}}
@@ -98,20 +100,20 @@
     </table></div>
   </section>
   <p class="muted">The scans with and without problems are real runs on the sample shop. The dates around them are made up. The named change is the first suspect, not a proof.</p>
-  <div class="demo-next"><a class="btn" href="/demo/scan-report">{{template "icon" "external"}}Full scan report</a><a class="btn btn-ink" href="/demo/orders">Next: real orders</a></div>
+  <div class="demo-next"><a class="btn" href="/demo/scan-report">{{template "icon" "external"}}Full scan report</a><a class="btn btn-ink" href="/demo/orders">Next: sample orders</a></div>
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-orders"}}{{template "demotop" .}}
-  <h1>How many real orders does each tool miss?</h1>
-  <p class="lede">Parts 1 and 2 test the shop with a robot visitor. This part looks at real customers: it matches every order of the shop with the purchase each tool recorded.</p>
+  <h1>Which orders are missing from analytics?</h1>
+  <p class="lede"><b>Simulated data.</b> These generated orders show how to compare store records with GA4 and Meta. An unmatched order is a reporting gap, not a lost sale.</p>
   <section class="panel">
     <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">{{.Orders}} sample orders · {{index .Recon.Period 0}} to {{index .Recon.Period 1}}</span></div>
     <ul class="recv">{{range .Dests}}<li class="{{.Class}}">
       <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{.Pct}}%</span></div>
       <div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received"><span style="width:{{.Width}}%"></span></div>
-      <div class="rv-m muted small">Missing revenue: {{money .MissingRevenue}} USD{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} orders received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} with a wrong value</span>{{end}}</div>
+      <div class="rv-m muted small">Order value absent from this report: {{money .MissingRevenue}} USD{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} orders received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} with a wrong value</span>{{end}}</div>
     </li>{{end}}</ul>
-    <p class="panel-b muted small">A few percent missing is normal, because some visitors refuse cookies or block tracking.</p>
+    <p class="panel-b muted small">Consent choices and tracking blockers can explain some gaps. Check individual orders before drawing conclusions.</p>
   </section>
   <section class="panel">
     <div class="panel-h"><h2>Problems found</h2></div>

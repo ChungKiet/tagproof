@@ -34,7 +34,7 @@ async function makeAudit() {
   try {
     const { report, files } = await audit({ url: shop.url, allowPrivate: true, stubLibraries: true, settleMs: 700, bannerWaitMs: 2000, outDir: dir });
     await writeAudit(report, files, { dir });
-    const note = '<div class="verdict warn" style="margin-bottom:20px"><strong style="font-size:17px">This is an example</strong>A real audit of the TagProof demo shop, which has mistakes built in. <a href="/audit">Check your own site</a> or <a href="/demo">see the whole demo</a></div>';
+    const note = '<div class="sample"><strong>This is an example</strong><a href="/audit">Check your own site</a><a href="/demo">Explore the demo</a></div>';
     await save('example-audit.html', rename(await readFile(path.join(dir, 'audit.html'), 'utf8'), shop.url).replace('<header>', `${note}<header>`));
     await save('example-audit.json', rename(await readFile(path.join(dir, 'audit.json'), 'utf8'), shop.url));
     console.log(`  ${report.summary.errors} errors, ${report.summary.warnings} warnings`);

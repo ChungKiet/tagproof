@@ -36,7 +36,7 @@ const STATUS: Record<AreaResult['status'], [string, string]> = { pass: ['OK', 'g
 function finding(f: AuditFinding, n: number): string {
   const check = f.certainty === 'check';
   const [tone, word] = f.severity === 'error' ? ['bad', 'Fix'] : check ? ['none', 'Check'] : ['warn', 'Improve'];
-  return `<article class="finding ${check ? 'check' : f.severity}">
+  return `<article id="finding-${n}" class="finding ${check ? 'check' : f.severity}">
     <div class="n">${n}</div>
     <div>
       <div class="kicker"><span class="tag ${tone}">${word}</span> ${esc(AREAS[f.area].name)}</div>
@@ -86,12 +86,27 @@ function visits(r: AuditReport, shots?: Map<string, string>): string {
 export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   const v = verdict(r);
   const proven = r.findings.filter((f) => f.certainty === 'confirmed'), open = r.findings.filter((f) => f.certainty === 'check');
+  const first = proven[0] ?? open[0];
+  const priority = first?.certainty === 'check' ? 'Verify first' : first?.severity === 'error' ? 'Fix first' : 'Improve first';
   const date = new Date(r.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Tracking audit of ${esc(hostOf(r))}</title>
 <style>
   :root { --bg:#f4f3ee; --card:#fff; --ink:#0c0c0d; --muted:#5d5d63; --line:#d9d6cc; --bad:#c92f16; --bad-bg:#fdece7; --warn:#8f5600; --warn-bg:#fcf2e1; --good:#0f7441; --good-bg:#e4f3ea; }
+  @media screen {
+    :root { color-scheme:light dark; }
+    :root[data-theme="light"] { color-scheme:light; }
+    :root[data-theme="dark"] { color-scheme:dark; }
+    @supports (color:light-dark(black,white)) {
+      :root { --bg:light-dark(#f4f3ee,#0b0b0e); --card:light-dark(#fff,#17171b); --ink:light-dark(#0c0c0d,#f0f0eb);
+        --muted:light-dark(#5d5d63,#b0b0b9); --line:light-dark(#d9d6cc,#373740);
+        --bad:light-dark(#c92f16,#ff886d); --bad-bg:light-dark(#fdece7,#411e19);
+        --warn:light-dark(#8f5600,#ffc567); --warn-bg:light-dark(#fcf2e1,#392b16);
+        --good:light-dark(#0f7441,#57de99); --good-bg:light-dark(#e4f3ea,#123320); }
+      article.finding .n { color:light-dark(white,#0c0c0d); }
+    }
+  }
   * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow-wrap:break-word; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   main { max-width:900px; margin:0 auto; padding:32px 20px 64px; } h1,h2,h3,p,dl,dd,ul,ol { margin:0; }
   .muted { color:var(--muted); } .mono { font:12px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace; }
@@ -113,7 +128,22 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   .step { display:flex; gap:14px; } .step > div { min-width:0; } .step img { width:120px; max-height:150px; object-fit:cover; object-position:top; border:1px solid var(--line); flex:none; } .url { overflow-wrap:anywhere; }
   .sent { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; } .sent span { font:12px/18px "JetBrains Mono",ui-monospace,Consolas,monospace; background:var(--bg); padding:1px 6px; } .sent em { color:var(--muted); font-size:13px; }
   footer { margin-top:48px; padding-top:16px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); } a { color:inherit; }
-  @media (max-width:760px) { .areas { grid-template-columns:1fr; } }
+  .sample { display:flex; flex-wrap:wrap; gap:6px 16px; padding-bottom:12px; border-bottom:1px solid var(--line); margin-bottom:16px; font-size:13px; }
+  .sample strong { margin-right:auto; }
+  .scope { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); font-size:14px; }
+  .priority { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px 20px; margin-top:14px; border:1px solid var(--line); background:#121215; color:white; padding:18px 24px; text-decoration:none; }
+  .priority span { color:#d4ff3a; font:600 12px/18px ui-monospace,monospace; text-transform:uppercase; letter-spacing:.08em; }
+  .priority b { grid-column:1; line-height:1.4; }
+  .priority em { grid-column:2; grid-row:1 / 3; font-style:normal; text-decoration:underline; text-underline-offset:4px; }
+  .finding { scroll-margin-top:16px; }
+  .finding:target { outline:2px solid var(--ink); }
+  @media (max-width:760px) { .areas { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:560px) {
+    main { padding:16px 14px 40px; } header { margin-bottom:16px; } header h1 { margin-top:12px; }
+    .sample strong { width:100%; } .verdict, .priority { padding:14px; }
+    .priority em { grid-column:1; grid-row:auto; margin-top:6px; font-size:14px; }
+    .areas > div { padding:12px; }
+  }
   @media (max-width:560px) { h1 { font-size:26px; } dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } .finding { padding:16px 14px; } }
   @media print { .pdf { display:none; } body { background:#fff; } main { max-width:none; padding:0; } h2 { break-after:avoid; } }
   @page { size:A4; margin:16mm 14mm; }
@@ -123,14 +153,17 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   <h1>Tracking audit of ${esc(hostOf(r))}</h1>
   <p class="muted">${esc(date)} · ${plural(r.pages.visited, 'page')} checked${r.platform ? ` · ${esc(r.platform)}` : ''} · seen on a ${r.devices.map(esc).join(' and a ')}</p>
 </header>
-<div class="verdict ${v.tone}"><strong>${esc(v.title)}</strong>${esc(v.text)}</div>
+<div class="verdict ${v.tone}"><strong>${esc(v.title)}</strong>${esc(v.text)}
+  <p class="scope"><b>Browser activity only.</b> ${r.isShop ? 'Purchases were not tested. ' : ''}This audit cannot verify what analytics platforms recorded. <a href="#limits">See limits</a></p>
+</div>
+${first ? `<a class="priority" href="#finding-1"><span>${priority}</span><b>${esc(first.title)}</b><em>View details &rarr;</em></a>` : ''}
 <div class="areas">${r.areas.map((a) => `<div><span class="tag ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span><h3>${esc(AREAS[a.area].name)}</h3><p class="muted">${esc(a.note)}</p></div>`).join('')}</div>
 ${proven.length ? `<section><h2>What to do, in order</h2><p class="muted" style="margin-bottom:12px">Proven: the audit recorded each of these.</p>${proven.map((f, i) => finding(f, i + 1)).join('')}</section>` : ''}
 ${open.length ? `<section><h2>Worth a look</h2><p class="muted" style="margin-bottom:12px">Signs, not proof: something the audit cannot see from a browser could explain them. Each says how to find out.</p>${open.map((f, i) => finding(f, proven.length + i + 1)).join('')}</section>` : ''}
 ${matrix(r)}${leads(r)}
 <section><h2>Tools on this site</h2>${r.tools.length ? `<div class="scroll"><table><thead><tr><th>Tool</th><th>Account</th></tr></thead><tbody>${r.tools.map((t) => `<tr><td>${esc(t.name)}</td><td class="mono">${t.ids.length ? esc(t.ids.join(', ')) : '<span class="muted">not shown in its requests</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No analytics or advertising tool was seen.</p>'}
 <p class="muted" style="margin-top:10px">${r.banner.found ? `Cookie banner: ${esc(r.banner.cmp ?? 'found, tool not recognised')}${r.banner.reject ? '' : ', without a reject button'}.` : 'Cookie banner: none seen.'}</p></section>
-<section><h2>What was not checked</h2><ul class="limits">${r.limits.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>
+<section id="limits"><h2>What was not checked</h2><ul class="limits">${r.limits.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>
 ${visits(r, b.screenshots)}
 <footer>The audit only reads: requests to the tracking tools it knows were recorded and not delivered, so they leave nothing in your reports. ${r.visits.some((x) => x.steps.some((s) => s.role === 'test_lead')) ? 'One test enquiry was sent, as asked, and no order was placed.' : 'No form was sent and no order placed.'} It is a technical check, not legal advice.${b.name ? '' : ` Made with <a href="https://github.com/ChungKiet/tagproof">TagProof</a> ${esc(r.tool.version)}.`}</footer>
 </main></body></html>`;
