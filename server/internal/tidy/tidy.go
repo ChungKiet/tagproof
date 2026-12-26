@@ -26,7 +26,8 @@ var folders = []struct{ dir, table string }{
 	{"reports", "scans"},
 	{"audits", "audits"},
 	{filepath.Join("recon", "runs"), "recon_runs"},
-	{"recon", "projects"}, // uploaded files; "runs" is no number and stays
+	{"recon", "projects"},   // uploaded files; "runs" is no number and stays
+	{"brand", "workspaces"}, // the logo of the first one lies beside these
 }
 
 // Files removes the files that belong to nothing any more: of deleted projects and audits, and of a scan that was still
@@ -73,7 +74,7 @@ func (k *Keeper) Run(ctx context.Context, now time.Time) error {
 		}
 		err = errors.Join(e, k.uploads(before))
 	}
-	err = errors.Join(err, k.waiting(now.Add(-Waiting)), k.Store.DropDrafts(ctx, now.Add(-Waiting)))
+	err = errors.Join(err, k.copies(now), k.waiting(now.Add(-Waiting)), k.Store.DropDrafts(ctx, now.Add(-Waiting)), k.Store.DropExpired(ctx, now))
 	n, e := Files(ctx, k.Store, k.DataDir)
 	if n > 0 {
 		k.Log.Info("files of deleted projects, scans and audits removed", "count", n)
@@ -86,6 +87,24 @@ func (k *Keeper) uploads(before time.Time) error {
 	files, err := filepath.Glob(filepath.Join(k.DataDir, "recon", "*", "files", "*"))
 	for _, f := range files {
 		if info, e := os.Stat(f); e == nil && !info.IsDir() && info.ModTime().Before(before) {
+			err = errors.Join(err, os.Remove(f))
+		}
+	}
+	return err
+}
+
+// CopyKept is how long the copy from before an upgrade is kept. It still holds what was deleted since, so not for ever, and
+// not longer than results are.
+const CopyKept = 30 * 24 * time.Hour
+
+func (k *Keeper) copies(now time.Time) error {
+	kept := CopyKept
+	if k.Keep > 0 {
+		kept = min(kept, k.Keep)
+	}
+	files, err := filepath.Glob(filepath.Join(k.DataDir, store.BackupDir, "version-*.db"))
+	for _, f := range files {
+		if info, e := os.Stat(f); e == nil && info.ModTime().Before(now.Add(-kept)) {
 			err = errors.Join(err, os.Remove(f))
 		}
 	}

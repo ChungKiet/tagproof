@@ -253,7 +253,7 @@ func (s *Server) canAsk(a *store.Audit) bool {
 
 func (s *Server) renderAsk(w http.ResponseWriter, r *http.Request, code int, a *store.Audit, email, note string, err error) {
 	d := s.page(r, "Daily checks for "+host(a.URL), "")
-	d["Audit"], d["Email"], d["Note"], d["Error"], d["Owner"] = a, email, note, err, s.brandName(r.Context())
+	d["Audit"], d["Email"], d["Note"], d["Error"], d["Owner"] = a, email, note, err, s.brandName(store.In(r.Context(), a.WorkspaceID))
 	d["Edit"] = err != nil || r.URL.Query().Get("change") == "1"
 	s.renderCode(w, code, "askdaily", d)
 }

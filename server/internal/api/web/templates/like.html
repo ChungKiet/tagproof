@@ -1,0 +1,39 @@
+{{define "liked"}}<section class="panel" role="note" style="margin-bottom:16px"><div class="panel-h"><h2>The rules of {{.Name}}</h2></div>
+  <dl class="needs">
+    <div class="no"><dt>Not copied</dt><dd><ul class="plain">{{range .LeftOut}}<li>{{.}}</li>{{end}}</ul></dd></div>
+    {{with .LookAt}}<div><dt>Look at</dt><dd><ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul></dd></div>{{end}}
+  </dl></section>{{end}}
+
+{{define "like"}}{{template "top" .}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/start">Checks</a> / another shop</div>
+    <h1>Another shop with the same rules</h1>
+    <div class="sub"><span>the rules are copied · keys, accounts and addresses are not</span></div>
+  </div>
+</header>
+<div class="content">
+{{if not .Projects}}<section class="panel"><div class="empty"><h3>There is no project to start from</h3><p>Audit the first shop and set its requirements. The next ones can take them over.</p><a class="btn" href="/audits">Audit a site</a></div></section>
+{{else}}<section class="panel"><div class="panel-h"><h2>1 · Which two?</h2></div>
+  <form class="fields" method="get" action="/projects/like">
+    <div class="fields-2">
+      <div><label class="label" for="like-from">Take the rules of</label><select id="like-from" name="like">{{range .Projects}}<option value="{{.ID}}"{{if and $.From (eq .ID $.From.ID)}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+      <div><label class="label" for="like-site">Address of the new shop</label><input id="like-site" name="site" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" required placeholder="shop.example.com" value="{{.Site}}"{{if .Error}} aria-invalid="true" aria-describedby="like-err"{{end}}>{{with .Error}}<p class="help t-red" id="like-err" role="alert">{{.}}</p>{{end}}</div>
+    </div>
+    <div><button class="btn{{if not .URL}} btn-go{{end}}" type="submit">Go on</button></div>
+  </form></section>
+{{if and .URL .From}}<section class="panel" style="margin-top:16px"><div class="panel-h"><h2>2 · Where do its steps come from?</h2></div>
+  <div class="panel-b">
+    <h3>From an audit of {{host .URL}}</h3>
+    <p style="margin-top:4px">Best when the shops look different. The audit finds the product, the cart button and the checkout itself.</p>
+    {{if .Audit}}<p style="margin-top:12px"><a class="btn btn-go" href="/audits/{{.Audit.ID}}/plan?like={{.From.ID}}">Use the audit of {{day (ptr .Audit.QueuedAt)}}</a></p>
+    {{else if .Running}}<p style="margin-top:12px">The audit is running. <a href="/audits/{{.Running.ID}}"><u>Watch it</u></a> and come back here when it is done.</p>
+    {{else}}<form method="post" action="/audits" style="margin-top:12px"><input type="hidden" name="url" value="{{.URL}}"><button class="btn btn-go" type="submit">Audit it first</button></form><p class="help">Then come back to this page with the same address.</p>{{end}}
+  </div>
+  <div class="panel-b" style="border-top:1px solid var(--line)">
+    <h3>Copied from {{.From.Name}}</h3>
+    <p style="margin-top:4px">For shops with the same theme and the same kind of pages.</p>
+    <p style="margin-top:12px"><a class="btn" href="/projects/new?like={{.From.ID}}&amp;site={{.URL}}">Copy the steps too</a></p>
+  </div></section>{{end}}{{end}}
+</div>
+{{template "bottom" .}}{{end}}

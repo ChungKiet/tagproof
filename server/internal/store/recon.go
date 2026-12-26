@@ -269,7 +269,7 @@ func (s *Store) CompleteRecon(ctx context.Context, id int64, orders int, sum Rec
 }
 
 func (s *Store) GetReconRun(ctx context.Context, id int64) (*ReconRun, error) {
-	return scanReconRun(s.db.QueryRowContext(ctx, `SELECT `+reconRunCols+` FROM recon_runs WHERE id=?`, id))
+	return scanReconRun(s.db.QueryRowContext(ctx, `SELECT `+reconRunCols+` FROM recon_runs WHERE id=?`+ofScope(ctx, "project_id"), id))
 }
 
 func (s *Store) ListReconRuns(ctx context.Context, projectID int64, limit int) ([]ReconRun, error) {

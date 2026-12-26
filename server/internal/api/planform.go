@@ -105,6 +105,15 @@ func (s *Server) uiPlanForm(w http.ResponseWriter, r *http.Request) {
 	}
 	f := planForm{Name: strings.TrimPrefix(host(a.URL), "www.") + " requirements", When: "manual"}
 	f.Devices = []string{"computer", "phone"}
+	p, set, err := s.likeOf(r, "")
+	if err != nil {
+		s.likeFailed(w, r, err)
+		return
+	}
+	var from *liked
+	if p != nil {
+		from = likePlan(&f, p, set.Choices)
+	}
 	d, err := s.Scanner.DraftPlan(r.Context(), filepath.Join(a.ReportDir, "audit.json"), f.PlanChoices)
 	if err != nil {
 		s.planFailed(w, a, err)
@@ -112,7 +121,7 @@ func (s *Server) uiPlanForm(w http.ResponseWriter, r *http.Request) {
 	}
 	// Nobody has chosen anything yet, so only what makes the form useless is worth saying.
 	d.Errors = slices.DeleteFunc(d.Errors, func(e scanner.DraftError) bool { return e.Field != "" })
-	s.renderPlan(w, r, 200, a, f, d, false)
+	s.renderPlan(w, r, 200, a, f, d, false, from)
 }
 
 func (s *Server) planFailed(w http.ResponseWriter, a *store.Audit, err error) {
@@ -120,7 +129,7 @@ func (s *Server) planFailed(w http.ResponseWriter, a *store.Audit, err error) {
 	http.Error(w, "internal error", 500)
 }
 
-func (s *Server) renderPlan(w http.ResponseWriter, r *http.Request, code int, a *store.Audit, f planForm, draft *scanner.PlanDraft, preview bool) {
+func (s *Server) renderPlan(w http.ResponseWriter, r *http.Request, code int, a *store.Audit, f planForm, draft *scanner.PlanDraft, preview bool, from ...*liked) {
 	title := "What must be tracked"
 	if preview {
 		title = "Check your requirements"
@@ -132,6 +141,9 @@ func (s *Server) renderPlan(w http.ResponseWriter, r *http.Request, code int, a 
 	}
 	d["Audit"], d["F"], d["Draft"], d["Errs"], d["Problems"] = a, f, draft, errs, len(draft.Errors)
 	d["Do"], d["Result"] = purchaseActions, draft.Result
+	if len(from) > 0 && from[0] != nil {
+		d["Like"] = from[0]
+	}
 	page := "planform"
 	if preview {
 		page = "planpreview"

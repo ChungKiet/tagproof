@@ -64,59 +64,24 @@ type Server struct {
 	// NotifyTo is told when a visitor asks for daily checks (a target for Notifier). Empty: only the web pages show it.
 	NotifyTo string
 
+	pages *http.ServeMux        // the pages behind the sign-in
+	need  map[string]store.Role // what each of them needs, by pattern
+
 	upgrades  upgradeCache
 	baselines baselineCache
 	sources   sync.Mutex // held while the order sources of a project are read, changed and written
-	attempts  limiter    // failed UI sign-ins per client address
+	attempts  limiter    // failed UI sign-ins per client address and per account
 	visitors  visitRate  // public audits per client address
 	askers    visitRate  // requests for daily checks per client address
+	resets    visitRate  // links for a new password per client address
+	invited   visitRate  // invitations per workspace
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
 
-	api := http.NewServeMux()
-	api.HandleFunc("GET /api/health", s.apiHealth)
-	api.HandleFunc("GET /api/projects", s.listProjects)
-	api.HandleFunc("POST /api/projects", s.createProject)
-	api.HandleFunc("GET /api/projects/{id}", s.getProject)
-	api.HandleFunc("PUT /api/projects/{id}", s.updateProject)
-	api.HandleFunc("DELETE /api/projects/{id}", s.deleteProject)
-	api.HandleFunc("POST /api/projects/{id}/scans", s.startScan)
-	api.HandleFunc("GET /api/projects/{id}/scans", s.listScans)
-	api.HandleFunc("GET /api/projects/{id}/trend", s.trend)
-	api.HandleFunc("GET /api/scans/{id}", s.getScan)
-	api.HandleFunc("GET /api/projects/{id}/incidents", s.apiIncidents)
-	api.HandleFunc("POST /api/projects/{id}/alerts/test", s.apiTestAlert)
-	api.HandleFunc("GET /api/projects/{id}/messages", s.apiMessages)
-	api.HandleFunc("POST /api/projects/{id}/messages/{message}/resend", s.apiResend)
-	api.HandleFunc("POST /api/scans/{id}/cancel", s.apiCancelScan)
-	api.HandleFunc("POST /api/projects/{id}/pause", s.apiPause(true))
-	api.HandleFunc("POST /api/projects/{id}/resume", s.apiPause(false))
-	api.HandleFunc("GET /api/projects/{id}/recon", s.apiRecon)
-	api.HandleFunc("PUT /api/projects/{id}/recon", s.apiSaveRecon)
-	api.HandleFunc("PUT /api/projects/{id}/recon/files/{slot}", s.apiUploadRecon)
-	api.HandleFunc("POST /api/projects/{id}/recon/runs", s.apiStartRecon)
-	api.HandleFunc("GET /api/projects/{id}/recon/runs", s.apiListRecon)
-	api.HandleFunc("GET /api/recon-runs/{id}", s.apiReconRun)
-	api.HandleFunc("GET /api/audits", s.apiListAudits)
-	api.HandleFunc("POST /api/audits", s.apiStartAudit)
-	api.HandleFunc("GET /api/audits/{id}", s.apiGetAudit)
-	api.HandleFunc("DELETE /api/audits/{id}", s.apiDeleteAudit)
-	api.HandleFunc("PUT /api/audits/{id}/share", s.apiShareAudit)
-	api.HandleFunc("POST /api/audits/{id}/monitor", s.apiMonitorAudit)
-	api.HandleFunc("POST /api/audits/{id}/recheck", s.apiRecheckAudit)
-	api.HandleFunc("GET /api/audits/{id}/files/{file}", s.auditFile)
-	api.HandleFunc("GET /api/projects/{id}/plan-upgrade", s.apiUpgrade)
-	api.HandleFunc("POST /api/projects/{id}/plan-upgrade", s.apiStartUpgrade)
-	api.HandleFunc("DELETE /api/projects/{id}/plan-upgrade", s.apiDropUpgrade)
-	api.HandleFunc("POST /api/projects/{id}/plan-upgrade/apply", s.apiApplyUpgrade)
-	api.HandleFunc("GET /api/projects/{id}/baseline", s.apiBaseline)
-	api.HandleFunc("POST /api/projects/{id}/baseline/approve", s.apiApproveBaseline)
-	api.HandleFunc("GET /api/projects/{id}/plan-versions", s.apiPlanVersions)
-	api.HandleFunc("POST /api/projects/{id}/plan-versions/{version}/restore", s.apiRestorePlan)
-	mux.Handle("/api/", s.bearer(api))
+	mux.Handle("/api/", s.bearer(s.guarded(s.apiRoutes(), true)))
 
 	// Deploy webhook: authenticated by the project's own secret token, so CI never needs the admin token.
 	mux.HandleFunc("POST /hooks/deploy/{token}", s.deployHook)
@@ -147,71 +112,21 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /login", s.uiLogin)
 	mux.HandleFunc("POST /login", s.uiLoginPost)
 	mux.HandleFunc("POST /logout", s.uiLogout)
+	mux.HandleFunc("GET /forgot", s.uiForgot)
+	mux.HandleFunc("POST /forgot", s.uiForgotPost)
+	mux.HandleFunc("GET /reset/{token}", s.uiReset)
+	mux.HandleFunc("POST /reset/{token}", s.uiResetPost)
+	mux.HandleFunc("GET /invite/{token}", s.uiInvited)
+	mux.HandleFunc("POST /invite/{token}", s.uiAccept)
 	mux.HandleFunc("POST /theme", s.uiTheme)
 
-	ui := http.NewServeMux()
-	ui.HandleFunc("GET /{$}", s.uiProjects)
-	ui.HandleFunc("GET /about", s.uiAbout)
-	ui.HandleFunc("GET /server", s.uiHealth)
-	ui.HandleFunc("GET /start", s.uiStart)
-	ui.HandleFunc("GET /audits", s.uiAudits)
-	ui.HandleFunc("POST /audits", s.uiStartAudit)
-	ui.HandleFunc("POST /audits/branding", s.uiSaveBranding)
-	ui.HandleFunc("GET /audits/{id}", s.uiAudit)
-	ui.HandleFunc("GET /audits/{id}/files/{file}", s.auditFile)
-	ui.HandleFunc("POST /audits/{id}/share", s.uiShareAudit)
-	ui.HandleFunc("POST /audits/{id}/monitor", s.uiMonitorAudit)
-	ui.HandleFunc("POST /audits/{id}/recheck", s.uiRecheckAudit)
-	ui.HandleFunc("GET /audits/{id}/plan", s.uiPlanForm)
-	ui.HandleFunc("POST /audits/{id}/plan", s.uiPlanPost)
-	ui.HandleFunc("POST /audits/{id}/request/drop", s.uiDropRequest)
-	ui.HandleFunc("POST /audits/{id}/delete", s.uiDeleteAudit)
-	ui.HandleFunc("GET /brand/logo", s.uiBrandLogo)
-	ui.HandleFunc("GET /projects/new", s.uiNewProject)
-	ui.HandleFunc("POST /projects/new", s.uiCreateProject)
-	ui.HandleFunc("GET /projects/{id}", s.uiProject)
-	ui.HandleFunc("GET /projects/{id}/settings", s.uiSettings)
-	ui.HandleFunc("POST /projects/{id}/settings", s.uiSaveSettings)
-	ui.HandleFunc("POST /projects/{id}/delete", s.uiDeleteProject)
-	ui.HandleFunc("POST /projects/{id}/scan", s.uiStartScan)
-	ui.HandleFunc("POST /projects/{id}/watch", s.uiWatch)
-	ui.HandleFunc("GET /projects/{id}/upgrade", s.uiUpgrade)
-	ui.HandleFunc("POST /projects/{id}/upgrade", s.uiStartUpgrade)
-	ui.HandleFunc("POST /projects/{id}/upgrade/apply", s.uiApplyUpgrade)
-	ui.HandleFunc("POST /projects/{id}/upgrade/drop", s.uiDropUpgrade)
-	ui.HandleFunc("GET /projects/{id}/baseline", s.uiBaseline)
-	ui.HandleFunc("POST /projects/{id}/baseline/approve", s.uiApproveBaseline)
-	ui.HandleFunc("GET /projects/{id}/versions/{version}", s.uiPlanVersion)
-	ui.HandleFunc("POST /projects/{id}/versions/{version}/restore", s.uiRestorePlan)
-	ui.HandleFunc("POST /projects/{id}/alerts", s.uiAddAlerts)
-	ui.HandleFunc("POST /projects/{id}/alerts/remove", s.uiDropAlerts)
-	ui.HandleFunc("POST /projects/{id}/alerts/test", s.uiTestAlert)
-	ui.HandleFunc("POST /projects/{id}/pause", s.uiPause)
-	ui.HandleFunc("GET /projects/{id}/problems", s.uiProblems)
-	ui.HandleFunc("GET /projects/{id}/messages", s.uiMessages)
-	ui.HandleFunc("POST /projects/{id}/messages/{message}/resend", s.uiResend)
-	ui.HandleFunc("GET /scans/{id}", s.uiScan)
-	ui.HandleFunc("POST /scans/{id}/cancel", s.uiCancelScan)
-	ui.HandleFunc("POST /scans/{id}/now", s.uiStartNow)
-	ui.HandleFunc("GET /scans/{id}/files/{file...}", s.reportFile)
-	ui.HandleFunc("GET /projects/{id}/recon", s.uiRecon)
-	ui.HandleFunc("POST /projects/{id}/recon", s.uiSaveRecon)
-	ui.HandleFunc("POST /projects/{id}/recon/run", s.uiStartRecon)
-	ui.HandleFunc("GET /projects/{id}/recon/import", s.uiImportCompare)
-	ui.HandleFunc("GET /projects/{id}/recon/import-tool", s.uiImportTool)
-	ui.HandleFunc("GET /projects/{id}/recon/import/{slot}", s.uiImport)
-	ui.HandleFunc("POST /projects/{id}/recon/import/{slot}", s.uiImportFile)
-	ui.HandleFunc("POST /projects/{id}/recon/import/{slot}/save", s.uiImportSave)
-	ui.HandleFunc("POST /projects/{id}/recon/import/{slot}/discard", s.uiImportDiscard)
-	ui.HandleFunc("GET /projects/{id}/recon/connect/{slot}", s.uiConnect)
-	ui.HandleFunc("POST /projects/{id}/recon/connect/{slot}", s.uiConnectCheck)
-	ui.HandleFunc("POST /projects/{id}/recon/connect/{slot}/confirm", s.uiConnectConfirm)
-	ui.HandleFunc("POST /projects/{id}/recon/connect/{slot}/cancel", s.uiConnectCancel)
-	ui.HandleFunc("POST /projects/{id}/recon/connect/{slot}/load", s.uiConnectLoad)
-	ui.HandleFunc("POST /projects/{id}/recon/connect/{slot}/disconnect", s.uiDisconnect)
-	ui.HandleFunc("GET /recon-runs/{id}", s.uiReconRun)
-	ui.HandleFunc("GET /recon-runs/{id}/files/{file}", s.reconFile)
-	mux.Handle("/", s.ui(ui))
+	pages := s.uiRoutes()
+	s.need = map[string]store.Role{}
+	for _, rt := range pages {
+		s.need[rt.pattern] = rt.need
+	}
+	s.pages = s.guarded(pages, false)
+	mux.Handle("/", s.ui(s.pages))
 	return securityHeaders(mux)
 }
 
@@ -225,19 +140,6 @@ func securityHeaders(h http.Handler) http.Handler {
 
 func (s *Server) tokenOK(given string) bool {
 	return subtle.ConstantTimeCompare([]byte(given), []byte(s.Token)) == 1
-}
-
-func (s *Server) bearer(h http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.Token != "" {
-			given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if !ok || !s.tokenOK(given) {
-				writeErr(w, http.StatusUnauthorized, "missing or wrong API token")
-				return
-			}
-		}
-		h.ServeHTTP(w, r)
-	})
 }
 
 // ---- helpers ----
@@ -262,6 +164,10 @@ func pathID(r *http.Request) (int64, bool) {
 func (s *Server) fail(w http.ResponseWriter, err error) {
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if errors.Is(err, store.ErrWorkspaceFull) {
+		writeErr(w, http.StatusTooManyRequests, err.Error())
 		return
 	}
 	s.Log.Error("request failed", "err", err)
@@ -297,10 +203,16 @@ type projectView struct {
 	LatestScan *store.Scan `json:"latest_scan,omitempty"`
 	// Watch is what is live on the site, when changes are watched.
 	Watch *store.Watch `json:"watch,omitempty"`
+	// Attention says why somebody should look at this project first; only in the list.
+	Attention *attention `json:"attention,omitempty"`
 }
 
 func (s *Server) view(ctx context.Context, p store.Project, withSecret bool) projectView {
 	v := projectView{Project: p}
+	if !can(ctx, analyst) { // who only reads gets no address that could be used afterwards
+		withSecret = false
+		v.WebhookURL, v.AlertEmail, v.AlertStopped = "", "", ""
+	}
 	if withSecret {
 		v.DeployURL = s.PublicURL + "/hooks/deploy/" + p.DeployToken
 		v.IngestURL = s.ingestURL(&p)
@@ -341,6 +253,9 @@ func (s *Server) apply(ctx context.Context, in projectInput, p *store.Project) (
 	}
 	if strings.TrimSpace(in.Journeys) == "" || strings.TrimSpace(in.Plan) == "" {
 		return 400, errors.New("journeys and plan (YAML text) are required")
+	}
+	if strings.Contains(in.Journeys, scanner.FillIn) || strings.Contains(strings.ToLower(in.Journeys+in.BaseURL), "://change-me.example") {
+		return 422, fmt.Errorf("journeys: %s stands where the other shop had something of its own; write what this shop needs, or take the step out", scanner.FillIn)
 	}
 	for _, f := range []struct{ name, val string }{{"base_url", in.BaseURL}, {"webhook_url", in.WebhookURL}} {
 		if err := checkHTTPURL(f.name, f.val); err != nil {
@@ -419,7 +334,18 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]projectView, 0, len(ps))
 	for _, p := range ps {
-		out = append(out, s.view(r.Context(), p, false))
+		v := s.view(r.Context(), p, false)
+		scans, err := s.Store.ListScans(r.Context(), p.ID, 40)
+		var a attention
+		if err == nil {
+			a, err = s.attentionOf(r.Context(), &p, scans)
+		}
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		v.Attention = &a
+		out = append(out, v)
 	}
 	writeJSON(w, 200, out)
 }
@@ -495,6 +421,9 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 // dropProject deletes a project and its files: reports, pictures, uploaded orders. left says that some files are still in
 // use, by a scan that runs for example; they go with the next hourly clean-up.
 func (s *Server) dropProject(ctx context.Context, id int64, audits bool) (left bool, err error) {
+	if a := accessIn(ctx); a != nil { // not its name: what is deleted is gone from the history too
+		a.did = fmt.Sprintf("deleted project #%d", id)
+	}
 	if err := s.Store.DeleteProject(ctx, id, audits); err != nil {
 		return false, err
 	}

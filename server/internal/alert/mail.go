@@ -117,14 +117,18 @@ func (m *Mailer) message(to string, ev *Event, now time.Time) []byte {
 	if ev.ReportURL != "" && !strings.Contains(body, ev.ReportURL) {
 		body += "\n\n" + ev.ReportURL
 	}
-	if ev.ReportURL != "" {
-		body += "\n\nThe page behind the link asks for a sign-in."
-	}
-	body += "\n\n-- \nSent by TagProof for " + ev.Project + ". "
-	if ev.StopURL != "" {
-		body += "To stop these messages: " + ev.StopURL + "\n"
+	if ev.Foot != "" {
+		body += "\n\n-- \n" + ev.Foot + "\n"
 	} else {
-		body += "To stop these messages, ask the person who runs the checks.\n"
+		if ev.ReportURL != "" {
+			body += "\n\nThe page behind the link asks for a sign-in."
+		}
+		body += "\n\n-- \nSent by TagProof for " + ev.Project + ". "
+		if ev.StopURL != "" {
+			body += "To stop these messages: " + ev.StopURL + "\n"
+		} else {
+			body += "To stop these messages, ask the person who runs the checks.\n"
+		}
 	}
 	q := quotedprintable.NewWriter(&b)
 	_, _ = q.Write([]byte(strings.ReplaceAll(body, "\n", "\r\n")))

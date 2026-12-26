@@ -10,6 +10,7 @@
 
 <div class="content">
 {{if .Error}}<div role="alert" class="banner banner-amber"><a href="#review"><u>Review the setup errors before saving</u></a></div>{{end}}
+{{with .Like}}{{template "liked" .}}{{end}}
 <nav class="setup-nav" aria-label="Project setup"><a href="#site">Site</a><a href="#journeys">Checks</a><a href="#schedule">Schedule</a><a href="#server">Server events</a><a href="#review">Review</a></nav>
 <div class="form-grid">
     <form id="project-form" class="stack" method="post" action="{{.Action}}">
@@ -31,7 +32,8 @@
       <section class="panel section" id="journeys">
         <div class="panel-h"><h2>2 · What to test</h2><span class="st {{if or .PlanError .JourneyError}}t-red{{end}}">{{if or .PlanError .JourneyError}}1 error in the files{{else}}{{len .JourneyNames}} {{plural (len .JourneyNames) "journey" "journeys"}} · {{.PlanEvents}} planned events{{end}}</span></div>
         <div class="fields">
-          {{if not .Editing}}
+          {{if not .Own}}
+          <p class="help" style="margin:0"><a href="/projects/like"><u>Take the rules of a shop you already check</u></a></p>
           <div class="choices" role="radiogroup" aria-label="Where the journeys and plan come from">
             <label class="choice"><input type="radio" name="src" value="template" data-src checked><b>Start from the shop template</b><span>Home page, product page and add to cart checked on GA4 after the visitor accepts cookies. Change the selectors and add events for your site later.</span></label>
             <label class="choice"><input type="radio" name="src" value="upload" data-src><b>Upload my files</b><span><code>journeys.yaml</code> and <code>tracking-plan.yaml</code> from the CLI or a previous project.</span></label>

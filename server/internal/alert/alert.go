@@ -38,6 +38,8 @@ type Event struct {
 	DeliveryID string `json:"delivery_id,omitempty"`
 	// StopURL is where the reader of an email ends these messages. It is a secret of that one address.
 	StopURL string `json:"-"`
+	// Foot ends an email that is no alert, such as an invitation: why the reader gets it.
+	Foot string `json:"-"`
 }
 
 // Outcome is what the worker knows after a scan.

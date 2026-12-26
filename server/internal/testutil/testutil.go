@@ -98,6 +98,12 @@ func (s *Scanner) UpgradePlan(ctx context.Context, job scanner.UpgradeJob) (*sca
 	return up, nil
 }
 
+// Preset copies the files as they are and says so: what the CLI leaves out is tested there.
+func (s *Scanner) Preset(ctx context.Context, journeys, plan, site string) (*scanner.Preset, error) {
+	return &scanner.Preset{Journeys: strings.ReplaceAll(journeys, "http://x", site), Plan: plan, LeftOut: []string{"The address x."}, LookAt: []string{"The pages."},
+		Choices: scanner.PlanChoices{Actions: []string{"view_item"}, Devices: []string{"phone"}, Value: true, Currency: "EUR", Items: true, Consent: "strict"}}, nil
+}
+
 // DraftPlan accepts any choice with an action or an allowed purchase, and a consent rule.
 func (s *Scanner) DraftPlan(ctx context.Context, auditFile string, c scanner.PlanChoices) (*scanner.PlanDraft, error) {
 	s.mu.Lock()

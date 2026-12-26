@@ -166,16 +166,32 @@ try {
   await connect(1, 'orders', key, null, false);
   const stop = new URL(/^List-Unsubscribe: <(.+)>$/m.exec(mails[0])[1]).pathname;
   const share = new URL((await api('/api/audits/1')).share_url).pathname;
-  const pages = ['/', '/start', '/about', '/server', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/2/recon', '/projects/2/recon/import/orders', '/projects/2/recon/connect/orders', '/projects/2/recon/connect/tracked-ga4', '/projects/1/recon/connect/orders', '/projects/3/recon', '/projects/3/recon/connect/orders', '/projects/3/recon/connect/tracked-ga4', '/projects/1/recon/import/tracked-ga4', imported, refused, '/projects/1/recon/import', '/recon-runs/1', '/recon-runs/1?group=ga4-missing', '/recon-runs/2', '/recon-runs/1/files/report.html', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
+  // A second workspace, and people: an owner, a viewer, somebody who is invited and somebody who lost their password.
+  await api('/api/workspaces', { name: 'North Studio' });
+  const send = (at, fields, cookie = '') => fetch(B + at, { method: 'POST', body: new URLSearchParams(fields), headers: { cookie }, redirect: 'manual' });
+  const linkIn = async (r, kind) => { const text = await r.text(); const m = new RegExp(`/${kind}/[\\w-]+`).exec(text); if (!m) throw new Error(`no link for ${kind}: ${r.status}`); return m[0]; };
+  const invite = async (email, role) => linkIn(await send('/team/invite', { email, role }), 'invite');
+  const join = async (email, role) => { const r = await send(await invite(email, role), { name: `The ${role}`, password: 'made up for this test' }); if (r.status !== 303) throw new Error(`joining: ${r.status}`); return /tagproof_session=[^;]+/.exec(r.headers.getSetCookie().join('\n'))[0]; };
+  const owner = await join('owner@example.com', 'owner'), viewer = await join('viewer@example.com', 'viewer');
+  await send('/team/tokens', { name: 'GitHub Actions', role: 'analyst' }, owner);
+  const invited = await invite('later@example.com', 'analyst'), again = await invite('viewer@example.com', 'viewer').catch(() => '/invite/used');
+  const reset = await linkIn(await send('/server/workspaces/reset', { id: '2' }), 'reset');
+  const cookies = {}; // of the pages that somebody with an account opens
+  const as = (cookie, name, ...at) => at.map((x) => { const u = `${x}${x.includes('?') ? '&' : '?'}as=${name}`; cookies[u] = cookie; return u; });
+  const pages = ['/', '/start', '/about', '/server', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/2/recon', '/projects/2/recon/import/orders', '/projects/2/recon/connect/orders', '/projects/2/recon/connect/tracked-ga4', '/projects/1/recon/connect/orders', '/projects/3/recon', '/projects/3/recon/connect/orders', '/projects/3/recon/connect/tracked-ga4', '/projects/1/recon/import/tracked-ga4', imported, refused, '/projects/1/recon/import', '/recon-runs/1', '/recon-runs/1?group=ga4-missing', '/recon-runs/2', '/recon-runs/1/files/report.html', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html',
+    '/projects/like', `/projects/like?like=1&site=http://127.0.0.1:${SHOP}`, '/projects/new?like=1&site=second.example', '/audits/1/plan?like=1', '/login', '/forgot', invited, again, reset, '/reset/used', '/team', '/account', '/server/workspaces', ...as(owner, 'owner', '/', '/team', '/account', '/projects/1'), ...as(viewer, 'viewer', '/', '/audits', '/audits/1', '/projects/1', '/scans/1', '/projects/1/recon', '/projects/1/settings')];
   // 640 × 450 is what a window of 1280 × 900 becomes at 200% zoom.
   const views = [[1280, 900, 'light'], [1280, 900, 'dark'], [640, 450, 'light'], [360, 740, 'dark']];
+  const only = process.env.ONLY && new RegExp(process.env.ONLY); // some pages only, while working on them
   for (const at of pages) {
+    if (only && !only.test(at)) continue;
     const wrong = new Map();
     const add = (what, view) => wrong.set(what, [...(wrong.get(what) ?? []), view]);
     let wide;
     for (const [width, height, colorScheme] of views) {
       const view = `${width} ${colorScheme}`;
       const c = await browser.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });
+      if (cookies[at]) { const [name, value] = cookies[at].split('='); await c.addCookies([{ name, value, url: B }]); }
       const p = await c.newPage();
       await p.goto(new URL(at, B).href);
       // Fonts, pictures and what was folded move the page: nothing is measured before it is still.
@@ -185,7 +201,7 @@ try {
         await Promise.all([...document.images].map((i) => { i.loading = 'eager'; return i.decode().catch(() => {}); }));
         await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
       });
-      if (shots) await p.screenshot({ path: path.join(shots, `${at.replace(/^.*\/r\/\w+/, 'shared').replace(/^.*\/stop\/\w+/, 'stop').replace(/^http.*\//, '').replace(/file=\w+/, 'file').replace(/\W+/g, '-') || 'home'}-${width}-${colorScheme}.png`), fullPage: true });
+      if (shots) await p.screenshot({ path: path.join(shots, `${at.replace(/^.*\/r\/\w+/, 'shared').replace(/^.*\/(stop|invite|reset)\/[\w-]+/, '$1').replace(/^http.*\//, '').replace(/file=\w+/, 'file').replace(/\W+/g, '-') || 'home'}-${width}-${colorScheme}.png`), fullPage: true });
       // How bad a problem is must be a word, not only a colour.
       for (const x of await p.evaluate(() => [...document.querySelectorAll('.fcard > summary')].filter((s) => !/\b(Error|Warning|Fix|Improve|Check)\b/.test(s.innerText)).map((s) => s.innerText))) add(`only a colour says how bad it is: ${x}`, view);
       const w = await p.evaluate(() => document.documentElement.scrollWidth);
@@ -199,11 +215,12 @@ try {
       // The rules run outside the page's own security policy.
       const session = await c.newCDPSession(p);
       const run = async (expression) => { const r = await session.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
+      await run('window.scrollTo(0, 0);0'); // the menu of a small window stays on top and covers whatever the walk ended under
       await run(`${axe};0`);
       for (const v of await run(`axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => ({ id: v.id, help: v.help, n: v.nodes.length, at: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ' ' + (n.any[0]?.message ?? '').slice(0, 130)) })))`)) add(`${v.id}: ${v.help} (${v.n}) ${v.at.join(' | ')}`, view);
       await c.close();
     }
-    check(!wrong.size, `${at.replace(LOCKED, '').replace(/\/r\/\w+/, '/r/…').replace(/stop\/\w+/, 'stop/…')}${[...wrong].map(([w, v]) => `\n    ${w} [${v.join(', ')}]`).join('')}`);
+    check(!wrong.size, `${at.replace(LOCKED, '').replace(/\/r\/\w+/, '/r/…').replace(/(stop|invite|reset)\/[\w-]+/, '$1/…')}${[...wrong].map(([w, v]) => `\n    ${w} [${v.join(', ')}]`).join('')}`);
   }
 } finally {
   await browser.close();

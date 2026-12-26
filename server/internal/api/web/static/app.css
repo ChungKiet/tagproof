@@ -1059,3 +1059,19 @@ input[type=file]::file-selector-button { font: 500 14px var(--sans); height: 36p
 .cmp > div { padding: 12px 16px; border-bottom: 1px solid var(--line); } .cmp > div:last-child { border-bottom: 0; }
 .cmp h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; } .cmp p { margin-top: 6px; font-size: 13px; }
 .cmp ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; } .cmp li small { display: block; color: var(--ink-2); }
+
+/* People and workspaces */
+.wsbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 24px; border-bottom: 1px solid var(--line); }
+.wsbar label { font-size: 13px; color: var(--ink-2); }
+.wsbar select { width: auto; max-width: 260px; height: 32px; padding-block: 4px; }
+.member { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
+.member form { display: flex; align-items: center; gap: 8px; margin: 0; }
+.member select { width: auto; height: 32px; padding-block: 4px; }
+.whodid { font-size: 13px; line-height: 20px; } .whodid > li { padding: 10px 18px; overflow-wrap: anywhere; } .whodid .w { color: var(--ink-2); font: 12px var(--mono); }
+.by-token > summary { cursor: pointer; font-size: 13px; min-height: 24px; } .by-token > div { margin-top: 12px; }
+@media (max-width: 720px) { .wsbar { justify-content: flex-start; padding: 10px 16px; } .wsbar select { flex: 1; min-width: 0; } }
+
+/* Why a project stands at the top of the list */
+.need { margin-top: 6px; font-size: 12px; line-height: 18px; max-width: 220px; white-space: normal; } .need a { text-decoration: underline; color: var(--ink-2); }
+.need-new a { color: var(--red); font-weight: 600; } .need-broken a { color: var(--amber); font-weight: 600; }
+.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }

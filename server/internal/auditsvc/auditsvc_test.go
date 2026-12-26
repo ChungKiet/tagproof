@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"tagproof/server/internal/scanner"
+	"tagproof/server/internal/store"
 	"tagproof/server/internal/testutil"
 )
 
@@ -26,8 +27,8 @@ func TestRun(t *testing.T) {
 	r.AllowPrivate = true
 	_ = r.Store.SetSetting(ctx, BrandName, "My Agency")
 	_ = r.Store.SetSetting(ctx, BrandLogo, "logo.png")
-	_ = os.MkdirAll(BrandDir(r.DataDir), 0o755)
-	_ = os.WriteFile(filepath.Join(BrandDir(r.DataDir), "logo.png"), []byte("x"), 0o644)
+	_ = os.MkdirAll(BrandDir(r.DataDir, store.FirstWorkspace), 0o755)
+	_ = os.WriteFile(filepath.Join(BrandDir(r.DataDir, store.FirstWorkspace), "logo.png"), []byte("x"), 0o644)
 	own, _, _ := r.Store.EnqueueAudit(ctx, "https://mine.example/")
 	pub, _ := r.Store.EnqueuePublicAudit(ctx, "https://visitor.example/", "", 9, "", 0)
 	aud.During = func() {
@@ -93,5 +94,35 @@ func TestPrune(t *testing.T) {
 	}
 	if _, err := r.Store.GetAudit(ctx, own.ID); err != nil {
 		t.Fatal("the owner's audits are kept")
+	}
+}
+
+// The report of a client carries the name and the logo of that client's workspace, never those of the first one.
+func TestBrandOfTheWorkspace(t *testing.T) {
+	ctx := context.Background()
+	r, aud := setup(t)
+	r.AllowPrivate = true
+	ws, err := r.Store.CreateWorkspace(ctx, "Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := store.In(ctx, store.FirstWorkspace), store.In(ctx, ws.ID)
+	_ = r.Store.SetSetting(first, BrandName, "First Agency")
+	_ = r.Store.SetSetting(first, BrandLogo, "logo.png")
+	_ = os.MkdirAll(BrandDir(r.DataDir, store.FirstWorkspace), 0o755)
+	_ = os.WriteFile(filepath.Join(BrandDir(r.DataDir, store.FirstWorkspace), "logo.png"), []byte("x"), 0o644)
+	for i, name := range []string{"", "Second Agency"} {
+		if name != "" {
+			_ = r.Store.SetSetting(second, BrandName, name)
+		}
+		if _, _, err := r.Store.EnqueueOwnAudit(second, "https://second.example/", "", false); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := r.RunNext(ctx); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if job := aud.Jobs[i]; job.BrandName != name || job.BrandLogo != "" {
+			t.Errorf("brand %q, logo %q instead of %q and none", job.BrandName, job.BrandLogo, name)
+		}
 	}
 }

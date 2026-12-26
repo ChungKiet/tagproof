@@ -42,7 +42,7 @@
 <form class="plan" method="post" action="/audits/{{$a.ID}}/plan" novalidate>
   {{with index $e ""}}<div class="banner banner-amber" role="alert"><p>{{range .}}{{.}} {{end}}</p><a class="btn" href="/audits/{{$a.ID}}">Back to the audit</a></div>
   {{else}}{{if .Problems}}<div class="banner banner-amber" role="alert"><p>{{.Problems}} {{plural .Problems "point needs" "points need"}} an answer. They are marked below.</p></div>{{end}}{{end}}
-  <p class="muted">Nothing is ticked for you. What the audit saw is only shown for comparison: a site can send the wrong thing, or miss something, and still be "as it was".</p>
+  {{with .Like}}{{template "liked" .}}{{else}}<p class="muted">Nothing is ticked for you. What the audit saw is only shown for comparison: a site can send the wrong thing, or miss something, and still be "as it was".</p>{{end}}
 
   <section class="panel">
     <div class="panel-h"><h2>1. Which GA4?</h2></div>

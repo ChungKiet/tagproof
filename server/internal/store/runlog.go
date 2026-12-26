@@ -129,13 +129,14 @@ type Waiting struct {
 }
 
 // WaitingRuns lists the jobs that could start now and have not, the longest wait first. A scan that waits after a deploy
-// is not one of them, and neither is one whose project already runs and allows no second.
+// is not one of them, and neither is one whose project already runs and allows no second, or whose workspace runs as much as it may.
 func (s *Store) WaitingRuns(ctx context.Context) ([]Waiting, error) {
 	now := unix(time.Now())
 	rows, err := s.db.QueryContext(ctx, `
 SELECT 'scan', q.id, max(q.queued_at, coalesce(q.not_before, 0)) AS ready FROM scans q JOIN projects p ON p.id=q.project_id WHERE q.status='queued' AND coalesce(q.not_before, 0)<=?1
   AND (p.ingest_token='' OR NOT EXISTS (SELECT 1 FROM scans r WHERE r.project_id=q.project_id AND r.status='running'))
-UNION ALL SELECT 'audit', id, queued_at FROM audits WHERE status='queued'
+  AND `+mayRun("p.workspace_id")+`
+UNION ALL SELECT 'audit', id, queued_at FROM audits q WHERE status='queued' AND `+mayRun("q.workspace_id")+`
 UNION ALL SELECT 'recon', id, queued_at FROM recon_runs WHERE status='queued'
 ORDER BY 3`, now)
 	if err != nil {

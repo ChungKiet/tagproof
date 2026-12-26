@@ -460,7 +460,9 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		d["VersionURL"], d["VersionApproved"] = fmt.Sprintf("/projects/%d/versions/%d", p.ID, v.ID), v.ApprovedAt != nil
 	}
 	d["Runs"], d["Log"] = runs, changeLog(scans, p.Name, p.ID, 6)
-	d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
+	if can(ctx, analyst) {
+		d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
+	}
 
 	// Hits per completed scan, and per tool for this one.
 	var hits []int

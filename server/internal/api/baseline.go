@@ -175,6 +175,13 @@ func (s *Server) approve(ctx context.Context, p *store.Project, reviewed, by str
 	if !utf8.ValidString(by) || utf8.RuneCountInString(by) > maxApprover {
 		return 400, fmt.Errorf("The name is too long (%d characters at most).", maxApprover)
 	}
+	if a := accessIn(ctx); a != nil && a.User != nil { // a signature that others can rely on: who pressed the button
+		if me := a.User.Called(); by == "" || by == me {
+			by = me
+		} else {
+			by += ", noted by " + me
+		}
+	}
 	if reviewed != checksDigest(p) {
 		return 409, errors.New("What is checked has changed since you looked at it. Nothing was approved. Read the list again.")
 	}
@@ -185,6 +192,9 @@ func (s *Server) approve(ctx context.Context, p *store.Project, reviewed, by str
 		return 409, errors.New("What is checked has changed since you looked at it. Nothing was approved. Read the list again.")
 	} else if err != nil {
 		return 500, err
+	}
+	if a := accessIn(ctx); a != nil {
+		a.did = fmt.Sprintf("approved what is checked, version %d", p.Version)
 	}
 	return 200, nil
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"maps"
 	"net/http"
@@ -347,7 +348,7 @@ var funcs = template.FuncMap{
 	"trigger":     triggerText,
 	"vendor":      vendorLabel,
 	"ruleLabel":   ruleLabel,
-	"plural":      func(n int, one, many string) string { return map[bool]string{true: one, false: many}[n == 1] },
+	"plural":      plural,
 	"scheduleFor": scheduleLabel,
 	"zone":        zoneName,
 	"clockin": func(zone string, t any) string {
@@ -406,15 +407,26 @@ const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 's
 // page fills what every page needs.
 func (s *Server) page(r *http.Request, title, stop string) map[string]any {
 	theme := themeOf(r)
-	requests := 0
-	if stop != "" { // a page behind the sign-in
-		var err error
-		if requests, err = s.Store.OpenRequests(r.Context()); err != nil {
+	d := map[string]any{"MailReady": s.MailReady, "Title": title, "Stop": stop, "Auth": s.Token != "", "Flash": flash(r), "Version": s.version(),
+		"Theme": theme, "NextTheme": nextTheme(theme), "Path": r.URL.RequestURI(), "Requests": 0}
+	a := accessOf(r)
+	if stop == "" || a == nil {
+		return d
+	}
+	// A page behind the sign-in. request is what renderCode takes out the forms and links with that are not for this reader.
+	d["request"], d["Can"] = r, map[string]bool{"analyst": a.Role.Can(analyst), "owner": a.Role.Can(owner), "operator": a.Role.Can(operator)}
+	d["Workspace"], d["User"] = a.Workspace, a.User
+	if ws := s.workspaces(r, a); len(ws) > 1 {
+		d["Workspaces"] = ws
+	}
+	if a.Role.Can(analyst) {
+		n, err := s.Store.OpenRequests(r.Context())
+		if err != nil {
 			s.Log.Warn("open requests", "err", err)
 		}
+		d["Requests"] = n
 	}
-	return map[string]any{"Requests": requests, "MailReady": s.MailReady, "Title": title, "Stop": stop, "Auth": s.Token != "", "Flash": flash(r), "Version": s.version(),
-		"Theme": theme, "NextTheme": nextTheme(theme), "Path": r.URL.RequestURI()}
+	return d
 }
 
 // alertsTo names the destinations for people; of a webhook only the host, the rest is a secret.
@@ -445,14 +457,27 @@ func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data m
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", csp)
 	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(code)
-	if err := pages.ExecuteTemplate(w, name, data); err != nil {
-		s.Log.Error("render", "page", name, "err", err)
+	r, _ := data["request"].(*http.Request)
+	if r == nil || can(r.Context(), operator) {
+		w.WriteHeader(code)
+		if err := pages.ExecuteTemplate(w, name, data); err != nil {
+			s.Log.Error("render", "page", name, "err", err)
+		}
+		return
 	}
+	var page strings.Builder
+	if err := pages.ExecuteTemplate(&page, name, data); err != nil {
+		s.Log.Error("render", "page", name, "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(code)
+	io.WriteString(w, s.trim(r, accessOf(r), page.String()))
 }
 
 var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "paused": "Automatic checks paused", "resumed": "Automatic checks run again", "cancelled": "Scan cancelled", "signedin": "Signed in", "watch-on": "Changes on the site now start a scan", "watch-off": "Changes on the site no longer start a scan", "recon-saved": "Data sources saved", "file-saved": "File saved", "connected": "Connected. The first load takes some minutes", "connect-again": "That key is no longer kept. Check it again", "connect-dropped": "The key is forgotten", "loading": "Loading now", "disconnected": "Disconnected. The key and what was loaded are deleted", "recon-queued": "Reconciliation queued",
-	"branding": "Report branding saved", "shared": "Share link created", "share-longer": "The link has a new end date", "deleted-later": "Project deleted. Some of its files were in use; they are removed within the hour", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "test-queued": "A test message is on its way. Below you see what becomes of it", "added": "Saved. A test message is on its way, and below you see what becomes of it", "recipient-off": "Taken off. Nothing more is sent there", "resend": "The message goes out again", "resend-not": "Nothing to send again: that message is on its way or was accepted", "upgraded": "Plan upgraded. A scan with the new checks is waiting", "restored": "Earlier plan restored. A scan with it is waiting", "upgrade-dropped": "Proposal removed. Your plan is unchanged", "request-dropped": "Request removed", "approved": "Approved. Every scan is compared with this version"}
+	"branding": "Report branding saved", "shared": "Share link created", "share-longer": "The link has a new end date", "deleted-later": "Project deleted. Some of its files were in use; they are removed within the hour", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "test-queued": "A test message is on its way. Below you see what becomes of it", "added": "Saved. A test message is on its way, and below you see what becomes of it", "recipient-off": "Taken off. Nothing more is sent there", "resend": "The message goes out again", "resend-not": "Nothing to send again: that message is on its way or was accepted", "upgraded": "Plan upgraded. A scan with the new checks is waiting", "restored": "Earlier plan restored. A scan with it is waiting", "upgrade-dropped": "Proposal removed. Your plan is unchanged", "request-dropped": "Request removed", "approved": "Approved. Every scan is compared with this version",
+	"joined": "Welcome", "password": "New password saved. Other devices were signed out", "account": "Saved", "sessions": "Signed out on all other devices", "role": "Changed. It counts from their next page on", "member-off": "Removed. They can open nothing here any more", "invite-off": "Invitation withdrawn", "token-off": "API token deleted. It stopped working", "workspace": "Workspace created. Now invite its owner", "workspace-off": "Workspace deleted, with everything in it", "workspace-later": "Workspace deleted. Some of its files were in use; they are removed within the hour"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
 
@@ -585,6 +610,7 @@ type projectRow struct {
 	Delta    int
 	HasDelta bool
 	Journeys int
+	Need     attention
 }
 
 func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
@@ -673,6 +699,10 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		if p.NextRunAt != nil && (nextRun == nil || p.NextRunAt.Before(*nextRun)) {
 			nextRun = p.NextRunAt
 		}
+		if row.Need, err = s.attentionOf(ctx, &p, scans); err != nil {
+			s.broken(w, "projects", err)
+			return
+		}
 		activity = append(activity, changeLog(scans, p.Name, p.ID, 8)...)
 		rows = append(rows, row)
 	}
@@ -680,6 +710,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	if len(activity) > 9 {
 		activity = activity[:9]
 	}
+	byAttention(rows, func(x projectRow) (attention, string) { return x.Need, x.Name })
 	d := s.page(r, "Projects", "projects")
 	d["Unchecked"] = unchecked
 	d["Rows"], d["Activity"], d["Blocked"], d["OpenErrors"] = rows, activity, blocked, openErrors
@@ -916,7 +947,9 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 	}
 	d["Recipients"] = s.recipients(r, p)
 	d["Deadband"] = buildDeadband(scans, 30, 960)
-	d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
+	if can(ctx, analyst) {
+		d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
+	}
 	d["PlanEvents"], d["JourneyCount"] = planEvents(p.Plan), len(journeyNames(p.Journeys))
 	d["Tab"] = ""
 	if busy != nil && len(p.AlertTargets()) > 0 { // no refresh while there is a form to fill in

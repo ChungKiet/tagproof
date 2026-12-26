@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,11 +13,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"tagproof/server/internal/store"
 )
 
-// The web UI signs in with the same token as the API and keeps a signed session cookie.
-// The cookie holds only an expiry and an HMAC keyed by the token, so changing the token
-// signs everybody out, and there is no session state on the server.
+// There are two ways in. People have an account: their cookie names a session in the database, so that it can be ended from
+// here (account.go). Whoever runs the server can use its token, the same one as for the API: that cookie holds only an expiry
+// and an HMAC keyed by the token, so changing the token ends all of them.
 
 const (
 	sessionCookie = "tagproof_session"
@@ -61,16 +64,12 @@ func (s *Server) validSession(r *http.Request) bool {
 	return hmac.Equal([]byte(mac), []byte(s.sign(exp)))
 }
 
-// ui protects the web pages: a valid session cookie, or Basic auth for scripts.
+// ui protects the web pages: only somebody who is signed in gets through, or a script with Basic auth.
 // Browsers without a session are sent to the sign-in page.
 func (s *Server) ui(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.Token == "" || s.validSession(r) {
-			h.ServeHTTP(w, r)
-			return
-		}
-		if _, pass, ok := r.BasicAuth(); ok && s.tokenOK(pass) {
-			h.ServeHTTP(w, r)
+		if a := s.signedIn(r); a != nil {
+			h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), accessKey{}, a)))
 			return
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -162,17 +161,28 @@ func safeNext(next string) string {
 }
 
 func (s *Server) uiLogin(w http.ResponseWriter, r *http.Request) {
-	if s.Token == "" || s.validSession(r) {
+	a := s.signedIn(r)
+	// Without a token everybody on this machine is let in, and somebody may still want to sign in as themselves.
+	if a != nil && (a.User != nil || s.Token != "" && s.validSession(r) || s.Token == "" && !s.hasUsers(r)) {
 		http.Redirect(w, r, safeNext(r.URL.Query().Get("next")), http.StatusSeeOther)
 		return
 	}
 	s.renderLogin(w, r, http.StatusOK, "")
 }
 
+func (s *Server) hasUsers(r *http.Request) bool {
+	yes, err := s.Store.HasUsers(r.Context())
+	if err != nil {
+		s.Log.Error("users", "err", err)
+	}
+	return yes
+}
+
 func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	d := s.page(r, "Sign in", "")
 	d["PublicAudit"] = s.PublicAudit
 	d["Next"], d["Error"], d["Host"] = safeNext(r.FormValue("next")), msg, host(s.PublicURL)
+	d["People"], d["ByToken"], d["Email"] = s.hasUsers(r), r.PostFormValue("token") != "", r.PostFormValue("email")
 	if sample := buildDeadband(sampleScans(), 20, 680); sample != nil {
 		sample.Link = false
 		d["Sample"] = sample
@@ -184,40 +194,64 @@ func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int,
 }
 
 func (s *Server) uiLoginPost(w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r) {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if !s.form(w, r) {
 		return
 	}
-	if s.Token == "" {
+	email := strings.ToLower(strings.TrimSpace(r.PostFormValue("email")))
+	if s.Token == "" && email == "" {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
-	_ = r.ParseForm()
-	ip, now := clientIP(r), time.Now()
-	if wait := s.attempts.blocked(ip, now); wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		s.renderLogin(w, r, http.StatusTooManyRequests, fmt.Sprintf("too many wrong tokens · try again in %ds", int(wait.Seconds())+1))
-		return
+	// Counted per visitor, and for people per address too: guessing the password of one from many places is slow as well.
+	what, by, now := "token", []string{s.visitor(r)}, time.Now()
+	if email != "" {
+		what, by = "address or password", append(by, "mail "+email)
 	}
-	if !s.tokenOK(r.PostFormValue("token")) {
-		left := s.attempts.fail(ip, now)
-		msg := fmt.Sprintf("token not recognised · %d %s left before a 1 minute pause", left, map[bool]string{true: "attempt", false: "attempts"}[left == 1])
-		if left == 0 {
-			msg = "token not recognised · sign-in paused for 1 minute"
+	for _, key := range by {
+		if wait := s.attempts.blocked(key, now); wait > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+			s.renderLogin(w, r, http.StatusTooManyRequests, fmt.Sprintf("too many wrong tries · try again in %ds", int(wait.Seconds())+1))
+			return
 		}
-		s.Log.Warn("ui sign-in failed", "ip", ip)
+	}
+	keep := r.PostFormValue("keep") != ""
+	var u *store.User
+	ok := false
+	if email != "" {
+		var err error
+		if u, err = s.userByPassword(r.Context(), email, r.PostFormValue("password")); err != nil {
+			s.broken(w, "sign in", err)
+			return
+		}
+		ok = u != nil
+	} else {
+		ok = s.tokenOK(r.PostFormValue("token"))
+	}
+	if !ok {
+		left := maxFailures
+		for _, key := range by {
+			left = min(left, s.attempts.fail(key, now))
+		}
+		msg := fmt.Sprintf("%s not recognised · %d %s left before a 1 minute pause", what, left, map[bool]string{true: "attempt", false: "attempts"}[left == 1])
+		if left == 0 {
+			msg = what + " not recognised · sign-in paused for 1 minute"
+		}
+		s.Log.Warn("ui sign-in failed", "ip", by[0], "account", email != "")
 		s.renderLogin(w, r, http.StatusUnauthorized, msg)
 		return
 	}
-	s.attempts.reset(ip)
-	keep := r.PostFormValue("keep") != ""
-	val, exp := s.newSession(keep, now)
-	c := &http.Cookie{Name: sessionCookie, Value: val, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || strings.HasPrefix(s.PublicURL, "https://")}
-	if keep {
-		c.Expires, c.MaxAge = exp, int(sessionLong.Seconds())
+	for _, key := range by {
+		s.attempts.reset(key)
 	}
-	http.SetCookie(w, c)
+	if u != nil {
+		if err := s.signIn(w, r, u, keep); err != nil {
+			s.broken(w, "sign in", err)
+			return
+		}
+	} else {
+		val, exp := s.newSession(keep, now)
+		s.sessionCookie(w, r, val, exp, keep)
+	}
 	http.Redirect(w, r, safeNext(r.PostFormValue("next")), http.StatusSeeOther)
 }
 
@@ -225,6 +259,12 @@ func (s *Server) uiLogout(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(r) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
+	}
+	if token, ok := userSession(r); ok {
+		if err := s.Store.EndSession(r.Context(), token); err != nil {
+			s.broken(w, "sign out", err)
+			return
+		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, "/login?done=signedout", http.StatusSeeOther)

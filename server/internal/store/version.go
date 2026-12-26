@@ -187,7 +187,7 @@ func (s *Store) EnqueueUpgradeAudit(ctx context.Context, projectID int64, url, p
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, false, err
 	}
-	a, err = scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at, for_project, product) VALUES (?,?,?,?,?) RETURNING `+auditCols, url, AuditQueued, unix(time.Now()), projectID, product))
+	a, err = scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at, for_project, product, workspace_id) SELECT ?1,?2,?3,id,?5,workspace_id FROM projects WHERE id=?4 RETURNING `+auditCols, url, AuditQueued, unix(time.Now()), projectID, product))
 	return a, err == nil, err
 }
 

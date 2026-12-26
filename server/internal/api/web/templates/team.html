@@ -1,0 +1,82 @@
+{{define "madenow"}}<section class="panel" id="made" role="status"><div class="panel-h"><h2>{{.What}}</h2></div><div class="panel-b">
+  <div class="copyrow"><input id="made-value" class="mono-in" type="text" readonly value="{{.Value}}" aria-label="{{.What}}"><button class="btn" type="button" data-copy="#made-value">Copy</button></div>
+  <p class="help">{{.Note}}</p></div></section>{{end}}
+
+{{define "roleselect"}}<select id="{{.ID}}" name="role"{{with .Label}} aria-label="{{.}}"{{end}}>{{$now := .Now}}{{range .Roles}}<option value="{{.}}"{{if eq (print .) $now}} selected{{end}}>{{.}}</option>{{end}}</select>{{end}}
+
+{{define "team"}}{{template "top" .}}
+<header class="head"><div>
+  <h1>Team</h1>
+  <div class="sub"><span>who and what can get into {{.Workspace.Name}}</span></div>
+</div></header>
+<div class="content"><div class="cols-2">
+  <div class="stack">
+    {{with .Error}}<div class="banner bad" role="alert"><p>{{.}}</p></div>{{end}}
+    {{with .Made}}{{template "madenow" .}}{{end}}
+    <section class="panel" id="members"><div class="panel-h"><h2>Members</h2><span class="meta">{{len .Members}}</span></div>
+      {{if .Members}}<ul class="list">{{range .Members}}<li class="pb member"><div><b>{{.Called}}</b>{{if .Name}}<p class="help" style="overflow-wrap:anywhere">{{.Email}}</p>{{end}}</div>
+        <form method="post" action="/team/role"><input type="hidden" name="id" value="{{.ID}}">{{template "roleselect" (dict "ID" (printf "role-%d" .ID) "Label" (print "Role of " .Called) "Now" (print .Role) "Roles" $.Roles)}}<button class="btn btn-sm" type="submit">Change<span class="sr-only"> the role of {{.Called}}</span></button><button class="btn btn-sm" type="submit" name="remove" value="1">Remove<span class="sr-only"> {{.Called}}</span></button></form></li>{{end}}</ul>
+      {{else}}<div class="panel-b muted">Nobody has an account yet. Only the token of the server opens this workspace.</div>{{end}}
+      {{if .Invites}}<div class="panel-b" style="border-top:1px dashed var(--dash)"><b>Invited</b></div><ul class="list">{{range .Invites}}<li class="pb member"><div style="overflow-wrap:anywhere"><b>{{.Email}}</b> <span class="tag">{{.Role}}</span><p class="help">by {{.InvitedBy}} · {{if .Over now}}ended {{ago (ptr .ExpiresAt)}}{{else}}ends {{ago (ptr .ExpiresAt)}}{{end}}</p></div>
+        <form method="post" action="/team/invite/drop"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-sm" type="submit">Withdraw<span class="sr-only"> the invitation of {{.Email}}</span></button></form></li>{{end}}</ul>{{end}}
+    </section>
+    <section class="panel" id="invite"><div class="panel-h"><h2>Invite somebody</h2></div>
+      <form class="fields" method="post" action="/team/invite">
+        <div class="fields-2">
+          <div><label class="label" for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="off" value="{{.Email}}"></div>
+          <div><label class="label" for="role">May</label><select id="role" name="role"><option value="viewer">read reports (viewer)</option><option value="analyst" selected>run and change checks (analyst)</option><option value="owner">do everything (owner)</option></select></div>
+        </div>
+        <div><button class="btn btn-go" type="submit">Invite</button></div>
+      </form></section>
+    <section class="panel" id="history"><div class="panel-h"><h2>What was done</h2><span class="meta">{{if eq (len .History) 40}}the last 40{{end}}</span></div>
+      {{if .History}}{{template "history" .History}}{{else}}<div class="panel-b muted">Nothing yet.</div>{{end}}</section>
+  </div>
+  <aside class="stack">
+    <section class="panel"><div class="panel-h"><h2>Workspace</h2></div>
+      <form class="fields" method="post" action="/team/name"><div><label class="label" for="ws-name">Name</label><input id="ws-name" name="name" type="text" required maxlength="80" value="{{.Workspace.Name}}"></div><div><button class="btn" type="submit">Save</button></div></form></section>
+    <section class="panel"><div class="panel-h"><h2>What each role may do</h2></div>
+      <dl class="kv">{{range .Roles}}<div><dt>{{.}}</dt><dd>{{template "rolesays" .}}</dd></div>{{end}}</dl></section>
+    <section class="panel" id="tokens"><div class="panel-h"><h2>API tokens</h2></div>
+      {{if .Tokens}}<ul class="list">{{range .Tokens}}<li class="pb"><b>{{.Name}}</b> <span class="tag">{{.Role}}</span><p class="help">by {{.CreatedBy}}, {{day (ptr .CreatedAt)}} · {{with .UsedAt}}used {{ago .}}{{else}}never used{{end}}</p>
+        <form method="post" action="/team/tokens/drop" style="margin-top:8px"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-sm" type="submit">Delete<span class="sr-only"> the token {{.Name}}</span></button></form></li>{{end}}</ul>{{end}}
+      <form class="fields" method="post" action="/team/tokens">
+        <div><label class="label" for="token-name">New token for</label><input id="token-name" name="name" type="text" required maxlength="80" placeholder="GitHub Actions"></div>
+        <div><label class="label" for="token-role">May</label>{{template "roleselect" (dict "ID" "token-role" "Now" "viewer" "Roles" .Roles)}}</div>
+        <div><button class="btn" type="submit">Make a token</button><p class="help">For a program that calls the API. It reaches this workspace only.</p></div>
+      </form></section>
+  </aside>
+</div></div>
+{{template "bottom" .}}{{end}}
+
+{{define "history"}}<ul class="list whodid">{{range .}}<li><span class="w">{{clock (ptr .At)}}</span> · <b>{{.Who}}</b> {{.What}}{{if .ProjectID}} · <a href="/projects/{{.ProjectID}}">project #{{.ProjectID}}</a>{{else if .AuditID}} · <a href="/audits/{{.AuditID}}">audit #{{.AuditID}}</a>{{end}}</li>{{end}}</ul>{{end}}
+
+{{define "workspaces"}}{{template "top" .}}
+<header class="head"><div>
+  <div class="eyebrow"><a href="/about">About</a> / <a href="/server">this server</a> / workspaces</div>
+  <h1>Workspaces</h1>
+  <div class="sub"><span>one for each client or team · they cannot see each other</span></div>
+</div></header>
+<div class="content"><div class="cols-2">
+  <div class="stack">
+    {{with .Error}}<div class="banner bad" role="alert"><p>{{.}}</p></div>{{end}}
+    {{with .Made}}{{template "madenow" .}}{{end}}
+    {{range .Rows}}{{$w := .}}<section class="panel" id="w{{.ID}}"><div class="panel-h"><h2>{{.Name}}</h2><span class="meta">{{.Projects}} {{plural .Projects "project" "projects"}} · {{len .Members}} {{plural (len .Members) "member" "members"}}</span></div>
+      {{if .Members}}<ul class="list">{{range .Members}}<li class="pb member"><div style="overflow-wrap:anywhere"><b>{{.Email}}</b> <span class="tag">{{.Role}}</span></div>
+        <form method="post" action="/server/workspaces/reset"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-sm" type="submit">Password link<span class="sr-only"> for {{.Email}} in {{$w.Name}}</span></button></form></li>{{end}}</ul>{{end}}
+      <form class="fields" method="post" action="/server/workspaces/save"><input type="hidden" name="id" value="{{.ID}}">
+        <div class="fields-2">
+          <div><label class="label" for="run-{{.ID}}">Scans and audits at once</label><input id="run-{{.ID}}" name="max_running" type="text" inputmode="numeric" class="mono-in" value="{{.MaxRunning}}"></div>
+          <div><label class="label" for="wait-{{.ID}}">Audits in the queue</label><input id="wait-{{.ID}}" name="max_waiting" type="text" inputmode="numeric" class="mono-in" value="{{.MaxWaiting}}"></div>
+        </div>
+        <div><button class="btn" type="submit">Save the limits<span class="sr-only"> of {{.Name}}</span></button><p class="help">0 means no limit. Workspaces take turns either way.</p></div></form>
+      {{if ne .ID $.First}}<details class="del panel-b"><summary>End the service for {{.Name}}</summary><form method="post" action="/server/workspaces/delete" style="margin-top:10px"><input type="hidden" name="id" value="{{.ID}}">
+        <p class="muted">Deletes its projects, audits, reports, stored keys, members and history for good. Backups you made keep them.</p>
+        <label class="label" for="del-{{.ID}}" style="margin-top:10px">Type its name to confirm</label><input id="del-{{.ID}}" name="name" type="text" autocomplete="off" required><div style="margin-top:12px"><button class="btn" type="submit">Delete everything of {{.Name}}</button></div></form></details>{{end}}
+    </section>{{end}}
+  </div>
+  <aside class="stack">
+    <section class="panel"><div class="panel-h"><h2>New workspace</h2></div>
+      <form class="fields" method="post" action="/server/workspaces"><div><label class="label" for="new-name">Name of the client or team</label><input id="new-name" name="name" type="text" required maxlength="80"></div><div><button class="btn btn-go" type="submit">Create</button></div></form></section>
+  </aside>
+</div></div>
+{{template "bottom" .}}{{end}}

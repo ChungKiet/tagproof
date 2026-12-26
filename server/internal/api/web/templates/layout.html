@@ -21,14 +21,17 @@
       <a class="stop{{if eq .Stop "audits"}} on{{end}}" href="/audits"{{if eq .Stop "audits"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "search"}}{{with .Requests}}<b class="stop-n">{{.}}</b>{{end}}</span>{{with .Requests}}<span class="sr-only">{{.}} {{plural . "request" "requests"}} for daily checks in</span>{{end}}<span>Audits</span></a>
       <a class="stop{{if eq .Stop "projects"}} on{{end}}" href="/"{{if eq .Stop "projects"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "folder"}}</span><span>Projects</span></a>
       <a class="stop{{if eq .Stop "new"}} on{{end}}" aria-label="Checks" href="/start"{{if eq .Stop "new"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "plus"}}</span><span>Checks</span></a>
+      <a class="stop{{if eq .Stop "team"}} on{{end}}" href="/team"{{if eq .Stop "team"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "people"}}</span><span>Team</span></a>
       <a class="stop{{if eq .Stop "about"}} on{{end}}" href="/about"{{if eq .Stop "about"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "info"}}</span><span>About</span></a>
     </nav>
     <div class="rail-foot">
       {{template "themetoggle" .}}
-      {{if .Auth}}<form method="post" action="/logout"><button class="signout" type="submit" title="Sign out" aria-label="Sign out">{{template "icon" "logout"}}</button></form>{{end}}
+      {{with .User}}<a class="theme-btn" {{if eq $.Stop "account"}}aria-current="page" {{end}}href="/account" title="Your account: {{.Called}}" aria-label="Your account">{{template "icon" "person"}}</a>{{end}}
+      {{if or .Auth .User}}<form method="post" action="/logout"><button class="signout" type="submit" title="Sign out" aria-label="Sign out">{{template "icon" "logout"}}</button></form>{{end}}
     </div>
   </aside>
   <main class="main" id="main" tabindex="-1">
+{{with .Workspaces}}<form class="wsbar" method="post" action="/workspace"><label for="ws-id">Workspace</label><select id="ws-id" name="id">{{range .}}<option value="{{.ID}}"{{if and $.Workspace (eq .ID $.Workspace.ID)}} selected{{end}}>{{.Name}}</option>{{end}}</select><button class="btn btn-sm" type="submit">Switch</button></form>{{end}}
 {{end}}
 
 {{define "bottom"}}
@@ -77,6 +80,8 @@
 {{else if eq . "logout"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H14M10 8l-4 4 4 4M6 12h10"/></svg>
 {{else if eq . "play"}}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.4-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>
 {{else if eq . "gear"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+{{else if eq . "person"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 19.5a7.2 7.2 0 0 1 14.4 0"/></svg>
+{{else if eq . "people"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.3"/><path d="M2.8 19a6.2 6.2 0 0 1 12.4 0M15.5 5.6a3.3 3.3 0 0 1 0 5.8M17.8 13.6A6.2 6.2 0 0 1 21.2 19"/></svg>
 {{else if eq . "external"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
 {{else if eq . "search"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg>
 {{else if eq . "eye"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>

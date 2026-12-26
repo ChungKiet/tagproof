@@ -36,7 +36,14 @@ const (
 	BrandLogo = "brand_logo" // file name inside BrandDir
 )
 
-func BrandDir(dataDir string) string { return filepath.Join(dataDir, "brand") }
+// BrandDir holds the logo of a workspace.
+func BrandDir(dataDir string, workspace int64) string {
+	dir := filepath.Join(dataDir, "brand")
+	if workspace == store.FirstWorkspace {
+		return dir
+	}
+	return filepath.Join(dir, fmt.Sprint(workspace))
+}
 
 // Dir is where the files of an audit live.
 func Dir(dataDir string, id int64) string { return filepath.Join(dataDir, "audits", fmt.Sprint(id)) }
@@ -83,15 +90,16 @@ func (r *Runner) process(ctx context.Context, a *store.Audit, end *string, used 
 			log.Warn("the earlier report cannot be compared, audit runs without it", "earlier", a.RecheckOf)
 		}
 	}
-	name, err := r.Store.Setting(ctx, BrandName)
+	brand := store.In(ctx, a.WorkspaceID)
+	name, err := r.Store.Setting(brand, BrandName)
 	if err != nil {
 		return err
 	}
 	job.BrandName = name
-	if logo, err := r.Store.Setting(ctx, BrandLogo); err != nil {
+	if logo, err := r.Store.Setting(brand, BrandLogo); err != nil {
 		return err
 	} else if logo != "" {
-		file := filepath.Join(BrandDir(r.DataDir), logo)
+		file := filepath.Join(BrandDir(r.DataDir, a.WorkspaceID), logo)
 		if _, err := os.Stat(file); err == nil {
 			job.BrandLogo = file
 		} else {

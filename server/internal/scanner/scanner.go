@@ -47,6 +47,8 @@ type Scanner interface {
 	UpgradePlan(ctx context.Context, job UpgradeJob) (*PlanUpgrade, error)
 	// DraftPlan writes a plan and journeys from requirements a person chose. auditFile lends the steps.
 	DraftPlan(ctx context.Context, auditFile string, choices PlanChoices) (*PlanDraft, error)
+	// Preset takes the files of one shop as the start for another, without what belongs to the first alone.
+	Preset(ctx context.Context, journeys, plan, site string) (*Preset, error)
 	// Run executes the scan and returns the parsed report.json.
 	Run(ctx context.Context, job Job) (*report.Report, error)
 }

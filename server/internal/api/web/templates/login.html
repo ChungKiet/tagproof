@@ -27,18 +27,33 @@
       </div>
       {{with .Notice}}<div class="banner banner-green" role="status"><p><b>{{.}}</b></p></div>{{end}}
       <input type="hidden" name="next" value="{{.Next}}">
+      {{if .People}}
+      <div>
+        <label class="label" for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" value="{{.Email}}"{{if not .ByToken}} autofocus{{end}}{{if and .Error (not .ByToken)}} aria-invalid="true" aria-describedby="login-err"{{end}}>
+      </div>
+      <div>
+        <label class="label" for="password">Password</label>
+        <div class="pw"><input id="password" name="password" type="password" autocomplete="current-password"{{if and .Error (not .ByToken)}} aria-invalid="true" aria-describedby="login-err"{{end}}>
+          <button type="button" data-reveal="#password" aria-label="Show password">{{template "icon" "eye"}}</button></div>
+        {{if not .ByToken}}{{with .Error}}<p class="help t-red" id="login-err" role="alert">{{.}}</p>{{end}}{{end}}
+        <p class="help"><a href="/forgot"><u>Forgotten your password?</u></a></p>
+      </div>
+      {{end}}
+      {{if .Auth}}{{if .People}}<details class="by-token"{{if .ByToken}} open{{end}}><summary>Use the token of the server instead</summary>{{end}}
       <div>
         <label class="label" for="token">Access token</label>
-        <div class="pw"><input id="token" name="token" type="password" required autocomplete="current-password" autofocus{{if .Error}} aria-invalid="true" aria-describedby="token-err"{{end}}>
+        <div class="pw"><input id="token" name="token" type="password" autocomplete="{{if .People}}off{{else}}current-password{{end}}"{{if not .People}} required autofocus{{end}}{{if and .Error (or .ByToken (not .People))}} aria-invalid="true" aria-describedby="token-err"{{end}}>
           <button type="button" data-reveal="#token" aria-label="Show token">{{template "icon" "eye"}}</button></div>
-        {{with .Error}}<p class="help t-red" id="token-err" role="alert">{{.}}</p>{{end}}
+        {{if or .ByToken (not .People)}}{{with .Error}}<p class="help t-red" id="token-err" role="alert">{{.}}</p>{{end}}{{end}}
         <p class="help">set by <code>TAGPROOF_API_TOKEN</code> when the server started</p>
       </div>
+      {{if .People}}</details>{{end}}{{end}}
       <label class="check"><input type="checkbox" name="keep" value="1">Keep me signed in on this device for 30 days</label>
       <button class="btn btn-ink btn-block" type="submit">Sign in →</button>
       <p class="note"><a href="/demo"><u>See the demo without signing in</u></a></p>
       {{if .PublicAudit}}<p class="note"><a href="/audit"><u>Audit a site without signing in</u></a></p>{{end}}
-      <p class="note">The API and CI use the same token as a Bearer header. Deploy hooks have their own secret per project.</p>
+      {{if not .People}}<p class="note">The API and CI use the same token as a Bearer header. Deploy hooks have their own secret per project.</p>{{end}}
     </form>
   </section>
 </div>

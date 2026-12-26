@@ -1,0 +1,86 @@
+{{define "forgot"}}{{template "pubtop" .}}
+  {{if .Sent}}<h1>Look into your inbox</h1>
+  <p class="lede">{{if .MailReady}}If there is an account for that address, a link to set a new password is on its way. It works for an hour.{{else}}This server cannot send email. Ask the person who runs it for a link to set a new password.{{end}}</p>
+  {{else if not .MailReady}}<h1>A new password</h1>
+  <p class="lede">This server cannot send email. Ask the person who runs it for a link to set a new password. It works once, for an hour.</p>
+  {{else}}<h1>{{if eq .Title "New password"}}This link no longer works{{else}}A new password{{end}}</h1>
+  <p class="lede">{{if eq .Title "New password"}}It was used, or an hour has passed. Ask for a new one.{{else}}Type the address you sign in with. You get a link to choose a new password.{{end}}</p>
+  <form class="panel auditbox" method="post" action="/forgot">
+    <label class="ab-t" for="email">Your email</label>
+    <div class="ab-row"><input id="email" name="email" type="email" autocomplete="username" required maxlength="254" value="{{.Email}}"{{if .Error}} aria-invalid="true" aria-describedby="forgot-err"{{end}}><button class="btn btn-go" type="submit">Send the link</button></div>
+    {{with .Error}}<p class="help t-red" id="forgot-err" role="alert">{{.}}</p>{{end}}
+  </form>{{end}}
+  <p style="margin-top:18px"><a href="/login"><u>Back to the sign-in</u></a></p>
+{{template "pubbottom" .}}{{end}}
+
+{{define "choosepassword"}}<label class="ab-t" for="password" style="font-size:15px">Password</label>
+    <div class="pw" style="max-width:440px;margin-top:6px"><input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200" aria-describedby="pw-help{{if .Error}} pw-err{{end}}"{{if .Error}} aria-invalid="true"{{end}}><button type="button" data-reveal="#password" aria-label="Show password">{{template "icon" "eye"}}</button></div>
+    {{with .Error}}<p class="help t-red" id="pw-err" role="alert">{{.}}</p>{{end}}
+    <p class="help" id="pw-help">At least 10 characters. A few words in a row are fine.</p>{{end}}
+
+{{define "newpassword"}}{{template "pubtop" .}}
+  <h1>Choose a new password</h1>
+  <p class="lede" style="overflow-wrap:anywhere">For {{.Account.Email}}. All devices that are signed in now are signed out.</p>
+  <form class="panel auditbox" method="post">
+    <input type="hidden" name="username" autocomplete="username" value="{{.Account.Email}}">
+    {{template "choosepassword" .}}
+    <div style="margin-top:16px"><button class="btn btn-go" type="submit">Save and sign in</button></div>
+  </form>
+{{template "pubbottom" .}}{{end}}
+
+{{define "rolesays"}}{{if eq . "viewer"}}read projects, audits and reports{{else if eq . "analyst"}}run checks, and change what is checked and who is told{{else if eq . "owner"}}do everything, also invite people, connect shops and delete{{end}}{{end}}
+
+{{define "invited"}}{{template "pubtop" .}}
+  {{if not .Invite}}<h1>This invitation no longer works</h1>
+  <p class="lede">It was used, withdrawn or replaced by a newer one, or seven days have passed. Ask the person who invited you for a new one.</p>
+  <p style="margin-top:18px"><a href="/login"><u>To the sign-in</u></a></p>
+  {{else}}{{$i := .Invite}}<h1 style="overflow-wrap:anywhere">Join {{$i.Workspace}}</h1>
+  <p class="lede" style="overflow-wrap:anywhere">{{$i.InvitedBy}} invites {{$i.Email}} as <b>{{$i.Role}}</b>: you can {{template "rolesays" $i.Role}}.</p>
+  {{if .Mine}}<form class="panel auditbox" method="post"><p>You are signed in as <b>{{.Me.Email}}</b>.</p><div style="margin-top:16px"><button class="btn btn-go" type="submit">Join</button></div></form>
+  {{else if .Known}}<section class="panel"><div class="panel-b"><p class="vc-say" style="margin:0;overflow-wrap:anywhere">{{$i.Email}} has an account here.</p>
+    <p class="muted" style="margin-top:8px">{{with .Me}}You are signed in as {{.Email}}. Sign out first, then open this link again.{{else}}Sign in with it, and you come back to this page.{{end}}</p>
+    {{if .Me}}<form method="post" action="/logout" style="margin-top:14px"><button class="btn" type="submit">Sign out</button></form>{{else}}<p style="margin-top:14px"><a class="btn btn-go" href="/login?next={{.Next}}">Sign in</a></p>{{end}}</div></section>
+  {{else}}<form class="panel auditbox" method="post">
+    <input type="hidden" name="username" autocomplete="username" value="{{$i.Email}}">
+    <label class="ab-t" for="name" style="font-size:15px">Your name <span class="muted" style="font-weight:400">(optional)</span></label>
+    <input id="name" name="name" type="text" maxlength="80" autocomplete="name" value="{{.Name}}" style="margin:6px 0 18px;max-width:440px">
+    {{template "choosepassword" .}}
+    <div style="margin-top:16px"><button class="btn btn-go" type="submit">Create the account and join</button></div>
+  </form>{{end}}{{end}}
+{{template "pubbottom" .}}{{end}}
+
+{{define "account"}}{{template "top" .}}
+<header class="head"><div>
+  <h1>Your account</h1>
+  <div class="sub"><span style="overflow-wrap:anywhere">{{with .User}}{{.Email}}{{else}}signed in with the token of the server{{end}}</span></div>
+</div></header>
+<div class="content"><div class="cols-2">
+  <div class="stack">
+    {{with .Error}}<div class="banner bad" role="alert"><p>{{.}}</p></div>{{end}}
+    {{with .User}}
+    <section class="panel"><div class="panel-h"><h2>Name</h2></div>
+      <form class="fields" method="post" action="/account">
+        <div><label class="label" for="name">How others see you</label><input id="name" name="name" type="text" maxlength="80" autocomplete="name" value="{{.Name}}" placeholder="{{.Email}}"></div>
+        <div><button class="btn" type="submit">Save</button></div>
+      </form></section>
+    <section class="panel"><div class="panel-h"><h2>Password</h2></div>
+      <form class="fields" method="post" action="/account/password">
+        <input type="hidden" name="username" autocomplete="username" value="{{.Email}}">
+        <div><label class="label" for="old">The one you have now</label><input id="old" name="old" type="password" autocomplete="current-password" required></div>
+        <div><label class="label" for="password">New password</label><input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200" aria-describedby="new-help"><p class="help" id="new-help">At least 10 characters. A few words in a row are fine. Other devices are signed out.</p></div>
+        <div><button class="btn" type="submit">Change the password</button></div>
+      </form></section>
+    {{else}}<section class="panel"><div class="panel-b"><p>This is no account: everybody with the token does the same things under the same name, in every workspace. Invite yourself on the <a href="/team"><u>Team page</u></a> to have one.</p></div></section>{{end}}
+  </div>
+  <aside class="stack">
+    <section class="panel"><div class="panel-h"><h2>Workspaces</h2></div>
+      <ul class="list">{{range .Places}}<li class="pb"><b>{{.Name}}</b> <span class="tag">{{.Role}}</span>{{if ne .ID $.Workspace.ID}}<form method="post" action="/workspace" style="margin-top:8px"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-sm" type="submit">Go there<span class="sr-only">: {{.Name}}</span></button></form>{{else}}<p class="help">you are here</p>{{end}}</li>{{end}}</ul></section>
+    {{if .User}}<section class="panel"><div class="panel-h"><h2>Other devices</h2></div><div class="panel-b"><p>Lost a phone, or used a computer that is not yours?</p><form method="post" action="/account/sessions" style="margin-top:12px"><button class="btn" type="submit">Sign out everywhere else</button></form></div></section>{{end}}
+  </aside>
+</div></div>
+{{template "bottom" .}}{{end}}
+
+{{define "refused"}}{{template "top" .}}
+<header class="head"><div><h1>Not for your role</h1></div></header>
+<div class="content"><section class="panel"><div class="empty"><h3>You cannot open this page</h3><p>{{capital .Why}}. An owner of {{.Workspace.Name}} can change that.</p><a class="btn" href="/">Back to the projects</a></div></section></div>
+{{template "bottom" .}}{{end}}

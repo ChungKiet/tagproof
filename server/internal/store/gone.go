@@ -38,11 +38,11 @@ func (s *Store) DeleteProject(ctx context.Context, id int64, audits bool) error 
 	defer tx.Rollback()
 	if audits {
 		// One that runs now stops being the project's, and is deleted by hand or by age.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM audits WHERE (project_id=?1 OR for_project=?1) AND status != ?2`, id, AuditRunning); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM audits WHERE (project_id=?1 OR for_project=?1) AND status != ?2`+inScope(ctx, "workspace_id"), id, AuditRunning); err != nil {
 			return err
 		}
 	}
-	res, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=?`, id)
+	res, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=?`+inScope(ctx, "workspace_id"), id)
 	if err != nil {
 		return err
 	}
@@ -59,6 +59,9 @@ func (s *Store) DeleteProject(ctx context.Context, id int64, audits bool) error 
 // Projects and their settings stay.
 func (s *Store) DeleteBefore(ctx context.Context, before time.Time) (int64, error) {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM run_log WHERE started_at < ? AND end <> ''`, unix(before)); err != nil {
+		return 0, err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM activity WHERE at < ?`, unix(before)); err != nil {
 		return 0, err
 	}
 	var n int64
@@ -93,7 +96,7 @@ func (s *Store) forget(ctx context.Context) error {
 // Has says which numbers a table still holds.
 func (s *Store) Has(ctx context.Context, table string) (map[int64]bool, error) {
 	switch table {
-	case "projects", "scans", "recon_runs", "audits":
+	case "projects", "scans", "recon_runs", "audits", "workspaces":
 	default:
 		return nil, fmt.Errorf("no table %q", table)
 	}

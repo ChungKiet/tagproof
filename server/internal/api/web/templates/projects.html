@@ -63,7 +63,7 @@
         <thead><tr><th>Status</th><th>Project</th><th>Site</th><th>Last scan</th><th class="r">Errors</th><th class="r">Warn</th><th class="r">vs previous</th><th>History</th><th>Schedule</th></tr></thead>
         <tbody>
         {{range .Rows}}<tr data-status="{{.Gate.Class}}">
-          <td>{{template "gatepill" .Gate}}</td>
+          <td>{{template "gatepill" .Gate}}{{with .Need}}{{if .Why}}<div class="need need-{{.Level}}"><a href="{{.Href}}">{{.Why}}</a></div>{{end}}{{end}}</td>
           <td class="pcell"><div class="name"><a href="/projects/{{.ID}}">{{.Name}}</a></div><div class="s">{{.Journeys}} {{plural .Journeys "journey" "journeys"}}{{with .Devices}} · {{join . ", "}}{{end}}</div></td>
           <td class="mono muted">{{if .BaseURL}}{{host .BaseURL}}{{else}}–{{end}}</td>
           <td class="mono">{{with .Latest}}<a href="/scans/{{.ID}}">#{{.ID}}</a> <span class="faint">· {{ago (ptr .QueuedAt)}}</span>{{else}}<span class="faint">never</span>{{end}}</td>

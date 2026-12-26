@@ -172,13 +172,14 @@
         <form method="post" action="/projects/{{$p.ID}}/upgrade" style="margin-top:14px"><button class="btn" type="submit"{{if eq .Upgrade.Status "checking"}} disabled{{end}}>Look for new checks</button></form>
       </div>
     </section>
-    <section class="panel">
+    {{if .DeployURL}}<section class="panel">
       <div class="panel-h"><h2>Deploy hook</h2></div>
       <div class="panel-b">
         <div class="copy"><input class="mono-in" id="deploy-url" type="text" readonly value="{{.DeployURL}}" aria-label="Deploy hook URL"><button class="btn btn-sm" type="button" data-copy="#deploy-url">Copy</button></div>
         <p class="help">POST from CI after each deploy, e.g. <code>-d '{"ref":"v1.4.2"}'</code>. Keep it secret.</p>
       </div>
-    </section>
+    </section>{{end}}
+    <section class="panel"><div class="panel-h"><h2>Another shop like this</h2></div><div class="panel-b"><p>Take these rules over for a second shop. Keys, accounts and alert addresses stay here.</p><p style="margin-top:12px"><a class="btn" href="/projects/like?like={{$p.ID}}">Start another shop</a></p></div></section>
   </aside>
 </div>
 </div>

@@ -60,6 +60,13 @@ func envInt(key string) int {
 var version = "0.1.0-dev"
 
 func main() {
+	if known, err := dataCommand(context.Background(), os.Args[1:], os.Stdout); known {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	addr := flag.String("addr", env("TAGPROOF_ADDR", "127.0.0.1:8080"), "listen address")
 	dataDir := flag.String("data", env("TAGPROOF_DATA", "tagproof-data"), "directory for the database and reports")
 	cli := flag.String("cli", env("TAGPROOF_CLI", filepath.Join("..", "dist", "cli.js")), "path to the TagProof CLI (dist/cli.js)")
@@ -116,11 +123,14 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		return err
 	}
 	defer release()
-	st, err := store.Open(filepath.Join(dataDir, "tagproof.db"))
+	st, upgraded, err := store.OpenUpgraded(filepath.Join(dataDir, "tagproof.db"))
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	if upgraded != nil {
+		log.Info("database upgraded", "from", upgraded.From, "to", upgraded.To, "took", upgraded.Took.Round(time.Millisecond), "copy_from_before", upgraded.Backup)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

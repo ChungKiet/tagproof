@@ -1,7 +1,14 @@
 # Working for several clients
 
-TagProof has one owner per server: whoever signs in sees everything on it. So give each client a server of their own.
-It is one container and one volume, and it is thrown away when the work is done.
+There are two ways to keep clients apart:
+
+| | One server for all | A server for each |
+|---|---|---|
+| How | a [workspace](workspaces.md) for each client, with its own people and roles | what this page describes |
+| Kept apart by | the rules of TagProof | the operating system |
+| Good for | your own team, clients who trust you with their shops | a contract that asks for separation, sites you do not trust |
+
+A server is one container and one volume, and it is thrown away when the work is done.
 
 ## Start one
 
@@ -32,8 +39,8 @@ Before the first address of a client goes in, check that:
 - the token is new, and the site opens over HTTPS only
 
 A browser that a page broke out of would still run as the user of the server and could read this client's data. Docker's
-default rules switch off Chromium's own sandbox; [the README](../README.md) says how to allow it. That is why clients
-do not share a server.
+default rules switch off Chromium's own sandbox; [the README](../README.md) says how to allow it. A workspace does not protect
+against that, a server of its own does.
 
 ## What the client sees
 
@@ -63,6 +70,26 @@ used again, so an old link in an alert cannot open the result of somebody else.
 Keys of a client's shop and Google account are encrypted, and `secret.key` in the data directory opens them. A backup of
 the whole volume holds both. Set `TAGPROOF_SECRET_KEY` and keep it elsewhere, or keep `secret.key` out of the backup:
 [docs/connections.md](connections.md#keys).
+
+## Back up, restore, upgrade, go back
+
+```bash
+docker exec tagproof-acme tagproof-server backup /data/backups/acme.tar.gz    # while it runs
+docker cp tagproof-acme:/data/backups/acme.tar.gz . && docker exec tagproof-acme rm /data/backups/acme.tar.gz
+tagproof-server check-backup acme.tar.gz                                      # every file and row is there
+tagproof-server restore -data new-directory acme.tar.gz                       # only into an empty directory
+```
+
+The file has the database and all reports, with a list of what must be in it. It does not have the key for stored secrets
+unless you add `-with-key`. Restore it somewhere now and then: a backup nobody has restored is a hope.
+
+A new version changes the database when it starts for the first time. It tries that on a copy first, counts what was there
+before and after, and does not start if a row is missing. The copy from before stays in `backups/` in the data directory
+for 30 days. `tagproof-server upgrade -dry-run` does the trial alone.
+
+To go back to the earlier version: stop the server, put `backups/version-….db` in the place of `tagproof.db`, delete
+`tagproof.db-wal` and `tagproof.db-shm`, and start the earlier version. What happened since the upgrade is lost, so keep
+the newer database until you are sure.
 
 What TagProof cannot delete for you: your backups, the logs of your host and proxy, alerts that were already sent, and
 copies the client saved. On an SSD, erased blocks can survive until the drive reuses them; if that matters, put the

@@ -271,6 +271,14 @@ func (s *Server) deleteAudit(ctx context.Context, id int64) error {
 	return nil
 }
 
+// readOnly takes out of an audit what only those who work on it should have: a link that works without signing in, and who
+// asked for daily checks.
+func readOnly(ctx context.Context, a *store.Audit) {
+	if !can(ctx, analyst) {
+		a.ShareToken, a.ShareUntil, a.RequestEmail, a.RequestNote, a.RequestedAt = "", nil, "", "", nil
+	}
+}
+
 func (s *Server) auditFile(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	name := r.PathValue("file")
@@ -331,6 +339,7 @@ func (s *Server) auditFor(w http.ResponseWriter, r *http.Request) *store.Audit {
 		s.fail(w, err)
 		return nil
 	}
+	readOnly(r.Context(), a)
 	return a
 }
 
@@ -340,6 +349,9 @@ func (s *Server) apiListAudits(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	for i := range as {
+		readOnly(r.Context(), &as[i])
 	}
 	writeJSON(w, 200, as)
 }
@@ -376,6 +388,8 @@ func (s *Server) apiStartAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, code, s.auditView(a))
 }
 
+var errFull = errors.New("Too many audits of this workspace are waiting. Try again when some are done.")
+
 var errNoRecheck = errors.New("only a finished audit can be checked again")
 
 func (s *Server) apiRecheckAudit(w http.ResponseWriter, r *http.Request) {
@@ -409,11 +423,16 @@ func (s *Server) uiRecheckAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next, _, err := s.Store.EnqueueRecheck(r.Context(), a)
+	if errors.Is(err, store.ErrWorkspaceFull) {
+		s.auditPage(w, r, http.StatusTooManyRequests, errFull)
+		return
+	}
 	if err != nil {
 		s.Log.Error("recheck", "audit", a.ID, "err", err)
 		http.Error(w, "internal error", 500)
 		return
 	}
+	did(r, fmt.Sprintf("audited the site again (#%d)", next.ID))
 	http.Redirect(w, r, fmt.Sprintf("/audits/%d", next.ID), http.StatusSeeOther)
 }
 
@@ -428,6 +447,7 @@ func (s *Server) apiDeleteAudit(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
+	did(r, fmt.Sprintf("deleted audit #%d", a.ID))
 	if err := s.deleteAudit(r.Context(), a.ID); errors.Is(err, store.ErrNotFound) {
 		writeErr(w, 409, "the audit is running; wait until it finishes")
 		return
@@ -489,6 +509,11 @@ func (s *Server) share(ctx context.Context, a *store.Audit, on bool, days int) e
 		return err
 	}
 	a.ShareToken, a.ShareUntil = now.ShareToken, now.ShareUntil
+	if who := accessIn(ctx); who != nil {
+		if who.did = "turned off the share link"; on {
+			who.did = "shared the report until " + until.UTC().Format("2 Jan 2006")
+		}
+	}
 	return nil
 }
 
@@ -601,6 +626,9 @@ func (s *Server) auditsPage(w http.ResponseWriter, r *http.Request, code int, ty
 		return
 	}
 	d := s.page(r, "Audits", "audits")
+	for i := range as {
+		readOnly(r.Context(), &as[i])
+	}
 	d["Audits"] = as
 	typed.into(d)
 	for _, a := range as {
@@ -639,6 +667,11 @@ func (s *Server) uiStartAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, _, err := s.Store.EnqueueOwnAudit(r.Context(), u, product, r.PostFormValue("test_lead") == "1")
+	if errors.Is(err, store.ErrWorkspaceFull) {
+		in.Err = errFull
+		s.auditsPage(w, r, http.StatusTooManyRequests, in)
+		return
+	}
 	if err != nil {
 		http.Error(w, "internal error", 500)
 		return
@@ -659,6 +692,7 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 		http.NotFound(w, r)
 		return
 	}
+	readOnly(r.Context(), a)
 	v := s.auditView(a)
 	d := s.page(r, "Audit of "+host(a.URL), "audits")
 	d["Audit"], d["Gate"], d["Areas"], d["Error"] = v, gateOfAudit(*a), auditAreaRows(a.Areas), actErr
@@ -786,6 +820,7 @@ func (s *Server) uiDeleteAudit(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
+	did(r, fmt.Sprintf("deleted audit #%d", a.ID))
 	if err := s.deleteAudit(r.Context(), a.ID); errors.Is(err, store.ErrNotFound) {
 		s.auditPage(w, r, 409, errors.New("The audit is running. Wait until it finishes to delete it."))
 		return
@@ -839,7 +874,7 @@ func (s *Server) uiSaveBranding(w http.ResponseWriter, r *http.Request) {
 		if ext == "" || len(b) > maxLogo {
 			return errBadLogo
 		}
-		dir := auditsvc.BrandDir(s.DataDir)
+		dir := auditsvc.BrandDir(s.DataDir, accessOf(r).Workspace.ID)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
@@ -872,7 +907,7 @@ func (s *Server) uiBrandLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	http.ServeFileFS(w, r, os.DirFS(auditsvc.BrandDir(s.DataDir)), name)
+	http.ServeFileFS(w, r, os.DirFS(auditsvc.BrandDir(s.DataDir, accessOf(r).Workspace.ID)), name)
 }
 
 // ---------- public audits and shared reports ----------

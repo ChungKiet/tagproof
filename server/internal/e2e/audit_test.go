@@ -67,6 +67,14 @@ func TestAuditFromAddress(t *testing.T) {
 	if err := sc.Validate(ctx, d.Result.Journeys, d.Result.Plan); err != nil {
 		t.Fatal(err)
 	}
+	// They are also the start for a second shop.
+	if p, err := sc.Preset(ctx, d.Result.Journeys, d.Result.Plan, "https://second.example"); err != nil || sc.Validate(ctx, p.Journeys, p.Plan) != nil || strings.Contains(p.Journeys, "127.0.0.1") || len(p.Choices.Actions) != 2 || p.Choices.Consent != "strict" || len(p.LeftOut) == 0 {
+		t.Fatalf("for a second shop: %+v %v", p, err)
+	}
+	var unread *scanner.ConfigError
+	if _, err := sc.Preset(ctx, "journeys: none", d.Result.Plan, ""); !errors.As(err, &unread) {
+		t.Fatalf("files that cannot be read: %v", err)
+	}
 	if b, err := sc.Describe(ctx, scanner.DescribeJob{Journeys: d.Result.Journeys, Plan: d.Result.Plan, Devices: []string{"iphone"}}); err != nil || len(b.Requirements) != 2 || len(b.Visits) != 3 || b.Devices[0] != "iPhone" || len(b.Requirements[0].Gaps) == 0 {
 		t.Fatalf("in words: %+v %v", b, err)
 	}

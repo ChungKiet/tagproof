@@ -50,6 +50,8 @@ type Project struct {
 	// AlertEmail and putting them back does not change that.
 	AlertStopped string `json:"alert_stopped,omitempty"`
 	DeployToken  string `json:"deploy_token,omitempty"`
+	// WorkspaceID is whose it is.
+	WorkspaceID int64 `json:"workspace_id"`
 	// IngestToken, when set, turns on server-side event checks: the site's backend sends its
 	// Conversions API / Measurement Protocol / Events API calls to /ingest/<token>/ during scans.
 	IngestToken string `json:"ingest_token,omitempty"`
@@ -152,7 +154,7 @@ func (s Scan) Done() bool {
 const schema = `
 CREATE TABLE IF NOT EXISTS projects (
   id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL, -- once in a workspace
   base_url TEXT NOT NULL DEFAULT '',
   devices TEXT NOT NULL DEFAULT '',
   journeys TEXT NOT NULL,
@@ -206,39 +208,6 @@ CREATE TABLE IF NOT EXISTS event_counts (
   PRIMARY KEY (scan_id, journey, device, destination, event)
 );
 `
-
-func Open(path string) (*Store, error) {
-	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=secure_delete(1)", path)
-	db, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		return nil, err
-	}
-	// One connection: SQLite serialises writes anyway, and this keeps the queue claim race-free.
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
-	}
-	for _, ddl := range []string{reconSchema, auditSchema, watchSchema, versionSchema, orderSchema, goneSchema, deliverySchema, runLogSchema, sourceSchema} {
-		if _, err := db.Exec(ddl); err != nil {
-			db.Close()
-			return nil, fmt.Errorf("migrate: %w", err)
-		}
-	}
-	if err := addColumns(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
-	}
-	if err := markOldOrders(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
-	}
-	if err := seeIncidents(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
-	}
-	return &Store{db: db}, nil
-}
 
 var reOldOrder = regexp.MustCompile(`(?m)^(  - name: Test order\r?\n)(    (?:devices|steps):)`)
 
@@ -322,6 +291,8 @@ func addColumns(db *sql.DB) error {
 		{"scans", "plan_version", "INTEGER NOT NULL DEFAULT 0"},
 		{"scans", "told", "INTEGER NOT NULL DEFAULT 1"}, // 0: finished, and its alerts are not queued yet
 		{"recon_runs", "told", "INTEGER NOT NULL DEFAULT 1"},
+		{"projects", "workspace_id", "INTEGER NOT NULL DEFAULT 1 REFERENCES workspaces(id)"},
+		{"audits", "workspace_id", "INTEGER NOT NULL DEFAULT 1 REFERENCES workspaces(id)"},
 	} {
 		var n int
 		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.name).Scan(&n); err != nil {
@@ -337,10 +308,12 @@ func addColumns(db *sql.DB) error {
 	if _, err := db.Exec(`UPDATE audits SET share_until=? WHERE share_until IS NULL AND public=0 AND share_token != ''`, unix(time.Now().Add(ShareFor))); err != nil {
 		return err
 	}
-	if err := numberVersions(db); err != nil {
-		return err
-	}
-	_, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != '';
+	return numberVersions(db)
+}
+
+// markers makes the indexes and triggers that need the columns above. They go with a table that is written anew.
+func markers(db *sql.DB) error {
+	_, err := db.Exec(goneSchema + `CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != '';
 CREATE INDEX IF NOT EXISTS scans_untold ON scans(id) WHERE told=0;
 CREATE INDEX IF NOT EXISTS recon_runs_untold ON recon_runs(id) WHERE told=0;
 CREATE TRIGGER IF NOT EXISTS scans_outdated AFTER UPDATE OF base_url, devices, journeys, plan ON projects
@@ -376,14 +349,14 @@ func NewToken() string {
 
 // ---- projects ----
 
-const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, base_audit, version, approved_at, approved_by, timezone, deploy_delay, paused_at, alert_stopped`
+const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, base_audit, version, approved_at, approved_by, timezone, deploy_delay, paused_at, alert_stopped, workspace_id`
 
 func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var p Project
 	var devices string
 	var next, approved, paused sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated, &p.BaseAudit, &p.Version, &approved, &p.ApprovedBy, &p.Timezone, &p.DeployDelay, &paused, &p.AlertStopped)
+	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated, &p.BaseAudit, &p.Version, &approved, &p.ApprovedBy, &p.Timezone, &p.DeployDelay, &paused, &p.AlertStopped, &p.WorkspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -401,13 +374,14 @@ func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 
 func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 	now := time.Now()
+	p.WorkspaceID = home(ctx)
 	if p.DeployToken == "" {
 		p.DeployToken = NewToken()
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO projects (id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, version, approved_at, approved_by, timezone, deploy_delay)
-		 VALUES (`+newID("projects")+`,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(now), unix(now), nullTime(p.ApprovedAt), p.ApprovedBy, p.Timezone, p.DeployDelay)
+		`INSERT INTO projects (id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, version, approved_at, approved_by, timezone, deploy_delay, workspace_id)
+		 VALUES (`+newID("projects")+`,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(now), unix(now), nullTime(p.ApprovedAt), p.ApprovedBy, p.Timezone, p.DeployDelay, p.WorkspaceID)
 	if err != nil {
 		return err
 	}
@@ -433,7 +407,7 @@ func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 		return err
 	}
 	defer tx.Rollback()
-	was, err := scanProject(tx.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE id=?`, p.ID))
+	was, err := scanProject(tx.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE id=?`+inScope(ctx, "workspace_id"), p.ID))
 	if err != nil {
 		return err
 	}
@@ -467,7 +441,7 @@ func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 
 // SetAlerts changes only where alerts go.
 func (s *Store) SetAlerts(ctx context.Context, id int64, webhook, email string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE projects SET webhook_url=?, alert_email=?, updated_at=? WHERE id=?`, webhook, email, unix(time.Now()), id)
+	res, err := s.db.ExecContext(ctx, `UPDATE projects SET webhook_url=?, alert_email=?, updated_at=? WHERE id=?`+inScope(ctx, "workspace_id"), webhook, email, unix(time.Now()), id)
 	if err != nil {
 		return err
 	}
@@ -478,7 +452,7 @@ func (s *Store) SetAlerts(ctx context.Context, id int64, webhook, email string) 
 }
 
 func (s *Store) GetProject(ctx context.Context, id int64) (*Project, error) {
-	return scanProject(s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE id=?`, id))
+	return scanProject(s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE id=?`+inScope(ctx, "workspace_id"), id))
 }
 
 func (s *Store) ProjectByToken(ctx context.Context, token string) (*Project, error) {
@@ -497,7 +471,7 @@ func (s *Store) ProjectByIngestToken(ctx context.Context, token string) (*Projec
 }
 
 func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
-	return s.projects(ctx, `SELECT `+projectCols+` FROM projects ORDER BY name`)
+	return s.projects(ctx, `SELECT `+projectCols+` FROM projects WHERE 1=1`+inScope(ctx, "workspace_id")+` ORDER BY name`)
 }
 
 func (s *Store) projects(ctx context.Context, query string, args ...any) ([]Project, error) {
@@ -673,7 +647,8 @@ func enqueue(ctx context.Context, tx *sql.Tx, projectID int64, trigger, ref stri
 	return &Scan{ID: id, ProjectID: projectID, Status: StatusQueued, Trigger: trigger, TriggerRef: ref, QueuedAt: now.UTC(), AllowOrders: order}, true, nil
 }
 
-// Claim marks the oldest queued scan as running and returns it, or ErrNotFound when the queue is empty.
+// Claim marks a queued scan as running and returns it, or ErrNotFound when there is none that may run. The workspace with
+// the least running goes first, so one with many sites does not hold up the others; within it, the oldest.
 func (s *Store) Claim(ctx context.Context, worker string) (*Scan, error) {
 	return scanScan(s.db.QueryRowContext(ctx,
 		`UPDATE scans SET status=?, started_at=?, worker=?
@@ -681,7 +656,8 @@ func (s *Store) Claim(ctx context.Context, worker string) (*Scan, error) {
 		             WHERE q.status=? AND coalesce(q.not_before, 0)<=?
 		               -- server-side events are attributed by time, so one scan per such project at a time
 		               AND (p.ingest_token = '' OR NOT EXISTS (SELECT 1 FROM scans r WHERE r.project_id = q.project_id AND r.status=?))
-		             ORDER BY q.id LIMIT 1)
+		               AND `+mayRun("p.workspace_id")+`
+		             ORDER BY `+busy("p.workspace_id")+`, q.id LIMIT 1)
 		 RETURNING `+scanCols, StatusRunning, unix(time.Now()), worker, StatusQueued, unix(time.Now()), StatusRunning))
 }
 
@@ -782,7 +758,7 @@ func (s *Store) CompleteScan(ctx context.Context, id int64, rep *report.Report, 
 }
 
 func (s *Store) GetScan(ctx context.Context, id int64) (*Scan, error) {
-	return scanScan(s.db.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE id=?`, id))
+	return scanScan(s.db.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE id=?`+ofScope(ctx, "project_id"), id))
 }
 
 func (s *Store) ListScans(ctx context.Context, projectID int64, limit int) ([]Scan, error) {

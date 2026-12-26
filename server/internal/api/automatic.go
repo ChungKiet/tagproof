@@ -253,6 +253,7 @@ func (s *Server) uiPause(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	done := map[bool]string{true: "paused", false: "resumed"}[on]
+	did(r, done+" the automatic checks")
 	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=%s", p.ID, done), http.StatusSeeOther)
 }
 

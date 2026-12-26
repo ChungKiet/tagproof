@@ -69,6 +69,10 @@ type formCheck struct {
 }
 
 func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, in projectInput, p *store.Project, formErr error) {
+	s.renderFormLike(w, r, status, in, p, formErr, nil)
+}
+
+func (s *Server) renderFormLike(w http.ResponseWriter, r *http.Request, status int, in projectInput, p *store.Project, formErr error, from *liked) {
 	editing := p != nil
 	title, stop, action, cancel := "New project", "new", "/projects/new", "/"
 	if editing {
@@ -125,6 +129,10 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 		}
 	}
 
+	if from != nil {
+		d["Like"] = from
+	}
+	d["Own"] = editing || in.Journeys != starterJourneys // the files are there already
 	d["Form"], d["Editing"], d["Action"], d["Cancel"] = in, editing, action, cancel
 	d["DeviceOptions"], d["When"], d["Zones"], d["ServerZone"] = devs, scheduleOf(r, in.Schedule), zones, zoneName("")
 	d["StarterJourneys"], d["StarterPlan"], d["Checks"] = starterJourneys, starterPlan, checks
@@ -207,6 +215,12 @@ func readForm(r *http.Request) (projectInput, error) {
 }
 
 func (s *Server) uiNewProject(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("like") != "" {
+		if in, from := s.likeForm(w, r); in != nil {
+			s.renderFormLike(w, r, 200, *in, nil, nil, from)
+		}
+		return
+	}
 	watch := true
 	s.renderForm(w, r, 200, projectInput{WatchChanges: &watch, Devices: []string{"desktop-chrome", "iphone"}, Schedule: "0 6 * * *", Journeys: starterJourneys, Plan: starterPlan}, nil, nil)
 }

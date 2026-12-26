@@ -23,6 +23,7 @@ import { renderMarkdown } from './report/markdown.js';
 import { notDone, scan, VERSION } from './scan.js';
 import { RelaySource, ServerSink, type ServerEventSource } from './server/sink.js';
 import type { ScanReport } from './types.js';
+import { presetOf } from './preset.js';
 import { upgradePlan } from './upgrade.js';
 
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -262,6 +263,16 @@ program
   .action(async (o) => {
     const json = async (f: string) => JSON.parse(await readFile(f, 'utf8'));
     console.log(JSON.stringify(draftPlan(await json(o.from), await json(o.choices))));
+  });
+
+program
+  .command('preset')
+  .description('Take the plan and journeys of one shop as the start for another. Its address, accounts, typed values, order permission and comments stay behind. Prints JSON.')
+  .requiredOption('-j, --journeys <file>', 'journeys YAML file of the first shop')
+  .requiredOption('-p, --plan <file>', 'tracking plan YAML file of the first shop')
+  .option('--site <url>', 'address of the other shop')
+  .action(async (o) => {
+    console.log(JSON.stringify(presetOf({ journeys: await readFile(o.journeys, 'utf8'), plan: await readFile(o.plan, 'utf8') }, o.site)));
   });
 
 program
