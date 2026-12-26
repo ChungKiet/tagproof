@@ -128,6 +128,12 @@ func TestBrokenThenFixed(t *testing.T) {
 	if broken.Status != store.StatusFailed || broken.Errors < 20 {
 		t.Fatalf("broken shop should fail with many errors: %+v", broken)
 	}
+	runs, err := st.Runs(ctx, time.Time{})
+	if err != nil || len(runs) != 1 || runs[0].End != store.EndDone || runs[0].CPU < time.Second || runs[0].Memory < 100<<20 {
+		t.Errorf("what the scan took: %+v %v", runs, err)
+	} else {
+		t.Logf("the scan took %s of processor time and up to %d MB", runs[0].CPU, runs[0].Memory>>20)
+	}
 	for _, f := range []string{"report.html", "report.json", "report.md", "junit.xml", "scan.log"} {
 		if _, err := os.Stat(filepath.Join(broken.ReportDir, f)); err != nil {
 			t.Errorf("missing %s: %v", f, err)

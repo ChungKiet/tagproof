@@ -23,6 +23,7 @@ import (
 
 	"tagproof/server/internal/alert"
 	"tagproof/server/internal/diff"
+	"tagproof/server/internal/health"
 	"tagproof/server/internal/ingest"
 	"tagproof/server/internal/report"
 	"tagproof/server/internal/scanner"
@@ -49,6 +50,8 @@ type Server struct {
 	// TrustProxy reads the visitor's address from the last X-Forwarded-For entry (set by your reverse proxy).
 	TrustProxy bool
 
+	// Limits is what the server was started with, for the page about it.
+	Limits health.Limits
 	// Notifier sends news for the owner; MailReady says it can send email.
 	Notifier  Notifier
 	MailReady bool
@@ -68,6 +71,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
 
 	api := http.NewServeMux()
+	api.HandleFunc("GET /api/health", s.apiHealth)
 	api.HandleFunc("GET /api/projects", s.listProjects)
 	api.HandleFunc("POST /api/projects", s.createProject)
 	api.HandleFunc("GET /api/projects/{id}", s.getProject)
@@ -142,6 +146,7 @@ func (s *Server) Handler() http.Handler {
 	ui := http.NewServeMux()
 	ui.HandleFunc("GET /{$}", s.uiProjects)
 	ui.HandleFunc("GET /about", s.uiAbout)
+	ui.HandleFunc("GET /server", s.uiHealth)
 	ui.HandleFunc("GET /start", s.uiStart)
 	ui.HandleFunc("GET /audits", s.uiAudits)
 	ui.HandleFunc("POST /audits", s.uiStartAudit)

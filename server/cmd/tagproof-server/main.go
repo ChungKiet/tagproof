@@ -23,6 +23,7 @@ import (
 	"tagproof/server/internal/api"
 	"tagproof/server/internal/auditsvc"
 	"tagproof/server/internal/deliver"
+	"tagproof/server/internal/health"
 	"tagproof/server/internal/ingest"
 	"tagproof/server/internal/reconsvc"
 	"tagproof/server/internal/scanner"
@@ -121,6 +122,9 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if err := st.CloseRunLog(ctx); err != nil {
+		return err
+	}
 	if n, err := st.RecoverInterrupted(ctx); err != nil {
 		return err
 	} else if n > 0 {
@@ -180,6 +184,9 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		dr := &deliver.Runner{Store: st, Notifier: sender, PublicURL: publicURL, Log: log}
 		wg.Go(func() { dr.Loop(ctx) })
 	}
+	limits := health.Limits{Workers: max(1, workers), AuditWorkers: max(1, ao.workers), Scan: timeout, Audit: sc.AuditTimeout}
+	hk := &health.Keeper{Store: st, Limits: limits, Log: log}
+	wg.Go(func() { hk.Loop(ctx) })
 	keeper := &tidy.Keeper{Store: st, DataDir: dataDir, Keep: time.Duration(keepDays) * 24 * time.Hour, Log: log}
 	wg.Go(func() { keeper.Loop(ctx) })
 	sched := &schedule.Scheduler{Store: st, Log: log}
@@ -191,7 +198,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		Addr: addr,
 		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
 			PublicAudit: ao.public, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy,
-			Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
+			Limits: limits, Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute, // order exports can be large
 		IdleTimeout:       2 * time.Minute,

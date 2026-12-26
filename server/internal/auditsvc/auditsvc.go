@@ -49,10 +49,25 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return true, r.process(ctx, a)
+	runID, logErr := r.Store.BeginRun(ctx, store.RunAudit, a.ID, 0, a.QueuedAt)
+	if logErr != nil {
+		r.Log.Warn("run not noted", "audit", a.ID, "err", logErr)
+	}
+	end, used := store.EndInternal, scanner.Usage{}
+	err = r.process(ctx, a, &end, &used)
+	if ctx.Err() != nil {
+		return true, err // the next start notes that the server stopped
+	}
+	if err != nil {
+		end = store.EndInternal
+		if a, e := r.Store.GetAudit(ctx, a.ID); e == nil && a.Active() { // it would look as if it ran for ever
+			err = errors.Join(err, r.Store.FailAudit(ctx, a.ID, "The result could not be stored because of a problem on this server. Please try again later.", ""))
+		}
+	}
+	return true, errors.Join(err, r.Store.EndRun(ctx, runID, end, used.CPU, used.Memory))
 }
 
-func (r *Runner) process(ctx context.Context, a *store.Audit) error {
+func (r *Runner) process(ctx context.Context, a *store.Audit, end *string, used *scanner.Usage) error {
 	dir := Dir(r.DataDir, a.ID)
 	log := r.Log.With("audit", a.ID, "public", a.Public)
 	site := ""
@@ -100,6 +115,7 @@ func (r *Runner) process(ctx context.Context, a *store.Audit) error {
 			log.Warn("progress not saved", "err", err)
 		}
 	}
+	job.Used = func(u scanner.Usage) { *used = u }
 	rep, err := r.Auditor.Audit(ctx, job)
 	if ctx.Err() != nil {
 		return ctx.Err() // shutting down: RecoverInterruptedAudits queues it again on the next start
@@ -107,7 +123,11 @@ func (r *Runner) process(ctx context.Context, a *store.Audit) error {
 	if err != nil {
 		var cfg *scanner.ConfigError
 		msg := err.Error()
+		*end = store.EndCrashed
 		if errors.As(err, &cfg) {
+			if *end = store.EndSite; cfg.Slow {
+				*end = store.EndTimeout
+			}
 			msg = cfg.Msg // about the site or its address
 		} else if a.Public {
 			msg = "The audit failed because of a problem on this server, not on the site. Please try again later."
@@ -115,6 +135,7 @@ func (r *Runner) process(ctx context.Context, a *store.Audit) error {
 		log.Warn("audit could not finish", "err", err)
 		return r.Store.FailAudit(ctx, a.ID, msg, dir)
 	}
+	*end = store.EndDone
 	areas := make([]store.AuditArea, len(rep.Areas))
 	for i, x := range rep.Areas {
 		areas[i] = store.AuditArea(x)

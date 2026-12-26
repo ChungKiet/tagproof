@@ -33,6 +33,8 @@ type AuditJob struct {
 	Progress func(percent int, message string)
 	// Part is called when a part of the audit begins, gets on, ends or stops.
 	Part func(report.Part)
+	// Used is told at the end what the audit took.
+	Used func(Usage)
 }
 
 // Sighting is one place where a finding was seen. Addresses arrive masked.
@@ -239,14 +241,14 @@ func (c *CLI) Audit(ctx context.Context, job AuditJob) (*AuditReport, error) {
 		}
 		_, _ = io.Copy(io.Discard, pr) // keep draining if a line was too long
 	}()
-	runErr := cmd.Run()
+	runErr := run(cmd, job.Used)
 	pw.Close()
 	<-read
 	log.Write(stderr.Bytes())
 	_ = os.WriteFile(filepath.Join(job.OutDir, "audit.log"), log.Bytes(), 0o644)
 
 	if ctx.Err() == context.DeadlineExceeded {
-		return nil, &ConfigError{Msg: fmt.Sprintf("The site answered so slowly that the audit was not done after %d minutes. Try again when the site is less busy.", int(timeout.Round(time.Minute).Minutes()))}
+		return nil, &ConfigError{Slow: true, Msg: fmt.Sprintf("The site answered so slowly that the audit was not done after %d minutes. Try again when the site is less busy.", int(timeout.Round(time.Minute).Minutes()))}
 	}
 	var exit *exec.ExitError
 	if errors.As(runErr, &exit) && siteErr != "" {

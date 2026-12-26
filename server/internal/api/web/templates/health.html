@@ -1,0 +1,54 @@
+{{define "spread"}}{{if .N}}{{seconds .Median}}<br><span class="muted small">{{if .Few}}slowest of {{.N}}: {{seconds .Max}}{{else}}p95 {{seconds .P95}}{{end}}</span>{{else}}<span class="muted">–</span>{{end}}{{end}}
+
+{{define "health"}}{{template "top" .}}
+{{$r := .R}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/about">About</a> / this server</div>
+    <h1>This server</h1>
+    <div class="sub"><span>{{if $r.OK}}does its work{{else}}needs you{{end}}</span><span>{{.Total}} {{plural .Total "run" "runs"}} in {{if eq .Days 1}}24 hours{{else}}{{.Days}} days{{end}}</span>{{if $r.DiskFree}}<span>{{megabytes $r.DiskFree}} free on the disk</span>{{end}}</div>
+  </div>
+</header>
+<div class="content">
+<div class="cols-2">
+  <div class="stack">
+    <section class="panel" id="advice">
+      <div class="panel-h"><h2>What needs you</h2>{{if $r.OK}}<span class="tag tag-green">working</span>{{else}}<span class="tag tag-red">not working as it should</span>{{end}}</div>
+      {{if $r.Advice}}<ul class="list">{{range $r.Advice}}<li class="pb"><b>{{.What}}</b>{{if .Bad}} <span class="tag tag-red">act now</span>{{end}}
+        <p>{{.Do}}</p>{{if .Links}}<p class="help">{{range $i, $l := .Links}}{{if $i}} · {{end}}<a href="{{$l.Href}}"><u>{{$l.Text}}</u></a>{{end}}</p>{{end}}</li>{{end}}</ul>
+      {{else}}<div class="panel-b muted">Nothing. Every run in this time came to a result, and nothing is stuck.</div>{{end}}
+    </section>
+    <section class="panel" id="runs">
+      <div class="panel-h"><h2>Runs</h2><nav class="tabs" aria-label="Period">{{range .AllDays}}<a href="?days={{.}}" class="{{if eq . $.Days}}on{{end}}"{{if eq . $.Days}} aria-current="true"{{end}}>{{if eq . 1}}24 hours{{else}}{{.}} days{{end}}</a>{{end}}</nav></div>
+      <div class="table-wrap"><table class="t">
+        <thead><tr><th>Kind</th><th>With a result</th><th>Without</th><th>Waited</th><th>Took</th><th>Processor time</th><th>Most memory</th></tr></thead>
+        <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td>{{.Done}}</td><td>{{if .Other}}{{.Other}}{{else}}0{{end}}</td><td>{{template "spread" .Wait}}</td><td>{{template "spread" .Took}}</td><td>{{template "spread" .CPU}}</td><td>{{if .Memory}}{{megabytes .Memory}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}</tbody>
+      </table></div>
+      <p class="help panel-b">The upper number is the middle one of all runs. Waited is the time in the queue, without the wait a project asks for after a deploy. p95 means that 95 of 100 were faster; it is shown from 20 runs on. Processor time and memory include the browsers.</p>
+    </section>
+    {{if .Failed}}<section class="panel" id="failed">
+      <div class="panel-h"><h2>Runs without a result</h2><span class="meta">the last {{len .Failed}}</span></div>
+      <ul class="list">{{range .Failed}}<li class="row"><a href="{{.Page}}"><u>{{.Name}} #{{.ID}}</u></a><span class="muted">{{.Cause}} · {{clock (ptr .At)}}</span></li>{{end}}</ul>
+    </section>{{end}}
+  </div>
+  <aside class="stack">
+    <section class="panel">
+      <div class="panel-h"><h2>Right now</h2></div>
+      <dl class="kv">
+        <div><dt>Running</dt><dd>{{range .Running}}<a href="{{.Page}}"><u>{{.Name}} #{{.ID}}</u></a> since {{clock (ptr .At)}}<br>{{else}}nothing{{end}}</dd></div>
+        <div><dt>In the queue</dt><dd>{{len $r.Waiting}}{{range $i, $w := $r.Waiting}}{{if not $i}}, the first since {{clock (ptr $w.ReadyAt)}}{{end}}{{end}}</dd></div>
+      </dl>
+    </section>
+    <section class="panel" id="sites">
+      <div class="panel-h"><h2>What the scans found</h2></div>
+      <dl class="kv">
+        <div><dt>Nothing wrong</dt><dd>{{index $r.Sites "passed"}}</dd></div>
+        <div><dt>Tracking problems</dt><dd>{{index $r.Sites "failed"}}</dd></div>
+        <div><dt>Not fully checked</dt><dd>{{index $r.Sites "incomplete"}}</dd></div>
+      </dl>
+      <p class="help panel-b">This is about the websites. A scan that finds problems is a run with a result: the server did its work.</p>
+    </section>
+  </aside>
+</div>
+</div>
+{{template "bottom" .}}{{end}}

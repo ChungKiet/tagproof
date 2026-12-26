@@ -2,6 +2,7 @@ package worker_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -44,7 +45,7 @@ func runScan(t *testing.T, st *store.Store, p *store.Project, w *worker.Worker) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if worked, err := w.RunNext(ctx); !worked || err != nil {
+	if worked, err := w.RunNext(ctx); !worked || err != nil && !strings.Contains(err.Error(), "disk full") {
 		t.Fatalf("RunNext: %v %v", worked, err)
 	}
 	testutil.Deliver(t, st, outbox)
@@ -290,5 +291,59 @@ func TestAlertsFollowIncidents(t *testing.T) {
 		if kind != c.kind || !strings.Contains(text, c.says) || len(n.Events) > before+1 {
 			t.Errorf("%s: %s %q, want %s %q", c.name, kind, text, c.kind, c.says)
 		}
+	}
+}
+
+// How a scan ended for the server is one thing, what it found is another.
+func TestRunLogTellsServerFromSite(t *testing.T) {
+	st, p, sc, _, w := setup(t, testutil.Report(testutil.Issue("a", "missing_event", "error")))
+	sc.Errs = []error{nil, &scanner.TimeoutError{What: "scan", After: time.Minute}, &scanner.ConfigError{Msg: "plan"}, errors.New("tagproof CLI failed: exit status 1: out of memory")}
+	for range 4 {
+		runScan(t, st, p, w)
+	}
+	runs, err := st.Runs(t.Context(), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ends []string
+	for _, r := range runs {
+		ends = append(ends, r.End)
+	}
+	if want := []string{store.EndDone, store.EndTimeout, store.EndConfig, store.EndCrashed}; !reflect.DeepEqual(ends, want) {
+		t.Fatalf("%v, want %v", ends, want)
+	}
+	if got, _ := st.Outcomes(t.Context(), time.Now().Add(-time.Hour)); !reflect.DeepEqual(got, map[string]int{store.StatusFailed: 1}) {
+		t.Fatalf("only a scan with a result says something about the site: %v", got)
+	}
+}
+
+// A result that cannot be stored does not leave a scan that runs for ever.
+func TestResultThatCannotBeStored(t *testing.T) {
+	_, p, _, _, w := setup(t, testutil.Report(testutil.Issue("a", "missing_event", "error")))
+	file := filepath.Join(t.TempDir(), "broken.db")
+	st, err := store.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	db, err := sql.Open("sqlite", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TRIGGER broken BEFORE INSERT ON issues BEGIN SELECT RAISE(FAIL, 'disk full'); END`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateProject(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	w.Store = st
+	got := runScan(t, st, p, w)
+	if got.Status != store.StatusError || !strings.Contains(got.Message, "could not be stored") {
+		t.Fatalf("%+v", got)
+	}
+	if runs, _ := st.Runs(t.Context(), time.Time{}); len(runs) != 1 || runs[0].End != store.EndInternal {
+		t.Fatalf("%+v", runs)
 	}
 }

@@ -46,7 +46,29 @@ func (w *Worker) RunNext(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	err = w.process(ctx, sc)
+	ready := sc.QueuedAt
+	if sc.NotBefore != nil {
+		ready = *sc.NotBefore
+	}
+	runID, logErr := w.Store.BeginRun(ctx, store.RunScan, sc.ID, sc.ProjectID, ready)
+	if logErr != nil {
+		w.Log.Warn("run not noted", "scan", sc.ID, "err", logErr)
+	}
+	var end ending
+	err = w.process(ctx, sc, &end)
+	if ctx.Err() != nil {
+		return true, err // the next start notes that the server stopped
+	}
+	switch {
+	case errors.Is(err, store.ErrCancelled):
+		end.How = store.EndCancelled
+	case err != nil:
+		end.How = store.EndInternal
+		w.giveUp(ctx, sc, err)
+	}
+	if err := w.Store.EndRun(ctx, runID, end.How, end.CPU, end.Memory); err != nil {
+		w.Log.Warn("end of run not noted", "scan", sc.ID, "err", err)
+	}
 	if errors.Is(err, store.ErrCancelled) {
 		w.Log.Info("scan cancelled", "scan", sc.ID)
 		// What it wrote so far is half a report. If a browser still holds a file, it stays until the project is deleted.
@@ -56,6 +78,39 @@ func (w *Worker) RunNext(ctx context.Context) (bool, error) {
 		return true, nil
 	}
 	return true, err
+}
+
+// ending is how a scan ended for the log of the server, and what it took.
+type ending struct {
+	How string
+	scanner.Usage
+}
+
+// giveUp ends a scan whose result could not be stored. Left as running, it would keep its project from being checked.
+func (w *Worker) giveUp(ctx context.Context, sc *store.Scan, cause error) {
+	msg := "The result could not be stored: " + cause.Error()
+	if sc.AllowOrders {
+		msg += ". " + store.MaybeOrdered
+	}
+	for try := range 3 {
+		now, err := w.Store.GetScan(ctx, sc.ID)
+		if errors.Is(err, store.ErrNotFound) || err == nil && now.Status != store.StatusRunning {
+			return
+		}
+		if err == nil {
+			err = w.Store.FailScan(ctx, sc.ID, msg, "")
+		}
+		if err == nil || errors.Is(err, store.ErrCancelled) {
+			return
+		}
+		w.Log.Error("scan cannot be ended", "scan", sc.ID, "try", try+1, "err", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Duration(try+1) * time.Second):
+		}
+	}
+	// Store.FreeStuck ends it later.
 }
 
 // stopWhenCancelled ends the browsers of a scan that somebody cancelled.
@@ -80,7 +135,8 @@ func (w *Worker) stopWhenCancelled(ctx context.Context, id int64, stop context.C
 	}
 }
 
-func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
+func (w *Worker) process(ctx context.Context, sc *store.Scan, end *ending) error {
+	end.How = store.EndInternal
 	p, err := w.Store.GetProject(ctx, sc.ProjectID)
 	if err != nil {
 		return w.Store.FailScan(ctx, sc.ID, "project not found", "")
@@ -117,6 +173,7 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 			log.Warn("progress not saved", "err", err)
 		}
 	}
+	job.Used = func(u scanner.Usage) { end.Usage = u }
 	running, stop := context.WithCancel(ctx)
 	defer stop()
 	go w.stopWhenCancelled(running, sc.ID, stop)
@@ -133,7 +190,13 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 	if runErr != nil {
 		msg := runErr.Error()
 		var cfg *scanner.ConfigError
+		var late *scanner.TimeoutError
+		end.How = store.EndCrashed
+		if errors.As(runErr, &late) {
+			end.How = store.EndTimeout
+		}
 		if errors.As(runErr, &cfg) {
+			end.How = store.EndConfig
 			msg = "invalid configuration: " + cfg.Msg
 		} else if sc.AllowOrders {
 			msg += ". " + store.MaybeOrdered
@@ -143,13 +206,17 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 			return err
 		}
 	} else {
+		end.How = store.EndDone
 		if err := w.Store.CompleteScan(ctx, sc.ID, rep, dir); err != nil {
 			return err
 		}
 		status, bad, warnings = store.ScanStatus(rep), rep.Summary.Errors, rep.Summary.Warnings
 	}
 	log.Info("scan finished", "status", status, "errors", bad, "warnings", warnings, "took", time.Since(started).Round(time.Second))
-	return w.tell(ctx, sc.ID)
+	if err := w.tell(ctx, sc.ID); err != nil && ctx.Err() == nil {
+		log.Error("alert not queued, trying again later", "err", err) // TellAll does
+	}
+	return nil
 }
 
 // TellAll queues the messages about scans that finished, but were not told: the server stopped right then.

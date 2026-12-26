@@ -12,6 +12,7 @@
 </header>
 
 <div class="content{{if not .Rows}} first-project{{end}}">
+{{if .Rows}}{{with .Trouble}}<div class="banner banner-amber"><p><b>This server needs you.</b> {{.}} Until then, checks may be missing.</p><a class="btn btn-sm" href="/server">See what to do</a></div>{{end}}{{end}}
 {{if not .Rows}}
   <div class="first-audit">
     {{template "auditbox" .}}

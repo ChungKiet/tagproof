@@ -34,6 +34,8 @@ type Job struct {
 	ServerRelay string
 	// Part is called when a visit begins, gets on, ends or stops.
 	Part func(report.Part)
+	// Used is told at the end what the run took.
+	Used func(Usage)
 }
 
 type Scanner interface {
@@ -50,7 +52,11 @@ type Scanner interface {
 }
 
 // ConfigError means the project configuration is invalid (CLI exit code 2).
-type ConfigError struct{ Msg string }
+type ConfigError struct {
+	Msg string
+	// Slow: nothing is wrong with the settings, the site took too long.
+	Slow bool
+}
 
 func (e *ConfigError) Error() string { return e.Msg }
 
@@ -182,12 +188,12 @@ func (c *CLI) Run(ctx context.Context, job Job) (*report.Report, error) {
 	cmd := c.command(ctx, args...)
 	out := output{part: job.Part}
 	cmd.Stdout, cmd.Stderr = &out, &out // one writer for both, so it is never called twice at once
-	runErr := cmd.Run()
+	runErr := run(cmd, job.Used)
 	out.end()
 	_ = os.WriteFile(filepath.Join(job.OutDir, "scan.log"), out.Bytes(), 0o644)
 
 	if ctx.Err() == context.DeadlineExceeded {
-		return nil, fmt.Errorf("scan timed out after %s", timeout)
+		return nil, &TimeoutError{"scan", timeout}
 	}
 	var exit *exec.ExitError
 	if errors.As(runErr, &exit) && exit.ExitCode() == 2 {

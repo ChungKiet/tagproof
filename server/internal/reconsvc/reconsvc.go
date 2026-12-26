@@ -54,7 +54,22 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return true, r.process(ctx, run)
+	runID, logErr := r.Store.BeginRun(ctx, store.RunRecon, run.ID, run.ProjectID, run.QueuedAt)
+	if logErr != nil {
+		r.Log.Warn("run not noted", "recon_run", run.ID, "err", logErr)
+	}
+	end := store.EndInternal
+	err = r.process(ctx, run, &end)
+	if ctx.Err() != nil {
+		return true, err // the next start notes that the server stopped
+	}
+	if err != nil {
+		end = store.EndInternal
+		if now, e := r.Store.GetReconRun(ctx, run.ID); e == nil && now.Status == store.ReconRunning {
+			err = errors.Join(err, r.Store.FailRecon(ctx, run.ID, "the result could not be stored", ""))
+		}
+	}
+	return true, errors.Join(err, r.Store.EndRun(ctx, runID, end, 0, 0))
 }
 
 func (r *Runner) Loop(ctx context.Context) {
@@ -80,7 +95,7 @@ func (r *Runner) Loop(ctx context.Context) {
 	}
 }
 
-func (r *Runner) process(ctx context.Context, run *store.ReconRun) error {
+func (r *Runner) process(ctx context.Context, run *store.ReconRun, end *string) error {
 	p, err := r.Store.GetProject(ctx, run.ProjectID)
 	if err != nil {
 		return r.Store.FailRecon(ctx, run.ID, "project not found", "")
@@ -88,11 +103,13 @@ func (r *Runner) process(ctx context.Context, run *store.ReconRun) error {
 	log := r.Log.With("recon_run", run.ID, "project", p.Name)
 	dir := RunDir(r.DataDir, run.ID)
 	fail := func(msg string) error {
+		*end = store.EndConfig
 		log.Warn("recon run failed", "err", msg)
 		if err := r.Store.FailRecon(ctx, run.ID, msg, dir); err != nil {
 			return err
 		}
-		return r.tell(ctx, run.ID)
+		r.tellNow(ctx, run.ID)
+		return nil
 	}
 	cfg, err := r.Store.GetReconConfig(ctx, p.ID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -120,9 +137,17 @@ func (r *Runner) process(ctx context.Context, run *store.ReconRun) error {
 	if err := r.Store.CompleteRecon(ctx, run.ID, orders, sum, issues, dir); err != nil {
 		return err
 	}
+	*end = store.EndDone
 	log.Info("recon run done", "orders", orders, "findings", sum.Findings, "incidents", sum.Incidents)
 
-	return r.tell(ctx, run.ID)
+	r.tellNow(ctx, run.ID)
+	return nil
+}
+
+func (r *Runner) tellNow(ctx context.Context, id int64) {
+	if err := r.tell(ctx, id); err != nil && ctx.Err() == nil {
+		r.Log.Error("alert not queued, trying again later", "recon_run", id, "err", err) // TellAll does
+	}
 }
 
 // TellAll queues the messages about runs that finished, but were not told: the server stopped right then.

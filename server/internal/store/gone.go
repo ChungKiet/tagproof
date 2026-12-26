@@ -58,6 +58,9 @@ func (s *Store) DeleteProject(ctx context.Context, id int64, audits bool) error 
 // DeleteBefore removes the results of everything that ended before the given time: scans, reconciliations and audits.
 // Projects and their settings stay.
 func (s *Store) DeleteBefore(ctx context.Context, before time.Time) (int64, error) {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM run_log WHERE started_at < ? AND end <> ''`, unix(before)); err != nil {
+		return 0, err
+	}
 	var n int64
 	for _, q := range []string{
 		`DELETE FROM scans WHERE finished_at < ?`,

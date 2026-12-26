@@ -54,6 +54,8 @@ func TestARestartSendsWhatWasLeft(t *testing.T) {
 	run, err := st.ClaimRecon(ctx)
 	try(err)
 	try(st.FailRecon(ctx, run.ID, "orders: the file is empty", ""))
+	_, err = st.BeginRun(ctx, store.RunScan, sc.ID, p.ID, time.Now())
+	try(err)
 	try(st.Close())
 
 	bin := filepath.Join(dir, "server")
@@ -90,5 +92,11 @@ func TestARestartSendsWhatWasLeft(t *testing.T) {
 		if len(kinds) != 3 || kinds["test"] != 1 || kinds["new_errors"] != 1 || kinds["recon_error"] != 1 {
 			t.Fatalf("start %d, sent so far: %v", start+1, kinds)
 		}
+	}
+	st, err = store.Open(filepath.Join(dir, "tagproof.db"))
+	try(err)
+	defer st.Close()
+	if runs, err := st.Runs(ctx, time.Time{}); err != nil || len(runs) != 1 || runs[0].End != store.EndStopped {
+		t.Fatalf("the run of the killed server: %+v %v", runs, err)
 	}
 }

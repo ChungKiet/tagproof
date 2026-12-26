@@ -312,6 +312,8 @@ var funcs = template.FuncMap{
 		}
 		return t.UTC().Format("2 Jan 2006, 15:04") + " UTC"
 	},
+	"seconds":   seconds,
+	"megabytes": megabytes,
 	"capital":   func(s string) string { return strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):] },
 	"pagepath":  pagePath,
 	"auditgate": gateOfAudit,
@@ -712,6 +714,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	if refresh {
 		d["SoftRefresh"] = 5
 	}
+	d["Trouble"] = s.serverTrouble(r)
 	s.render(w, "projects", d)
 }
 
