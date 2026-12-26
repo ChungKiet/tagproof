@@ -200,11 +200,12 @@ func (s *Server) uiPlanPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.PostForm.Get("run") == "1" {
-		add := s.Store.Enqueue
-		if draft.Result.OrdersPerRun > 0 { // the box says that it places one
-			add = s.Store.EnqueueOrder
+		var sc *store.Scan
+		if draft.Result.OrdersPerRun > 0 { // the box says that it places one. The project is new, so this happens once.
+			sc, _, err = s.Store.EnqueueOrder(r.Context(), p.ID, "manual", "", store.NewToken())
+		} else {
+			sc, _, err = s.Store.Enqueue(r.Context(), p.ID, "manual", "")
 		}
-		sc, _, err := add(r.Context(), p.ID, "manual", "")
 		if err == nil {
 			http.Redirect(w, r, fmt.Sprintf("/scans/%d", sc.ID), http.StatusSeeOther)
 			return

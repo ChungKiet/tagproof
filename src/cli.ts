@@ -147,7 +147,7 @@ program
   .option('-b, --base-url <url>', 'override base_url from the journeys file')
   .option('-d, --devices <list>', 'comma-separated devices, e.g. desktop-chrome,iphone')
   .option('--only <text>', 'only run journeys whose name contains this text')
-  .option('--allow-orders', 'also run journeys that place an order (places_order: true); without it they are left out and reported as not checked')
+  .option('--allow-orders', 'allow one order: run the first journey with places_order: true, once; without it such journeys are left out and reported as not checked')
   .option('--headed', 'show the browser while running')
   .option('--passthrough', 'let tracking requests reach Google / Meta (default: answered locally)')
   .option('--screenshots', 'save a screenshot after every step')

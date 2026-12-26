@@ -13,7 +13,7 @@
   <div class="head-side">
     <div class="actions">
       {{if .HasReport}}<a class="btn" href="/scans/{{$s.ID}}/files/report.html" target="_blank" rel="noopener">{{template "icon" "external"}}Full report</a>{{end}}
-      <form method="post" action="/projects/{{$p.ID}}/scan">{{if $p.PlacesOrder}}<button class="btn" type="submit" name="order" value="1"{{if .Running}} disabled{{end}}>Run and place one test order</button> {{end}}<button class="btn btn-ink" type="submit"{{if .Running}} disabled{{end}}>{{template "icon" "play"}}Run again{{if $p.PlacesOrder}} without an order{{end}}</button></form>
+      <form method="post" action="/projects/{{$p.ID}}/scan">{{if $p.PlacesOrder}}<input type="hidden" name="order_key" value="{{orderkey}}"><button class="btn" type="submit" name="order" value="1"{{if .Running}} disabled{{end}}>Run and place one test order</button> {{end}}<button class="btn btn-ink" type="submit"{{if .Running}} disabled{{end}}>{{template "icon" "play"}}Run again{{if $p.PlacesOrder}} without an order{{end}}</button></form>
     </div>
   </div>
 </header>

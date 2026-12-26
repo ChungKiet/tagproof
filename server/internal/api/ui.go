@@ -129,13 +129,15 @@ func scheduleLabel(spec string) string {
 
 // undone says in words what a scan could not check. Empty when it checked everything.
 func undone(fs []diff.Finding) string {
-	var steps, events, orders int
+	var steps, events, orders, unsure int
 	for _, f := range fs {
 		switch {
 		case f.Rule == diff.StepFailed:
 			steps++
 		case f.Rule == diff.NotChecked && f.Journey == "(all)":
 			events++
+		case f.Rule == diff.NotChecked && strings.Contains(f.Message, "nobody has confirmed"):
+			unsure++
 		case f.Rule == diff.NotChecked:
 			orders++
 		}
@@ -152,7 +154,10 @@ func undone(fs []diff.Finding) string {
 		out = append(out, fmt.Sprintf("%d required events were not checked, because no visit gets to them.", events))
 	}
 	if orders > 0 {
-		out = append(out, "The purchase was not checked: a test order is only placed when you ask for it.")
+		out = append(out, "The purchase was not fully checked: one test order is placed when you ask for it, and never more.")
+	}
+	if unsure > 0 {
+		out = append(out, "A visit that looks like it buys something was not run, because nobody has confirmed what it does. The list of problems says how.")
 	}
 	return strings.Join(out, " ")
 }
@@ -258,6 +263,7 @@ func host(raw string) string {
 }
 
 var funcs = template.FuncMap{
+	"orderkey":  store.NewToken,
 	"auditgate": gateOfAudit,
 	"alertsto": func(p any) string {
 		switch p := p.(type) {
@@ -858,11 +864,17 @@ func (s *Server) uiStartScan(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	add := s.Store.Enqueue
-	if r.PostFormValue("order") == "1" { // the button that says so
-		add = s.Store.EnqueueOrder
+	var sc *store.Scan
+	var err error
+	if r.PostFormValue("order") == "1" { // the button that says so; the page it was on names the confirmation
+		sc, _, err = s.Store.EnqueueOrder(r.Context(), id, "manual", "", r.PostFormValue("order_key"))
+	} else {
+		sc, _, err = s.Store.Enqueue(r.Context(), id, "manual", "")
 	}
-	sc, _, err := add(r.Context(), id, "manual", "")
+	if errors.Is(err, store.ErrOrderKey) || errors.Is(err, store.ErrOrderUsed) {
+		http.Error(w, "No order was placed: this page is out of date. Go back, reload it and press the button again.", http.StatusConflict)
+		return
+	}
 	if err != nil {
 		http.Error(w, "internal error", 500)
 		return

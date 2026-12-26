@@ -45,6 +45,7 @@ func (s *Store) ReplacePlan(ctx context.Context, was *Project, journeys, plan st
 		return err
 	}
 	defer tx.Rollback()
+	journeys = markOrder(journeys, plan) // an old version can come back
 	now := unix(time.Now())
 	if _, err := tx.ExecContext(ctx, dropPermission, was.ID, journeys, was.BaseURL); err != nil {
 		return err

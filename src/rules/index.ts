@@ -19,10 +19,8 @@ export const RULES = [
   'server_unhashed_pii', 'server_missing_required', 'server_consent_violation', 'server_match_keys',
 ] as const;
 
-/** A journey that places an order, on the device it would have used, left out because nobody allowed the order. */
-export interface OrderNotPlaced { journey: string; device: string }
-
-const NO_ORDER = 'no order was allowed in this run';
+/** A journey that places an order, or may, on the device it would have used, and why it was left out. */
+export interface OrderNotPlaced { journey: string; device: string; reason: string }
 
 /**
  * What became of one required event, device by device. Required is what `required_on` says and what a step of these
@@ -46,7 +44,7 @@ function requirement(def: PlanEventDef, journeys: JourneyDef[], runs: RunResult[
       else to.missing++;
     }
   }
-  for (const l of left) if (mins(journeys.find((j) => j.name === l.journey)!).length) at(l.device).open.push(NO_ORDER);
+  for (const l of left) if (mins(journeys.find((j) => j.name === l.journey)!).length) at(l.device).open.push(l.reason);
   return [...found].map(([device, f]) => f.missing ? { device, status: 'missing' }
     : f.open.length || !f.sent ? { device, status: 'not_checked', reason: f.open[0] ?? 'no visit on this device gets to the step that should send it' }
     : { device, status: 'sent' });
@@ -93,14 +91,14 @@ export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[], l
     const def = plan.events.find((e) => e.id === c.planEvent)!;
     // A step that failed and a request that could not be read have their own finding. This is what neither explains.
     for (const d of c.devices ?? []) {
-      if (d.status !== 'not_checked' || !def.required_on?.includes(d.device) || d.reason === NO_ORDER || runs.some((r) => r.device === d.device && journeys.journeys.find((j) => j.name === r.journey)!.steps.some((s) => s.expect.some((x) => (typeof x === 'string' ? x : x.event) === def.id)))) continue;
+      if (d.status !== 'not_checked' || !def.required_on?.includes(d.device) || left.some((l) => l.reason === d.reason) || runs.some((r) => r.device === d.device && journeys.journeys.find((j) => j.name === r.journey)!.steps.some((s) => s.expect.some((x) => (typeof x === 'string' ? x : x.event) === def.id)))) continue;
       issues.push({
         fingerprint: `(all)|${d.device}|requirement_not_checked|${def.id}`,
         rule: 'requirement_not_checked', severity: 'warning', journey: '(all)', device: d.device, planEvent: def.id,
         message: `${describe(def)} is required on ${d.device} and was not checked: ${d.reason}. This is not a pass.`,
       });
     }
-    if (c.observed === 0 && !('notChecked' in c) && !def.required_on && !(c.devices ?? []).some((d) => d.reason === NO_ORDER)) {
+    if (c.observed === 0 && !('notChecked' in c) && !def.required_on && !(c.devices ?? []).some((d) => left.some((l) => l.reason === d.reason))) {
       issues.push({
         fingerprint: `(all)|(all)|never_observed|${c.planEvent}`,
         rule: 'never_observed', severity: 'warning', journey: '(all)', device: '(all)', planEvent: c.planEvent,
@@ -113,7 +111,7 @@ export function evaluate(plan: Plan, journeys: JourneyFile, runs: RunResult[], l
     issues.push({
       fingerprint: `${l.journey}|${l.device}|requirement_not_checked|order`,
       rule: 'requirement_not_checked', severity: 'warning', journey: l.journey, device: l.device,
-      message: `"${l.journey}" places an order and was left out, because ${NO_ORDER}.${events.length ? ` Not checked: ${events.join(', ')}.` : ''}`,
+      message: `"${l.journey}" was left out: ${l.reason}.${events.length ? ` Not checked: ${events.join(', ')}.` : ''}`,
     });
   }
   return { issues, coverage: result };

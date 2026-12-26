@@ -71,7 +71,7 @@ async function record(browser, c, base) {
 async function tagproof(c, base) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'tagproof-control-'));
   try {
-    await writeFile(path.join(dir, 'journeys.yaml'), stringify({ base_url: base, devices: ['desktop-chrome'], vendor_scripts: 'stub', journeys: [{ name: c.id, steps: c.steps }] }));
+    await writeFile(path.join(dir, 'journeys.yaml'), stringify({ base_url: base, devices: ['desktop-chrome'], vendor_scripts: 'stub', journeys: [{ name: c.id, places_order: false, steps: c.steps }] }));
     await writeFile(path.join(dir, 'plan.yaml'), stringify({ name: c.id, events: c.events, ...(c.consent ? { consent: c.consent } : {}), ...(c.consistency ? { consistency: c.consistency } : {}) }));
     let log = '';
     await new Promise((resolve) => {

@@ -63,6 +63,7 @@ export function monitorFiles(input: MonitorInput): { journeys: string; plan: str
       ...input.visits.filter((v) => v.reached.has('home')).map((v) => ({
         name: `Visit on a ${v.label}`,
         devices: [v.device],
+        places_order: false, // an audit stops at the checkout
         steps: v.steps.flatMap((step, i) => {
           if (!v.run.steps[i]?.ok || ['chat', 'empty_form', 'test_lead', 'thanks'].includes(v.roles[i])) return [];
           // What a tag sends before the visitor agreed is reported as a problem. Expecting it too would raise an alarm once
@@ -75,7 +76,7 @@ export function monitorFiles(input: MonitorInput): { journeys: string; plan: str
         }),
       })),
       ...(input.refuse.roles.includes('reject') && input.refuse.run.steps.every((s) => s.ok) ? [{
-        name: 'Visitor refuses cookies', devices: [input.refuse.device], steps: input.refuse.steps.map((s) => clean(s, [])),
+        name: 'Visitor refuses cookies', devices: [input.refuse.device], places_order: false, steps: input.refuse.steps.map((s) => clean(s, [])),
       }] : []),
     ],
   };

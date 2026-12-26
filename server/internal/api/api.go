@@ -439,16 +439,27 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 
 // ---- scans ----
 
-func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, projectID int64, trigger, ref string, order bool) {
+func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, projectID int64, trigger, ref string, order bool, key string) {
 	if _, err := s.Store.GetProject(r.Context(), projectID); err != nil {
 		s.fail(w, err)
 		return
 	}
-	add := s.Store.Enqueue
+	var sc *store.Scan
+	var created bool
+	var err error
 	if order {
-		add = s.Store.EnqueueOrder
+		sc, created, err = s.Store.EnqueueOrder(r.Context(), projectID, trigger, ref, key)
+	} else {
+		sc, created, err = s.Store.Enqueue(r.Context(), projectID, trigger, ref)
 	}
-	sc, created, err := add(r.Context(), projectID, trigger, ref)
+	if errors.Is(err, store.ErrOrderKey) {
+		writeErr(w, 400, `"allow_orders" needs an "Idempotency-Key" header with a new value for each order you allow (8 to 200 characters). Send the same value when you repeat a request`)
+		return
+	}
+	if errors.Is(err, store.ErrOrderUsed) {
+		writeErr(w, 409, err.Error())
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -465,10 +476,10 @@ func (s *Server) startScan(w http.ResponseWriter, r *http.Request) {
 	// With a ref ({"ref": "GTM version 42"}) this is a scan after a change, like the deploy hook.
 	ref, order := scanRequest(r)
 	if ref != "" {
-		s.enqueue(w, r, id, "deploy", ref, order)
+		s.enqueue(w, r, id, "deploy", ref, order, r.Header.Get("Idempotency-Key"))
 		return
 	}
-	s.enqueue(w, r, id, "api", "", order)
+	s.enqueue(w, r, id, "api", "", order, r.Header.Get("Idempotency-Key"))
 }
 
 func (s *Server) deployHook(w http.ResponseWriter, r *http.Request) {
@@ -479,7 +490,7 @@ func (s *Server) deployHook(w http.ResponseWriter, r *http.Request) {
 	}
 	// Whoever has the deploy address can start a scan, but not an order.
 	ref, _ := scanRequest(r)
-	s.enqueue(w, r, p.ID, "deploy", ref, false)
+	s.enqueue(w, r, p.ID, "deploy", ref, false, "")
 }
 
 // scanRequest reads the optional body {"ref": "<commit or release>", "allow_orders": true}. Anything else is ignored.

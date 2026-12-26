@@ -185,12 +185,12 @@ export function draftPlan(report: AuditReport, input: PlanChoices): PlanDraft {
       for (const s of at) expected.set(s, [...(expected.get(s) ?? []), a.event]);
     }
     journeys.push({
-      name: `Customer on a ${v.device}`, devices: [DEVICES[v.device] ?? 'desktop-chrome'],
+      name: `Customer on a ${v.device}`, devices: [DEVICES[v.device] ?? 'desktop-chrome'], places_order: false,
       steps: steps.map((s) => ({ name: s.name, ...action(s.action!), ...(expected.has(s) ? { expect: expected.get(s)!.map(expectation) } : {}) })),
     });
   }
   if (c.consent !== 'none' && banner.reject) {
-    journeys.push({ name: 'Visitor refuses cookies', devices: ['desktop-chrome'], steps: usable(refusing!).map((s) => ({ name: s.name, ...action(s.action!) })) });
+    journeys.push({ name: 'Visitor refuses cookies', devices: ['desktop-chrome'], places_order: false, steps: usable(refusing!).map((s) => ({ name: s.name, ...action(s.action!) })) });
   }
   if (c.purchase.test) {
     const typed: Record<string, unknown>[] = c.purchase.steps.map(purchaseStep);

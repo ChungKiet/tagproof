@@ -6,6 +6,7 @@ vendor_scripts: stub # the demo shop sends its hits itself; real sites need the 
 
 journeys:
   - name: Purchase with cookies accepted
+    places_order: false # the demo shop has no backend, so nothing is ordered. For a real shop write true
     steps:
       - name: Open home page
         goto: /

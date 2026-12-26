@@ -1,6 +1,7 @@
 /** A required event that nobody could check is never a pass. */
 import { describe, expect, it } from 'vitest';
 import { parseJourneys, parsePlan } from '../../src/config.js';
+import { maybeOrder } from '../../src/orders.js';
 import { evaluate } from '../../src/rules/index.js';
 import type { Hit, RunResult } from '../../src/types.js';
 
@@ -47,8 +48,31 @@ describe('required events', () => {
 
   it('says what an order nobody allowed leaves open, once', () => {
     const p = plan([{ id: 'buy', event: 'purchase', required_on: ['desktop-chrome'] }]);
-    const r = evaluate(p, file([{ name: 'Order', places_order: true, steps: [{ ...go, expect: ['buy'] }] }], p), [], [{ journey: 'Order', device: 'desktop-chrome' }]);
+    const r = evaluate(p, file([{ name: 'Order', places_order: true, steps: [{ ...go, expect: ['buy'] }] }], p), [], [{ journey: 'Order', device: 'desktop-chrome', reason: 'no order was allowed in this run' }]);
     expect(r.coverage[0].devices).toEqual([{ device: 'desktop-chrome', status: 'not_checked', reason: 'no order was allowed in this run' }]);
     expect(r.issues.map((i) => [i.rule, i.journey])).toEqual([['requirement_not_checked', 'Order']]);
+  });
+});
+
+describe('a journey that may place an order', () => {
+  const p = plan([{ id: 'ga4.purchase', event: 'purchase' }, { id: 'lead', event: 'generate_lead' }, { id: 'booking', event: 'booked', unique_by: 'booking_id' }]);
+  const look = (j: object) => maybeOrder(file([{ name: 'j', ...j }], p).journeys[0], p);
+
+  it.each([
+    [{ steps: [{ goto: '/thanks', expect: ['ga4.purchase'] }] }, 'it expects ga4.purchase'],
+    [{ steps: [{ click: '#go', expect: [{ event: 'booking', min: 1 }] }] }, 'it expects booking'],
+    [{ steps: [{ click: '[data-testid=place-order]' }] }, 'it clicks "[data-testid=place-order]"'],
+    [{ steps: [{ name: 'Pay now', click: '#b7' }] }, 'it clicks "Pay now"'],
+    [{ name: 'Test order', steps: [go] }, 'its name says so'],
+    [{ steps: [{ click: 'text=Checkout' }, { click: '#send-form', expect: ['lead'] }] }, undefined],
+    [{ steps: [{ reload: true, expect: [{ event: 'ga4.purchase', min: 0 }], expect_none: ['ga4.purchase'] }] }, undefined],
+    [{ places_order: false, steps: [{ goto: '/thanks', expect: ['ga4.purchase'] }] }, undefined],
+  ])('%j', (j, why) => { expect(look(j)).toBe(why); });
+
+  it('may not contain two orders', () => {
+    const order = (...steps: object[]) => () => file([{ name: 'j', places_order: true, steps }], p);
+    expect(order({ click: '#a', expect: ['ga4.purchase'] }, go, { click: '#b', expect: ['ga4.purchase'] })).toThrow('two orders (steps 1 and 3)');
+    expect(order({ click: '#place-order' }, { click: '#place-order' })).toThrow('two orders');
+    expect(order({ click: '#place-order' }, { name: 'Confirm payment', click: '#ok', expect: ['ga4.purchase'] }, { reload: true, expect_none: ['ga4.purchase'] })).not.toThrow();
   });
 });

@@ -93,6 +93,8 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 		var cfg *scanner.ConfigError
 		if errors.As(runErr, &cfg) {
 			msg = "invalid configuration: " + cfg.Msg
+		} else if sc.AllowOrders {
+			msg += ". " + store.MaybeOrdered
 		}
 		log.Warn("scan could not run", "err", msg)
 		if err := w.Store.FailScan(ctx, sc.ID, msg, dir); err != nil {

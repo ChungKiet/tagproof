@@ -6,6 +6,7 @@ import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
 import type { JourneyDef, JourneyFile, Plan, PlanEventDef, StepDef } from './config.js';
 import { isPlanned, stepLabel, valueChecks } from './config.js';
 import { isVendorScript, loaderOf } from './crawl/loaders.js';
+import { isOrderEvent, standsForOrder } from './orders.js';
 import { closingHook, holdNextPage, type ClosingRequest, type Leaving } from './leaving.js';
 import { isTrackingUrl, parseRequest, vendorOf } from './parsers/index.js';
 import type { ConsentState, Destination, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
@@ -172,7 +173,7 @@ export interface SessionOptions {
   clickThroughOverlays?: boolean;
   /** Also record (and block) hits of other marketing tools, and tracking cookies per step. */
   recordTrackers?: boolean;
-  /** The visit places an order: a page that answered a sent form is not reloaded, because that sends the form again. */
+  /** The visit places one order: nothing that could send it a second time is done. */
   placesOrder?: boolean;
   /** Appended to the browser's user agent, so site owners can recognise and allow the traffic. */
   userAgentSuffix?: string;
@@ -360,6 +361,8 @@ export class Session {
     } catch (err) {
       // Something (a newsletter popup, a chat bubble) covers the element: the page still handles a DOM click.
       if (!this.o.clickThroughOverlays || !(await target.isVisible().catch(() => false))) throw err;
+      // Where an order is placed, only a click that surely never arrived is made again.
+      if (this.o.placesOrder && (!/intercepts pointer events/.test(String(err)) || /click action done/.test(String(err)))) throw err;
       await target.evaluate((el) => (el as HTMLElement).click());
     }
     this.leaving.active();
@@ -384,6 +387,7 @@ export class Session {
         const url = new URL(step.goto.replace(/^\//, ''), base).toString();
         await this.navigate((w) => page.goto(url, w));
       } else if (step.click !== undefined) {
+        if (o.placesOrder && this.hits.some((h) => isOrderEvent(h.event))) throw new Error('The order was already sent. Another click could place a second one');
         await this.click(step.click);
       } else if (step.fill) {
         await page.locator(step.fill.selector).first().fill(step.fill.value, { timeout: 10_000 });
@@ -471,8 +475,7 @@ export class Session {
   }
 }
 
-/** An event that stands for one order: sent twice, it can make two. */
-const isOrder = (e: PlanEventDef) => !!e.unique_by || e.destination === 'gads' || /^(purchase|CompletePayment|PlaceAnOrder)$/i.test(e.event);
+const isOrder = (e: PlanEventDef) => e.destination === 'gads' || standsForOrder(e);
 
 /** The events a step expects, by what they look like on the wire, and whether it must (not) send an order. */
 function awaitedBy(step: StepDef, plan: Plan | undefined, forMs: number): AwaitedEvents | undefined {
@@ -501,7 +504,7 @@ export async function runJourney(
     settleMs: file.settle_ms,
     clickThroughOverlays: file.click_through_overlays,
     recordTrackers: file.other_tools,
-    placesOrder: journey.places_order,
+    placesOrder: !!journey.places_order,
   });
   try {
     for (let i = 0; i < journey.steps.length; i++) {

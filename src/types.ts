@@ -177,7 +177,7 @@ export interface ScanReport {
   /** `notChecked`: not seen, but a journey stopped early. `devices`: where the event is required, and what came of it. */
   coverage: { planEvent: string; observed: number; notChecked?: boolean; devices?: RequirementResult[] }[];
   /** Journeys left out because they place an order and this run was not allowed to. */
-  ordersNotPlaced?: { journey: string; device: string }[];
+  ordersNotPlaced?: { journey: string; device: string; reason: string }[];
   /** Present when the scan was replayed through a GTM container (`--gtm`). */
   gtm?: { container: string; version: string; simulatedRuns: number };
   /** Present when server-side events were collected (`--server-sink`). */

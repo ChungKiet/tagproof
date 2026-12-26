@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { JourneyFile, Plan } from './config.js';
 import type { Container } from './gtm/container.js';
 import { explainWithGtm } from './gtm/rootcause.js';
+import { maybeOrder } from './orders.js';
 import { evaluate, type OrderNotPlaced } from './rules/index.js';
 import { BrowserPool, runJourney, type RunOptions } from './runner.js';
 import type { ReceivedEvent, ServerEventSource } from './server/sink.js';
@@ -20,7 +21,7 @@ export interface ScanOptions extends RunOptions {
   devices?: string[];
   /** Only run journeys whose name contains this text. */
   only?: string;
-  /** Run journeys that place an order (`places_order`). Without it they are left out and reported as not checked. */
+  /** Allow one order: the first journey with `places_order: true` runs, once. Every other is left out and reported as not checked. */
   allowOrders?: boolean;
   /** GTM container export: replay each run through it to explain missing and duplicate events. */
   gtm?: Container;
@@ -46,7 +47,7 @@ export function notDone({ summary, ordersNotPlaced }: ScanReport): string {
   return [
     ...(summary.stepsNotRun ? [`${many(summary.stepsNotRun, 'step', 'steps')} did not run`] : []),
     ...(summary.requirementsNotChecked ? [`${many(summary.requirementsNotChecked, 'required event was', 'required events were')} not checked`] : []),
-    ...(ordersNotPlaced?.length ? ['no test order was placed'] : []),
+    ...(ordersNotPlaced?.length ? [`${many(ordersNotPlaced.length, 'visit that places an order was', 'visits that place an order were')} left out`] : []),
   ].join(', ');
 }
 
@@ -58,10 +59,17 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
   const pool = new BrowserPool(opts.headed);
   const runs: RunResult[] = [];
   const left: OrderNotPlaced[] = [];
+  let ordered = '';
   try {
     for (const journey of wanted) {
       const own = journey.devices?.length ? journey.devices : journeys.devices;
-      if (journey.places_order && !opts.allowOrders) { left.push({ journey: journey.name, device: own[0] }); continue; }
+      const guess = maybeOrder(journey, plan);
+      // Also with a permission: that was given for the order a person knows about.
+      const reason = guess ? `it looks like it places an order (${guess}) and nobody has confirmed that. Write "places_order: true" under this journey if it buys something, or "places_order: false" if it does not`
+        : !journey.places_order ? undefined : !opts.allowOrders ? 'no order was allowed in this run'
+        : ordered ? `one run places one order at most, and "${ordered}" has placed it` : undefined;
+      if (reason) { left.push({ journey: journey.name, device: own[0], reason }); continue; }
+      if (journey.places_order) ordered = journey.name;
       // One permission is one order: more devices would each place another.
       for (const device of journey.places_order ? own.slice(0, 1) : opts.devices ?? journey.devices ?? journeys.devices) {
         await opts.server?.sink.drain(); // late events of an earlier run or of no run at all

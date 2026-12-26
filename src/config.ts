@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
+import { secondOrder } from './orders.js';
 
 // ---------- Tracking plan ----------
 
@@ -140,10 +141,11 @@ const Journey = z.object({
   name: z.string(),
   devices: z.array(z.string()).optional(),
   /**
-   * This journey places a real order. It is left out unless the run allows it (`--allow-orders`), and then it runs
-   * once, on its own first device, whatever devices the run asks for.
+   * true: this journey places an order. It is left out unless the run allows one (`--allow-orders`), and then it runs
+   * once, on its own first device, whatever devices the run asks for. One run places one order at most.
+   * false: a person says that it places none. Without either, a journey that looks like buying is not run at all.
    */
-  places_order: z.boolean().default(false),
+  places_order: z.boolean().optional(),
   steps: z.array(Step).min(1),
 });
 
@@ -223,6 +225,8 @@ export function parseJourneys(text: string, plan: Plan, file = 'journeys file'):
         }
       }
     });
+    const twice = secondOrder(j, plan);
+    if (twice) throw new Error(`Invalid ${file}: journey "${j.name}" would place two orders (steps ${twice[0] + 1} and ${twice[1] + 1}). One journey places one order.`);
   }
   return journeys;
 }

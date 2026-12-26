@@ -166,7 +166,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	for _, ddl := range []string{reconSchema, auditSchema, watchSchema, versionSchema} {
+	for _, ddl := range []string{reconSchema, auditSchema, watchSchema, versionSchema, orderSchema} {
 		if _, err := db.Exec(ddl); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("migrate: %w", err)
@@ -176,7 +176,52 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := markOldOrders(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	return &Store{db: db}, nil
+}
+
+var reOldOrder = regexp.MustCompile(`(?m)^(  - name: Test order\r?\n)(    (?:devices|steps):)`)
+
+// markOrder marks the test order in files the requirements form wrote before journeys said that they place one.
+// Anything else stays as it is: the scanner does not run a visit that looks like buying until somebody marks it.
+func markOrder(journeys, plan string) string {
+	if !strings.Contains(plan, "Test orders were allowed by ") {
+		return journeys
+	}
+	return reOldOrder.ReplaceAllString(journeys, "${1}    places_order: true\n${2}")
+}
+
+func markOldOrders(db *sql.DB) error {
+	rows, err := db.Query(`SELECT id, journeys, plan FROM projects WHERE plan LIKE '%Test orders were allowed by %' AND journeys NOT LIKE '%places_order%'`)
+	if err != nil {
+		return err
+	}
+	marked := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var journeys, plan string
+		if err := rows.Scan(&id, &journeys, &plan); err != nil {
+			rows.Close()
+			return err
+		}
+		if m := markOrder(journeys, plan); m != journeys {
+			marked[id] = m
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, m := range marked {
+		// Such a project had no schedule. One added by hand since then goes on, without the order.
+		if _, err := db.Exec(`UPDATE projects SET journeys=? WHERE id=?`, m, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // addColumns upgrades databases created before a column existed (CREATE TABLE IF NOT EXISTS keeps the old shape).
@@ -407,22 +452,77 @@ func ClipRef(s string) string {
 // (a burst of deploy webhooks should not pile up identical scans).
 // It returns the queued scan and whether it was newly created. Such a scan never places an order.
 func (s *Store) Enqueue(ctx context.Context, projectID int64, trigger, ref string) (*Scan, bool, error) {
-	return s.enqueue(ctx, projectID, trigger, ref, false)
-}
-
-// EnqueueOrder is Enqueue for a scan that may place the project's test order. Only for a request that says so: a
-// schedule, a deploy or a change of the site is no permission. A scan that is waiting already gets the permission,
-// so asking twice before it starts still makes one order.
-func (s *Store) EnqueueOrder(ctx context.Context, projectID int64, trigger, ref string) (*Scan, bool, error) {
-	return s.enqueue(ctx, projectID, trigger, ref, true)
-}
-
-func (s *Store) enqueue(ctx context.Context, projectID int64, trigger, ref string, order bool) (*Scan, bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, err
 	}
 	defer tx.Rollback()
+	sc, created, err := enqueue(ctx, tx, projectID, trigger, ref, false)
+	if err != nil {
+		return nil, false, err
+	}
+	return sc, created, tx.Commit()
+}
+
+const orderSchema = `
+-- Each confirmation of a test order, and the scan it was used for. Kept when the scan is gone: it is used up.
+CREATE TABLE IF NOT EXISTS order_requests (
+  key        TEXT PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  scan_id    INTEGER NOT NULL,
+  at         INTEGER NOT NULL
+);
+`
+
+var (
+	// ErrOrderKey is returned for a confirmation without a key of its own.
+	ErrOrderKey = errors.New("a test order needs a key that names this one confirmation (8 to 200 characters)")
+	// ErrOrderUsed is returned for a key that was used elsewhere, or whose scan is gone.
+	ErrOrderUsed = errors.New("this confirmation of a test order was used already")
+)
+
+// EnqueueOrder is Enqueue for a scan that may place the project's test order. Only for a request that says so: a
+// schedule, a deploy or a change of the site is no permission. key names the confirmation: sent again, at any time and
+// whatever became of the scan, it returns that scan. Another confirmation joins the order scan that is waiting or
+// running, so a project never has two of them at once.
+func (s *Store) EnqueueOrder(ctx context.Context, projectID int64, trigger, ref, key string) (*Scan, bool, error) {
+	if len(key) < 8 || len(key) > 200 {
+		return nil, false, ErrOrderKey
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	defer tx.Rollback()
+	var project, scan int64
+	switch err := tx.QueryRowContext(ctx, `SELECT project_id, scan_id FROM order_requests WHERE key=?`, key).Scan(&project, &scan); {
+	case err == nil:
+		if project != projectID {
+			return nil, false, ErrOrderUsed
+		}
+		sc, err := scanScan(tx.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE id=? AND project_id=?`, scan, projectID))
+		if errors.Is(err, ErrNotFound) {
+			err = ErrOrderUsed
+		}
+		return sc, false, err
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, false, err
+	}
+	created := false
+	sc, err := scanScan(tx.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? AND allow_orders=1 AND status IN (?,?) ORDER BY id LIMIT 1`, projectID, StatusQueued, StatusRunning))
+	if errors.Is(err, ErrNotFound) {
+		sc, created, err = enqueue(ctx, tx, projectID, trigger, ref, true)
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO order_requests (key, project_id, scan_id, at) VALUES (?,?,?,?)`, key, projectID, sc.ID, unix(time.Now())); err != nil {
+		return nil, false, err
+	}
+	return sc, created, tx.Commit()
+}
+
+func enqueue(ctx context.Context, tx *sql.Tx, projectID int64, trigger, ref string, order bool) (*Scan, bool, error) {
 	existing, err := scanScan(tx.QueryRowContext(ctx,
 		`SELECT `+scanCols+` FROM scans WHERE project_id=? AND status=? ORDER BY id LIMIT 1`, projectID, StatusQueued))
 	if err == nil {
@@ -442,7 +542,7 @@ func (s *Store) enqueue(ctx context.Context, projectID int64, trigger, ref strin
 				return nil, false, err
 			}
 		}
-		return existing, false, tx.Commit()
+		return existing, false, nil
 	}
 	if !errors.Is(err, ErrNotFound) {
 		return nil, false, err
@@ -454,9 +554,6 @@ func (s *Store) enqueue(ctx context.Context, projectID int64, trigger, ref strin
 		return nil, false, err
 	}
 	id, _ := res.LastInsertId()
-	if err := tx.Commit(); err != nil {
-		return nil, false, err
-	}
 	return &Scan{ID: id, ProjectID: projectID, Status: StatusQueued, Trigger: trigger, TriggerRef: ref, QueuedAt: now.UTC(), AllowOrders: order}, true, nil
 }
 
@@ -472,9 +569,12 @@ func (s *Store) Claim(ctx context.Context, worker string) (*Scan, error) {
 		 RETURNING `+scanCols, StatusRunning, unix(time.Now()), worker, StatusQueued, StatusRunning))
 }
 
+// MaybeOrdered goes with a scan that was allowed to place an order and did not end properly.
+const MaybeOrdered = "The test order may have been placed already: look in the shop before you allow another one"
+
 // RecoverInterrupted fails scans left running by a crashed or restarted server.
 func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message='interrupted: the server stopped while this scan was running' WHERE status=?`,
+	res, err := s.db.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message='interrupted: the server stopped while this scan was running' || CASE WHEN allow_orders=1 THEN '. `+MaybeOrdered+`' ELSE '' END WHERE status=?`,
 		StatusError, unix(time.Now()), StatusRunning)
 	if err != nil {
 		return 0, err

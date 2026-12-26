@@ -116,7 +116,7 @@ node dist/cli.js run --journeys journeys.yaml --plan tracking-plan.yaml --out re
 | `-d, --devices <list>` | `desktop-chrome`, `desktop-safari`, `desktop-firefox`, `iphone`, `android`, `ipad`, or any Playwright device name |
 | `--only <text>` | Run only journeys whose name contains the text |
 | `--fail-on error\|warning\|never` | Exit code policy for CI (default `error`) |
-| `--allow-orders` | Also run journeys marked `places_order: true`. Without it they are left out and the scan ends as *incomplete* |
+| `--allow-orders` | Allow **one** order: the first journey marked `places_order: true` runs once. Without it such journeys are left out and the scan ends as *incomplete* |
 | `--screenshots` | Save a screenshot after every step |
 | `--headed` | Watch the browser |
 | `--passthrough` | Let hits reach Google/Meta. By default they are answered locally, to keep test traffic out of your real data ([limits](docs/verification.md#known-limits)). |
@@ -134,6 +134,8 @@ node dist/cli.js run --journeys journeys.yaml --plan tracking-plan.yaml --out re
 - name: Test order
   places_order: true                       # runs only when a person allows it for that run, once, on its first device
 ```
+
+One run places one order at most. With several order journeys the first one runs and the others are reported as not checked; pick another with `--only`. A journey that looks like buying (it expects a purchase, or clicks something like *Place order*) and says nothing about `places_order` is **not run at all**, with or without `--allow-orders`, until you write `true` or `false` under it. Journeys you wrote for an earlier version need this line once.
 
 An event without `required_on` is for reference: if no step sees it, that is a warning.
 
@@ -193,6 +195,7 @@ base_url: https://staging.my-shop.com
 devices: [desktop-chrome, iphone]
 journeys:
   - name: Purchase with cookies accepted
+    places_order: true                   # left out unless you run with --allow-orders
     steps:
       - goto: /
       - click: "#consent-accept"
@@ -332,7 +335,7 @@ jobs:
           gtm-container: tracking/gtm-container.json   # optional: root cause for each failure
 ```
 
-The action installs TagProof and the browsers, writes the Markdown summary to the job page, keeps **one** PR comment up to date with the findings, and sets the outputs `passed`, `status`, `errors`, `warnings` and `report`. A result of `incomplete` fails the job too, unless `fail-on` is `never`. Journeys that place an order are left out unless you set `allow-orders: 'true'`. Upload the `tagproof-report/` folder with `actions/upload-artifact` to keep the HTML report.
+The action installs TagProof and the browsers, writes the Markdown summary to the job page, keeps **one** PR comment up to date with the findings, and sets the outputs `passed`, `status`, `errors`, `warnings` and `report`. A result of `incomplete` fails the job too, unless `fail-on` is `never`. Journeys that place an order are left out unless you set `allow-orders: 'true'`; then **every** run of the workflow places one order, so use it only on a shop meant for that. Upload the `tagproof-report/` folder with `actions/upload-artifact` to keep the HTML report.
 
 Other CI systems: run `node dist/cli.js run ...` and publish `junit.xml`. Each journey step becomes a test case, so tracking failures show up next to your other test results. Add a nightly run as well: tag manager changes and vendor script updates break tracking without any code change.
 
@@ -422,7 +425,7 @@ What the service does:
 | `GET/POST/DELETE /api/projects/{id}/plan-upgrade` | the proposed new checks; audit the site again to get some; forget them |
 | `POST /api/projects/{id}/plan-upgrade/apply` `{"reviewed": "…"}` | use the proposal you read (`reviewed` comes with it; 409 when the plan has changed since) |
 | `GET /api/projects/{id}/plan-versions`, `POST …/plan-versions/{version}/restore` `{"reviewed": "…"}` | the files before each upgrade; go back to them |
-| `POST /api/projects/{id}/scans` | queue a scan now; `{"ref": "GTM version 42"}` names the change it follows, `{"allow_orders": true}` lets this one scan place the test order |
+| `POST /api/projects/{id}/scans` | queue a scan now; `{"ref": "GTM version 42"}` names the change it follows, `{"allow_orders": true}` lets this one scan place one test order. It needs an `Idempotency-Key` header with a new value for each order you allow; the same value sent again returns the same scan |
 | `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff |
 | `GET /api/projects/{id}/trend` | errors, warnings, hits and event volumes per scan |
 | `POST /hooks/deploy/{token}` | deploy webhook (per-project secret) |

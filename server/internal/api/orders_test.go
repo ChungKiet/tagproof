@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -17,6 +20,27 @@ import (
 )
 
 const orderJourneys = "base_url: https://mine.example\njourneys:\n  - name: Order\n    places_order: true\n"
+
+// keyed posts to the API with an Idempotency-Key.
+func (e *env) keyed(path, body, key string) (*http.Response, string) {
+	req, _ := http.NewRequest("POST", e.srv.URL+path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+	return e.send(req)
+}
+
+// orderKey is the confirmation a page carries.
+func (e *env) orderKey(path string) string {
+	e.t.Helper()
+	_, page := e.page(path)
+	m := regexp.MustCompile(`name="order_key" value="([0-9a-f]{40})"`).FindStringSubmatch(page)
+	if m == nil {
+		e.t.Fatal(path, "has no confirmation of its own")
+	}
+	return m[1]
+}
 
 // Only a request that says so places a test order: not a deploy, not a schedule, not a change of the steps.
 func TestOrdersNeedPermission(t *testing.T) {
@@ -42,35 +66,72 @@ func TestOrdersNeedPermission(t *testing.T) {
 		}
 	}
 	for _, c := range []struct {
-		name, path, body string
-		order            bool
+		name, path, body, key string
+		order                 bool
 	}{
-		{"deploy hook", "/hooks/deploy/" + p.DeployToken, `{"ref":"v1"}`, false},
-		{"deploy hook that asks for it", "/hooks/deploy/" + p.DeployToken, `{"ref":"v1","allow_orders":true}`, false},
-		{"API", "/api/projects/1/scans", `{}`, false},
-		{"API that asks for it", "/api/projects/1/scans", `{"allow_orders":true}`, true},
+		{"deploy hook", "/hooks/deploy/" + p.DeployToken, `{"ref":"v1"}`, "", false},
+		{"deploy hook that asks for it", "/hooks/deploy/" + p.DeployToken, `{"ref":"v1","allow_orders":true}`, "hook-key-1", false},
+		{"API", "/api/projects/1/scans", `{}`, "", false},
+		{"API that asks for it", "/api/projects/1/scans", `{"allow_orders":true}`, "api-key-01", true},
 	} {
-		if resp, out := e.do("POST", c.path, c.body, true); resp.StatusCode >= 300 {
+		if resp, out := e.keyed(c.path, c.body, c.key); resp.StatusCode >= 300 {
 			t.Fatal(c.name, resp.StatusCode, out)
 		}
-		if sc := last(); sc.AllowOrders != c.order {
+		sc := last()
+		if sc.AllowOrders != c.order {
 			t.Errorf("%s: order allowed = %v", c.name, sc.AllowOrders)
+		}
+		if err := e.st.CompleteScan(ctx, sc.ID, testutil.Report(), ""); err != nil {
+			t.Fatal(err)
 		}
 	}
 	e.form("/projects/1/scan", url.Values{}, "same-origin")
 	if last().AllowOrders {
 		t.Error("the plain button placed an order")
 	}
-	// Pressed twice: one scan, one order.
-	_, _ = e.form("/projects/1/scan", url.Values{"order": {"1"}}, "same-origin")
-	one, _ := e.st.LatestScan(ctx, p.ID)
-	_, _ = e.form("/projects/1/scan", url.Values{"order": {"1"}}, "same-origin")
-	two, _ := e.st.LatestScan(ctx, p.ID)
-	if !one.AllowOrders || one.ID != two.ID {
-		t.Errorf("two clicks: %+v %+v", one, two)
+	// Pressed twice on one page: one scan, whether the first is waiting, running or finished.
+	key := e.orderKey("/projects/1")
+	press := func(key string) int64 {
+		t.Helper()
+		resp, body := e.form("/projects/1/scan", url.Values{"order": {"1"}, "order_key": {key}}, "same-origin")
+		if resp.StatusCode != 303 {
+			t.Fatal(resp.StatusCode, body)
+		}
+		var id int64
+		fmt.Sscanf(resp.Header.Get("Location"), "/scans/%d", &id)
+		return id
+	}
+	first := press(key)
+	if press(key) != first {
+		t.Error("two orders while the first waits")
+	}
+	if sc, err := e.st.Claim(ctx, "w"); err != nil || sc.ID != first || !sc.AllowOrders {
+		t.Fatal(sc, err)
+	}
+	if press(key) != first || press(e.orderKey("/scans/1")) != first {
+		t.Error("two orders while the first runs")
+	}
+	if err := e.st.CompleteScan(ctx, first, testutil.Report(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if press(key) != first {
+		t.Error("two orders for one confirmation")
+	}
+	next := press(e.orderKey("/projects/1")) // a new page is a new confirmation
+	if next == first {
+		t.Error("the project can never order again")
+	}
+	last()
+	if err := e.st.CompleteScan(ctx, next, testutil.Report(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if resp, _ := e.form("/projects/1/scan", url.Values{"order": {"1"}}, "same-origin"); resp.StatusCode != 409 {
+		t.Error("an order without a key:", resp.StatusCode)
+	}
+	if resp, out := e.keyed("/api/projects/1/scans", `{"allow_orders":true}`, ""); resp.StatusCode != 400 {
+		t.Error("an API order without a key:", resp.StatusCode, out)
 	}
 	// A schedule that joins the waiting scan does not take the permission away, and does not add one of its own.
-	last()
 	if _, _, err := e.st.Enqueue(ctx, p.ID, "schedule", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +142,7 @@ func TestOrdersNeedPermission(t *testing.T) {
 	mustContain(t, page, `name="order" value="1"`)
 
 	// The permission was for the steps of that moment.
-	if _, _, err := e.st.EnqueueOrder(ctx, p.ID, "manual", ""); err != nil {
+	if _, _, err := e.st.EnqueueOrder(ctx, p.ID, "manual", "", "store-key-1"); err != nil {
 		t.Fatal(err)
 	}
 	p.Journeys += "  - name: Another\n"

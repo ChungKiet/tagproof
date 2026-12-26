@@ -18,6 +18,7 @@ let server: Server, base = '', orders = 0;
 const ga = (event: string) => `<script>new Image().src='https://www.google-analytics.com/g/collect?v=2&tid=G-A1&cid=1.1&en=${event}'</script>`;
 const PAGES: Record<string, string> = {
   '/': ga('page_view'), '/silent': 'nothing is sent here', '/checkout': `${ga('begin_checkout')}<form method="post" action="/order"><button>Pay now</button></form><form method="post" action="/answer"><button>Pay here</button></form>`,
+  '/covered': '<form method="post" action="/order"><button>Pay now</button></form><div style="position:fixed;inset:0;background:#fff8">Newsletter</div>',
   '/thanks': `<script>if(!sessionStorage.o){sessionStorage.o=1;new Image().src='https://www.google-analytics.com/g/collect?v=2&tid=G-A1&cid=1.1&en=purchase&ep.transaction_id=T1&epn.value=5&cu=EUR&pr1=idA~nmShirt~pr5~qt1'}</script>`,
 };
 beforeAll(async () => {
@@ -91,7 +92,7 @@ describe('orders', () => {
     const r = await check({ computer: '/checkout' }, buy('Pay now'));
     expect(orders).toBe(0);
     expect(r.summary).toMatchObject({ status: 'incomplete', errors: 0 });
-    expect(r.ordersNotPlaced).toEqual([{ journey: 'Test order', device: 'desktop-chrome' }]);
+    expect(r.ordersNotPlaced).toEqual([{ journey: 'Test order', device: 'desktop-chrome', reason: 'no order was allowed in this run' }]);
     expect(table(r)).toEqual(['begin_checkout desktop-chrome sent', 'purchase desktop-chrome not_checked']);
   }, 60_000);
 
@@ -110,6 +111,50 @@ describe('orders', () => {
     expect(r.summary.status).toBe('incomplete');
   }, 60_000);
 
+  // Files of the form as it was before `places_order` existed.
+  const old = (button: string) => { const m = made({ computer: '/checkout' }, buy(button)); const text = m.result.journeys.replace(/^ +places_order: .*\n/gm, ''); expect(text).not.toContain('places_order'); return { ...m, journeys: { ...m.journeys, journeys: parseJourneys(text, m.plan).journeys } }; };
+
+  it('are not placed by files from before journeys said so, with or without permission', async () => {
+    const m = old('Pay now');
+    for (const allowOrders of [false, true]) {
+      const r = await scan(m.plan, m.journeys, { allowOrders });
+      expect([orders, r.summary.status, r.summary.errors]).toEqual([0, 'incomplete', 0]);
+      expect(r.issues.map((i) => i.message).join()).toContain('nobody has confirmed');
+    }
+    // A person says what it is.
+    m.journeys.journeys.at(-1)!.places_order = true;
+    await scan(m.plan, m.journeys, { allowOrders: true });
+    expect(orders).toBe(1);
+  }, 90_000);
+
+  it('are one for the whole run, however many journeys place one', async () => {
+    const m = made({ computer: '/checkout' }, buy('Pay now'));
+    m.journeys.journeys.push({ ...m.journeys.journeys.at(-1)!, name: 'Another order' }, { ...m.journeys.journeys.at(-1)!, name: 'A third', devices: ['android'] });
+    expect((await scan(m.plan, m.journeys)).ordersNotPlaced).toHaveLength(3);
+    expect(orders).toBe(0);
+    const r = await scan(m.plan, m.journeys, { allowOrders: true, devices: ['desktop-chrome', 'android'] });
+    expect(orders).toBe(1);
+    expect(r.summary).toMatchObject({ passed: false, status: 'incomplete' });
+    expect(r.ordersNotPlaced!.map((x) => [x.journey, x.reason])).toEqual(['Another order', 'A third'].map((n) => [n, 'one run places one order at most, and "Test order" has placed it']));
+    // The other one gets its turn in a run of its own.
+    await scan(m.plan, m.journeys, { allowOrders: true, only: 'A third' });
+    expect(orders).toBe(2);
+  }, 90_000);
+
+  it('are not placed a second time by a later click, or by a click that already went through', async () => {
+    const m = made({ computer: '/checkout' }, buy('Pay now'));
+    const j = m.journeys.journeys.at(-1)!;
+    const again = { ...m.journeys, journeys: [{ ...j, steps: [...j.steps, { goto: '/checkout', expect: [], expect_none: [] }, { click: 'text=Pay here', expect: [], expect_none: [] }] }] };
+    const r = await scan(m.plan, again, { allowOrders: true });
+    expect(orders).toBe(1);
+    expect(r.issues.find((i) => i.rule === 'step_failed')!.message).toContain('a second one');
+    // Under a popup the click never arrived, so it is made once more, and that is one order.
+    orders = 0;
+    const covered = { ...m.journeys, click_through_overlays: true, journeys: [{ ...j, steps: j.steps.map((s) => (s.goto === '/checkout' ? { ...s, goto: '/covered' } : s)) }] };
+    await scan(m.plan, covered, { allowOrders: true });
+    expect(orders).toBe(1);
+  }, 90_000);
+
   it('need --allow-orders on the command line, which fails on what is not checked', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'tagproof-orders-'));
     try {
@@ -123,7 +168,7 @@ describe('orders', () => {
       });
       const no = await cli();
       expect([no.code, orders]).toEqual([1, 0]);
-      expect(no.text).toContain('NOT FULLY CHECKED · 1 required event was not checked, no test order was placed');
+      expect(no.text).toContain('NOT FULLY CHECKED · 1 required event was not checked, 1 visit that places an order was left out');
       expect(JSON.parse(await readFile(path.join(dir, 'report.json'), 'utf8')).summary).toMatchObject({ status: 'incomplete', passed: false });
       const yes = await cli('--allow-orders');
       expect([yes.code, orders]).toEqual([0, 1]);

@@ -2,6 +2,7 @@ package worker_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -122,7 +123,7 @@ func TestEmptyQueue(t *testing.T) {
 // The permission to place an order reaches the scanner for the scan that has it, and for no other.
 func TestOrderPermissionReachesTheScanner(t *testing.T) {
 	st, p, sc, _, w := setup(t, testutil.Report(), testutil.Report())
-	if _, _, err := st.EnqueueOrder(context.Background(), p.ID, "manual", ""); err != nil {
+	if _, _, err := st.EnqueueOrder(context.Background(), p.ID, "manual", "", "first-key"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.RunNext(context.Background()); err != nil {
@@ -131,5 +132,25 @@ func TestOrderPermissionReachesTheScanner(t *testing.T) {
 	runScan(t, st, p, w)
 	if len(sc.Jobs) != 2 || !sc.Jobs[0].AllowOrders || sc.Jobs[1].AllowOrders {
 		t.Fatalf("%+v", sc.Jobs)
+	}
+}
+
+// A scan that broke off after the permission may have ordered: that is said, and nothing is tried again by itself.
+func TestBrokenOrderScanSaysSo(t *testing.T) {
+	st, p, sc, _, w := setup(t)
+	sc.Errs = []error{errors.New("scan timed out after 15m0s")}
+	ctx := context.Background()
+	x, _, err := st.EnqueueOrder(ctx, p.ID, "manual", "", "first-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.RunNext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.GetScan(ctx, x.ID); got.Status != store.StatusError || !strings.Contains(got.Message, "may have been placed already") {
+		t.Fatalf("%+v", got)
+	}
+	if worked, _ := w.RunNext(ctx); worked {
+		t.Fatal("tried again by itself")
 	}
 }

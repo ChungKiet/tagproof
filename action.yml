@@ -28,7 +28,7 @@ inputs:
     required: false
     default: error
   allow-orders:
-    description: "'true' also runs journeys that place an order (`places_order: true`). Otherwise they are left out and the result is not a pass."
+    description: "'true' lets every run of this action place one order: the first journey with `places_order: true`. Otherwise such journeys are left out and the result is not a pass."
     required: false
     default: 'false'
   out:
