@@ -34,6 +34,9 @@
   {{range .Classes}}<h3 class="cls">{{.Title}} <span class="muted">{{.About}}</span></h3>
   {{range .Groups}}<details class="grp" id="{{$t.Name}}-{{.Key}}"><summary><b class="n">{{.Count}}</b><span class="t">{{.Title}}</span>{{if .Value}}<span class="v">{{.Value}}</span>{{end}}</summary>{{template "group" .}}</details>
   {{else}}<p class="none muted">None.</p>{{end}}{{end}}
+  {{with .Since}}<h3 class="cls" id="{{$t.Name}}-since">Since <a href="/recon-runs/{{.Run}}"><u>run #{{.Run}}</u></a> <span class="muted">{{clock .At}}</span></h3>
+  {{range $t.Changed}}<details class="grp" id="{{$t.Name}}-{{.Key}}"><summary><b class="n">{{.Count}}</b><span class="t">{{.Title}}</span>{{if .Value}}<span class="v">{{.Value}}</span>{{end}}</summary>{{template "group" .}}</details>{{end}}
+  <p class="none muted">{{if .Note}}{{.Note}}{{else}}{{.Same}} {{plural .Same "order stands" "orders stand"}} as before, {{.New}} {{plural .New "is" "are"}} new{{if .Older}}, {{.Older}} {{plural .Older "is" "are"}} from days that are not compared any more{{end}}.{{end}}</p>{{end}}
 </section>
 {{end}}
 {{if .Result.NoID}}<section class="panel" id="no-id"><div class="panel-h"><h2>Rows of the orders file without an order id</h2><span class="meta">{{.Result.NoID}}</span></div>

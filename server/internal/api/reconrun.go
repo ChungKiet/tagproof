@@ -35,6 +35,7 @@ type classRow struct {
 type toolRow struct {
 	recon.Destination
 	Classes []classRow
+	Changed []groupRow // since the comparison before
 }
 
 var classAbout = map[string][2]string{
@@ -72,6 +73,11 @@ func toolRows(runID int64, res *recon.Result) []toolRow {
 				}
 			}
 			row.Classes = append(row.Classes, cr)
+		}
+		if d.Since != nil {
+			for _, g := range d.Since.Groups {
+				row.Changed = append(row.Changed, newGroupRow(runID, d.Name, g, shownItems))
+			}
 		}
 		out = append(out, row)
 	}
@@ -124,8 +130,12 @@ func (s *Server) uiReconRun(w http.ResponseWriter, r *http.Request) {
 		var only *groupRow
 		if res != nil {
 			for _, t := range res.Destinations {
-				if i := slices.IndexFunc(t.Groups, func(g recon.Group) bool { return t.Name+"-"+g.Key == want }); i >= 0 {
-					row := newGroupRow(run.ID, t.Name, t.Groups[i], len(t.Groups[i].Items))
+				all := t.Groups
+				if t.Since != nil {
+					all = slices.Concat(all, t.Since.Groups)
+				}
+				if i := slices.IndexFunc(all, func(g recon.Group) bool { return t.Name+"-"+g.Key == want }); i >= 0 {
+					row := newGroupRow(run.ID, t.Name, all[i], len(all[i].Items))
 					only = &row
 				}
 			}

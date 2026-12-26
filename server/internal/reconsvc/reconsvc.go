@@ -4,7 +4,9 @@
 package reconsvc
 
 import (
+	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -131,6 +133,7 @@ func (r *Runner) process(ctx context.Context, run *store.ReconRun, end *string) 
 	if rep.Recon != nil {
 		rep.Recon.Findings = append(late, rep.Recon.Findings...)
 	}
+	before, done := r.follow(ctx, p.ID, run.ID, dir, rep.Recon)
 	if err := reconrun.Write(rep, dir); err != nil {
 		return fail(err.Error())
 	}
@@ -142,11 +145,80 @@ func (r *Runner) process(ctx context.Context, run *store.ReconRun, end *string) 
 	if err := r.Store.CompleteRecon(ctx, run.ID, orders, sum, issues, dir); err != nil {
 		return err
 	}
+	if done && before != "" {
+		os.Remove(filepath.Join(before, snapshotFile)) // only the last comparison is followed
+	}
 	*end = store.EndDone
 	log.Info("recon run done", "orders", orders, "findings", sum.Findings, "incidents", sum.Incidents)
 
 	r.tellNow(ctx, run.ID)
 	return nil
+}
+
+const snapshotFile = "orders.json.gz"
+
+// follow adds to a result what became of the orders of the comparison before it, and keeps how they stand now. Neither
+// is worth failing for: the comparison stands without it.
+func (r *Runner) follow(ctx context.Context, projectID, runID int64, dir string, res *recon.Result) (before string, done bool) {
+	if res == nil {
+		return "", false
+	}
+	salt := fmt.Sprintf("project %d", projectID)
+	runs, _ := r.Store.ListReconRuns(ctx, projectID, 100)
+	for _, prev := range runs { // newest first; one without ids has nothing to follow, and the one before it still has
+		if prev.ID >= runID || prev.Status != store.ReconDone || prev.ReportDir == "" || prev.FinishedAt == nil {
+			continue
+		}
+		was, err := readSnapshot(filepath.Join(prev.ReportDir, snapshotFile))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			r.Log.Warn("the comparison before cannot be followed", "recon_run", prev.ID, "err", err)
+			break
+		}
+		before = prev.ReportDir
+		res.Follow(prev.ID, *prev.FinishedAt, was, salt, recon.DefaultOptions().MaxItems)
+		break
+	}
+	snap := res.Snapshot(salt)
+	if len(snap) == 0 {
+		return "", false // the one before stays the one to follow
+	}
+	if err := writeSnapshot(filepath.Join(dir, snapshotFile), snap); err != nil {
+		r.Log.Warn("how the orders stand was not stored", "recon_run", runID, "err", err)
+		return "", false
+	}
+	return before, true
+}
+
+func readSnapshot(file string) (snap recon.Snapshot, err error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		return nil, err
+	}
+	return snap, json.NewDecoder(z).Decode(&snap)
+}
+
+func writeSnapshot(file string, snap recon.Snapshot) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	f, err := os.Create(file)
+	if err != nil {
+		return err
+	}
+	z := gzip.NewWriter(f)
+	err = errors.Join(json.NewEncoder(z).Encode(snap), z.Close(), f.Close())
+	if err != nil {
+		os.Remove(file)
+	}
+	return err
 }
 
 func (r *Runner) tellNow(ctx context.Context, id int64) {

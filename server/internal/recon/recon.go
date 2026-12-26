@@ -73,6 +73,7 @@ type Destination struct {
 	Segments []Segment  `json:"segments"`
 	Daily    []DayPoint `json:"daily"`
 	Groups   []Group    `json:"groups"`
+	Since    *Since     `json:"since,omitempty"` // the comparison before
 
 	goodsKnown bool // the orders file has a subtotal
 	notes      []Finding
@@ -80,6 +81,8 @@ type Destination struct {
 	incomplete string
 	loaded     bool     // from the tool, not from a file
 	unknownIDs []string // masked
+	standings  []standing
+	gaps       func(day string) bool // whether the orders of a day were not loaded
 }
 
 // Step is one line of the way to the denominator: how many orders, or how many fewer.
@@ -363,6 +366,7 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 	if !l.first.IsZero() {
 		g.zone = l.first.Location()
 	}
+	d.gaps = l.notLoaded
 	x := l.bestIndex(p.List)
 	if x.col < len(l.IDColumns) {
 		d.IDColumn = l.IDColumns[x.col]
@@ -431,6 +435,7 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 			}
 			continue
 		}
+		d.standings = append(d.standings, standing{o, o.id(x.col), at[0]})
 		g.order(at[0], o, o.id(x.col), "", at[1])
 		for _, h := range got[o] {
 			d.Excluded++
@@ -462,11 +467,13 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 	var rest []*Order
 	for _, o := range l.kept {
 		if why := maybe[o]; why != "" && len(got[o]) == 0 {
+			d.standings = append(d.standings, standing{o, o.id(x.col), "undecided"})
 			g.order("undecided", o, o.id(x.col), "", why)
 			continue
 		}
 		if p.tooRecent(o) {
 			d.Pending++
+			d.standings = append(d.standings, standing{o, o.id(x.col), "pending"})
 			g.order("pending", o, o.id(x.col), "", map[bool]string{true: "already received", false: "not received yet"}[len(got[o]) > 0])
 			continue
 		}
@@ -479,6 +486,7 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 	for _, h := range d.holes {
 		d.NotCompared += len(h.orders)
 		for _, o := range h.orders {
+			d.standings = append(d.standings, standing{o, o.id(x.col), h.group()})
 			g.order(h.group(), o, o.id(x.col), "", h.why)
 		}
 	}
@@ -496,11 +504,13 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 		hs := got[o]
 		if len(hs) == 0 {
 			d.Missing++
+			d.standings = append(d.standings, standing{o, o.id(x.col), "missing"})
 			g.order("missing", o, o.id(x.col), "", strings.Trim(strings.Join([]string{o.Device, o.Browser, o.Channel}, " · "), " ·"))
 			t.add(o, false, false, false)
 			continue
 		}
 		d.Matched++
+		d.standings = append(d.standings, standing{o, o.id(x.col), received})
 		if len(hs) > 1 {
 			d.Duplicated++
 			d.ExtraHits += len(hs) - 1
@@ -555,6 +565,19 @@ func (d *Destination) steps(key, text string, n int) {
 	if n != 0 || key == "" && len(d.Steps) == 0 || text == "compared" {
 		d.Steps = append(d.Steps, Step{key, text, n})
 	}
+}
+
+// notLoaded says whether a day lies in a gap of the orders, or after the last day that was loaded.
+func (l *ledger) notLoaded(day string) bool {
+	if !l.Covers.known() || l.first.IsZero() {
+		return false
+	}
+	t, err := time.ParseInLocation(time.DateOnly, day, l.first.Location())
+	if err != nil {
+		return false
+	}
+	noon := t.Add(12 * time.Hour)
+	return noon.Before(l.Covers.From) || noon.After(l.Covers.To) || slices.ContainsFunc(l.Gaps, func(g Gap) bool { return g.has(noon) })
 }
 
 // otherDay says whether a purchase is from a day the orders file does not cover.

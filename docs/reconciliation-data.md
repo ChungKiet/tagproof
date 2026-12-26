@@ -99,6 +99,8 @@ phone number or an address. A Shopify export has them anyway, so an uploaded fil
 - Only the columns the comparison reads are kept, with the line numbers of the original. An email address inside one of
   them is left out. Of a BigQuery export only the name and time of each event and the id, value and currency of
   purchases are kept, and nothing about the visitor.
+- To follow orders from one run to the next, the last run keeps a list of how each order stood: the hash and the last
+  characters of its id, its day and its state. The next run replaces it.
 - In the import with preview the original waits until you save it. It is deleted then, or when it is an hour old (the
   server looks once an hour). Files sent through the API are reduced at once.
 - A file that is downloaded from an address is read as it is and deleted after the run.

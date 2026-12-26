@@ -490,6 +490,7 @@ What it reports, per tool:
 
 - **Coverage:** the share of orders the tool has a purchase for, and how its denominator came about: orders in the file, less cancelled, refunded and test orders, less orders not placed on the website, less orders so recent that the tool may still be working on them (48 hours for GA4 reports, 72 for the BigQuery export), less days the file does not cover. An order without a purchase is a gap in tracking, never "lost revenue": the shop has the money.
 - **Order by order:** every number leads to its orders: the shortened id, the line in your own file, and the reason. They are sorted into *to look at*, *not clear* (the data does not say enough) and *explained*.
+- **Since the last run:** in the service, orders are followed from one run to the next: received after all, waited then and judged now, cancelled since, or no longer in the data.
 - **Repeats:** orders received more than once, and what they add if the tool counts them again. The GA4 BigQuery export holds every event; GA4's own reports normally keep one purchase per `transaction_id` and user.
 - **Wrong amounts:** GA4 defines `value` without shipping and tax, ad tools usually get the order total, so with a *Subtotal* column in the orders file each tool is compared with the amount most of its purchases agree with, and the report says which. If most agree with none (a report converted to another currency, cents instead of dollars), that is said once instead of calling every order wrong. Partly refunded orders are explained as such.
 - **Unknown and missing ids:** purchases matching no order, and purchases without an id. If a file has no usable ids, the comparison per order is locked and says what to change; amounts and times are never used to guess.
@@ -503,6 +504,8 @@ What it reports, per tool:
 ![Incident](docs/images/recon-incident.png)
 
 **Connected.** On the *Real data* tab a project can also read the orders of Shopify and the purchases of GA4 by itself, every six hours, with a key that can only read. Days that are not loaded are listed as such and never count as lost orders. This is tested against simulated answers and has not been used with a real shop yet: [docs/connections.md](docs/connections.md).
+
+**Do not take our word for it.** `python scripts/check-recon.py orders.csv ga4.csv recon-report/report.json` works the same numbers out again in SQL, without any code of TagProof, and names every line where the two disagree.
 
 What each field means in Shopify, GA4 and Meta, and the rules of the comparison, are in [docs/reconciliation-data.md](docs/reconciliation-data.md).
 

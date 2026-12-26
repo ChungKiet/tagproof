@@ -69,6 +69,8 @@ jobs:
       - name: Reconciliation demo report
         working-directory: server
         run: go run ./cmd/tagproof-recon demo --out ../recon-demo
+      - name: Three periods worked out again in SQL
+        run: cd server && go build -o ../tagproof-recon ./cmd/tagproof-recon && cd .. && python3 scripts/check-recon.py --selftest ./tagproof-recon
       - uses: actions/upload-artifact@v4
         with:
           name: recon-demo-report

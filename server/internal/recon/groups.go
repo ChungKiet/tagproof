@@ -88,10 +88,11 @@ type groups struct {
 	partly string         // why the file lacks rows
 	loaded bool           // there is no file: the purchases were loaded from the tool
 	zone   *time.Location // of the orders: the day of a purchase is told in it
+	texts  []Group
 }
 
 func newGroups(tool string, max int) *groups {
-	return &groups{by: map[string]*Group{}, max: max, fill: strings.NewReplacer("{tool}", tool)}
+	return &groups{by: map[string]*Group{}, max: max, texts: groupText, fill: strings.NewReplacer("{tool}", tool)}
 }
 
 // incomplete moves the orders without a purchase to what is not clear: rows are missing from the file.
@@ -102,8 +103,8 @@ func (g *groups) incomplete(why string) {
 func (g *groups) add(key string, it Item) *Group {
 	x := g.by[key]
 	if x == nil {
-		i := slices.IndexFunc(groupText, func(t Group) bool { return t.Key == key })
-		t := groupText[i]
+		i := slices.IndexFunc(g.texts, func(t Group) bool { return t.Key == key })
+		t := g.texts[i]
 		x = &t
 		if n, ok := loadedText[key]; ok && g.loaded {
 			x.Title, x.Why, x.Do = cmp.Or(n.Title, x.Title), cmp.Or(n.Why, x.Why), cmp.Or(n.Do, x.Do)
@@ -167,7 +168,7 @@ func (g *groups) count(key string) int {
 
 func (g *groups) list() []Group {
 	out := []Group{}
-	for _, t := range groupText {
+	for _, t := range g.texts {
 		if x := g.by[t.Key]; x != nil {
 			x.Value = x.Value.tidy()
 			slices.SortStableFunc(x.Items, func(a, b Item) int { return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Day, b.Day)) })

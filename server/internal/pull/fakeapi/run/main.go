@@ -4,7 +4,7 @@
 //	TAGPROOF_TEST_SHOPIFY=http://127.0.0.1:4730 TAGPROOF_TEST_GOOGLE=http://127.0.0.1:4730 tagproof-server ...
 //
 // It writes the made-up credentials to -keys: shopify.json and ga4-key.json. POST /-/ga4?refuse=1 makes GA4 answer that
-// access is gone, refuse=0 gives it back.
+// access is gone, refuse=0 gives it back. POST /-/later lets the last purchases arrive and cancels some orders.
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"tagproof/server/internal/pull/fakeapi"
 )
@@ -40,6 +41,20 @@ func main() {
 				a.GA4 = func(_ int, _ string, w http.ResponseWriter) bool {
 					fakeapi.Google(w, 403, "PERMISSION_DENIED", "User does not have sufficient permissions for this property.")
 					return true
+				}
+			}
+		})
+	})
+	mux.HandleFunc("POST /-/later", func(w http.ResponseWriter, r *http.Request) {
+		a.Set(func(a *fakeapi.API) {
+			now := time.Now()
+			for i := range a.Orders {
+				o := &a.Orders[i]
+				switch age := now.Sub(o.Created); {
+				case age < 72*time.Hour:
+					o.Purchases = 1
+				case i%60 == 7:
+					o.Cancelled, o.Updated = true, now
 				}
 			}
 		})

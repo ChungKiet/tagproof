@@ -2,9 +2,12 @@ package api_test
 
 import (
 	"bytes"
+	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -271,5 +274,47 @@ func TestWaitingFilesGo(t *testing.T) {
 	k := &tidy.Keeper{Store: e.st, DataDir: e.data, Log: slog.New(slog.DiscardHandler)}
 	if err := k.Run(t.Context(), time.Now()); err != nil || len(waiting()) != 0 {
 		t.Fatalf("still there: %v %v", waiting(), err)
+	}
+}
+
+// A connection that breaks in the middle of an upload leaves the file that was there, and nothing of the new one.
+func TestUploadBreaksOff(t *testing.T) {
+	e := newEnv(t)
+	id := itoa(int64(e.create()["id"].(float64)))
+	good, half := []byte(shopFile), strings.Repeat("#9999,,paid,2026-12-01 10:00:00 +0700,USD,1.00,1.00,Cup,,,,999999\n", 2000)
+	if resp, body := e.put("/api/projects/"+id+"/recon/files/orders", "text/csv", good); resp.StatusCode != 200 {
+		t.Fatal(body)
+	}
+	before := e.onDisk()
+	multi := "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"orders.csv\"\r\nContent-Type: text/csv\r\n\r\n"
+	for path, head := range map[string]string{
+		"PUT /api/projects/" + id + "/recon/files/orders": "Content-Type: text/csv\r\nAuthorization: Bearer " + token,
+		"POST /projects/" + id + "/recon/import/orders":   "Content-Type: multipart/form-data; boundary=b\r\nSec-Fetch-Site: same-origin\r\nAuthorization: Bearer " + token,
+	} {
+		c, err := net.Dial("tcp", strings.TrimPrefix(e.srv.URL, "http://"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := strings.SplitN(shopFile, "\n", 2)[0] + "\n" + half
+		if strings.HasPrefix(path, "POST") {
+			body = multi + body
+		}
+		fmt.Fprintf(c, "%s HTTP/1.1\r\nHost: %s\r\n%s\r\nContent-Length: %d\r\n\r\n%s", path, c.RemoteAddr(), head, len(body)*3, body)
+		c.(*net.TCPConn).CloseWrite()
+		answer, _ := io.ReadAll(c)
+		c.Close()
+		if !strings.HasPrefix(string(answer), "HTTP/1.1 4") {
+			t.Errorf("%s: %.80q", path, answer)
+		}
+	}
+	if after := e.onDisk(); after != before {
+		t.Errorf("the disk changed: %d bytes before, %d after", len(before), len(after))
+	}
+	// Once more, whole: it takes the place of the first.
+	if resp, body := e.put("/api/projects/"+id+"/recon/files/orders", "text/csv", good); resp.StatusCode != 200 {
+		t.Fatal(body)
+	}
+	if after := e.onDisk(); strings.Count(after, "900001") != strings.Count(before, "900001") {
+		t.Error("the same file twice is there twice")
 	}
 }

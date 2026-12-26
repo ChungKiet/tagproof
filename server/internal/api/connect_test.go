@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -78,6 +80,14 @@ func (e *env) look(path string) string {
 		e.t.Fatalf("%s: %d", path, resp.StatusCode)
 	}
 	return body
+}
+
+func (e *env) get(path string) int {
+	e.t.Helper()
+	req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
+	req.SetBasicAuth("", token)
+	resp, _ := e.send(req)
+	return resp.StatusCode
 }
 
 var reDraft = regexp.MustCompile(`name="id" value="(\d+)"`)
@@ -212,6 +222,15 @@ func TestConnectShopAndGA4(t *testing.T) {
 	second := run()
 	if d2 := second.Summary.Destinations[0]; d2.Missing != d.Missing {
 		t.Fatalf("missing %d, was %d", d2.Missing, d.Missing)
+	}
+	if page := e.look(fmt.Sprintf("/recon-runs/%d", second.ID)); !strings.Contains(page, fmt.Sprintf("run #%d</u>", first.ID)) || !strings.Contains(page, fmt.Sprintf("%d orders stand as before, 0 are new.", first.Orders)) {
+		t.Error("the page does not say what became of the orders of the run before")
+	}
+	if _, err := os.Stat(filepath.Join(first.ReportDir, "orders.json.gz")); !os.IsNotExist(err) {
+		t.Error("more than the last comparison is kept for following")
+	}
+	if resp := e.get(fmt.Sprintf("/recon-runs/%d/files/orders.json.gz", second.ID)); resp != 404 {
+		t.Errorf("the list of orders can be downloaded: %d", resp)
 	}
 	alerts := func() (n int) {
 		t.Helper()

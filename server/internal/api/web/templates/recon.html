@@ -34,7 +34,7 @@
           <p>{{if .Days}}{{.Count}} {{if eq .Kind "shopify"}}{{plural .Count "order" "orders"}}{{else}}{{plural .Count "purchase" "purchases"}}{{end}}, {{.From}} to {{.To}}.{{else}}Nothing is here yet.{{end}}{{if .Missing}} Not here yet: {{.Gaps}}. Orders of those days wait and are not counted as missing.{{end}}</p>
           {{if and .Message (ne .State "loading") (ne .State "unused")}}<p class="{{if eq .State "needs_you"}}t-red{{else}}muted{{end}}">{{.Message}}</p>{{end}}
           <p class="small muted">Last complete load: {{with .DoneAt}}{{clockin $p.Timezone .}}{{else}}none yet{{end}}</p>
-          <div class="form-actions">{{if ne .State "loading"}}<form method="post" action="{{$href}}/load"><button class="btn btn-sm" type="submit" aria-label="{{if eq .State "unused"}}Use the connection to {{.Who}} again{{else}}Load {{.Who}} now{{end}}">{{if eq .State "unused"}}Use it again{{else}}Load now{{end}}</button></form>{{end}}<a class="btn btn-sm" href="{{$href}}" aria-label="Details of the connection to {{.Who}}">Details</a></div>
+          <div class="form-actions">{{if ne .State "loading"}}<form method="post" action="{{$href}}/load"><button class="btn btn-sm" type="submit" aria-label="{{if eq .State "unused"}}Use it again: the connection to {{.Who}}{{else}}Load now: {{.Who}}{{end}}">{{if eq .State "unused"}}Use it again{{else}}Load now{{end}}</button></form>{{end}}<a class="btn btn-sm" href="{{$href}}" aria-label="Details of the connection to {{.Who}}">Details</a></div>
         </li>{{end}}</ul>
     </section>{{end}}
 
