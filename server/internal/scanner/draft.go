@@ -16,6 +16,7 @@ import (
 type PlanChoices struct {
 	Site          string         `json:"site,omitempty"`
 	ApprovedOn    string         `json:"approved_on,omitempty"`
+	Address       string         `json:"address,omitempty"` // as it was typed: audit.json hides the keys in it
 	MeasurementID string         `json:"measurement_id"`
 	Actions       []string       `json:"actions"`
 	Devices       []string       `json:"devices"` // computer, phone; nil: every device the audit used

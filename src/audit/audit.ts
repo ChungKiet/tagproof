@@ -16,7 +16,7 @@ import { VENDOR_NAME } from '../vendors.js';
 import { findBanner, type Banner } from './consent.js';
 import { analyse, buildMatrix, visitName, type VisitData } from './findings.js';
 import { compare } from './compare.js';
-import { hide, hideUrl } from '../hide.js';
+import { hide, hider, hideStep, hideUrl, privateIn } from '../hide.js';
 import { cartLink, facts, scoutProduct, sendTestLead, step, walk, type Visit } from './funnel.js';
 import { guardedFetchText, PrivateAddressError, resolvePublic, startGuardProxy, type GuardProxy } from './guard.js';
 import { contactPath } from './leads.js';
@@ -88,7 +88,7 @@ export function productPathOf(given: string, start: URL, asked: string): string 
 }
 
 const LABELS: Record<string, string> = { 'desktop-chrome': 'computer', 'desktop-safari': 'computer (Safari)', 'desktop-firefox': 'computer (Firefox)', android: 'phone', iphone: 'iPhone', ipad: 'tablet' };
-const actionOf = ({ goto, click, fill, select, consent }: StepDef): StepAction => ({ goto, click, fill, select, consent });
+const actionOf = ({ goto, click, fill, select, consent }: StepDef): StepAction => ({ ...(goto === undefined ? {} : { goto: hideStep(goto) }), click, fill, select, consent });
 export const deviceLabel = (d: string) => LABELS[d] ?? d;
 
 /** Accept what people type: "shop.com", "https://shop.com/path". */
@@ -118,10 +118,10 @@ export function friendly(err: string, host: string): string {
 
 export async function audit(o: AuditOptions): Promise<{ report: AuditReport; files: { journeys: string; plan: string } | null }> {
   const started = Date.now();
-  const progress = (p: number, m: string) => o.onProgress?.(p, m);
-  const seen = (fact: string) => o.onSeen?.(fact);
+  const progress = (p: number, m: string) => o.onProgress?.(p, hide(m));
+  const seen = (fact: string) => o.onSeen?.(hide(fact));
   const names: Record<string, string> = {};
-  const part = (id: string, state: Part['state'], note?: string, name?: string) => { names[id] = name ?? names[id]; o.onPart?.({ id, name: names[id], state, ...(note ? { note } : {}) }); };
+  const part = (id: string, state: Part['state'], note?: string, name?: string) => { names[id] = name ?? names[id]; o.onPart?.({ id, name: names[id], state, ...(note ? { note: hide(note) } : {}) }); };
   let start = parseSiteUrl(o.url);
   const asked = start.hostname;
   let guard: GuardProxy | undefined;
@@ -318,7 +318,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       })),
     });
     const errors = a.findings.filter((f) => f.severity === 'error').length;
-    const report: AuditReport = {
+    const raw: AuditReport = {
       tool: { name: 'tagproof', version: VERSION },
       url: start.href, origin: start.origin, title: home.title, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started,
       platform: home.platform, isShop, product: productPath ? { path: productPath, chosen: !!chosen } : null,
@@ -328,6 +328,12 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       pages: { visited: crawled?.pages.length ?? 0, templates: crawlInput?.audit.templates.length ?? 0, skipped: Object.values(crawled?.skipped ?? {}).reduce((n, x) => n + x, 0), opened: (crawled?.pages ?? []).filter((p) => !p.error).map((p) => hideUrl(p.url)), ...(crawled?.gone ? { gone: crawled.gone.map(hideUrl) } : {}) },
       limits: a.limits,
       summary: { errors, warnings: a.findings.length - errors, checks: a.findings.filter((f) => f.certainty === 'check').length, complete: a.complete, passed: errors === 0 && a.complete, next: a.next, notChecked: a.notChecked },
+    };
+    // Selectors and the paths of steps are needed as they are, to repeat the visits; `actionOf` hid what is private in them.
+    const safe = hider([...privateIn(start.href), ...open.flatMap((s) => [...s.secrets])]);
+    const report: AuditReport = {
+      ...safe(raw), product: raw.product && { ...raw.product, path: hideStep(raw.product.path) }, banner: raw.banner,
+      visits: raw.visits.map((v) => ({ ...safe(v), steps: v.steps.map((s) => ({ ...safe(s), ...(s.action ? { action: s.action } : {}) })) })),
     };
     for (const f of report.findings) f.ticket = ticket(f, report);
     if (o.compareWith) report.compared = compare(o.compareWith, report);

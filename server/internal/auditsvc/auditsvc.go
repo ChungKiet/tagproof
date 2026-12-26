@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -54,7 +55,11 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 func (r *Runner) process(ctx context.Context, a *store.Audit) error {
 	dir := Dir(r.DataDir, a.ID)
 	log := r.Log.With("audit", a.ID, "public", a.Public)
-	log.Info("audit started", "url", a.URL)
+	site := ""
+	if u, err := url.Parse(a.URL); err == nil {
+		site = u.Host // not the whole address: it may contain a key
+	}
+	log.Info("audit started", "site", site)
 	started := time.Now()
 	job := scanner.AuditJob{URL: a.URL, Product: a.Product, OutDir: dir, AllowPrivate: r.AllowPrivate && !a.Public, TestLead: a.TestLead && !a.Public}
 	if a.RecheckOf != 0 {

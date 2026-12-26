@@ -46,12 +46,11 @@ export function safeDecode(s: string): string {
   }
 }
 
-/** Show enough of a leaked value to recognise it, without repeating it in full in the report. */
+/** Says what kind of value was leaked without repeating it: of an email address its domain, of anything else one character. */
 export function mask(value: string): string {
   const at = value.indexOf('@');
   if (at > 0) return `${value[0]}***${value.slice(at)}`;
-  if (value.length <= 4) return '****';
-  return `${value.slice(0, 2)}***${value.slice(-2)}`;
+  return `${value[0] ?? ''}***`;
 }
 
 export const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;

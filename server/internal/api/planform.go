@@ -159,7 +159,7 @@ func (s *Server) uiPlanPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	do := r.PostForm.Get("do")
-	f.Site = strings.TrimPrefix(host(a.URL), "www.")
+	f.Site, f.Address = strings.TrimPrefix(host(a.URL), "www."), a.URL
 	if do == "approve" {
 		f.ApprovedOn = time.Now().Format("2 January 2006")
 	}

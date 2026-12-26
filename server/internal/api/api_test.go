@@ -166,7 +166,7 @@ func TestScanFlow(t *testing.T) {
 	if r, _ := http.DefaultClient.Do(req); r.StatusCode != 200 {
 		t.Fatalf("report.html: %d", r.StatusCode)
 	}
-	for _, evil := range []string{"..%2F..%2Ftest.db", "..%5C..%5Ctest.db", "%2E%2E/%2E%2E/test.db"} {
+	for _, evil := range []string{"..%2F..%2Ftest.db", "..%5C..%5Ctest.db", "%2E%2E/%2E%2E/test.db", "journeys.yaml", "tracking-plan.yaml", "screenshots"} {
 		req, _ := http.NewRequest("GET", e.srv.URL+"/scans/"+itoa(scanID)+"/files/"+evil, nil)
 		req.SetBasicAuth("", token)
 		if r, _ := http.DefaultClient.Do(req); r.StatusCode == 200 {

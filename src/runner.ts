@@ -6,11 +6,13 @@ import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
 import type { JourneyDef, JourneyFile, Plan, PlanEventDef, StepDef } from './config.js';
 import { isPlanned, stepLabel, valueChecks } from './config.js';
 import { isVendorScript, loaderOf } from './crawl/loaders.js';
+import { hider, isSecretCookie } from './hide.js';
 import { isOrderEvent, standsForOrder } from './orders.js';
+import { takePicture } from './picture.js';
 import { closingHook, holdNextPage, type ClosingRequest, type Leaving } from './leaving.js';
 import { isTrackingUrl, parseRequest, vendorOf } from './parsers/index.js';
 import type { ConsentState, Destination, Hit, ParamValue, Part, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
-import { parseMoney } from './util.js';
+import { parseMoney, safeDecode } from './util.js';
 import { VENDOR_NAME } from './vendors.js';
 
 /**
@@ -194,6 +196,9 @@ export class Session {
   readonly timeline: TimelineEntry[] = [];
   readonly trackers: TrackerHit[] = [];
   readonly sensitiveValues: string[] = [];
+  /** Values of cookies that stand for this visitor: never shown. */
+  readonly secrets = new Set<string>();
+  private readonly hide = hider();
   readonly started = Date.now();
   page!: Page;
   consent: ConsentState = 'unknown';
@@ -423,15 +428,16 @@ export class Session {
       result.error = this.watching?.reason ? `RUNAWAY ${this.watching.reason}` : (err instanceof Error ? err.message : String(err)).split('\n')[0];
     }
     result.url = page.url();
+    const cookies = await this.context.cookies().catch(() => []);
+    for (const c of cookies) if (!cookieOwner(c.name)) for (const v of [c.value, safeDecode(c.value)]) if (isSecretCookie(v)) this.secrets.add(v);
     if (o.recordTrackers) {
-      const cookies = await this.context.cookies().catch(() => []);
       result.trackingCookies = [...new Set(cookies.map((c) => c.name).filter((n) => cookieOwner(n)))].sort();
     }
     result.durationMs = Date.now() - t0;
     if (screenshot) {
       await mkdir(path.join(screenshot.dir, 'screenshots'), { recursive: true });
-      await page.screenshot({ path: path.join(screenshot.dir, 'screenshots', screenshot.name), ...(screenshot.name.endsWith('.jpg') ? { quality: 45, scale: 'css' as const } : {}) }).catch(() => undefined);
-      result.screenshot = `screenshots/${screenshot.name}`;
+      this.hide.add([...this.sensitiveValues, ...this.secrets]);
+      if (await takePicture(page, this.context, path.join(screenshot.dir, 'screenshots', screenshot.name), (t) => this.hide(t) !== t)) result.screenshot = `screenshots/${screenshot.name}`;
     }
     this.steps.push(result);
     return result;
@@ -448,6 +454,9 @@ export class Session {
     while (missing() && Date.now() < end) await this.page.waitForTimeout(100);
     if (!missing()) await this.page.waitForTimeout(300); // its repeat, if there is one, comes right behind it
   }
+
+  /** Texts to cover in pictures, also before they are typed. */
+  neverShow(values: string[]): void { this.hide.add(values); }
 
   /** More time for the tags of the page that is open; what they send still belongs to the last step. */
   settle(): Promise<void> { return this.clock.settle(this.page, this.o.settleMs); }
@@ -468,6 +477,7 @@ export class Session {
       steps: this.steps,
       hits: this.hits,
       sensitiveValues: this.sensitiveValues,
+      secrets: [...this.secrets],
       timeline: this.timeline,
       ...(this.o.recordTrackers ? { trackers: this.trackers } : {}),
       startedAt: new Date(this.started).toISOString(),
@@ -507,6 +517,7 @@ export async function runJourney(
     recordTrackers: file.other_tools,
     placesOrder: !!journey.places_order,
   });
+  session.neverShow(journey.steps.flatMap((s) => (s.fill?.pii ? [s.fill.value] : [])));
   try {
     for (let i = 0; i < journey.steps.length; i++) {
       const shot = file.screenshots && opts.outDir

@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -580,6 +582,7 @@ type scanDetail struct {
 }
 
 var reportFiles = []string{"report.html", "report.json", "report.md", "junit.xml", "scan.log"}
+var reScreenshot = regexp.MustCompile(`^screenshots/[a-z0-9-]+\.(png|jpg)$`)
 
 func (s *Server) scanDetail(ctx context.Context, id int64, against int64) (*scanDetail, error) {
 	sc, err := s.Store.GetScan(ctx, id)
@@ -708,6 +711,11 @@ func (s *Server) reportFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("file")
+	// Only what the scan wrote for reading: the journeys next to it contain what they type into forms.
+	if !slices.Contains(reportFiles, name) && !reScreenshot.MatchString(name) {
+		http.NotFound(w, r)
+		return
+	}
 	// os.DirFS + ServeFileFS reject "..", absolute paths and backslashes, so this stays inside the scan folder.
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'unsafe-inline'")
 	http.ServeFileFS(w, r, os.DirFS(sc.ReportDir), name)

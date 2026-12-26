@@ -10,7 +10,7 @@
    "stepsNotRun": 0,
    "requirementsNotChecked": 0
   },
-  "durationMs": 84838,
+  "durationMs": 84620,
   "issues": []
  },
  "bad": {
@@ -24,7 +24,7 @@
    "stepsNotRun": 0,
    "requirementsNotChecked": 0
   },
-  "durationMs": 84328,
+  "durationMs": 84330,
   "issues": [
    {
     "fingerprint": "Purchase with cookies accepted|desktop-chrome|duplicate_event|ga4.purchase|8",
@@ -44,7 +44,7 @@
      "n": 9,
      "of": 10,
      "url": "https://demo-shop.example/thank-you.html?order=***",
-     "at": "2026-12-26T10:03:22.854Z",
+     "at": "2026-12-26T11:04:11.498Z",
      "consent": "Accepted"
     }
    },
@@ -62,7 +62,7 @@
      "n": 9,
      "of": 10,
      "url": "https://demo-shop.example/thank-you.html?order=***",
-     "at": "2026-12-26T10:03:22.854Z",
+     "at": "2026-12-26T11:04:11.498Z",
      "consent": "Accepted"
     }
    },
@@ -76,9 +76,9 @@
      "h59",
      "h62"
     ],
-    "message": "GA4 \"purchase\" with transaction_id \"ORD-291734\" was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.",
+    "message": "GA4 \"purchase\" with transaction_id \"ORD-413261\" was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.",
     "details": {
-     "transaction_id": "ORD-291734"
+     "transaction_id": "ORD-413261"
     },
     "journey": "Purchase with cookies accepted",
     "device": "desktop-chrome",
@@ -87,7 +87,7 @@
      "n": 9,
      "of": 10,
      "url": "https://demo-shop.example/thank-you.html?order=***",
-     "at": "2026-12-26T10:03:22.854Z",
+     "at": "2026-12-26T11:04:11.498Z",
      "consent": "Accepted"
     }
    },
@@ -109,7 +109,7 @@
      "n": 9,
      "of": 10,
      "url": "https://demo-shop.example/thank-you.html?order=***",
-     "at": "2026-12-26T10:04:01.339Z",
+     "at": "2026-12-26T11:04:49.973Z",
      "consent": "Accepted"
     }
    },
@@ -127,7 +127,7 @@
      "n": 9,
      "of": 10,
      "url": "https://demo-shop.example/thank-you.html?order=***",
-     "at": "2026-12-26T10:04:01.339Z",
+     "at": "2026-12-26T11:04:49.973Z",
      "consent": "Accepted"
     }
    },
@@ -141,9 +141,9 @@
      "h59",
      "h63"
     ],
-    "message": "GA4 \"purchase\" with transaction_id \"ORD-389858\" was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.",
+    "message": "GA4 \"purchase\" with transaction_id \"ORD-124999\" was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.",
     "details": {
-     "transaction_id": "ORD-389858"
+     "transaction_id": "ORD-124999"
     },
     "journey": "Purchase with cookies accepted",
     "device": "iphone",
@@ -152,7 +152,7 @@
      "n": 9,
      "of": 10,
      "url": "https://demo-shop.example/thank-you.html?order=***",
-     "at": "2026-12-26T10:04:01.339Z",
+     "at": "2026-12-26T11:04:49.973Z",
      "consent": "Accepted"
     }
    },

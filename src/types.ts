@@ -150,6 +150,8 @@ export interface RunResult {
   hits: Hit[];
   /** Values the journey typed into forms; used to detect PII leaking into hits. */
   sensitiveValues: string[];
+  /** Values of cookies that stand for this visitor or login. Like the above, never part of a finished report. */
+  secrets?: string[];
   /** Page lifecycle and dataLayer pushes in order (main frame only). */
   timeline?: TimelineEntry[];
   /** Hits of other marketing tools (audits only). */

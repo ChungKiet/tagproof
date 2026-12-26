@@ -84,7 +84,7 @@ for (const device of ['desktop-chrome', 'iphone']) {
 }
 
 it('waits for a page change that a script starts a little later', async () => {
-  const { issues, run } = await visit([{ goto: '/', expect: ['view'] }, { click: '#slow', expect: ['cart'] }]);
+  const { issues, run } = await visit([{ goto: '/', expect: ['view'] }, { click: '#slow', expect: ['cart'] }], 'desktop-chrome', { settle_ms: 1500 });
   expect(issues).toEqual([]);
   expect(run.steps[1].url).toContain('/thanks');
 });

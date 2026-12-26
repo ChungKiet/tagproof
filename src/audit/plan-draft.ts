@@ -5,12 +5,15 @@
 import { stringify } from 'yaml';
 import { z } from 'zod';
 import { parseJourneys, parsePlan } from '../config.js';
+import { hideStep } from '../hide.js';
 import type { AuditReport, StepAction, VisitSummary } from './types.js';
 
 const PurchaseStep = z.object({ do: z.enum(['press', 'link', 'type', 'choose', 'box', 'option']), name: z.string().trim().max(200), value: z.string().trim().max(300).default('') });
 
 const Choices = z.object({
   site: z.string().default(''),
+  /** The address as it was typed. Audits hide keys in it (`?preview=***`), and the visits need them. */
+  address: z.string().default(''),
   approved_on: z.string().default(''),
   /** GA4 property that must receive the events; empty: any. */
   measurement_id: z.string().trim().default(''),
@@ -165,7 +168,10 @@ export function draftPlan(report: AuditReport, input: PlanChoices): PlanDraft {
   }
 
   const expectation = (event: string) => (c.once ? id(event) : { event: id(event), min: 1 });
-  const action = (a: StepAction) => Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined));
+  // A key that the audit hid in an address: the start page gets it back, elsewhere the page is opened without it.
+  const typed = URL.canParse(c.address) ? new URL(c.address) : null, start = typed && typed.pathname + typed.search;
+  const page = (goto: string) => (start && hideStep(start) === goto ? start : goto.replace(/[?&][^?&#=]*=\*\*\*(?=[&#]|$)/g, '').replace(/^([^?&]*)&/, '$1?'));
+  const action = (a: StepAction) => Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined).map(([k, v]) => [k, k === 'goto' ? page(v as string) : v]));
   const gaps = new Map<string, string[]>(), on = new Map<string, string[]>();
   const add = (m: Map<string, string[]>, k: string, v: string) => m.set(k, [...(m.get(k) ?? []), v]);
   const journeys: Record<string, unknown>[] = [];

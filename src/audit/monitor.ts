@@ -4,6 +4,7 @@
  */
 import { stringify } from 'yaml';
 import { JourneyFileSchema, PlanSchema, type JourneyFile, type Plan, type StepDef } from '../config.js';
+import { hiddenNames } from '../hide.js';
 import type { Hit } from '../types.js';
 import { EVENTS, isEvent, SHOP_VENDORS, STAGES, type FunnelStage, type ShopVendor } from './events.js';
 import type { VisitData } from './findings.js';
@@ -83,7 +84,8 @@ export function monitorFiles(input: MonitorInput): { journeys: string; plan: str
   const parsedPlan: Plan = PlanSchema.parse(plan);
   const parsedJourneys: JourneyFile = JourneyFileSchema.parse(journeys);
   void parsedPlan; void parsedJourneys; // both files must load again exactly as written
-  return { journeys: stringify(journeys, { lineWidth: 0 }), plan: stringify(plan, { lineWidth: 0 }) };
+  const keys = [...new Set(journeys.journeys.flatMap((j) => j.steps.flatMap((s) => (typeof s.goto === 'string' ? hiddenNames(s.goto) : []))))];
+  return { journeys: (keys.length ? `# Keep this file to yourself: its addresses contain private values (${keys.join(', ')}), and the pages may not open without them.\n` : '') + stringify(journeys, { lineWidth: 0 }), plan: stringify(plan, { lineWidth: 0 }) };
 }
 
 /**

@@ -42,6 +42,17 @@ describe('requirements without YAML', () => {
     expect(d.errors).toEqual([{ field: 'purchase_steps', message: 'Step 3: "pay now" is pressed twice. That could place a second order.' }]);
   });
 
+  it('opens the start page with the key that the audit hid, and other pages without it', () => {
+    const r = report();
+    for (const v of r.visits) for (const s of v.steps) {
+      if (s.role === 'home') s.action = { goto: '/?lang=en&token=***' };
+      if (s.role === 'product') s.action = { goto: '/p/1?token=***&variant=2' };
+    }
+    const gotos = (address?: string) => files({ actions: ['page_view'], consent: 'none', address }, r).journeys.journeys[0].steps.flatMap((s) => s.goto ?? []);
+    expect(gotos('https://shop.example/?lang=en&token=abc').slice(0, 2)).toEqual(['/?lang=en&token=abc', '/p/1?variant=2']);
+    expect(gotos().slice(0, 2)).toEqual(['/?lang=en', '/p/1?variant=2']);
+  });
+
   it('shows what the audit saw and requires none of it', () => {
     const d = draft({});
     expect(d.result).toBeNull();

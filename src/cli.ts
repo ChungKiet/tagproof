@@ -11,6 +11,7 @@ import { writeAudit } from './audit/write.js';
 import { loadJourneys, loadPlan } from './config.js';
 import { auditCrawl, CRAWL_RULE_LABELS, pathOf } from './crawl/audit.js';
 import { crawl } from './crawl/crawler.js';
+import { hide, hider, hideUrl, privateIn } from './hide.js';
 import { crawlToJson, renderCrawlHtml, renderCrawlMarkdown } from './crawl/report.js';
 import { loadContainer } from './gtm/container.js';
 import { analyzeContainer, GTM_RULE_LABELS } from './gtm/lint.js';
@@ -96,7 +97,7 @@ program
     const num = (v: string, name: string) => { const n = Number(v); if (!Number.isFinite(n) || n < 0) throw new Error(`--${name} must be a number`); return n; };
     const outDir = path.resolve(o.out);
     await mkdir(outDir, { recursive: true });
-    if (!o.progressJson) console.log(bold(`tagproof ${VERSION}`) + dim(` · audit ${url}`));
+    if (!o.progressJson) console.log(bold(`tagproof ${VERSION}`) + dim(` · audit ${hide(String(url))}`));
     const before = o.compare ? await earlier(o.compare) : undefined;
     let last = 0;
     const { report, files } = await audit({
@@ -184,7 +185,7 @@ program
     const outDir = path.resolve(o.out);
     await mkdir(outDir, { recursive: true });
 
-    console.log(bold(`tagproof ${VERSION}`) + dim(` · plan "${plan.name}" · ${journeys.base_url}`));
+    console.log(bold(`tagproof ${VERSION}`) + dim(` · plan "${plan.name}" · ${hideUrl(journeys.base_url)}`));
     const gtm = o.gtm ? await loadContainer(o.gtm) : undefined;
     let sink: ServerEventSource | undefined;
     let local: ServerSink | undefined;
@@ -288,7 +289,7 @@ program
   .action(async (o) => {
     const container = await loadContainer(o.container);
     const plan = o.plan ? await loadPlan(o.plan) : undefined;
-    const analysis = analyzeContainer(container, plan);
+    const analysis = hider()(analyzeContainer(container, plan));
     const outDir = path.resolve(o.out);
     await mkdir(outDir, { recursive: true });
     await writeFile(path.join(outDir, 'gtm-report.json'), JSON.stringify(gtmToJson(analysis), null, 2));
@@ -334,15 +335,17 @@ program
   .addOption(new Option('--fail-on <level>', 'exit with code 1 on').choices(['error', 'warning', 'never']).default('error'))
   .action(async (o) => {
     const num = (v: string, name: string) => { const n = Number(v); if (!Number.isFinite(n) || n < 0) throw new Error(`--${name} must be a number`); return n; };
-    console.log(bold(`tagproof ${VERSION}`) + dim(` · crawl ${o.url}`));
-    const result = await crawl({
+    console.log(bold(`tagproof ${VERSION}`) + dim(` · crawl ${hideUrl(o.url)}`));
+    const found = await crawl({
       url: o.url, maxPages: num(o.maxPages, 'max-pages'), perTemplate: Math.max(1, num(o.perTemplate, 'per-template')),
       maxDepth: num(o.maxDepth, 'max-depth'), concurrency: Math.max(1, num(o.concurrency, 'concurrency')), settleMs: num(o.settle, 'settle'),
       device: o.device, consentClick: o.consentClick, sitemap: o.sitemap, passthrough: o.passthrough, stubLibraries: o.stubLibraries, headed: o.headed,
       include: o.include ? new RegExp(o.include) : undefined, exclude: o.exclude ? new RegExp(o.exclude) : undefined,
-      onPage: (p, n) => console.log(dim(`  ${String(n).padStart(3)} ${p.error ? 'ERR' : p.status ?? '---'} ${pathOf(p.url)}`)),
+      onPage: (p, n) => console.log(dim(`  ${String(n).padStart(3)} ${p.error ? 'ERR' : p.status ?? '---'} ${hide(pathOf(p.url))}`)),
     });
-    const audit = auditCrawl(result, { consentRequired: o.consentRequired });
+    const safe = hider(privateIn(o.url));
+    const audit = safe(auditCrawl(found, { consentRequired: o.consentRequired }));
+    const result = safe({ ...found, pages: found.pages.map((p) => ({ ...p, hits: p.hits.map((h) => ({ ...h, params: {}, items: undefined, request: { url: '', method: '' } })) })) });
     const outDir = path.resolve(o.out);
     await mkdir(outDir, { recursive: true });
     await writeFile(path.join(outDir, 'crawl-report.json'), JSON.stringify(crawlToJson(result, audit), null, 2));
@@ -359,7 +362,7 @@ program
   });
 
 program.parseAsync().catch((err) => {
-  const text = err instanceof Error ? err.message : String(err);
+  const text = hide(err instanceof Error ? err.message : String(err));
   // A fresh install has the Playwright package but not its browser.
   if (!(err instanceof AuditError) && /Executable doesn't exist|playwright install/.test(text)) {
     console.error(red('The test browser is not installed yet. Run "tagproof install" once (npx github:ChungKiet/tagproof install).'));

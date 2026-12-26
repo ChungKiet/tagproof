@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -120,6 +121,25 @@ var timeLayouts = []string{
 	"2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02", "20060102",
 }
 
+var reWord = regexp.MustCompile(`\pL{4,}`)
+
+// quoted is a value from a file, for an error message. In a file whose columns are mixed up it may be a customer's name or
+// address, and the message goes to logs and alerts: words are left out, except months.
+func quoted(s string) string {
+	if strings.Contains(s, "@") {
+		return "(an email address)"
+	}
+	if r := []rune(s); len(r) > 40 {
+		s = string(r[:40]) + "…"
+	}
+	return strconv.Quote(reWord.ReplaceAllStringFunc(s, func(w string) string {
+		if _, err := time.Parse("January", w); err == nil {
+			return w
+		}
+		return "…"
+	}))
+}
+
 // ParseTime accepts the formats shop exports and analytics exports use; also Unix seconds/ms/µs.
 func ParseTime(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
@@ -138,7 +158,7 @@ func ParseTime(s string) (time.Time, error) {
 			return time.Unix(n, 0).UTC(), nil
 		}
 	}
-	return time.Time{}, fmt.Errorf("unrecognised date %q", s)
+	return time.Time{}, fmt.Errorf("unrecognised date %s", quoted(s))
 }
 
 // ParseMoney reads "1,234.50", "1.234,50", "$29.00", "29 €". Empty means "no value".
@@ -167,7 +187,7 @@ func ParseMoney(s string) (float64, bool, error) {
 	}
 	v, err := strconv.ParseFloat(t, 64)
 	if err != nil {
-		return 0, false, fmt.Errorf("unrecognised amount %q", s)
+		return 0, false, fmt.Errorf("unrecognised amount %s", quoted(s))
 	}
 	return v, true, nil
 }
@@ -291,7 +311,7 @@ func LoadHitsCSV(r io.Reader, destination string) ([]Hit, error) {
 		n := 1
 		if c := cell(rec, cols, "count"); c != "" {
 			if n, err = strconv.Atoi(c); err != nil || n < 0 || n > 1_000_000 {
-				return nil, fmt.Errorf("%s line %d: unrecognised number of purchases %q", destination, line, c)
+				return nil, fmt.Errorf("%s line %d: unrecognised number of purchases %s", destination, line, quoted(c))
 			}
 		}
 		if n > 1 {

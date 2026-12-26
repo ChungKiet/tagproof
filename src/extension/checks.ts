@@ -3,6 +3,7 @@ import { EVENTS, SHOP_VENDORS } from '../audit/events.js';
 import { parseRequest } from '../parsers/index.js';
 import { hitFields } from '../rules/privacy.js';
 import type { Hit, ParamValue, TrackedItem, VendorDestination } from '../types.js';
+import { hider } from '../hide.js';
 import { EMAIL_RE, mask, safeDecode } from '../util.js';
 import { VENDOR_NAME } from '../vendors.js';
 
@@ -36,21 +37,15 @@ export function toLiveHits(r: { requestId: string; url: string; body: string | n
       return email ? [{ field, value: mask(email) }] : [];
     });
     return {
-      id: `${r.requestId}.${i}`, requestId: r.requestId, at: r.at, load: r.load, page: clean(e.pageUrl ?? r.page),
-      destination: e.destination as VendorDestination, event: e.event, params: hide(e.params), items: hide(e.items), trackingId: e.trackingId,
+      id: `${r.requestId}.${i}`, requestId: r.requestId, at: r.at, load: r.load, page: shown(e.pageUrl ?? r.page),
+      destination: e.destination as VendorDestination, event: e.event, params: shown.payload(e.params), items: shown.payload(e.items), trackingId: e.trackingId,
       consent: e.consentSignal && { ads: e.consentSignal.adStorage, analytics: e.consentSignal.analyticsStorage }, personal,
     };
   });
 }
 
-/** Addresses found in the data are masked before anything is stored. */
-const clean = (s: string) => (safeDecode(s).search(EMAIL_RE) < 0 ? s : safeDecode(s).replace(EMAIL_RE, (m) => mask(m)));
-function hide<T>(v: T): T {
-  if (typeof v === 'string') return clean(v) as T;
-  if (Array.isArray(v)) return v.map(hide) as T;
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, hide(x)])) as T;
-  return v;
-}
+/** Personal data and keys are masked before anything is stored. */
+const shown = hider();
 
 const PURCHASE: Record<string, string> = { ga4: 'purchase', meta: 'Purchase', tiktok: 'CompletePayment' };
 const isPurchase = (h: LiveHit) => h.event === PURCHASE[h.destination] || (h.destination === 'tiktok' && /^(Purchase|PlaceAnOrder)$/.test(h.event));

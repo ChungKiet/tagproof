@@ -79,13 +79,13 @@
       <h3>GA4 and Meta Pixel track visitors before they answer the cookie banner</h3>
       <p>The banner asks for permission, but these tools already receive data while it is still open.</p>
       <dl><dt>Why it matters</dt><dd>Where consent is required first (the EU, the UK and others), this is a violation regulators fine, and Google can limit ads features for it. The banner gives no real choice.</dd><dt>How to fix it</dt><dd>In your cookie tool or Google Tag Manager, make these tags wait for the visitor to accept. For Google tags, set Consent Mode to &quot;denied&quot; by default, before the Google tag loads, and update it when the visitor accepts.</dd></dl>
-      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>GA4 sent &quot;page_view&quot; to G-DEMO12345: no Consent Mode signal, so Google treats the visitor as having agreed (computer, phone)</li><li>Meta Pixel sent &quot;PageView&quot; to 1234567890 (computer, phone)</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>1. Open the start page<div class="muted">Accepts cookies</div></td><td>computer</td><td>Not answered yet</td><td class="mono">/</td><td class="mono">10:00:55 UTC</td></tr><tr><td>1. Open the start page<div class="muted">Accepts cookies</div></td><td>phone</td><td>Not answered yet</td><td class="mono">/</td><td class="mono">10:00:55 UTC</td></tr><tr><td>1. Open the start page<div class="muted">Refuses cookies</div></td><td>computer</td><td>Not answered yet</td><td class="mono">/</td><td class="mono">10:00:47 UTC</td></tr></tbody></table></div><p class="see">Open the site in a private window, press F12, open &quot;Network&quot; and type &quot;collect&quot; (Google) or &quot;facebook.com/tr&quot; (Meta) in the filter, and reload without touching the banner. The requests are there already.</p><p class="see muted">Rule: <span class="mono">consent-before</span></p></details>
+      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>GA4 sent &quot;page_view&quot; to G-DEMO12345: no Consent Mode signal, so Google treats the visitor as having agreed (computer, phone)</li><li>Meta Pixel sent &quot;PageView&quot; to 1234567890 (computer, phone)</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>1. Open the start page<div class="muted">Accepts cookies</div></td><td>computer</td><td>Not answered yet</td><td class="mono">/</td><td class="mono">11:01:43 UTC</td></tr><tr><td>1. Open the start page<div class="muted">Accepts cookies</div></td><td>phone</td><td>Not answered yet</td><td class="mono">/</td><td class="mono">11:01:43 UTC</td></tr><tr><td>1. Open the start page<div class="muted">Refuses cookies</div></td><td>computer</td><td>Not answered yet</td><td class="mono">/</td><td class="mono">11:01:35 UTC</td></tr></tbody></table></div><p class="see">Open the site in a private window, press F12, open &quot;Network&quot; and type &quot;collect&quot; (Google) or &quot;facebook.com/tr&quot; (Meta) in the filter, and reload without touching the banner. The requests are there already.</p><p class="see muted">Rule: <span class="mono">consent-before</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Fix] GA4 and Meta Pixel track visitors before they answer the cookie banner
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Cookie consent
 Rule: consent-before
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 Expected:
 Before the visitor answers the cookie banner, no tool receives data and no tracking cookie is stored. Google tags may only send with consent denied (gcs=G100).
@@ -108,7 +108,7 @@ How to fix:
 In your cookie tool or Google Tag Manager, make these tags wait for the visitor to accept. For Google tags, set Consent Mode to &quot;denied&quot; by default, before the Google tag loads, and update it when the visitor accepts.
 
 Close when:
-A new audit of https://demo-shop.example/ with the product /product.html?id=p1 no longer lists the rule consent-before, and the audit opened the same page on the computer and phone. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example with the product /product.html?id=p1 no longer lists the rule consent-before, and the audit opened the same page on the computer and phone. If it did not get there, this stays open.</pre></details>
     </div>
   </article><article id="finding-2" class="finding error">
     <div class="n">2</div>
@@ -117,13 +117,13 @@ A new audit of https://demo-shop.example/ with the product /product.html?id=p1 n
       <h3>GA4 and Meta Pixel still track visitors who refuse cookies</h3>
       <p>After clicking &quot;Reject&quot; and opening more pages, these tools keep receiving data as if the visitor had agreed.</p>
       <dl><dt>Why it matters</dt><dd>This is the most serious consent problem: the visitor said no and is tracked anyway. It is what complaints and regulator checks look for first.</dd><dt>How to fix it</dt><dd>In your cookie tool or Google Tag Manager, make these tags wait for the visitor to accept. For Google tags, set Consent Mode to &quot;denied&quot; by default, before the Google tag loads, and update it when the visitor accepts.</dd></dl>
-      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>GA4 sent &quot;page_view&quot; to G-DEMO12345: no Consent Mode signal, so Google treats the visitor as having agreed (computer)</li><li>Meta Pixel sent &quot;PageView&quot; to 1234567890 (computer)</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>3. Open the start page again<div class="muted">Refuses cookies</div></td><td>computer</td><td>Refused</td><td class="mono">/</td><td class="mono">10:00:49 UTC</td></tr><tr><td>4. Open another page<div class="muted">Refuses cookies</div></td><td>computer</td><td>Refused</td><td class="mono">/product.html?id=p1</td><td class="mono">10:00:54 UTC</td></tr></tbody></table></div><p class="see">Open the site in a private window, press F12, open &quot;Network&quot; and type &quot;collect&quot; (Google) or &quot;facebook.com/tr&quot; (Meta) in the filter, answer the banner and open another page. For Google, &quot;gcs=G111&quot; in the address means agreed, &quot;gcs=G100&quot; refused. Cookies are listed under &quot;Application&quot;.</p><p class="see muted">Rule: <span class="mono">consent-after-reject</span></p></details>
+      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>GA4 sent &quot;page_view&quot; to G-DEMO12345: no Consent Mode signal, so Google treats the visitor as having agreed (computer)</li><li>Meta Pixel sent &quot;PageView&quot; to 1234567890 (computer)</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>3. Open the start page again<div class="muted">Refuses cookies</div></td><td>computer</td><td>Refused</td><td class="mono">/</td><td class="mono">11:01:37 UTC</td></tr><tr><td>4. Open another page<div class="muted">Refuses cookies</div></td><td>computer</td><td>Refused</td><td class="mono">/product.html?id=p1</td><td class="mono">11:01:42 UTC</td></tr></tbody></table></div><p class="see">Open the site in a private window, press F12, open &quot;Network&quot; and type &quot;collect&quot; (Google) or &quot;facebook.com/tr&quot; (Meta) in the filter, answer the banner and open another page. For Google, &quot;gcs=G111&quot; in the address means agreed, &quot;gcs=G100&quot; refused. Cookies are listed under &quot;Application&quot;.</p><p class="see muted">Rule: <span class="mono">consent-after-reject</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Fix] GA4 and Meta Pixel still track visitors who refuse cookies
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Cookie consent
 Rule: consent-after-reject
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 Expected:
 After a refusal no tool receives data as if the visitor had agreed. Google tags may only send with consent denied (gcs=G100).
@@ -147,28 +147,28 @@ How to fix:
 In your cookie tool or Google Tag Manager, make these tags wait for the visitor to accept. For Google tags, set Consent Mode to &quot;denied&quot; by default, before the Google tag loads, and update it when the visitor accepts.
 
 Close when:
-A new audit of https://demo-shop.example/ with the product /product.html?id=p1 no longer lists the rule consent-after-reject, and the audit got to &quot;Open the start page again&quot; on the computer. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example with the product /product.html?id=p1 no longer lists the rule consent-after-reject, and the audit got to &quot;Open the start page again&quot; on the computer. If it did not get there, this stays open.</pre></details>
     </div>
   </article><article id="finding-3" class="finding error">
     <div class="n">3</div>
     <div>
       <div class="kicker"><span class="tag bad">Fix</span> Personal data</div>
       <h3>A page address contains an email address</h3>
-      <p>/newsletter?email=j***@example.com&amp;status=confirmed has an email address in the URL, and GA4, Meta Pixel received it with the page URL.</p>
+      <p>/newsletter?email=***&amp;status=confirmed has an email address in the URL, and GA4, Meta Pixel received it with the page URL.</p>
       <dl><dt>Why it matters</dt><dd>Analytics and ad tools receive page addresses, so they receive the email address too. Google and Meta forbid this, and it breaks privacy law.</dd><dt>How to fix it</dt><dd>Remove the address from the link; use a code instead.</dd></dl>
-      <details><summary>Evidence (1) and how to see it yourself</summary><ul><li>https://demo-shop.example/newsletter?email=***&amp;status=confirmed</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/newsletter?email=***&amp;status=confirmed</td><td class="mono">10:00:54 UTC</td></tr></tbody></table></div><p class="see">Open the pages below and read the address bar, or the requests under F12, &quot;Network&quot;.</p><p class="see muted">Rule: <span class="mono">crawl-pii_in_url</span></p></details>
+      <details><summary>Evidence (1) and how to see it yourself</summary><ul><li>https://demo-shop.example/newsletter?email=***&amp;status=confirmed</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/newsletter?email=***&amp;status=confirmed</td><td class="mono">11:01:41 UTC</td></tr></tbody></table></div><p class="see">Open the pages below and read the address bar, or the requests under F12, &quot;Network&quot;.</p><p class="see muted">Rule: <span class="mono">crawl-pii_in_url</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Fix] A page address contains an email address
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Personal data
 Rule: crawl-pii_in_url
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 Expected:
 No page address contains an email address.
 
 Actual:
-/newsletter?email=j***@example.com&amp;status=confirmed has an email address in the URL, and GA4, Meta Pixel received it with the page URL.
+/newsletter?email=***&amp;status=confirmed has an email address in the URL, and GA4, Meta Pixel received it with the page URL.
 - https://demo-shop.example/newsletter?email=***&amp;status=confirmed
 
 Where:
@@ -182,7 +182,7 @@ How to fix:
 Remove the address from the link; use a code instead.
 
 Close when:
-A new audit of https://demo-shop.example/ no longer lists the rule crawl-pii_in_url, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example no longer lists the rule crawl-pii_in_url, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
     </div>
   </article><article id="finding-4" class="finding error">
     <div class="n">4</div>
@@ -191,13 +191,13 @@ A new audit of https://demo-shop.example/ no longer lists the rule crawl-pii_in_
       <h3>GA4 misses &quot;add to cart&quot; on the phone</h3>
       <p>add_to_cart is sent on the computer, but not on the phone, where the same step was done.</p>
       <dl><dt>Why it matters</dt><dd>Cart numbers are too low, and ads cannot reach people who left something in the cart.</dd><dt>How to fix it</dt><dd>The phone layout probably has its own button or template. Attach the add_to_cart event to it as well.</dd></dl>
-      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>add_to_cart: sent once (computer)</li><li>add_to_cart: not sent (phone), on two visits</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>4. Add to cart<div class="muted">Accepts cookies</div></td><td>phone</td><td>Accepted</td><td class="mono">/product.html?id=p1</td><td class="mono">10:01:02 UTC</td></tr></tbody></table></div><p class="see">On the site, press F12, open &quot;Network&quot; and type &quot;g/collect&quot; in the filter, then do the same step yourself. Each line is one message to the tool.</p><p class="see muted">Rule: <span class="mono">shop-missing-ga4-add_to_cart</span></p></details>
+      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>add_to_cart: sent once (computer)</li><li>add_to_cart: not sent (phone), on two visits</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>4. Add to cart<div class="muted">Accepts cookies</div></td><td>phone</td><td>Accepted</td><td class="mono">/product.html?id=p1</td><td class="mono">11:01:50 UTC</td></tr></tbody></table></div><p class="see">On the site, press F12, open &quot;Network&quot; and type &quot;g/collect&quot; in the filter, then do the same step yourself. Each line is one message to the tool.</p><p class="see muted">Rule: <span class="mono">shop-missing-ga4-add_to_cart</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Fix] GA4 misses &quot;add to cart&quot; on the phone
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Shop events
 Rule: shop-missing-ga4-add_to_cart
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 Expected:
 GA4 receives add_to_cart once when a visitor adds a product to the cart, on every device.
@@ -221,7 +221,7 @@ How to fix:
 The phone layout probably has its own button or template. Attach the add_to_cart event to it as well.
 
 Close when:
-A new audit of https://demo-shop.example/ with the product /product.html?id=p1 no longer lists the rule shop-missing-ga4-add_to_cart, and the audit got to &quot;Add to cart&quot; on the phone. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example with the product /product.html?id=p1 no longer lists the rule shop-missing-ga4-add_to_cart, and the audit got to &quot;Add to cart&quot; on the phone. If it did not get there, this stays open.</pre></details>
     </div>
   </article><article id="finding-5" class="finding error">
     <div class="n">5</div>
@@ -230,13 +230,13 @@ A new audit of https://demo-shop.example/ with the product /product.html?id=p1 n
       <h3>Meta Pixel misses &quot;add to cart&quot; on the phone</h3>
       <p>AddToCart is sent on the computer, but not on the phone, where the same step was done.</p>
       <dl><dt>Why it matters</dt><dd>Cart numbers are too low, and ads cannot reach people who left something in the cart.</dd><dt>How to fix it</dt><dd>The phone layout probably has its own button or template. Attach the AddToCart event to it as well.</dd></dl>
-      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>AddToCart: sent once (computer)</li><li>AddToCart: not sent (phone), on two visits</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>4. Add to cart<div class="muted">Accepts cookies</div></td><td>phone</td><td>Accepted</td><td class="mono">/product.html?id=p1</td><td class="mono">10:01:02 UTC</td></tr></tbody></table></div><p class="see">On the site, press F12, open &quot;Network&quot; and type &quot;facebook.com/tr&quot; in the filter, then do the same step yourself. Each line is one message to the tool.</p><p class="see muted">Rule: <span class="mono">shop-missing-meta-add_to_cart</span></p></details>
+      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>AddToCart: sent once (computer)</li><li>AddToCart: not sent (phone), on two visits</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>4. Add to cart<div class="muted">Accepts cookies</div></td><td>phone</td><td>Accepted</td><td class="mono">/product.html?id=p1</td><td class="mono">11:01:50 UTC</td></tr></tbody></table></div><p class="see">On the site, press F12, open &quot;Network&quot; and type &quot;facebook.com/tr&quot; in the filter, then do the same step yourself. Each line is one message to the tool.</p><p class="see muted">Rule: <span class="mono">shop-missing-meta-add_to_cart</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Fix] Meta Pixel misses &quot;add to cart&quot; on the phone
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Shop events
 Rule: shop-missing-meta-add_to_cart
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 Expected:
 Meta Pixel receives AddToCart once when a visitor adds a product to the cart, on every device.
@@ -260,7 +260,7 @@ How to fix:
 The phone layout probably has its own button or template. Attach the AddToCart event to it as well.
 
 Close when:
-A new audit of https://demo-shop.example/ with the product /product.html?id=p1 no longer lists the rule shop-missing-meta-add_to_cart, and the audit got to &quot;Add to cart&quot; on the phone. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example with the product /product.html?id=p1 no longer lists the rule shop-missing-meta-add_to_cart, and the audit got to &quot;Add to cart&quot; on the phone. If it did not get there, this stays open.</pre></details>
     </div>
   </article><article id="finding-6" class="finding error">
     <div class="n">6</div>
@@ -269,13 +269,13 @@ A new audit of https://demo-shop.example/ with the product /product.html?id=p1 n
       <h3>Page views are counted more than once</h3>
       <p>GA4 page_view is sent 2 times per load to G-DEMO12345 on pages like /blog/:slug (2 of 2 checked).</p>
       <dl><dt>Why it matters</dt><dd>Page views are inflated and engagement numbers are wrong.</dd><dt>How to fix it</dt><dd>Two installations are active, for example a theme or plugin and Google Tag Manager. Keep one.</dd></dl>
-      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>https://demo-shop.example/blog/caring-for-linen-bags</li><li>https://demo-shop.example/blog/how-we-glaze-our-mugs</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/blog/caring-for-linen-bags</td><td class="mono">10:00:52 UTC</td></tr><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/blog/how-we-glaze-our-mugs</td><td class="mono">10:00:50 UTC</td></tr></tbody></table></div><p class="see">On the site, press F12, open &quot;Network&quot; and type &quot;collect&quot; (Google) or &quot;facebook.com/tr&quot; (Meta) in the filter, then do the same step yourself. Each line is one message to the tool.</p><p class="see muted">Rule: <span class="mono">crawl-duplicate_page_view</span></p></details>
+      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>https://demo-shop.example/blog/caring-for-linen-bags</li><li>https://demo-shop.example/blog/how-we-glaze-our-mugs</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/blog/caring-for-linen-bags</td><td class="mono">11:01:40 UTC</td></tr><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/blog/how-we-glaze-our-mugs</td><td class="mono">11:01:38 UTC</td></tr></tbody></table></div><p class="see">On the site, press F12, open &quot;Network&quot; and type &quot;collect&quot; (Google) or &quot;facebook.com/tr&quot; (Meta) in the filter, then do the same step yourself. Each line is one message to the tool.</p><p class="see muted">Rule: <span class="mono">crawl-duplicate_page_view</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Fix] Page views are counted more than once
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Data quality
 Rule: crawl-duplicate_page_view
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 Expected:
 Opening a page sends one page view to each account.
@@ -296,7 +296,7 @@ How to fix:
 Two installations are active, for example a theme or plugin and Google Tag Manager. Keep one.
 
 Close when:
-A new audit of https://demo-shop.example/ no longer lists the rule crawl-duplicate_page_view, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example no longer lists the rule crawl-duplicate_page_view, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
     </div>
   </article><article id="finding-7" class="finding warning">
     <div class="n">7</div>
@@ -305,13 +305,13 @@ A new audit of https://demo-shop.example/ no longer lists the rule crawl-duplica
       <h3>GA4 shop events could carry more detail</h3>
       <p>The events arrive, but some of the information in them is missing or unusable.</p>
       <dl><dt>Why it matters</dt><dd>Product and revenue reports in GA4 stay empty or show wrong amounts.</dd><dt>How to fix it</dt><dd>Complete the listed fields in the tag, or in the data layer it reads from.</dd></dl>
-      <details><summary>Evidence (1) and how to see it yourself</summary><ul><li>view_item sends its value as text (&quot;24.00&quot;) instead of a number, so GA4 may not add it up (computer, phone)</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>3. Open a product<div class="muted">Accepts cookies</div></td><td>computer</td><td>Accepted</td><td class="mono">/product.html?id=p1</td><td class="mono">10:00:57 UTC</td></tr><tr><td>3. Open a product<div class="muted">Accepts cookies</div></td><td>phone</td><td>Accepted</td><td class="mono">/product.html?id=p1</td><td class="mono">10:00:57 UTC</td></tr></tbody></table></div><p class="see">On the site, press F12, open &quot;Network&quot; and type &quot;g/collect&quot; in the filter, then do the same step yourself. Each line is one message to the tool.</p><p class="see muted">Rule: <span class="mono">params-ga4-warning</span></p></details>
+      <details><summary>Evidence (1) and how to see it yourself</summary><ul><li>view_item sends its value as text (&quot;24.00&quot;) instead of a number, so GA4 may not add it up (computer, phone)</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>3. Open a product<div class="muted">Accepts cookies</div></td><td>computer</td><td>Accepted</td><td class="mono">/product.html?id=p1</td><td class="mono">11:01:45 UTC</td></tr><tr><td>3. Open a product<div class="muted">Accepts cookies</div></td><td>phone</td><td>Accepted</td><td class="mono">/product.html?id=p1</td><td class="mono">11:01:45 UTC</td></tr></tbody></table></div><p class="see">On the site, press F12, open &quot;Network&quot; and type &quot;g/collect&quot; in the filter, then do the same step yourself. Each line is one message to the tool.</p><p class="see muted">Rule: <span class="mono">params-ga4-warning</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Improve] GA4 shop events could carry more detail
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Data quality
 Rule: params-ga4-warning
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 Expected:
 Each shop event names its product (with an id or a name) and carries a numeric value and a three-letter currency code.
@@ -334,7 +334,7 @@ How to fix:
 Complete the listed fields in the tag, or in the data layer it reads from.
 
 Close when:
-A new audit of https://demo-shop.example/ with the product /product.html?id=p1 no longer lists the rule params-ga4-warning, and the audit got to &quot;Open a product&quot; on the computer and phone. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example with the product /product.html?id=p1 no longer lists the rule params-ga4-warning, and the audit got to &quot;Open a product&quot; on the computer and phone. If it did not get there, this stays open.</pre></details>
     </div>
   </article><article id="finding-8" class="finding warning">
     <div class="n">8</div>
@@ -343,13 +343,13 @@ A new audit of https://demo-shop.example/ with the product /product.html?id=p1 n
       <h3>A tag library loads twice</h3>
       <p>gtag.js G-DEMO12345 is loaded 2 times on pages like /blog/:slug (2 of 2 checked).</p>
       <dl><dt>Why it matters</dt><dd>Tags in it can run twice, which doubles page views and conversions.</dd><dt>How to fix it</dt><dd>Keep one copy: often a theme, a plugin and a tag manager each add their own.</dd></dl>
-      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>https://demo-shop.example/blog/caring-for-linen-bags</li><li>https://demo-shop.example/blog/how-we-glaze-our-mugs</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/blog/caring-for-linen-bags</td><td class="mono">10:00:52 UTC</td></tr><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/blog/how-we-glaze-our-mugs</td><td class="mono">10:00:50 UTC</td></tr></tbody></table></div><p class="see">On the site, press F12, open &quot;Network&quot; and type &quot;collect&quot; (Google) or &quot;facebook.com/tr&quot; (Meta) in the filter, then do the same step yourself. Each line is one message to the tool.</p><p class="see muted">Rule: <span class="mono">crawl-loaded_twice</span></p></details>
+      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>https://demo-shop.example/blog/caring-for-linen-bags</li><li>https://demo-shop.example/blog/how-we-glaze-our-mugs</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/blog/caring-for-linen-bags</td><td class="mono">11:01:40 UTC</td></tr><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/blog/how-we-glaze-our-mugs</td><td class="mono">11:01:38 UTC</td></tr></tbody></table></div><p class="see">On the site, press F12, open &quot;Network&quot; and type &quot;collect&quot; (Google) or &quot;facebook.com/tr&quot; (Meta) in the filter, then do the same step yourself. Each line is one message to the tool.</p><p class="see muted">Rule: <span class="mono">crawl-loaded_twice</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Improve] A tag library loads twice
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Every page
 Rule: crawl-loaded_twice
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 Expected:
 Each tag library is loaded once per page.
@@ -370,43 +370,43 @@ How to fix:
 Keep one copy: often a theme, a plugin and a tag manager each add their own.
 
 Close when:
-A new audit of https://demo-shop.example/ no longer lists the rule crawl-loaded_twice, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example no longer lists the rule crawl-loaded_twice, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
     </div>
   </article><article id="finding-9" class="finding warning">
     <div class="n">9</div>
     <div>
       <div class="kicker"><span class="tag warn">Improve</span> Every page</div>
       <h3>Broken pages</h3>
-      <p>/spring-sale returns HTTP 404; it is linked from the sitemap. /returns.html returns HTTP 404; it is linked from /product.html?id=p2.</p>
+      <p>/returns.html returns HTTP 404; it is linked from /. /spring-sale returns HTTP 404; it is linked from the sitemap.</p>
       <dl><dt>Why it matters</dt><dd>Visitors and ad clicks that land here are lost.</dd><dt>How to fix it</dt><dd>Fix or redirect the address, and remove it from links and the sitemap.</dd></dl>
-      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>https://demo-shop.example/spring-sale</li><li>https://demo-shop.example/returns.html</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Not answered yet</td><td class="mono">/spring-sale</td><td class="mono">10:00:52 UTC</td></tr><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Not answered yet</td><td class="mono">/returns.html</td><td class="mono">10:00:54 UTC</td></tr></tbody></table></div><p class="see">Open the addresses below.</p><p class="see muted">Rule: <span class="mono">crawl-http_error</span></p></details>
+      <details><summary>Evidence (2) and how to see it yourself</summary><ul><li>https://demo-shop.example/returns.html</li><li>https://demo-shop.example/spring-sale</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Not answered yet</td><td class="mono">/returns.html</td><td class="mono">11:01:41 UTC</td></tr><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Not answered yet</td><td class="mono">/spring-sale</td><td class="mono">11:01:40 UTC</td></tr></tbody></table></div><p class="see">Open the addresses below.</p><p class="see muted">Rule: <span class="mono">crawl-http_error</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Improve] Broken pages
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Every page
 Rule: crawl-http_error
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 Expected:
 The page opens, or its old address leads to one that does.
 
 Actual:
-/spring-sale returns HTTP 404; it is linked from the sitemap. /returns.html returns HTTP 404; it is linked from /product.html?id=p2.
-- https://demo-shop.example/spring-sale
+/returns.html returns HTTP 404; it is linked from /. /spring-sale returns HTTP 404; it is linked from the sitemap.
 - https://demo-shop.example/returns.html
+- https://demo-shop.example/spring-sale
 
 Where:
 - Open the page (opens more pages, computer; cookies: not answered yet)
 
 Steps to repeat:
-1. Open https://demo-shop.example/spring-sale in a private window.
+1. Open https://demo-shop.example/returns.html in a private window.
 2. Open the addresses below.
 
 How to fix:
 Fix or redirect the address, and remove it from links and the sitemap.
 
 Close when:
-A new audit of https://demo-shop.example/ no longer lists the rule crawl-http_error, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example no longer lists the rule crawl-http_error, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
     </div>
   </article></section>
 <section><h2>Worth a look</h2><p class="muted" style="margin-bottom:12px">Signs, not proof: something the audit cannot see from a browser could explain them. Each says how to find out.</p><article id="finding-10" class="finding check">
@@ -416,13 +416,13 @@ A new audit of https://demo-shop.example/ no longer lists the rule crawl-http_er
       <h3>TikTok Pixel library CDEMO0TIKTOK0PIXEL0 loads but sent nothing during the audit</h3>
       <p>The code of this tool is on the site, but it sent no page view and no shop event on any page that was checked.</p>
       <dl><dt>Why it matters</dt><dd>Unless it is set up to report purchases only, which the audit cannot see, it has no data from this site and its audiences never fill.</dd><dt>Check first</dt><dd><strong>Look in the tool itself: if it shows visits from today, they come from your server and all is well.</strong></dd><dt>If it is true</dt><dd>Check the id, and that the tag starts and sends a page view after consent. If the tool is no longer used, remove it.</dd></dl>
-      <details><summary>Evidence (1)</summary><ul><li>TikTok Pixel library CDEMO0TIKTOK0PIXEL0</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>1. Open the start page<div class="muted">Accepts cookies</div></td><td>computer</td><td>Not answered yet</td><td class="mono">/</td><td class="mono">10:00:55 UTC</td></tr><tr><td>1. Open the start page<div class="muted">Accepts cookies</div></td><td>phone</td><td>Not answered yet</td><td class="mono">/</td><td class="mono">10:00:55 UTC</td></tr></tbody></table></div><p class="see muted">Rule: <span class="mono">silent-tool</span></p></details>
+      <details><summary>Evidence (1)</summary><ul><li>TikTok Pixel library CDEMO0TIKTOK0PIXEL0</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>1. Open the start page<div class="muted">Accepts cookies</div></td><td>computer</td><td>Not answered yet</td><td class="mono">/</td><td class="mono">11:01:43 UTC</td></tr><tr><td>1. Open the start page<div class="muted">Accepts cookies</div></td><td>phone</td><td>Not answered yet</td><td class="mono">/</td><td class="mono">11:01:43 UTC</td></tr></tbody></table></div><p class="see muted">Rule: <span class="mono">silent-tool</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Check] TikTok Pixel library CDEMO0TIKTOK0PIXEL0 loads but sent nothing during the audit
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Every page
 Rule: silent-tool
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 NOT PROVEN. Check first:
 Look in the tool itself: if it shows visits from today, they come from your server and all is well.
@@ -445,7 +445,7 @@ If it is true:
 Check the id, and that the tag starts and sends a page view after consent. If the tool is no longer used, remove it.
 
 Close when:
-A new audit of https://demo-shop.example/ with the product /product.html?id=p1 no longer lists the rule silent-tool, and the audit opened the same page on the computer and phone. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example with the product /product.html?id=p1 no longer lists the rule silent-tool, and the audit opened the same page on the computer and phone. If it did not get there, this stays open.</pre></details>
     </div>
   </article><article id="finding-11" class="finding check">
     <div class="n">11</div>
@@ -454,13 +454,13 @@ A new audit of https://demo-shop.example/ with the product /product.html?id=p1 n
       <h3>Some pages have no tracking at all</h3>
       <p>No tag library loads and no hit is sent on /about, while the rest of the site loads gtag.js G-DEMO12345.</p>
       <dl><dt>Why it matters</dt><dd>Visits and sales that start on these pages are missing from your reports and ad audiences.</dd><dt>Check first</dt><dd><strong>Open one of the pages with F12, &quot;Network&quot;, and type &quot;collect&quot; in the filter. The tags may only have been late during this audit.</strong></dd><dt>If it is true</dt><dd>Add the same tag code to this page template as on the rest of the site.</dd></dl>
-      <details><summary>Evidence (1)</summary><ul><li>https://demo-shop.example/about</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/about</td><td class="mono">10:00:50 UTC</td></tr></tbody></table></div><p class="see muted">Rule: <span class="mono">crawl-no_tracking</span></p></details>
+      <details><summary>Evidence (1)</summary><ul><li>https://demo-shop.example/about</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/about</td><td class="mono">11:01:38 UTC</td></tr></tbody></table></div><p class="see muted">Rule: <span class="mono">crawl-no_tracking</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Check] Some pages have no tracking at all
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Every page
 Rule: crawl-no_tracking
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 NOT PROVEN. Check first:
 Open one of the pages with F12, &quot;Network&quot;, and type &quot;collect&quot; in the filter. The tags may only have been late during this audit.
@@ -482,7 +482,7 @@ If it is true:
 Add the same tag code to this page template as on the rest of the site.
 
 Close when:
-A new audit of https://demo-shop.example/ no longer lists the rule crawl-no_tracking, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example no longer lists the rule crawl-no_tracking, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
     </div>
   </article><article id="finding-12" class="finding check">
     <div class="n">12</div>
@@ -491,13 +491,13 @@ A new audit of https://demo-shop.example/ no longer lists the rule crawl-no_trac
       <h3>Some pages send to another GA4 property</h3>
       <p>GA4 hits go to G-TEST99999 on /help, while the rest of the site sends to G-DEMO12345.</p>
       <dl><dt>Why it matters</dt><dd>Their visits are missing from the reports you look at.</dd><dt>Check first</dt><dd><strong>A separate property for a part of the site can be intended. If not, compare the measurement ids below with the one in GA4 under Admin, &quot;Data streams&quot;.</strong></dd><dt>If it is true</dt><dd>Change the measurement id in this template to the one used on the rest of the site.</dd></dl>
-      <details><summary>Evidence (1)</summary><ul><li>https://demo-shop.example/help</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/help</td><td class="mono">10:00:52 UTC</td></tr></tbody></table></div><p class="see muted">Rule: <span class="mono">crawl-ga4_id_drift</span></p></details>
+      <details><summary>Evidence (1)</summary><ul><li>https://demo-shop.example/help</li></ul><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody><tr><td>Open the page<div class="muted">Opens more pages</div></td><td>computer</td><td>Before and after accepting</td><td class="mono">/help</td><td class="mono">11:01:40 UTC</td></tr></tbody></table></div><p class="see muted">Rule: <span class="mono">crawl-ga4_id_drift</span></p></details>
       <details class="ticket"><summary>Text for a ticket</summary><pre>[Check] Some pages send to another GA4 property
 
-Site: https://demo-shop.example/
+Site: https://demo-shop.example
 Area: Every page
 Rule: crawl-ga4_id_drift
-Seen: 2026-12-26 10:00 UTC, TagProof 0.1.0
+Seen: 2026-12-26 11:01 UTC, TagProof 0.1.0
 
 NOT PROVEN. Check first:
 A separate property for a part of the site can be intended. If not, compare the measurement ids below with the one in GA4 under Admin, &quot;Data streams&quot;.
@@ -519,7 +519,7 @@ If it is true:
 Change the measurement id in this template to the one used on the rest of the site.
 
 Close when:
-A new audit of https://demo-shop.example/ no longer lists the rule crawl-ga4_id_drift, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
+A new audit of https://demo-shop.example no longer lists the rule crawl-ga4_id_drift, and the audit opened the same page on the computer. If it did not get there, this stays open.</pre></details>
     </div>
   </article></section>
 <section><h2>From product to checkout</h2>

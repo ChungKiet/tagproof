@@ -117,6 +117,26 @@ func productURL(raw, site string) (string, error) {
 	return u.String(), nil
 }
 
+var rePrivateParam = regexp.MustCompile(`(?i)token|key|secret|pass|auth|session|\bsid\b|code|sig|hash|e?mail|phone|tel|name|user|customer|order|checkout|nonce`)
+
+// shareable is an address for a page that others can open: without the parameters that may be somebody's key or name.
+func shareable(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	q := u.Query()
+	for k, vs := range q {
+		if rePrivateParam.MatchString(k) || slices.ContainsFunc(vs, func(v string) bool { return len(v) >= 20 || strings.Contains(v, "@") }) {
+			q.Del(k)
+		}
+	}
+	if len(q) < len(u.Query()) {
+		u.RawQuery = q.Encode()
+	}
+	return u.String()
+}
+
 func publicIP(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	return ip.IsGlobalUnicast() && !ip.IsPrivate()
@@ -1013,9 +1033,9 @@ func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.A
 		http.NotFound(w, r)
 		return
 	}
-	again := "/audit?fresh=1&amp;url=" + url.QueryEscape(a.URL) + "&amp;since=" + a.ShareToken
+	again := "/audit?fresh=1&amp;url=" + url.QueryEscape(shareable(a.URL)) + "&amp;since=" + a.ShareToken
 	if a.Product != "" {
-		again += "&amp;product=" + url.QueryEscape(a.Product)
+		again += "&amp;product=" + url.QueryEscape(shareable(a.Product))
 	}
 	if a.FinishedAt != nil && a.QueuedAt.After(*a.FinishedAt) {
 		page = bytes.Replace(page, []byte("</header>"), fmt.Appendf(nil, `</header><p style="margin:-12px 0 20px">This site was checked %d minutes ago; this is that report. Changed something since? <a href="%s">Check it again now</a>.</p>`,

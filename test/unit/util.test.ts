@@ -22,6 +22,6 @@ describe('helpers', () => {
   });
   it('masks personal data', () => {
     expect(mask('jane.doe@example.com')).toBe('j***@example.com');
-    expect(mask('0912345678')).toBe('09***78');
+    expect(mask('0912345678')).toBe('0***'); // two characters at each end say a lot about a short name or a password
   });
 });

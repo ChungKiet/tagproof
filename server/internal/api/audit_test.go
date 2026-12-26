@@ -117,6 +117,24 @@ func TestAuditFromTheUI(t *testing.T) {
 	}
 }
 
+// A visitor audits an address with a key in it and passes the report on: whoever opens it does not get the key.
+func TestSharedPageHidesKeysOfTheAddress(t *testing.T) {
+	e := newAuditEnv(t, func(s *api.Server) { s.PublicAudit = true })
+	e.anon("POST", "/audit", url.Values{"url": {"https://a.example/start?lang=en&access_token=SEEDKEY1&ref=anna%40seed.example"}, "product": {"https://a.example/p/1?variant=2&key=SEEDKEY2"}})
+	e.work()
+	a, err := e.st.GetAudit(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body := e.anon("GET", "/r/"+a.ShareToken+"/", nil)
+	mustContain(t, body, "https%3A%2F%2Fa.example%2Fstart%3Flang%3Den&amp;", "variant%3D2")
+	for _, p := range []string{"/r/" + a.ShareToken + "/", "/r/" + a.ShareToken + "/monitor"} {
+		if _, body := e.anon("GET", p, nil); strings.Contains(body, "SEEDKEY") || strings.Contains(body, "seed.example") {
+			t.Errorf("%s shows the key: %s", p, body)
+		}
+	}
+}
+
 func TestAuditShareLink(t *testing.T) {
 	e := newAuditEnv(t, nil)
 	e.form("/audits", url.Values{"url": {"mine.example"}}, "")

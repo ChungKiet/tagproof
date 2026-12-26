@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { stepLabel, type JourneyDef, type JourneyFile, type Plan } from './config.js';
 import type { Container } from './gtm/container.js';
 import { explainWithGtm } from './gtm/rootcause.js';
-import { hideUrl } from './hide.js';
+import { hider, hideUrl, privateIn, type Hider } from './hide.js';
 import { maybeOrder } from './orders.js';
 import { evaluate, type OrderNotPlaced } from './rules/index.js';
 import { BrowserPool, runJourney, type RunOptions } from './runner.js';
@@ -57,12 +57,14 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
   const wanted = journeys.journeys.filter((j) => !opts.only || j.name.toLowerCase().includes(opts.only.toLowerCase()));
   if (!wanted.length) throw new Error(`No journey has "${opts.only}" in its name, so there is nothing to check. Journeys: ${journeys.journeys.map((j) => j.name).join(', ')}`);
   const started = Date.now();
+  const safe = hider([...privateIn(journeys.base_url), ...wanted.flatMap((j) => j.steps.flatMap((s) => [...(s.fill?.pii ? [s.fill.value] : []), ...(s.goto ? privateIn(new URL(s.goto, journeys.base_url).href) : [])]))]);
+  const onPart: RunOptions['onPart'] = opts.onPart && ((p) => opts.onPart!(safe(p)));
   const pool = new BrowserPool(opts.headed);
   const runs: RunResult[] = [];
   const left: OrderNotPlaced[] = [];
   const devicesOf = (j: JourneyDef) => (j.places_order ? (j.devices?.length ? j.devices : journeys.devices).slice(0, 1) : opts.devices ?? j.devices ?? journeys.devices);
   const partOf = (j: JourneyDef, device: string) => ({ id: `${journeys.journeys.indexOf(j)}|${device}`, name: `${j.name} · ${device}` });
-  for (const j of wanted) for (const d of devicesOf(j)) opts.onPart?.({ ...partOf(j, d), state: 'waiting' });
+  for (const j of wanted) for (const d of devicesOf(j)) onPart?.({ ...partOf(j, d), state: 'waiting' });
   let ordered = '';
   try {
     for (const journey of wanted) {
@@ -74,25 +76,26 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
         : ordered ? `one run places one order at most, and "${ordered}" has placed it` : undefined;
       if (reason) {
         left.push({ journey: journey.name, device: own[0], reason });
-        for (const d of devicesOf(journey)) opts.onPart?.({ ...partOf(journey, d), state: 'skipped', note: guess ? 'It may place an order, and nobody has confirmed that' : reason });
+        for (const d of devicesOf(journey)) onPart?.({ ...partOf(journey, d), state: 'skipped', note: guess ? 'It may place an order, and nobody has confirmed that' : reason });
         continue;
       }
       if (journey.places_order) ordered = journey.name;
       // One permission is one order: more devices would each place another.
       for (const device of devicesOf(journey)) {
         const part = partOf(journey, device), total = journey.steps.length;
-        opts.onPart?.({ ...part, state: 'running', note: `Step 1 of ${total}` });
+        onPart?.({ ...part, state: 'running', note: `Step 1 of ${total}` });
         await opts.server?.sink.drain(); // late events of an earlier run or of no run at all
-        const run = await runJourney(journeys, journey, device, pool, { ...opts, plan, onStep: (j, d, s) => {
-          opts.onStep?.(j, d, s);
+        const run = await runJourney(journeys, journey, device, pool, { ...opts, plan, onPart, onStep: (j, d, s) => {
+          opts.onStep?.(j, d, safe(s));
           const next = journey.steps[s.index + 1];
-          opts.onPart?.({ ...part, ...(!s.ok ? { state: 'stopped', note: `Stopped at step ${s.index + 1} of ${total}: ${s.label}` }
+          onPart?.({ ...part, ...(!s.ok ? { state: 'stopped', note: `Stopped at step ${s.index + 1} of ${total}: ${s.label}` }
             : next ? { state: 'running', note: `Step ${s.index + 2} of ${total}: ${stepLabel(next, s.index + 1)}` } : { state: 'done', note: `${total} of ${total} steps` }) });
         } });
         if (opts.server) {
           if (opts.server.waitMs) await new Promise((r) => setTimeout(r, opts.server!.waitMs));
           run.serverHits = attachServerHits(run, await opts.server.sink.drain(), journey.steps.map((s) => s.consent));
         }
+        safe.add(run.secrets ?? []);
         runs.push(run);
       }
     }
@@ -111,8 +114,8 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
   const stepsNotRun = runs.reduce((n, r) => n + wanted.find((j) => j.name === r.journey)!.steps.length - r.steps.filter((s) => s.ok).length, 0);
   const trackingErrors = issues.some((i) => i.severity === 'error' && i.rule !== 'step_failed');
   const requirementsNotChecked = coverage.reduce((n, c) => n + (c.devices ?? []).filter((d) => d.status === 'not_checked').length, 0);
-  const status = trackingErrors ? 'failed' : stepsNotRun || requirementsNotChecked || left.length || !runs.length ? 'incomplete' : 'passed';
-  return {
+  const status: ScanReport['summary']['status'] = trackingErrors ? 'failed' : stepsNotRun || requirementsNotChecked || left.length || !runs.length ? 'incomplete' : 'passed';
+  return withoutPrivate({
     tool: { name: 'tagproof', version: VERSION },
     plan: plan.name,
     baseUrl: journeys.base_url,
@@ -140,6 +143,17 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
       stepsNotRun,
       requirementsNotChecked,
     },
+  }, safe);
+}
+
+/** The report as everybody may see it. The rules have looked at the raw data by now; nothing after this needs it. */
+function withoutPrivate(report: ScanReport, safe: Hider): ScanReport {
+  const { runs, ...rest } = report;
+  return {
+    ...safe(rest),
+    runs: runs.map(({ hits, serverHits, secrets: _, ...run }) => ({
+      ...safe(run), sensitiveValues: [], hits: hits.map(safe.hit), ...(serverHits ? { serverHits: serverHits.map(safe.hit) } : {}),
+    })),
   };
 }
 
