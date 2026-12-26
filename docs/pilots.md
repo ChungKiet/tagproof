@@ -1,0 +1,53 @@
+# Working for several clients
+
+TagProof has one owner per server: whoever signs in sees everything on it. So give each client a server of their own.
+It is one container and one volume, and it is thrown away when the work is done.
+
+## Start one
+
+```bash
+docker network create tagproof-acme
+docker run -d --name tagproof-acme --network tagproof-acme \
+  --init --memory 4g --shm-size 1g --restart unless-stopped \
+  -p 127.0.0.1:8081:8080 -v tagproof-acme:/data \
+  -e TAGPROOF_API_TOKEN="$(openssl rand -hex 24)" \
+  -e TAGPROOF_PUBLIC_URL=https://acme.qa.example.com \
+  -e TAGPROOF_KEEP_DAYS=60 \
+  tagproof
+```
+
+| Each client gets its own | Why |
+|---|---|
+| volume | reports, pictures, order files and the database are all in it. A second server on the same volume refuses to start |
+| token | it opens everything on that server. Do not reuse one, and do not give it to the client: send a share link |
+| host name, with HTTPS | browsers send cookies to every port of a host, so two servers on `example.com:8081` and `example.com:8082` would sign each other out. `acme.qa.example.com` and `bolt.qa.example.com` do not |
+| network | the containers cannot reach each other |
+| keep days | what the client agreed to. Older scans, comparisons, audits and uploaded order files are deleted by themselves, once an hour |
+
+## What the client sees
+
+Make a share link on the page of an audit and choose 7, 30 or 90 days.
+
+- It shows that one report and its PDFs. No other audit, no project, no settings, no log.
+- Nothing can be changed through it, neither an alert address nor a note, and none is shown.
+- It ends by itself. *Turn the link off* ends it at once, and it never works again: a new link has a new address.
+- Whoever has the link can read the report and save it, so send it only to people who may.
+
+On a server with the public page (`-public-audit`), the visitor who starts a check can ask for daily checks from the
+browser it was started in. If they pass the link on, others read the report and cannot see or change that request.
+
+## Delete
+
+| To delete | Do this |
+|---|---|
+| one audit | *Delete* on its page, or `DELETE /api/audits/{id}` |
+| one project | *Settings → Delete project*, or `DELETE /api/projects/{id}?audits=1`. Its scans, reports, pictures and order files go with it. Files that a running scan still uses are deleted within the hour |
+| one order file | tick *remove* at its source on the *Real data* tab of the project |
+| everything | `docker rm -f tagproof-acme && docker volume rm tagproof-acme && docker network rm tagproof-acme` |
+
+Deleted rows are overwritten in the database, and its log is emptied. The number of a deleted project or scan is not
+used again, so an old link in an alert cannot open the result of somebody else.
+
+What TagProof cannot delete for you: your backups, the logs of your host and proxy, alerts that were already sent, and
+copies the client saved. On an SSD, erased blocks can survive until the drive reuses them; if that matters, put the
+volume on an encrypted disk.

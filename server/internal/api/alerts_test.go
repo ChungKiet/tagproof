@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"tagproof/server/internal/api"
+	"tagproof/server/internal/store"
 	"tagproof/server/internal/testutil"
 )
 
@@ -97,29 +98,52 @@ func TestVisitorAsksForDailyChecks(t *testing.T) {
 	resp, _ := e.anon("POST", "/audit", url.Values{"url": {"a.example"}})
 	link := resp.Header.Get("Location")
 	ask := link + "monitor"
+	mine := []string{"Cookie", strings.Split(resp.Header.Get("Set-Cookie"), ";")[0]} // of the browser that started it
 	good := url.Values{"email": {"visitor@a.example"}, "note": {"<b>hi</b> <!channel>"}, "mine": {"1"}}
-	if resp, _ := e.anon("GET", ask, nil); resp.StatusCode != 404 {
+	if resp, _ := e.anon("GET", ask, nil, mine...); resp.StatusCode != 404 {
 		t.Fatal("before the report is there:", resp.StatusCode)
 	}
 	e.work()
-	if _, body := e.anon("GET", link, nil); !strings.Contains(body, `href="`+ask+`"`) || strings.Contains(body, "<form") {
+	if _, body := e.anon("GET", link, nil, mine...); !strings.Contains(body, `href="`+ask+`"`) || strings.Contains(body, "<form") {
 		t.Fatal("the report leads to the request:", body)
 	}
-	_, body := e.anon("GET", ask, nil)
+	_, body := e.anon("GET", ask, nil, mine...)
 	mustContain(t, body, "Daily checks for a.example", "Send the request", "No order is placed")
 	for _, bad := range []url.Values{{"email": {"x"}, "mine": {"1"}}, {"email": {"a@x.com, b@x.com"}, "mine": {"1"}}, {"email": {"a@x.com"}}, {"email": {"a@x.com"}, "mine": {"1"}, "note": {strings.Repeat("a", 501)}}} {
-		if resp, _ := e.anon("POST", ask, bad); resp.StatusCode != 400 {
+		if resp, _ := e.anon("POST", ask, bad, mine...); resp.StatusCode != 400 {
 			t.Errorf("%v: %d", bad["email"], resp.StatusCode)
 		}
 	}
-	if resp, _ := e.anon("POST", ask, good, "Sec-Fetch-Site", "cross-site"); resp.StatusCode != 403 {
+	if resp, _ := e.anon("POST", ask, good, append(mine, "Sec-Fetch-Site", "cross-site")...); resp.StatusCode != 403 {
 		t.Fatal(resp.StatusCode)
 	}
-	if resp, _ := e.anon("POST", ask, good); resp.StatusCode != 303 {
+	if resp, _ := e.anon("POST", ask, good, mine...); resp.StatusCode != 303 {
 		t.Fatal(resp.StatusCode)
 	}
-	_, body = e.anon("GET", ask, nil)
+	_, body = e.anon("GET", ask, nil, mine...)
 	mustContain(t, body, "Your request has arrived", "visitor@a.example")
+
+	// The visitor passes the link on. Whoever opens it reads the report, and neither sees nor changes the request.
+	for _, other := range [][]string{nil, {"Cookie", "tagproof_own="}, {"Cookie", "tagproof_own=" + store.NewToken()}} {
+		if resp, body := e.anon("GET", link, nil, other...); resp.StatusCode != 200 || !strings.Contains(body, "audit report") || strings.Contains(body, "daily") || strings.Contains(body, "visitor@") {
+			t.Fatal("the link shows more than the report:", body)
+		}
+		for _, method := range []string{"GET", "POST"} {
+			form := url.Values{"email": {"thief@b.example"}, "note": {"x"}, "mine": {"1"}}
+			if method == "GET" {
+				form = nil
+			}
+			for _, page := range []string{ask, ask + "?change=1"} {
+				resp, body := e.anon(method, page, form, other...)
+				if resp.StatusCode != 403 || strings.Contains(body, "visitor@") || strings.Contains(body, "channel") || strings.Contains(body, "<textarea") {
+					t.Fatal(method, resp.StatusCode, body)
+				}
+			}
+		}
+	}
+	if a, _ := e.st.GetAudit(context.Background(), 1); a.RequestEmail != "visitor@a.example" || a.RequestNote != "<b>hi</b> <!channel>" {
+		t.Fatalf("changed through the link: %+v", a)
+	}
 	for i := 0; len(n.Kinds()) == 0 && i < 100; i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -141,9 +165,9 @@ func TestVisitorAsksForDailyChecks(t *testing.T) {
 	if _, body = e.page("/audits"); strings.Contains(body, "stop-n") || strings.Contains(body, "wants daily checks") {
 		t.Fatal("still waiting for an answer")
 	}
-	_, body = e.anon("GET", ask, nil)
+	_, body = e.anon("GET", ask, nil, mine...)
 	mustContain(t, body, "Daily checks are on")
-	e.anon("POST", ask, url.Values{"email": {"other@a.example"}, "mine": {"1"}})
+	e.anon("POST", ask, url.Values{"email": {"other@a.example"}, "mine": {"1"}}, mine...)
 	if a, _ := e.st.GetAudit(context.Background(), 1); a.RequestEmail != "visitor@a.example" || a.Asked() {
 		t.Fatalf("%+v", a)
 	}
@@ -164,7 +188,7 @@ func TestVisitorAsksForDailyChecks(t *testing.T) {
 	e.aud.NoPlan = true
 	resp, _ = e.anon("POST", "/audit", url.Values{"url": {"empty.example"}})
 	e.work()
-	if _, body := e.anon("GET", resp.Header.Get("Location"), nil); strings.Contains(body, "daily") {
+	if _, body := e.anon("GET", resp.Header.Get("Location"), nil, "Cookie", strings.Split(resp.Header.Get("Set-Cookie"), ";")[0]); strings.Contains(body, "daily") {
 		t.Fatal("nothing to repeat there")
 	}
 }

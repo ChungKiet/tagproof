@@ -197,7 +197,7 @@ func TestAuditToDailyProject(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	// Deleting the project keeps the audit.
-	if err := e.st.DeleteProject(context.Background(), 1); err != nil {
+	if err := e.st.DeleteProject(context.Background(), 1, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, body := e.page("/audits/1"); !strings.Contains(body, "Check daily") {

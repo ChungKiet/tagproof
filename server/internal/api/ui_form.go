@@ -295,9 +295,14 @@ func (s *Server) uiDeleteProject(w http.ResponseWriter, r *http.Request) {
 		s.renderForm(w, r, 400, formFrom(p), p, errors.New("type the project name exactly to delete it"))
 		return
 	}
-	if err := s.Store.DeleteProject(r.Context(), p.ID); err != nil {
+	left, err := s.dropProject(r.Context(), p.ID, r.PostFormValue("audits") == "1")
+	if err != nil {
 		http.Error(w, "internal error", 500)
 		return
 	}
-	http.Redirect(w, r, "/?done=deleted", http.StatusSeeOther)
+	done := "deleted"
+	if left {
+		done = "deleted-later"
+	}
+	http.Redirect(w, r, "/?done="+done, http.StatusSeeOther)
 }

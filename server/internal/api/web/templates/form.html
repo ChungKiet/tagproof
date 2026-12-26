@@ -132,8 +132,10 @@
 
     {{if .Editing}}
     <section class="panel danger">
-      <div class="panel-h"><h2>Delete project</h2><span class="meta">removes its scans and reports · cannot be undone</span></div>
+      <div class="panel-h"><h2>Delete project</h2><span class="meta">cannot be undone</span></div>
       <form class="fields" method="post" action="/projects/{{.Project.ID}}/delete">
+        <p class="muted">Removes its scans, reports, pictures and order files from this server.</p>
+        <label class="check"><input type="checkbox" name="audits" value="1" checked><span>Also delete the audits it was made from</span></label>
         <div><label class="label" for="confirm-name">Type <b style="color:var(--ink)">{{.Project.Name}}</b> to confirm</label>
           <input id="confirm-name" name="confirm" type="text" autocomplete="off" data-expect="{{.Project.Name}}">
           {{with .DeleteError}}<div class="err-line" role="alert">{{.}}</div>{{end}}</div>

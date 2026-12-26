@@ -212,7 +212,7 @@ func (s *Store) EnqueueRecon(ctx context.Context, projectID int64, trigger strin
 	} else if !errors.Is(err, ErrNotFound) {
 		return nil, false, err
 	}
-	r, err := scanReconRun(s.db.QueryRowContext(ctx, `INSERT INTO recon_runs (project_id, status, trigger, queued_at) VALUES (?,?,?,?) RETURNING `+reconRunCols,
+	r, err := scanReconRun(s.db.QueryRowContext(ctx, `INSERT INTO recon_runs (id, project_id, status, trigger, queued_at) VALUES (`+newID("recon_runs")+`,?,?,?,?) RETURNING `+reconRunCols,
 		projectID, ReconQueued, trigger, unix(time.Now())))
 	return r, err == nil, err
 }

@@ -332,10 +332,13 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
-	"areaname": func(a string) string { return cmp.Or(auditAreas[a], a) },
-	"ago":      ago,
-	"clock":    clock,
-	"ptr":      func(t time.Time) *time.Time { return &t },
+	"areaname":  func(a string) string { return cmp.Or(auditAreas[a], a) },
+	"ago":       ago,
+	"day":       func(t *time.Time) string { return t.Format("2 Jan 2006") },
+	"shareable": shareable,
+	"now":       time.Now,
+	"clock":     clock,
+	"ptr":       func(t time.Time) *time.Time { return &t },
 	"dur": func(a, b *time.Time) string {
 		if a == nil || b == nil {
 			return ""
@@ -443,7 +446,7 @@ func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data m
 }
 
 var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in", "watch-on": "Changes on the site now start a scan", "watch-off": "Changes on the site no longer start a scan", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued",
-	"branding": "Report branding saved", "shared": "Share link created", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "alert-sent": "Test message sent", "upgraded": "Plan upgraded. A scan with the new checks is waiting", "restored": "Earlier plan restored. A scan with it is waiting", "upgrade-dropped": "Proposal removed. Your plan is unchanged", "request-dropped": "Request removed"}
+	"branding": "Report branding saved", "shared": "Share link created", "share-longer": "The link has a new end date", "deleted-later": "Project deleted. Some of its files were in use; they are removed within the hour", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "alert-sent": "Test message sent", "upgraded": "Plan upgraded. A scan with the new checks is waiting", "restored": "Earlier plan restored. A scan with it is waiting", "upgrade-dropped": "Proposal removed. Your plan is unchanged", "request-dropped": "Request removed"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
 

@@ -131,11 +131,13 @@
     <section class="panel">
       <div class="panel-h"><h2>Send the report</h2></div>
       <div class="panel-b">
-      {{if $a.ShareURL}}<p>Anyone with this link can read the report:</p>
+      {{if $a.ShareURL}}<p>Anyone with this link can read the report, and nothing else{{with $a.ShareUntil}}, until <b>{{day .}}</b>{{end}}:</p>
         <div class="copyrow"><input id="share-url" class="mono-in" type="text" readonly value="{{$a.ShareURL}}" aria-label="Share link"><button class="btn" type="button" data-copy="#share-url">Copy</button></div>
-        <form method="post" action="/audits/{{$a.ID}}/share" style="margin-top:10px"><button class="btn-text" type="submit">Turn the link off</button></form>
-      {{else}}<p>Create a link that shows only this report, without signing in.</p>
-        <form method="post" action="/audits/{{$a.ID}}/share" style="margin-top:14px"><input type="hidden" name="on" value="1"><button class="btn" type="submit">Create a share link</button></form>{{end}}
+        <div style="display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px">{{if $a.ShareUntil}}<form method="post" action="/audits/{{$a.ID}}/share"><input type="hidden" name="on" value="1"><input type="hidden" name="days" value="30"><button class="btn-text" type="submit">End in 30 days</button></form>{{end}}
+        <form method="post" action="/audits/{{$a.ID}}/share"><button class="btn-text" type="submit">Turn the link off</button></form></div>
+      {{else}}<p>{{if $a.ShareToken}}The last link ended on {{day $a.ShareUntil}}. {{end}}Create a link that shows only this report, without signing in.</p>
+        <form method="post" action="/audits/{{$a.ID}}/share" style="margin-top:14px"><input type="hidden" name="on" value="1"><label class="label" for="share-days">The link works for</label>
+          <div class="copyrow"><select id="share-days" name="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select><button class="btn" type="submit">Create a share link</button></div></form>{{end}}
       </div>
     </section>
     {{with .Report}}{{if .Tools}}<section class="panel">

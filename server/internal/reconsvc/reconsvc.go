@@ -41,7 +41,7 @@ func UploadDir(dataDir string, projectID int64) string {
 	return filepath.Join(dataDir, "recon", fmt.Sprint(projectID), "files")
 }
 
-// RunDir is where a run's inputs and report live.
+// RunDir is where a run's report lives, and its downloaded inputs while it runs.
 func RunDir(dataDir string, runID int64) string {
 	return filepath.Join(dataDir, "recon", "runs", fmt.Sprint(runID))
 }
@@ -102,6 +102,7 @@ func (r *Runner) process(ctx context.Context, run *store.ReconRun) error {
 	} else if err != nil {
 		return err
 	}
+	defer os.RemoveAll(filepath.Join(dir, "inputs")) // downloaded orders are needed for this run only
 	in, err := r.inputs(ctx, p, cfg, dir)
 	if err != nil {
 		return fail(err.Error())

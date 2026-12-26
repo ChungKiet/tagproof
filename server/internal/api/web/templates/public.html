@@ -41,7 +41,9 @@
 {{define "askdaily"}}{{template "pubtop" .}}{{$a := .Audit}}
   <p><a href="/r/{{$a.ShareToken}}/">← Back to the report</a></p>
   <h1>Daily checks for {{host $a.URL}}</h1>
-  {{if $a.ProjectID}}<section class="panel"><div class="panel-b"><p class="vc-say" style="margin:0">Daily checks are on.</p><p class="muted">The visits of your report are repeated every morning.</p></div></section>
+  {{if .ViewOnly}}<section class="panel"><div class="panel-b"><p class="vc-say" style="margin:0">This link only shows the report.</p>
+    <p class="muted" style="margin-top:8px">Daily checks can be asked for in the browser that started this check. Is it your site? <a href="/audit?fresh=1&amp;url={{shareable $a.URL}}"><u>Check it yourself</u></a>, then ask from your own report.</p></div></section>
+  {{else if $a.ProjectID}}<section class="panel"><div class="panel-b"><p class="vc-say" style="margin:0">Daily checks are on.</p><p class="muted">The visits of your report are repeated every morning.</p></div></section>
   {{else if and $a.Asked (not .Edit)}}<section class="panel"><div class="panel-b"><p class="vc-say" style="margin:0" role="status">Your request has arrived.</p>
     <p class="muted" style="margin-top:8px;overflow-wrap:anywhere">{{or .Owner "The person who runs this page"}} will answer to <b>{{$a.RequestEmail}}</b>. Nothing starts before that. <a href="?change=1"><u>Change the address</u></a></p></div></section>
   {{else}}
@@ -60,6 +62,11 @@
     <li><b>What is checked</b><span>What your site sends to its tracking tools during these visits.</span></li>
     <li><b>What is not</b><span>No order is placed, so a mistake after payment is not seen. That needs a test order on a test copy of the shop.</span></li>
   </ul>{{end}}
+{{template "pubbottom" .}}{{end}}
+
+{{define "linkended"}}{{template "pubtop" .}}
+  <h1>This link has ended</h1>
+  <p class="lede">Links to a report work for a limited time. Ask the person who sent it to you for a new one.</p>
 {{template "pubbottom" .}}{{end}}
 
 {{define "sharedwait"}}{{template "pubtop" .}}

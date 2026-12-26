@@ -34,7 +34,7 @@
           <td>{{template "gatepill" (auditgate .)}}</td>
           <td class="pcell"><div class="name"><a href="/audits/{{.ID}}">{{host .URL}}</a></div>{{if .Asked}}<div class="s"><span class="tag tag-amber">wants daily checks</span></div>{{else if .Public}}<div class="s">asked for by a visitor</div>{{end}}</td>
           <td class="mono muted">{{ago (ptr .QueuedAt)}}</td>
-          <td class="muted">{{if and .ShareToken .Done}}<a href="/r/{{.ShareToken}}/" target="_blank" rel="noopener"><u>shared report</u></a>{{else}}–{{end}}</td>
+          <td class="muted">{{if and .ShareToken (.ShareEnded now)}}link ended{{else if and .ShareToken .Done}}<a href="/r/{{.ShareToken}}/" target="_blank" rel="noopener"><u>shared report</u></a>{{else}}–{{end}}</td>
         </tr>{{end}}</tbody>
       </table></div>
       {{else}}<div class="empty"><h3>No audits yet</h3><p>Type an address above to get the first report.</p></div>{{end}}

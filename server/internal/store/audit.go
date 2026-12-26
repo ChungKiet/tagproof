@@ -70,7 +70,11 @@ type Audit struct {
 	RequestNote  string     `json:"request_note,omitempty"`
 	RequestedAt  *time.Time `json:"requested_at,omitempty"`
 
-	ShareToken string     `json:"-"`
+	ShareToken string `json:"-"`
+	// ShareUntil is when the share link ends; nil for a visitor's audit, which is deleted as a whole.
+	ShareUntil *time.Time `json:"share_until,omitempty"`
+	// OwnerKey is known to the browser that started a public audit. The link alone only shows the report.
+	OwnerKey   string     `json:"-"`
 	ProjectID  int64      `json:"project_id,omitempty"`
 	ForProject int64      `json:"for_project,omitempty"` // looks for new checks for this project
 	ReportDir  string     `json:"-"`
@@ -87,18 +91,29 @@ type Audit struct {
 func (a Audit) Active() bool { return a.Status == AuditQueued || a.Status == AuditRunning }
 func (a Audit) Done() bool   { return a.Status == AuditDone }
 
+// ShareFor is how long a share link works when nothing else is said.
+const ShareFor = 30 * 24 * time.Hour
+
+// ErrLinkEnded is returned for a share link whose time is over.
+var ErrLinkEnded = errors.New("this link has ended")
+
+// ShareEnded says that the audit had a share link and its time is over.
+func (a Audit) ShareEnded(now time.Time) bool {
+	return a.ShareToken != "" && a.ShareUntil != nil && !now.Before(*a.ShareUntil)
+}
+
 // Asked says a visitor waits for an answer about daily checks.
 func (a Audit) Asked() bool { return a.RequestedAt != nil }
 
-const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at, for_project, product, parts, restarts, recheck_of`
+const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at, for_project, product, parts, restarts, recheck_of, share_until, owner_key`
 
 func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	var a Audit
 	var areas, seen, parts string
 	var queued int64
-	var project, started, finished, requested, forProject sql.NullInt64
+	var project, started, finished, requested, forProject, shareUntil sql.NullInt64
 	err := row.Scan(&a.ID, &a.URL, &a.Status, &a.Public, &a.Progress, &a.Stage, &a.Message, &a.Errors, &a.Warnings, &areas,
-		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested, &forProject, &a.Product, &parts, &a.Restarts, &a.RecheckOf)
+		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested, &forProject, &a.Product, &parts, &a.Restarts, &a.RecheckOf, &shareUntil, &a.OwnerKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -114,7 +129,7 @@ func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	if err := json.Unmarshal([]byte(parts), &a.Parts); err != nil {
 		return nil, err
 	}
-	a.ProjectID, a.ForProject, a.RequestedAt = project.Int64, forProject.Int64, fromUnix(requested)
+	a.ProjectID, a.ForProject, a.RequestedAt, a.ShareUntil = project.Int64, forProject.Int64, fromUnix(requested), fromUnix(shareUntil)
 	a.QueuedAt, a.StartedAt, a.FinishedAt = time.UnixMilli(queued).UTC(), fromUnix(started), fromUnix(finished)
 	return &a, nil
 }
@@ -155,10 +170,10 @@ func (s *Store) EnqueueRecheck(ctx context.Context, base *Audit) (*Audit, bool, 
 // maxWaiting limits how many public audits may wait at once. once names the form it was sent from ("" when unknown):
 // the same form sent twice makes one audit. recheckOf is the audit to compare it with, or 0.
 func (s *Store) EnqueuePublicAudit(ctx context.Context, url, product string, maxWaiting int, once string, recheckOf int64) (*Audit, error) {
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, share_token, queued_at, product, once, recheck_of)
-		SELECT ?1,?2,1,?3,?4,?5,?6,?8 WHERE (SELECT count(*) FROM audits WHERE public=1 AND status=?2) < ?7
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, share_token, queued_at, product, once, recheck_of, owner_key)
+		SELECT ?1,?2,1,?3,?4,?5,?6,?8,?9 WHERE (SELECT count(*) FROM audits WHERE public=1 AND status=?2) < ?7
 			AND (?6='' OR NOT EXISTS (SELECT 1 FROM audits WHERE public=1 AND once=?6 AND url=?1 AND product=?5)) RETURNING `+auditCols,
-		url, AuditQueued, NewToken(), unix(time.Now()), product, once, maxWaiting, recheckOf))
+		url, AuditQueued, NewToken(), unix(time.Now()), product, once, maxWaiting, recheckOf, NewToken()))
 	if errors.Is(err, ErrNotFound) {
 		if a, err := s.PublicAuditOnce(ctx, url, product, once); err == nil {
 			return a, nil
@@ -225,8 +240,8 @@ func (s *Store) AddPublicCopy(ctx context.Context, from *Audit, once string, cop
 	if from.FinishedAt != nil {
 		finished = unix(*from.FinishedAt)
 	}
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, progress, errors, warnings, areas, share_token, queued_at, started_at, finished_at, product, once)
-		VALUES (?,?,1,100,?,?,?,?,?,?,?,?,?) RETURNING `+auditCols, from.URL, AuditDone, from.Errors, from.Warnings, string(areas), NewToken(), unix(time.Now()), started, finished, from.Product, once))
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, progress, errors, warnings, areas, share_token, queued_at, started_at, finished_at, product, once, owner_key)
+		VALUES (?,?,1,100,?,?,?,?,?,?,?,?,?,?) RETURNING `+auditCols, from.URL, AuditDone, from.Errors, from.Warnings, string(areas), NewToken(), unix(time.Now()), started, finished, from.Product, once, NewToken()))
 	if err != nil {
 		return nil, err
 	}
@@ -264,11 +279,16 @@ func (s *Store) GetAudit(ctx context.Context, id int64) (*Audit, error) {
 	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE id=?`, id))
 }
 
+// AuditByShareToken finds the audit of a share link. ErrLinkEnded: there was one, and its time is over.
 func (s *Store) AuditByShareToken(ctx context.Context, token string) (*Audit, error) {
 	if token == "" {
 		return nil, ErrNotFound
 	}
-	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE share_token=?`, token))
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE share_token=?`, token))
+	if err == nil && a.ShareEnded(time.Now()) {
+		return nil, ErrLinkEnded
+	}
+	return a, err
 }
 
 func (s *Store) audits(ctx context.Context, query string, args ...any) ([]Audit, error) {
@@ -304,20 +324,15 @@ func (s *Store) AuditsAhead(ctx context.Context, a *Audit) (int, error) {
 	return n, err
 }
 
-// ShareAudit turns the public link of an audit on (a new random link) or off.
-func (s *Store) ShareAudit(ctx context.Context, id int64, on bool) (string, error) {
-	token := ""
-	if on {
-		token = NewToken()
+// ShareAudit gives an audit a public link that works until the given time, or with nil turns its link off.
+// A link that still works is kept and only gets the new end; one that is over or was turned off never works again.
+func (s *Store) ShareAudit(ctx context.Context, id int64, until *time.Time) (*Audit, error) {
+	if until == nil {
+		return scanAudit(s.db.QueryRowContext(ctx, `UPDATE audits SET share_token='', share_until=NULL WHERE id=? RETURNING `+auditCols, id))
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE audits SET share_token=? WHERE id=?`, token, id)
-	if err != nil {
-		return "", err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return "", ErrNotFound
-	}
-	return token, nil
+	return scanAudit(s.db.QueryRowContext(ctx, `UPDATE audits SET share_until=?1,
+		share_token=CASE WHEN share_token != '' AND coalesce(share_until, ?2) >= ?2 THEN share_token ELSE ?3 END WHERE id=?4 RETURNING `+auditCols,
+		unix(*until), unix(time.Now()), NewToken(), id))
 }
 
 // RequestMonitoring notes that the visitor of a public audit wants daily checks. Asking again replaces the first request.
@@ -329,7 +344,10 @@ func (s *Store) RequestMonitoring(ctx context.Context, id int64, email, note str
 // DropRequest forgets such a request and the address in it.
 func (s *Store) DropRequest(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE audits SET request_email='', request_note='', requested_at=NULL WHERE id=?`, id)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.forget(ctx)
 }
 
 // OpenRequests counts the visitors who wait for an answer.
@@ -352,7 +370,10 @@ func (s *Store) DeleteAudit(ctx context.Context, id int64) (string, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
-	return dir, err
+	if err != nil {
+		return "", err
+	}
+	return dir, s.forget(ctx)
 }
 
 // OldPublicAudits lists finished public audits older than the given time, to delete them.

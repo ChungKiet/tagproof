@@ -126,6 +126,12 @@ func (s *Server) followable(w http.ResponseWriter, r *http.Request) *store.Audit
 		http.NotFound(w, r)
 		return nil
 	}
+	if !ownsAudit(r, a) { // somebody the link was passed on to
+		d := s.page(r, "Daily checks for "+host(a.URL), "")
+		d["Audit"], d["ViewOnly"] = a, true
+		s.renderCode(w, http.StatusForbidden, "askdaily", d)
+		return nil
+	}
 	return a
 }
 

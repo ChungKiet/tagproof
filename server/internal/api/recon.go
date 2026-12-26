@@ -50,23 +50,32 @@ func uploadExt(name string) (string, error) {
 
 // saveUpload stores an uploaded source file and records it in cfg.
 func (s *Server) saveUpload(cfg *store.ReconConfig, src store.ReconSource, filename string, body io.Reader) error {
-	ext, err := uploadExt(filename)
+	put, err := s.receive(cfg.ProjectID, src, filename, body)
 	if err != nil {
 		return err
+	}
+	return put(cfg)
+}
+
+// receive takes in an uploaded file, which can last. put moves it to its place and records it in the sources.
+func (s *Server) receive(projectID int64, src store.ReconSource, filename string, body io.Reader) (put func(cfg *store.ReconConfig) error, err error) {
+	ext, err := uploadExt(filename)
+	if err != nil {
+		return nil, err
 	}
 	if src.Role == "orders" || src.Role == "daily" {
 		ext = ".csv"
 		if filepath.Ext(filename) != "" && !strings.EqualFold(filepath.Ext(filename), ".csv") {
-			return fmt.Errorf("%s must be a CSV file", reconsvc.Label(src))
+			return nil, fmt.Errorf("%s must be a CSV file", reconsvc.Label(src))
 		}
 	}
-	dir := reconsvc.UploadDir(s.DataDir, cfg.ProjectID)
+	dir := reconsvc.UploadDir(s.DataDir, projectID)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return nil, err
 	}
 	tmp, err := os.CreateTemp(dir, ".upload-*")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	n, err := io.Copy(tmp, io.LimitReader(body, maxReconUpload+1))
 	if cerr := tmp.Close(); err == nil {
@@ -80,21 +89,42 @@ func (s *Server) saveUpload(cfg *store.ReconConfig, src store.ReconSource, filen
 	}
 	if err != nil {
 		os.Remove(tmp.Name())
+		return nil, err
+	}
+	return func(cfg *store.ReconConfig) error {
+		name := reconsvc.Slot(src) + ext
+		for _, old := range []string{".csv", ".jsonl", ".json", ".ndjson"} { // a GA4 export may replace a CSV
+			if old != ext {
+				os.Remove(filepath.Join(dir, reconsvc.Slot(src)+old))
+			}
+		}
+		if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
+			os.Remove(tmp.Name())
+			return err
+		}
+		now := time.Now().UTC()
+		src.File, src.URL, src.Uploaded = name, "", &now
+		setSource(cfg, src)
+		return nil
+	}, nil
+}
+
+// saveRecon stores the sources, then removes uploaded files that none of them uses any more.
+func (s *Server) saveRecon(ctx context.Context, cfg *store.ReconConfig) error {
+	if err := s.Store.SaveReconConfig(ctx, cfg); err != nil {
 		return err
 	}
-	name := reconsvc.Slot(src) + ext
-	for _, old := range []string{".csv", ".jsonl", ".json", ".ndjson"} { // a GA4 export may replace a CSV
-		if old != ext {
-			os.Remove(filepath.Join(dir, reconsvc.Slot(src)+old))
+	dir := reconsvc.UploadDir(s.DataDir, cfg.ProjectID)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		// ".upload-…" is a file that arrives right now.
+		if strings.HasPrefix(e.Name(), ".") || slices.ContainsFunc(cfg.Sources, func(x store.ReconSource) bool { return x.File == e.Name() }) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+			s.Log.Warn("order file not removed", "project", cfg.ProjectID, "file", e.Name(), "err", err)
 		}
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	now := time.Now().UTC()
-	src.File, src.URL, src.Uploaded = name, "", &now
-	setSource(cfg, src)
 	return nil
 }
 
@@ -200,6 +230,8 @@ func (s *Server) apiSaveRecon(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
+	s.sources.Lock()
+	defer s.sources.Unlock()
 	cfg, err := s.reconConfig(r.Context(), id)
 	if err != nil {
 		s.fail(w, err)
@@ -253,7 +285,7 @@ func (s *Server) apiSaveRecon(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.Store.SaveReconConfig(r.Context(), cfg); err != nil {
+	if err := s.saveRecon(r.Context(), cfg); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -277,20 +309,27 @@ func (s *Server) apiUploadRecon(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
+	filename := r.URL.Query().Get("filename")
+	if filename == "" {
+		filename = map[bool]string{true: "export.jsonl", false: "export.csv"}[strings.Contains(r.Header.Get("Content-Type"), "ndjson") || strings.Contains(r.Header.Get("Content-Type"), "jsonl")]
+	}
+	put, err := s.receive(id, src, filename, r.Body)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	s.sources.Lock()
+	defer s.sources.Unlock()
 	cfg, err := s.reconConfig(r.Context(), id)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	filename := r.URL.Query().Get("filename")
-	if filename == "" {
-		filename = map[bool]string{true: "export.jsonl", false: "export.csv"}[strings.Contains(r.Header.Get("Content-Type"), "ndjson") || strings.Contains(r.Header.Get("Content-Type"), "jsonl")]
-	}
-	if err := s.saveUpload(cfg, src, filename, r.Body); err != nil {
+	if err := put(cfg); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	if err := s.Store.SaveReconConfig(r.Context(), cfg); err != nil {
+	if err := s.saveRecon(r.Context(), cfg); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -555,6 +594,8 @@ func (s *Server) uiSaveRecon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer r.MultipartForm.RemoveAll()
+	s.sources.Lock()
+	defer s.sources.Unlock()
 	cfg, err := s.reconConfig(r.Context(), p.ID)
 	if err != nil {
 		http.Error(w, "internal error", 500)
@@ -651,7 +692,7 @@ func (s *Server) uiSaveRecon(w http.ResponseWriter, r *http.Request) {
 		fail(err.Error())
 		return
 	}
-	if err := s.Store.SaveReconConfig(r.Context(), cfg); err != nil {
+	if err := s.saveRecon(r.Context(), cfg); err != nil {
 		http.Error(w, "internal error", 500)
 		return
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -201,7 +202,7 @@ func (s *Server) brandName(ctx context.Context) string {
 }
 
 func (s *Server) shareURL(a *store.Audit) string {
-	if a.ShareToken == "" {
+	if a.ShareToken == "" || a.ShareEnded(time.Now()) {
 		return ""
 	}
 	return s.PublicURL + "/r/" + a.ShareToken + "/"
@@ -444,30 +445,55 @@ func (s *Server) apiDeleteAudit(w http.ResponseWriter, r *http.Request) {
 func (s *Server) apiShareAudit(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Shared bool `json:"shared"`
+		Days   *int `json:"days"`
 	}
 	if err := decode(r, &in); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
+	days := 0
+	if in.Days != nil {
+		if days = *in.Days; days < 1 || days > maxShareDays {
+			writeErr(w, 400, errShareDays.Error())
+			return
+		}
+	}
 	a := s.auditFor(w, r)
 	if a == nil {
 		return
 	}
-	if err := s.share(r.Context(), a, in.Shared); err != nil {
+	if err := s.share(r.Context(), a, in.Shared, days); err != nil {
 		s.fail(w, err)
 		return
 	}
 	writeJSON(w, 200, s.auditView(a))
 }
 
-// share turns the link on or off. A link that is on already keeps working when asked for again.
-func (s *Server) share(ctx context.Context, a *store.Audit, on bool) error {
-	if on == (a.ShareToken != "") {
+const maxShareDays = 90
+
+var errShareDays = fmt.Errorf("A link can work for 1 to %d days.", maxShareDays)
+
+// share turns the link on for a number of days, or off. 0 days: the usual time for a new link, and no change to one
+// that works already. The link itself stays the same as long as it works.
+func (s *Server) share(ctx context.Context, a *store.Audit, on bool, days int) error {
+	works := a.ShareToken != "" && !a.ShareEnded(time.Now())
+	if (on && works && days == 0) || (!on && a.ShareToken == "") {
 		return nil
 	}
-	token, err := s.Store.ShareAudit(ctx, a.ID, on)
-	a.ShareToken = token
-	return err
+	var until *time.Time
+	if on {
+		t := time.Now().Add(store.ShareFor)
+		if days > 0 {
+			t = time.Now().AddDate(0, 0, days)
+		}
+		until = &t
+	}
+	now, err := s.Store.ShareAudit(ctx, a.ID, until)
+	if err != nil {
+		return err
+	}
+	a.ShareToken, a.ShareUntil = now.ShareToken, now.ShareUntil
+	return nil
 }
 
 func (s *Server) apiMonitorAudit(w http.ResponseWriter, r *http.Request) {
@@ -718,14 +744,25 @@ func (s *Server) uiShareAudit(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
-	on := r.PostFormValue("on") == "1"
-	if err := s.share(r.Context(), a, on); err != nil {
+	on, days := r.PostFormValue("on") == "1", 0
+	if v := r.PostFormValue("days"); on && v != "" {
+		var err error
+		if days, err = strconv.Atoi(v); err != nil || days < 1 || days > maxShareDays {
+			http.Error(w, errShareDays.Error(), 400)
+			return
+		}
+	}
+	had := s.shareURL(a) != ""
+	if err := s.share(r.Context(), a, on, days); err != nil {
 		http.Error(w, "internal error", 500)
 		return
 	}
 	done := "unshared"
 	if on {
 		done = "shared"
+		if had {
+			done = "share-longer"
+		}
 	}
 	http.Redirect(w, r, fmt.Sprintf("/audits/%d?done=%s", a.ID, done), http.StatusSeeOther)
 }
@@ -928,7 +965,7 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 		once = ""
 	}
 	if a, err := s.Store.PublicAuditOnce(r.Context(), u, product, once); err == nil {
-		http.Redirect(w, r, "/r/"+a.ShareToken+"/", http.StatusSeeOther)
+		s.toOwnAudit(w, r, a)
 		return
 	}
 	if !s.visitors.allow(s.visitor(r), time.Now(), publicPerHour) {
@@ -938,7 +975,7 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.PostFormValue("fresh") != "1" {
 		if a := s.reusePublicAudit(r.Context(), u, product, once); a != nil {
-			http.Redirect(w, r, "/r/"+a.ShareToken+"/", http.StatusSeeOther)
+			s.toOwnAudit(w, r, a)
 			return
 		}
 	}
@@ -953,7 +990,23 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", 500)
 		return
 	}
-	http.Redirect(w, r, "/r/"+a.ShareToken+"/", http.StatusSeeOther)
+	s.toOwnAudit(w, r, a)
+}
+
+const ownerCookie = "tagproof_own"
+
+// toOwnAudit sends the visitor who started an audit to its page. The link can be passed on, and then only shows the
+// report; this browser also holds the key, which lets it ask for daily checks and see what it asked.
+func (s *Server) toOwnAudit(w http.ResponseWriter, r *http.Request, a *store.Audit) {
+	page := "/r/" + a.ShareToken + "/"
+	http.SetCookie(w, &http.Cookie{Name: ownerCookie, Value: a.OwnerKey, Path: page, MaxAge: int(sessionLong.Seconds()),
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || strings.HasPrefix(s.PublicURL, "https://")})
+	http.Redirect(w, r, page, http.StatusSeeOther)
+}
+
+func ownsAudit(r *http.Request, a *store.Audit) bool {
+	c, err := r.Cookie(ownerCookie)
+	return err == nil && a.OwnerKey != "" && subtle.ConstantTimeCompare([]byte(c.Value), []byte(a.OwnerKey)) == 1
 }
 
 // earlierPublic is the finished audit a visitor comes from to check the same site again, or 0. The visitor names it by
@@ -994,6 +1047,10 @@ func (s *Server) reusePublicAudit(ctx context.Context, u, product, once string) 
 func (s *Server) sharedFor(w http.ResponseWriter, r *http.Request) *store.Audit {
 	w.Header().Set("X-Robots-Tag", "noindex")
 	a, err := s.Store.AuditByShareToken(r.Context(), r.PathValue("token"))
+	if errors.Is(err, store.ErrLinkEnded) {
+		s.renderCode(w, http.StatusGone, "linkended", s.page(r, "This link has ended", ""))
+		return nil
+	}
 	if err != nil {
 		http.NotFound(w, r)
 		return nil
@@ -1042,7 +1099,7 @@ func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.A
 			max(1, int(time.Since(*a.FinishedAt).Minutes())), again), 1)
 	}
 	daily := ""
-	if s.canAsk(a) {
+	if s.canAsk(a) && ownsAudit(r, a) {
 		text, link := "Tracking breaks without warning when a theme, plugin or tag changes. These visits can be repeated every morning, with a message when something new is wrong.", "Ask for daily checks"
 		if a.ProjectID != 0 {
 			text, link = "This site is checked every morning.", "See the details"

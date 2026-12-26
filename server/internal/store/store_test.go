@@ -40,7 +40,7 @@ func TestProjectsRoundTrip(t *testing.T) {
 	if err := st.CreateProject(ctx, &store.Project{Name: "shop", Journeys: "j", Plan: "p"}); err == nil {
 		t.Fatal("duplicate name accepted")
 	}
-	if err := st.DeleteProject(ctx, p.ID); err != nil {
+	if err := st.DeleteProject(ctx, p.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.GetProject(ctx, p.ID); !errors.Is(err, store.ErrNotFound) {

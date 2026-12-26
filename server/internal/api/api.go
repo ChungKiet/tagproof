@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -27,6 +28,7 @@ import (
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/schedule"
 	"tagproof/server/internal/store"
+	"tagproof/server/internal/tidy"
 )
 
 type Server struct {
@@ -55,9 +57,10 @@ type Server struct {
 	NotifyTo string
 
 	upgrades upgradeCache
-	attempts limiter   // failed UI sign-ins per client address
-	visitors visitRate // public audits per client address
-	askers   visitRate // requests for daily checks per client address
+	sources  sync.Mutex // held while the order sources of a project are read, changed and written
+	attempts limiter    // failed UI sign-ins per client address
+	visitors visitRate  // public audits per client address
+	askers   visitRate  // requests for daily checks per client address
 }
 
 func (s *Server) Handler() http.Handler {
@@ -431,14 +434,32 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.view(r.Context(), *p, true))
 }
 
+// dropProject deletes a project and its files: reports, pictures, uploaded orders. left says that some files are still in
+// use, by a scan that runs for example; they go with the next hourly clean-up.
+func (s *Server) dropProject(ctx context.Context, id int64, audits bool) (left bool, err error) {
+	if err := s.Store.DeleteProject(ctx, id, audits); err != nil {
+		return false, err
+	}
+	if _, err := tidy.Files(ctx, s.Store, s.DataDir); err != nil {
+		s.Log.Warn("files of a deleted project are still there", "project", id, "err", err)
+		return true, nil
+	}
+	return false, nil
+}
+
 func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
 		writeErr(w, 404, "not found")
 		return
 	}
-	if err := s.Store.DeleteProject(r.Context(), id); err != nil {
+	left, err := s.dropProject(r.Context(), id, r.URL.Query().Get("audits") == "1")
+	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	if left {
+		writeJSON(w, http.StatusAccepted, map[string]string{"message": "deleted; some of its files were in use and are removed within the hour"})
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

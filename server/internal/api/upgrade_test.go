@@ -195,7 +195,7 @@ func TestPlanUpgradeOtherEnds(t *testing.T) {
 	// The audit belongs to this project: it does not offer to make a second one.
 	_, body = e.page("/audits/4")
 	mustContain(t, body, "This site is checked by the project")
-	if err := e.st.DeleteProject(context.Background(), 1); err != nil {
+	if err := e.st.DeleteProject(context.Background(), 1, false); err != nil {
 		t.Fatal(err)
 	}
 	if a, err := e.st.GetAudit(context.Background(), 4); err != nil || a.ForProject != 0 {

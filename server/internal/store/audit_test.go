@@ -73,14 +73,16 @@ func TestAuditShareAndRecover(t *testing.T) {
 	}
 	defer st.Close()
 	a, _, _ := st.EnqueueAudit(ctx, "https://x.example/")
-	token, err := st.ShareAudit(ctx, a.ID, true)
+	until := time.Now().Add(time.Hour)
+	shared, err := st.ShareAudit(ctx, a.ID, &until)
 	if err != nil {
 		t.Fatal(err)
 	}
+	token := shared.ShareToken
 	if got, err := st.AuditByShareToken(ctx, token); err != nil || got.ID != a.ID {
 		t.Fatal("share link does not work")
 	}
-	if _, err := st.ShareAudit(ctx, a.ID, false); err != nil {
+	if _, err := st.ShareAudit(ctx, a.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, tok := range []string{token, ""} {

@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS event_counts (
 `
 
 func Open(path string) (*Store, error) {
-	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)", path)
+	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=secure_delete(1)", path)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -191,7 +191,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	for _, ddl := range []string{reconSchema, auditSchema, watchSchema, versionSchema, orderSchema} {
+	for _, ddl := range []string{reconSchema, auditSchema, watchSchema, versionSchema, orderSchema, goneSchema} {
 		if _, err := db.Exec(ddl); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("migrate: %w", err)
@@ -271,6 +271,8 @@ func addColumns(db *sql.DB) error {
 		{"scans", "parts", "TEXT NOT NULL DEFAULT '[]'"},
 		{"scans", "setup", "TEXT NOT NULL DEFAULT ''"},         // what the scan was told to do, as a hash
 		{"audits", "recheck_of", "INTEGER NOT NULL DEFAULT 0"}, // the audit it is compared with; that one may be deleted
+		{"audits", "share_until", "INTEGER"},                   // the link of an audit of the owner always ends
+		{"audits", "owner_key", "TEXT NOT NULL DEFAULT ''"},    // held by the browser that started a public audit
 	} {
 		var n int
 		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.name).Scan(&n); err != nil {
@@ -281,6 +283,10 @@ func addColumns(db *sql.DB) error {
 				return err
 			}
 		}
+	}
+	// Links made before they had an end get one now.
+	if _, err := db.Exec(`UPDATE audits SET share_until=? WHERE share_until IS NULL AND public=0 AND share_token != ''`, unix(time.Now().Add(ShareFor))); err != nil {
+		return err
 	}
 	_, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != '';
 CREATE TRIGGER IF NOT EXISTS scans_outdated AFTER UPDATE OF base_url, devices, journeys, plan ON projects
@@ -345,8 +351,8 @@ func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 		p.DeployToken = NewToken()
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO projects (name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at)
-		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO projects (id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at)
+		 VALUES (`+newID("projects")+`,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(now), unix(now))
 	if err != nil {
 		return err
@@ -384,17 +390,6 @@ func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 // SetAlerts changes only where alerts go.
 func (s *Store) SetAlerts(ctx context.Context, id int64, webhook, email string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE projects SET webhook_url=?, alert_email=?, updated_at=? WHERE id=?`, webhook, email, unix(time.Now()), id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
-func (s *Store) DeleteProject(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM projects WHERE id=?`, id)
 	if err != nil {
 		return err
 	}
@@ -596,7 +591,7 @@ func enqueue(ctx context.Context, tx *sql.Tx, projectID int64, trigger, ref stri
 		return nil, false, err
 	}
 	now := time.Now()
-	res, err := tx.ExecContext(ctx, `INSERT INTO scans (project_id, status, trigger, trigger_ref, queued_at, allow_orders) VALUES (?,?,?,?,?,?)`,
+	res, err := tx.ExecContext(ctx, `INSERT INTO scans (id, project_id, status, trigger, trigger_ref, queued_at, allow_orders) VALUES (`+newID("scans")+`,?,?,?,?,?,?)`,
 		projectID, StatusQueued, trigger, ref, unix(now), order)
 	if err != nil {
 		return nil, false, err

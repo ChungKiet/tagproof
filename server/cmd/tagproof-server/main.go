@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -26,6 +27,7 @@ import (
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/schedule"
 	"tagproof/server/internal/store"
+	"tagproof/server/internal/tidy"
 	"tagproof/server/internal/watch"
 	"tagproof/server/internal/worker"
 )
@@ -35,6 +37,19 @@ func env(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// envInt is -1 for something that is no number, which the server refuses: a mistyped limit must not mean "for ever".
+func envInt(key string) int {
+	v := os.Getenv(key)
+	if v == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return -1
+	}
+	return n
 }
 
 // version is set at build time: go build -ldflags "-X main.version=1.2.3".
@@ -49,6 +64,7 @@ func main() {
 	timeout := flag.Duration("scan-timeout", 15*time.Minute, "maximum duration of one scan")
 	reconPrivate := flag.Bool("recon-allow-private", false, "let reconciliation sources be downloaded from private / loopback addresses (an internal export server)")
 	publicURL := flag.String("public-url", env("TAGPROOF_PUBLIC_URL", ""), "external URL of this server, used in alert links and deploy URLs")
+	keepDays := flag.Int("keep-days", envInt("TAGPROOF_KEEP_DAYS"), "delete results and uploaded order files after this many days (0: keep them until they are deleted by hand)")
 	var ao auditOptions
 	flag.IntVar(&ao.workers, "audit-workers", 1, "site audits to run in parallel (each opens real browsers)")
 	flag.BoolVar(&ao.public, "public-audit", os.Getenv("TAGPROOF_PUBLIC_AUDIT") == "1", "let anyone audit a public site at /audit without signing in (5 per visitor and hour)")
@@ -57,7 +73,7 @@ func main() {
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(log, *addr, *dataDir, *cli, *node, *workers, *timeout, strings.TrimRight(*publicURL, "/"), *reconPrivate, ao); err != nil {
+	if err := run(log, *addr, *dataDir, *cli, *node, *workers, *timeout, strings.TrimRight(*publicURL, "/"), *reconPrivate, *keepDays, ao); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
@@ -68,7 +84,10 @@ type auditOptions struct {
 	public, allowPrivate, trustProxy bool
 }
 
-func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout time.Duration, publicURL string, reconPrivate bool, ao auditOptions) error {
+func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout time.Duration, publicURL string, reconPrivate bool, keepDays int, ao auditOptions) error {
+	if keepDays < 0 {
+		return errors.New("-keep-days (TAGPROOF_KEEP_DAYS) must be a number of days, or 0 to keep everything")
+	}
 	token := os.Getenv("TAGPROOF_API_TOKEN")
 	if host, _, err := net.SplitHostPort(addr); err == nil && token == "" {
 		if ip := net.ParseIP(host); host == "" || (ip != nil && !ip.IsLoopback()) {
@@ -85,6 +104,11 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		publicURL = "http://" + addr
 	}
 
+	release, err := store.Lock(dataDir)
+	if err != nil {
+		return err
+	}
+	defer release()
 	st, err := store.Open(filepath.Join(dataDir, "tagproof.db"))
 	if err != nil {
 		return err
@@ -142,6 +166,8 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		ar := &auditsvc.Runner{Store: st, Auditor: sc, DataDir: dataDir, AllowPrivate: ao.allowPrivate, Log: log}
 		wg.Go(func() { ar.Loop(ctx) })
 	}
+	keeper := &tidy.Keeper{Store: st, DataDir: dataDir, Keep: time.Duration(keepDays) * 24 * time.Hour, Log: log}
+	wg.Go(func() { keeper.Loop(ctx) })
 	sched := &schedule.Scheduler{Store: st, Log: log}
 	wg.Go(func() { sched.Loop(ctx) })
 	wa := &watch.Watcher{Store: st, Log: log, AllowPrivate: ao.allowPrivate}
