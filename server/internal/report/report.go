@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+
+	"tagproof/server/internal/diff"
 )
 
 type Report struct {
@@ -81,6 +83,8 @@ type Issue struct {
 	Device      string `json:"device"`
 	StepIndex   *int   `json:"stepIndex,omitempty"`
 	PlanEvent   string `json:"planEvent,omitempty"`
+	// Where is missing in older reports and for issues of a whole run.
+	Where *diff.Where `json:"where,omitempty"`
 }
 
 // Key returns the fingerprint, or a fallback for reports written before fingerprints existed.

@@ -1,7 +1,7 @@
 /** A required event that nobody could check is never a pass. */
 import { describe, expect, it } from 'vitest';
 import { parseJourneys, parsePlan } from '../../src/config.js';
-import { maybeOrder } from '../../src/orders.js';
+import { isOrderEvent, maybeOrder } from '../../src/orders.js';
 import { evaluate } from '../../src/rules/index.js';
 import type { Hit, RunResult } from '../../src/types.js';
 
@@ -68,6 +68,11 @@ describe('a journey that may place an order', () => {
     [{ steps: [{ reload: true, expect: [{ event: 'ga4.purchase', min: 0 }], expect_none: ['ga4.purchase'] }] }, undefined],
     [{ places_order: false, steps: [{ goto: '/thanks', expect: ['ga4.purchase'] }] }, undefined],
   ])('%j', (j, why) => { expect(look(j)).toBe(why); });
+
+  it('knows the names shops give a finished order', () => {
+    for (const e of ['purchase', 'Purchase', 'CompletePayment', 'PlaceAnOrder', 'order_completed', 'Order Completed', 'checkout_completed', 'order_placed', 'payment_success', 'orderConfirmation']) expect(isOrderEvent(e), e).toBe(true);
+    for (const e of ['begin_checkout', 'InitiateCheckout', 'add_payment_info', 'generate_lead', 'order_history', 'view_item', 'sign_up_completed']) expect(isOrderEvent(e), e).toBe(false);
+  });
 
   it('may not contain two orders', () => {
     const order = (...steps: object[]) => () => file([{ name: 'j', places_order: true, steps }], p);

@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
-import type { JourneyFile, Plan } from './config.js';
+import { stepLabel, type JourneyDef, type JourneyFile, type Plan } from './config.js';
 import type { Container } from './gtm/container.js';
 import { explainWithGtm } from './gtm/rootcause.js';
+import { hideUrl } from './hide.js';
 import { maybeOrder } from './orders.js';
 import { evaluate, type OrderNotPlaced } from './rules/index.js';
 import { BrowserPool, runJourney, type RunOptions } from './runner.js';
 import type { ReceivedEvent, ServerEventSource } from './server/sink.js';
-import type { ConsentState, RunResult, ScanReport, ServerHit } from './types.js';
+import type { ConsentState, Issue, RunResult, ScanReport, ServerHit } from './types.js';
 
 export const VERSION: string = (() => {
   try {
@@ -59,6 +60,9 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
   const pool = new BrowserPool(opts.headed);
   const runs: RunResult[] = [];
   const left: OrderNotPlaced[] = [];
+  const devicesOf = (j: JourneyDef) => (j.places_order ? (j.devices?.length ? j.devices : journeys.devices).slice(0, 1) : opts.devices ?? j.devices ?? journeys.devices);
+  const partOf = (j: JourneyDef, device: string) => ({ id: `${journeys.journeys.indexOf(j)}|${device}`, name: `${j.name} · ${device}` });
+  for (const j of wanted) for (const d of devicesOf(j)) opts.onPart?.({ ...partOf(j, d), state: 'waiting' });
   let ordered = '';
   try {
     for (const journey of wanted) {
@@ -68,12 +72,23 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
       const reason = guess ? `it looks like it places an order (${guess}) and nobody has confirmed that. Write "places_order: true" under this journey if it buys something, or "places_order: false" if it does not`
         : !journey.places_order ? undefined : !opts.allowOrders ? 'no order was allowed in this run'
         : ordered ? `one run places one order at most, and "${ordered}" has placed it` : undefined;
-      if (reason) { left.push({ journey: journey.name, device: own[0], reason }); continue; }
+      if (reason) {
+        left.push({ journey: journey.name, device: own[0], reason });
+        for (const d of devicesOf(journey)) opts.onPart?.({ ...partOf(journey, d), state: 'skipped', note: guess ? 'It may place an order, and nobody has confirmed that' : reason });
+        continue;
+      }
       if (journey.places_order) ordered = journey.name;
       // One permission is one order: more devices would each place another.
-      for (const device of journey.places_order ? own.slice(0, 1) : opts.devices ?? journey.devices ?? journeys.devices) {
+      for (const device of devicesOf(journey)) {
+        const part = partOf(journey, device), total = journey.steps.length;
+        opts.onPart?.({ ...part, state: 'running', note: `Step 1 of ${total}` });
         await opts.server?.sink.drain(); // late events of an earlier run or of no run at all
-        const run = await runJourney(journeys, journey, device, pool, { ...opts, plan });
+        const run = await runJourney(journeys, journey, device, pool, { ...opts, plan, onStep: (j, d, s) => {
+          opts.onStep?.(j, d, s);
+          const next = journey.steps[s.index + 1];
+          opts.onPart?.({ ...part, ...(!s.ok ? { state: 'stopped', note: `Stopped at step ${s.index + 1} of ${total}: ${s.label}` }
+            : next ? { state: 'running', note: `Step ${s.index + 2} of ${total}: ${stepLabel(next, s.index + 1)}` } : { state: 'done', note: `${total} of ${total} steps` }) });
+        } });
         if (opts.server) {
           if (opts.server.waitMs) await new Promise((r) => setTimeout(r, opts.server!.waitMs));
           run.serverHits = attachServerHits(run, await opts.server.sink.drain(), journey.steps.map((s) => s.consent));
@@ -91,6 +106,7 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
     issues.push(...added);
     gtm = { container: opts.gtm.publicId, version: opts.gtm.versionId, simulatedRuns: simulated };
   }
+  for (const i of issues) i.where = whereOf(i, runs, wanted);
   const errors = issues.filter((i) => i.severity === 'error').length;
   const stepsNotRun = runs.reduce((n, r) => n + wanted.find((j) => j.name === r.journey)!.steps.length - r.steps.filter((s) => s.ok).length, 0);
   const trackingErrors = issues.some((i) => i.severity === 'error' && i.rule !== 'step_failed');
@@ -124,5 +140,16 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
       stepsNotRun,
       requirementsNotChecked,
     },
+  };
+}
+
+function whereOf(i: Issue, runs: RunResult[], journeys: JourneyDef[]): Issue['where'] {
+  const step = runs.find((r) => r.journey === i.journey && r.device === i.device)?.steps.find((s) => s.index === i.stepIndex);
+  const def = journeys.find((j) => j.name === i.journey);
+  if (!step || !def) return undefined;
+  const choice = def.steps.slice(0, step.index + 1).filter((s) => s.consent).at(-1)?.consent;
+  return {
+    step: step.label, n: step.index + 1, of: def.steps.length, url: hideUrl(step.url), ...(step.at ? { at: new Date(step.at).toISOString() } : {}),
+    consent: choice === 'granted' ? 'Accepted' : choice === 'denied' ? 'Refused' : def.steps.some((s) => s.consent) ? 'Not answered yet' : 'No choice made',
   };
 }

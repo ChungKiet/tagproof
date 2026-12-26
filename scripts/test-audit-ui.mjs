@@ -54,7 +54,7 @@ try {
     assert.doesNotMatch(await page.locator('body').innerText(), /Missing revenue:|Real orders/);
     await page.goto('/audit/example');
     await capture('example');
-    assert.ok(await page.locator('.scope').evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
+    assert.ok(await page.locator('.verdict .scope').last().evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       colorScheme === 'dark' ? 'rgb(11, 11, 14)' : 'rgb(244, 243, 238)');
     await page.click('.priority');

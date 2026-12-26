@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"tagproof/server/internal/alert"
 	"tagproof/server/internal/diff"
 	"tagproof/server/internal/ingest"
+	"tagproof/server/internal/report"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/schedule"
 	"tagproof/server/internal/store"
@@ -597,6 +599,15 @@ func (s *Server) scanDetail(ctx context.Context, id int64, against int64) (*scan
 	}
 	if d.Findings == nil {
 		d.Findings = []diff.Finding{}
+	}
+	if rep, err := report.Load(filepath.Join(sc.ReportDir, "report.json")); err == nil {
+		where := map[string]*diff.Where{}
+		for _, i := range rep.Issues {
+			where[i.Key()] = i.Where
+		}
+		for i := range d.Findings {
+			d.Findings[i].Where = where[d.Findings[i].Fingerprint]
+		}
 	}
 	var base *store.Scan
 	if against > 0 {

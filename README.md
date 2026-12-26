@@ -403,6 +403,7 @@ The response includes a `deploy_url`. Call it from your deploy pipeline (`curl -
 What the service does:
 
 - **Queue and workers.** Scans run one at a time per worker (each opens real browsers). Deploy bursts are coalesced: if a scan is already waiting, a second webhook joins it instead of queueing a duplicate.
+- **Progress and recovery.** While an audit or a scan runs, its page shows what is done, what runs now and what comes next, and moves on without a reload. Close it, reload it or open it on another device: it is the same check. Pressing the button twice gives one check, not two. When the server restarts, an interrupted audit begins again by itself, once; when a check stops, the page says where, why and how to try again. On the command line, `tagproof run --progress-json` prints the same parts as JSON lines.
 - **History and diff.** Every finding has a stable fingerprint (journey, device, rule and what it is about, never values), so each scan shows what is **new**, **fixed** and **still open** since the previous one.
 - **Scan when GTM or the theme changes.** One switch per project (`watch_changes` in the API; on for projects made from an audit). The service reads the public page every 15 minutes. When a new Google Tag Manager version or another Shopify theme is live in two checks in a row, it scans and the alert names the change. No access to Google or Shopify is needed. Edits inside the same theme and changes in other tools are not seen, and a site that refuses automated visits cannot be watched.
 - **Plan upgrades.** *Look for new checks* on a project audits the site again and proposes the checks its plan does not have yet, line by line. It only adds: your own rules, comments and steps stay, and so does everything you took out. Project, schedule, recipients and history are not touched, nothing is written before you agree, and the earlier files can be restored. On the command line: `tagproof upgrade-plan -j journeys.yaml -p tracking-plan.yaml --from new-audit/` (`--write` to apply).
@@ -417,7 +418,7 @@ What the service does:
 | Endpoint | |
 |---|---|
 | `POST /api/audits` `{"url": "shop.example.com"}` | start an audit; `"product": "shop.example.com/products/shirt"` picks the product for the cart; `"test_lead": true` sends one test enquiry through the contact form (your own site only) |
-| `GET /api/audits`, `GET/DELETE /api/audits/{id}` | list; progress, areas and findings of one |
+| `GET /api/audits`, `GET/DELETE /api/audits/{id}` | list; progress, areas and findings of one. `parts` lists what the audit is doing, what is done, what comes next and where it stopped. In a finding, `seen` lists the steps where it was seen |
 | `GET /api/audits/{id}/files/{file}` | `audit.html`, `audit.pdf`, `audit.json`, `audit.md`, `journeys.yaml`, `tracking-plan.yaml` |
 | `PUT /api/audits/{id}/share` `{"shared": true}` | turn the share link on or off |
 | `POST /api/audits/{id}/monitor` `{"approved": true}` | make a project that repeats the audit's checks daily, starting with a scan now. `approved` says that a person has read the report, which later checks are compared with (400 without it); `"alert_to": "you@example.com"` (or a webhook URL) says who is told |
@@ -426,7 +427,7 @@ What the service does:
 | `POST /api/projects/{id}/plan-upgrade/apply` `{"reviewed": "…"}` | use the proposal you read (`reviewed` comes with it; 409 when the plan has changed since) |
 | `GET /api/projects/{id}/plan-versions`, `POST …/plan-versions/{version}/restore` `{"reviewed": "…"}` | the files before each upgrade; go back to them |
 | `POST /api/projects/{id}/scans` | queue a scan now; `{"ref": "GTM version 42"}` names the change it follows, `{"allow_orders": true}` lets this one scan place one test order. It needs an `Idempotency-Key` header with a new value for each order you allow; the same value sent again returns the same scan |
-| `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff |
+| `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff; `where` names the step, the cookie choice, the page and the time of a finding |
 | `GET /api/projects/{id}/trend` | errors, warnings, hits and event volumes per scan |
 | `POST /hooks/deploy/{token}` | deploy webhook (per-project secret) |
 | `GET/PUT /api/projects/{id}/recon` | reconciliation sources (file or URL per slot), exclusions, ratios, window and schedule |

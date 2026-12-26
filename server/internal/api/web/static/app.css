@@ -716,6 +716,13 @@ details.files > summary { cursor: pointer; font-size: 13px; font-weight: 500; te
 .ev { margin-top: 10px; } .ev summary { cursor: pointer; font-size: 13px; font-weight: 500; width: max-content; }
 .probs-list .fcard .ev li { display: list-item; font: 12px/18px var(--mono); color: var(--ink-2); overflow-wrap: anywhere; padding: 6px 0; list-style: none; }
 .probs-list .af + *, .probs-list .pt { overflow-wrap: anywhere; }
+.parts { list-style: none; margin: 16px 0 0; padding: 0; }
+.parts li { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 9px 0; border-top: 1px dashed var(--dash); }
+.parts i { width: 9px; height: 9px; border: 1px solid var(--ink-3); } .parts b { font-weight: 500; } .parts small { display: block; font-size: 13px; line-height: 19px; color: var(--ink-2); overflow-wrap: anywhere; }
+.parts span { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.parts .p-ok i { background: var(--green); border-color: var(--green); } .parts .p-stop i { background: var(--amber); border-color: var(--amber); } .parts .p-now i { background: var(--ink); border-color: var(--ink); }
+.parts .p-stop span { color: var(--amber); } .parts .p-now span, .parts .p-now b { color: var(--ink); font-weight: 600; } .parts .p-wait b { color: var(--ink-2); }
+.parts-h { margin: 20px 0 -6px; font: 600 15px/22px var(--sans); }
 ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--ink-2); }
 .copyrow { display: flex; gap: 8px; margin-top: 10px; } .copyrow input { min-width: 0; flex: 1; }
 .aud-foot { display: flex; align-items: flex-start; gap: 16px; } .del summary { cursor: pointer; padding: 7px 0; color: var(--ink-2); width: max-content; } .del form { display: grid; gap: 10px; justify-items: start; margin-top: 6px; }
@@ -983,3 +990,25 @@ input[type=file] { max-width: 100%; font-size: 13px; }
 .project-insights { margin-top: 16px; }
 .project-list .t td, .project-list .t th { padding-inline: 12px; }
 @media (max-width: 720px) { .project-list .t td { padding-inline: 0; } }
+
+/* The answer in one minute: what to do, what was not checked, and where a finding was seen */
+.answer { margin: 16px 0 0; border-top: 1px solid var(--line); }
+.answer > div { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 4px 16px; padding: 12px 0; border-top: 1px dashed var(--dash); }
+.answer > div:first-child { border-top: 0; }
+.answer > div:last-child { padding-bottom: 0; }
+.answer dt { font-size: 13px; line-height: 22px; font-weight: 600; }
+.answer dd { margin: 0; font-size: 14px; line-height: 22px; color: var(--ink-2); overflow-wrap: anywhere; }
+#limits { scroll-margin-top: 90px; }
+.seen-t { margin-top: 8px; font-size: 13px; }
+.seen-t th, .seen-t td { padding: 8px 12px 8px 0; background: none; white-space: normal; vertical-align: top; }
+.seen-t small { display: block; color: var(--ink-3); }
+.seen-t .mono { font: 12px/18px var(--mono); overflow-wrap: anywhere; }
+.rule-id { font-size: 12px; margin-top: 8px; } .rule-id code { font: 12px var(--mono); overflow-wrap: anywhere; }
+.fcard li:has(.where br) { grid-template-columns: minmax(0, 1fr); }
+.fcard li:has(.where br) .where { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .answer > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .seen-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .seen-t tr, .seen-t td { display: block; } .seen-t tr { padding: 8px 0; border-top: 1px dashed var(--dash); }
+  .seen-t td { padding: 0; border: 0; height: auto; } .seen-t td[data-k]::before { content: attr(data-k) ": "; font: 12px var(--sans); color: var(--ink-3); }
+}

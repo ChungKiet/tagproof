@@ -1,7 +1,7 @@
 import type { JourneyDef, Plan, PlanEventDef, StepDef } from './config.js';
 
-/** Event names that stand for a finished order, in the tools TagProof reads. */
-const ORDER_EVENT = /^(purchase|completepayment|placeanorder)$/i;
+/** Event names that stand for a finished order: those of the tools TagProof reads, and what sites commonly push themselves. */
+const ORDER_EVENT = /^((complete|place|submit)[_\s-]?(an[_\s-]?)?(order|purchase|payment)|purchased?|(order|purchase|checkout|payment|transaction)[_\s-]?(completed?|placed|success(ful)?|succeeded|confirmed|confirmation|submitted|paid))$/i;
 /** Words on a button, in a selector or in a name that place an order. Buttons that only lead to the checkout are not meant. */
 const ORDER_WORDS = /(place|submit|complete|confirm|send)[\s_-]*(the |your |my |a |one )?(test[\s_-]*)?(order|purchase|payment)|\bpay[\s_-]*now\b|\btest[\s_-]order\b/i;
 

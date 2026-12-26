@@ -49,7 +49,7 @@ code{font-size:12px}
 </style></head>
 <body><div class="viz-root"><main><p style="margin:0 0 20px;padding:12px 16px;border:1px solid currentColor">Example: the orders and purchases in this report are generated. <a href="/demo/orders">Back to the demo</a></p>
 <h1>Tracking reconciliation · demo shop</h1>
-<p class="lead">9,000 orders, 457,034.04 USD, 2026-09-07 to 2026-11-08 · 164 cancelled/test orders left out · generated 2026-12-25 16:48</p>
+<p class="lead">9,000 orders, 457,034.04 USD, 2026-09-07 to 2026-11-08 · 164 cancelled/test orders left out · generated 2026-12-26 15:04</p>
 
 
 
@@ -148,6 +148,7 @@ code{font-size:12px}
 <h2>How this was measured</h2>
 <ul class="method">
 <li>Orders and tracked purchases are joined on the order number (a leading "#" and letter case are ignored). Cancelled, voided, refunded and test orders are left out.</li>
+<li>Both files must cover the same dates. Orders before the first or after the last day of a tool's file are shown as not compared, never as missing.</li>
 <li>A value differs when it is off by more than 0.5% (at least 0.01). Only the first purchase of an order is compared; repeats count as duplicates.</li>
 <li>Segment intervals are Wilson 95% intervals. A low segment is "explained" when the match rates of its mix on another dimension predict its rate within that interval (direct standardisation): mobile can be low only because most mobile orders come from Safari.</li>
 <li>Unusual days: expected value = median of the same weekday over the previous 4 weeks, corrected by the recent level; spread = median absolute deviation of out-of-sample errors over 28 days. The shaded band is the usual range (±2.5 robust standard deviations). A single day is flagged beyond 5; three days in a row outside the usual range, in the same direction, are flagged together.</li>

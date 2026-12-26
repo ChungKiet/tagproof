@@ -5,6 +5,7 @@ package scanner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -29,6 +30,8 @@ type Job struct {
 	// ServerRelay, when set, is a local URL serving the backend's server-side calls received during
 	// the scan (see package ingest); the CLI drains it after each journey (`--server-relay`).
 	ServerRelay string
+	// Part is called when a visit begins, gets on, ends or stops.
+	Part func(report.Part)
 }
 
 type Scanner interface {
@@ -138,7 +141,7 @@ func (c *CLI) Run(ctx context.Context, job Job) (*report.Report, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	args := []string{c.Script, "run", "-j", j, "-p", p, "-o", job.OutDir, "--fail-on", "never"}
+	args := []string{c.Script, "run", "-j", j, "-p", p, "-o", job.OutDir, "--fail-on", "never", "--progress-json"}
 	if job.BaseURL != "" {
 		args = append(args, "-b", job.BaseURL)
 	}
@@ -152,9 +155,10 @@ func (c *CLI) Run(ctx context.Context, job Job) (*report.Report, error) {
 		args = append(args, "--allow-orders")
 	}
 	cmd := c.command(ctx, args...)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
+	out := output{part: job.Part}
+	cmd.Stdout, cmd.Stderr = &out, &out // one writer for both, so it is never called twice at once
 	runErr := cmd.Run()
+	out.end()
 	_ = os.WriteFile(filepath.Join(job.OutDir, "scan.log"), out.Bytes(), 0o644)
 
 	if ctx.Err() == context.DeadlineExceeded {
@@ -169,3 +173,38 @@ func (c *CLI) Run(ctx context.Context, job Job) (*report.Report, error) {
 	}
 	return report.Load(filepath.Join(job.OutDir, "report.json"))
 }
+
+// output keeps what the CLI prints and takes out the lines that say how far it got.
+type output struct {
+	bytes.Buffer
+	line []byte
+	part func(report.Part)
+}
+
+func (o *output) Write(b []byte) (int, error) {
+	o.line = append(o.line, b...)
+	for {
+		i := bytes.IndexByte(o.line, '\n')
+		if i < 0 {
+			return len(b), nil
+		}
+		o.take(o.line[:i+1])
+		o.line = o.line[i+1:]
+	}
+}
+
+func (o *output) take(line []byte) {
+	var p struct {
+		Part *report.Part `json:"part"`
+	}
+	if bytes.HasPrefix(line, []byte(`{"part":`)) && json.Unmarshal(line, &p) == nil && p.Part != nil {
+		if o.part != nil {
+			o.part(*p.Part)
+		}
+		return
+	}
+	o.Buffer.Write(line)
+}
+
+// end keeps a last line without an end.
+func (o *output) end() { o.take(o.line); o.line = nil }

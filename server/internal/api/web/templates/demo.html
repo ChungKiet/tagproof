@@ -44,8 +44,7 @@
   <section class="panel verdict-card">
     <div class="panel-b">{{template "gatepill" .Gate}}
       <p class="vc-say">{{$s.Errors}} proven {{plural $s.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{if $s.Checks}} {{$s.Checks}} {{plural $s.Checks "point needs" "points need"}} a look from you.{{end}}</p>
-      <p class="audit-boundary"><b>Up to checkout.</b> Purchase and GA4 reports were not verified.</p>
-      {{with .Audit.Findings}}<a class="audit-jump" href="#findings"><span>First issue</span><b>{{(index . 0).Title}}</b><u>View details &rarr;</u></a>{{end}}
+      {{template "auditnext" .}}
     </div>
     <details class="coverage"><summary>Review coverage by category</summary>{{template "auditareas" .Areas}}</details>
   </section>
@@ -53,6 +52,7 @@
     <div class="panel-h"><h2>What to do, in order</h2></div>
     {{template "auditfindings" .Audit.Findings}}
   </section>
+  {{with .Audit.Limits}}<details class="panel more" id="limits"><summary class="panel-h"><h2>What was not checked</h2></summary><div class="panel-b"><ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul></div></details>{{end}}
   <p class="muted">All this comes from the address alone: the browser belongs to TagProof, so it can read every message the page sends to the tracking tools. No order was placed, so nothing is said here about the purchase.</p>
   <div class="demo-next"><a class="btn" href="/audit/example">{{template "icon" "external"}}Read-only report with screenshots</a><a class="btn btn-ink" href="/demo/monitoring">Next: every day</a></div>
 {{template "pubbottom" .}}{{end}}
@@ -79,7 +79,7 @@
     <div class="probs-list">{{range .Groups}}
       <details class="fcard {{.Severity}}">
         <summary><span class="dot" aria-hidden="true"></span><span class="pt">{{.Label}}</span><span class="pv">{{.Vendors}}</span><span class="pn">{{len .Findings}}</span><span class="chev" aria-hidden="true"></span></summary>
-        <div class="pbody"><ul>{{range .Findings}}<li><span>{{.Message}}</span><span class="where">{{.Journey}} · {{.Device}}</span></li>{{end}}</ul>
+        <div class="pbody"><ul>{{range .Findings}}<li><span>{{.Message}}</span>{{template "where" .}}</li>{{end}}</ul>
           {{with .Hint}}<div class="howto"><b>How to fix</b><p>{{.}}</p></div>{{end}}</div>
       </details>{{end}}
     </div>

@@ -484,6 +484,9 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 				d["ServerEvents"] = serverPanel(rep)
 			}
 			d["Required"] = requiredRows(rep)
+			if !boughtIn(rep) {
+				d["NotChecked"] = "Purchases: this scan recorded none."
+			}
 		}
 	}
 
@@ -528,6 +531,7 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d["FixFirst"], d["Kinds"] = first, len(all)
+	d["Next"] = scanNext(sc, first, det.Findings)
 	d["JourneyErrors"] = journeyErrors(journeys, det.Findings)
 	empty := map[string][2]string{
 		"new":   {"Nothing new", "No problem appeared since the previous scan."},
@@ -537,6 +541,34 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 	}[tabKey]
 	d["EmptyTitle"], d["EmptyText"] = empty[0], empty[1]
 	s.render(w, "scan", d)
+}
+
+// boughtIn says whether a tool was told of a purchase during the scan.
+func boughtIn(rep *report.Report) bool {
+	for _, run := range rep.Runs {
+		for _, h := range run.Hits {
+			if h.Destination != "datalayer" && slices.Contains([]string{"purchase", "Purchase", "CompletePayment", "PlaceAnOrder"}, h.Event) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// scanNext is the one thing to do after a scan.
+func scanNext(sc *store.Scan, first []findingGroup, fs []diff.Finding) string {
+	steps := slices.ContainsFunc(fs, func(f diff.Finding) bool { return f.Rule == diff.StepFailed })
+	switch {
+	case len(first) > 0 && first[0].Rule != diff.StepFailed:
+		return fmt.Sprintf("Repair \"%s\" first, then run the scan again. What is repaired is listed under Fixed.", first[0].Label)
+	case steps:
+		return "See below which step could not run. Repair the visit in the project settings, or the page, then run the scan again."
+	case sc.Status == store.StatusIncomplete:
+		return "Read below what was left out and why. Do not take this scan for a pass."
+	case sc.Warnings > 0:
+		return "Nothing blocks the release. Read the warnings when you have time."
+	}
+	return "Nothing to repair."
 }
 
 func runFor(x store.Scan, current, base int64) runItem {

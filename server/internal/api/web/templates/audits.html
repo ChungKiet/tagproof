@@ -63,14 +63,18 @@
 </div>
 {{template "bottom" .}}{{end}}
 
+{{define "parts"}}<ol class="parts">{{range .}}<li class="p-{{.Class}}"><i aria-hidden="true"></i><div><b>{{.Name}}</b>{{with .Note}}<small>{{.}}</small>{{end}}</div><span>{{.State}}</span></li>{{end}}</ol>{{end}}
+
 {{define "auditwait"}}
-<section class="panel">
+<section class="panel" data-live>
   <div class="panel-h"><h2>{{if eq .Audit.Status "queued"}}Waiting to start{{else}}Checking the site{{end}}</h2><span class="meta">this page updates by itself</span></div>
   <div class="panel-b">
     {{if eq .Audit.Status "queued"}}<p class="vc-say" style="margin:0">{{if .Ahead}}{{.Ahead}} {{plural .Ahead "audit" "audits"}} before this one.{{else}}Starting in a moment.{{end}}{{if .WaitMinutes}} Your report should be ready in about {{.WaitMinutes}} {{plural .WaitMinutes "minute" "minutes"}}.{{end}}</p>
     {{else}}<p class="vc-say" style="margin:0" role="status">{{.Audit.Stage}}</p>
     <div class="meter" role="progressbar" aria-label="Audit progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Audit.Progress}}"><i style="width:{{.Audit.Progress}}%"></i></div>
     <p class="mono muted">{{.Audit.Progress}}%</p>{{end}}
+    {{if .Audit.Restarts}}<p class="muted" style="margin-top:10px">The server restarted, so this audit began again. You do not have to do anything.</p>{{end}}
+    {{with .Audit.Parts}}{{template "parts" (parts . true)}}{{end}}
     {{with .Audit.Seen}}<p style="margin-top:16px"><b>Known so far</b></p><ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
     <p class="muted" style="margin-top:10px">A real browser refuses and accepts cookies, then walks to the checkout of a shop, or tries the phone number and contact form of other sites. It never orders{{if not .Audit.TestLead}} and sends no form{{end}}. You can close this page and come back.</p>
   </div>

@@ -65,6 +65,8 @@ export interface PageVisit {
   /** Addresses of the documents the visit loaded without being asked to: more than one means a reload or a redirect by script. */
   documents?: string[];
   links: number;
+  /** When the visit began (epoch ms). */
+  at?: number;
   durationMs: number;
   /** Ids of tags (GTM-, G-, AW-, GT-) written in the page as the server sent it. */
   inSource?: string[];
@@ -107,7 +109,7 @@ async function visit(browser: Browser, url: string, o: CrawlOptions, usual?: str
   const t0 = Date.now();
   return visitPage(browser, url, o, usual).catch((err: unknown) => ({
     url, finalUrl: url, status: null, title: '', error: (err instanceof Error ? err.message : String(err)).split('\n')[0],
-    loaders: [], hits: [], pageErrors: [], consentClicked: false, links: 0, durationMs: Date.now() - t0, found: [],
+    loaders: [], hits: [], pageErrors: [], consentClicked: false, links: 0, at: t0, durationMs: Date.now() - t0, found: [],
   }));
 }
 
@@ -223,7 +225,7 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions, usual: 
   watch?.stop();
   const finalUrl = page.url();
   await context.close().catch(() => undefined);
-  return { url, finalUrl, status, title, error, loaders, hits, pageErrors, consentClicked, documents, inSource, ...(refusedScripts ? { refusedScripts } : {}), ...(notHtml ? { notHtml } : {}), links: found.length, durationMs: Date.now() - t0, found };
+  return { url, finalUrl, status, title, error, loaders, hits, pageErrors, consentClicked, documents, inSource, ...(refusedScripts ? { refusedScripts } : {}), ...(notHtml ? { notHtml } : {}), links: found.length, at: t0, durationMs: Date.now() - t0, found };
 }
 
 type Seen = Pick<PageVisit, 'loaders' | 'hits' | 'consentClicked'>;

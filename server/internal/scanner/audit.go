@@ -12,6 +12,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"tagproof/server/internal/report"
 )
 
 // AuditJob is one audit of a site from its address.
@@ -28,6 +30,19 @@ type AuditJob struct {
 	Seen func(fact string)
 	// Progress is called with 0-100 and a sentence saying what is happening.
 	Progress func(percent int, message string)
+	// Part is called when a part of the audit begins, gets on, ends or stops.
+	Part func(report.Part)
+}
+
+// Sighting is one place where a finding was seen. Addresses arrive masked.
+type Sighting struct {
+	Visit   string `json:"visit"`
+	Device  string `json:"device"`
+	Step    string `json:"step"`
+	N       int    `json:"n"`       // place of the step in its visit, from 1; 0 for a page that was only opened
+	Consent string `json:"consent"` // what the visitor had chosen by then
+	URL     string `json:"url"`
+	At      string `json:"at"`
 }
 
 // AuditFinding is one problem of an audit, in plain words.
@@ -43,6 +58,8 @@ type AuditFinding struct {
 	// Certainty is "confirmed" or "check": a sign that needs a look, never an error. Empty in reports of older versions.
 	Certainty string `json:"certainty,omitempty"`
 	Verify    string `json:"verify,omitempty"` // how to see it with one's own eyes
+	// Seen is empty in reports of older versions.
+	Seen []Sighting `json:"seen,omitempty"`
 }
 
 // NeedsLook says the audit could not prove this finding.
@@ -94,6 +111,9 @@ type AuditReport struct {
 		Warnings int  `json:"warnings"`
 		Checks   int  `json:"checks"` // of the warnings: how many need a look first
 		Passed   bool `json:"passed"`
+		// Next is the one thing to do now, NotChecked what nobody should take for checked. Empty in older reports.
+		Next       string   `json:"next"`
+		NotChecked []string `json:"notChecked"`
 	} `json:"summary"`
 }
 
@@ -154,14 +174,21 @@ func (c *CLI) Audit(ctx context.Context, job AuditJob) (*AuditReport, error) {
 		sc.Buffer(nil, 1<<20)
 		for sc.Scan() {
 			var p struct {
-				Progress *int   `json:"progress"`
-				Message  string `json:"message"`
-				Error    string `json:"error"`
-				Seen     string `json:"seen"`
+				Progress *int         `json:"progress"`
+				Message  string       `json:"message"`
+				Error    string       `json:"error"`
+				Seen     string       `json:"seen"`
+				Part     *report.Part `json:"part"`
 			}
 			isJSON := json.Unmarshal(sc.Bytes(), &p) == nil
 			if isJSON && p.Error != "" {
 				siteErr = p.Error
+			}
+			if isJSON && p.Part != nil {
+				if job.Part != nil {
+					job.Part(*p.Part)
+				}
+				continue
 			}
 			if isJSON && p.Seen != "" {
 				fmt.Fprintf(&log, "     %s\n", p.Seen)

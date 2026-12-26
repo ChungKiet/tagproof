@@ -29,7 +29,7 @@ func TestRun(t *testing.T) {
 	_ = os.MkdirAll(BrandDir(r.DataDir), 0o755)
 	_ = os.WriteFile(filepath.Join(BrandDir(r.DataDir), "logo.png"), []byte("x"), 0o644)
 	own, _, _ := r.Store.EnqueueAudit(ctx, "https://mine.example/")
-	pub, _ := r.Store.EnqueuePublicAudit(ctx, "https://visitor.example/", "", 9)
+	pub, _ := r.Store.EnqueuePublicAudit(ctx, "https://visitor.example/", "", 9, "")
 	aud.During = func() {
 		if a, _ := r.Store.GetAudit(ctx, own.ID); a.Progress != 50 || a.Stage != "Checked 3 pages" {
 			t.Errorf("progress not visible while running: %+v", a)
@@ -58,7 +58,7 @@ func TestRun(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	aud.Err = &scanner.ConfigError{Msg: "nope.example does not exist"}
-	pub2, _ := r.Store.EnqueuePublicAudit(ctx, "https://nope.example/", "", 9)
+	pub2, _ := r.Store.EnqueuePublicAudit(ctx, "https://nope.example/", "", 9, "")
 	_, _ = r.RunNext(ctx)
 	if a, _ = r.Store.GetAudit(ctx, pub2.ID); a.Message != "nope.example does not exist" {
 		t.Fatalf("site errors are for the visitor: %+v", a)
@@ -72,7 +72,7 @@ func TestPrune(t *testing.T) {
 	ctx := context.Background()
 	r, _ := setup(t)
 	own, _, _ := r.Store.EnqueueAudit(ctx, "https://mine.example/")
-	pub, _ := r.Store.EnqueuePublicAudit(ctx, "https://visitor.example/", "", 9)
+	pub, _ := r.Store.EnqueuePublicAudit(ctx, "https://visitor.example/", "", 9, "")
 	for range 2 {
 		_, _ = r.RunNext(ctx)
 	}

@@ -1,6 +1,6 @@
 /** Requirements come from a person; what the audit saw is only shown. */
 import { describe, expect, it } from 'vitest';
-import { productPathOf } from '../../src/audit/audit.js';
+import { friendly, productPathOf } from '../../src/audit/audit.js';
 import { draftPlan, type PlanChoices } from '../../src/audit/plan-draft.js';
 import type { AuditReport, VisitSummary } from '../../src/audit/types.js';
 import { parseJourneys, parsePlan } from '../../src/config.js';
@@ -27,7 +27,21 @@ const files = (c: PlanChoices, r = report()) => {
 const fields = (c: PlanChoices, r = report()) => draft(c, r).errors.map((e) => e.field);
 const pay = [{ do: 'type' as const, name: 'Email', value: 'a@b.example' }, { do: 'press' as const, name: 'Pay now' }];
 
+describe('a site that does not open', () => {
+  it('says what to do and leaves the browser\'s own words to the log', () => {
+    expect(friendly('page.goto: net::ERR_UNSAFE_PORT at http://a.example:9/\nCall log:\n - navigating', 'a.example')).toBe('a.example could not be opened. Check the address, then try again. (ERR_UNSAFE_PORT)');
+    expect(friendly('page.goto: something new', 'a.example')).not.toMatch(/page\.goto/);
+    expect(friendly('net::ERR_CERT_DATE_INVALID', 'a.example')).toContain('http://');
+  });
+});
+
 describe('requirements without YAML', () => {
+  it('refuses a purchase that presses the same button twice', () => {
+    const d = draft({ actions: ['begin_checkout'], consent: 'none', purchase: { test: true, by: 'Owner', steps: [...pay, { do: 'press', name: 'pay now' }] } } as PlanChoices);
+    expect(d.result).toBeNull();
+    expect(d.errors).toEqual([{ field: 'purchase_steps', message: 'Step 3: "pay now" is pressed twice. That could place a second order.' }]);
+  });
+
   it('shows what the audit saw and requires none of it', () => {
     const d = draft({});
     expect(d.result).toBeNull();

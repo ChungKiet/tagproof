@@ -41,6 +41,19 @@ afterAll(async () => {
 const find = (r: ScanReport, rule: string, where: Partial<{ device: string; planEvent: string; journey: string }> = {}) =>
   r.issues.filter((i) => i.rule === rule && Object.entries(where).every(([k, v]) => (i as unknown as Record<string, unknown>)[k] === v));
 
+describe('where a problem was seen', () => {
+  it('is the step, the cookie choice and the time', () => {
+    const p = find(broken, 'missing_event').concat(find(broken, 'duplicate_event'));
+    expect(p.length).toBeGreaterThan(0);
+    for (const i of p) {
+      const step = broken.runs.find((r) => r.journey === i.journey && r.device === i.device)!.steps[i.stepIndex!];
+      expect(i.where).toMatchObject({ step: step.label, n: i.stepIndex! + 1 });
+      expect(i.where!.at).toMatch(/Z$/);
+    }
+    expect(find(broken, 'consent_violation').map((i) => i.where?.consent).filter((c) => c === 'Accepted')).toEqual([]);
+  });
+});
+
 describe('a step that cannot run', () => {
   it('is neither a pass nor a tracking error', async () => {
     const plan = parsePlan(await readFile('examples/demo-shop/tracking-plan.yaml', 'utf8'));

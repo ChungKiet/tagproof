@@ -82,6 +82,13 @@ func (r *Runner) process(ctx context.Context, a *store.Audit) error {
 			log.Warn("early result not saved", "err", err)
 		}
 	}
+	var parts []store.Part
+	job.Part = func(p store.Part) {
+		parts = store.PutPart(parts, p)
+		if err := r.Store.AuditParts(ctx, a.ID, parts); err != nil && ctx.Err() == nil {
+			log.Warn("progress not saved", "err", err)
+		}
+	}
 	rep, err := r.Auditor.Audit(ctx, job)
 	if ctx.Err() != nil {
 		return ctx.Err() // shutting down: RecoverInterruptedAudits queues it again on the next start

@@ -7,9 +7,10 @@
    "warnings": 0,
    "passed": true,
    "status": "passed",
-   "stepsNotRun": 0
+   "stepsNotRun": 0,
+   "requirementsNotChecked": 0
   },
-  "durationMs": 16648,
+  "durationMs": 84129,
   "issues": []
  },
  "bad": {
@@ -20,9 +21,10 @@
    "warnings": 1,
    "passed": false,
    "status": "failed",
-   "stepsNotRun": 0
+   "stepsNotRun": 0,
+   "requirementsNotChecked": 0
   },
-  "durationMs": 26607,
+  "durationMs": 84216,
   "issues": [
    {
     "fingerprint": "Purchase with cookies accepted|desktop-chrome|duplicate_event|ga4.purchase|8",
@@ -36,7 +38,15 @@
     ],
     "message": "GA4 \"purchase\" was sent 2 times after \"Place order\" (expected once).",
     "journey": "Purchase with cookies accepted",
-    "device": "desktop-chrome"
+    "device": "desktop-chrome",
+    "where": {
+     "step": "Place order",
+     "n": 9,
+     "of": 10,
+     "url": "https://demo-shop.example/thank-you.html?order=***",
+     "at": "2026-12-26T08:03:34.668Z",
+     "consent": "Accepted"
+    }
    },
    {
     "fingerprint": "Purchase with cookies accepted|desktop-chrome|missing_event|meta.Purchase|8",
@@ -46,7 +56,15 @@
     "planEvent": "meta.Purchase",
     "message": "Meta Pixel \"Purchase\" was not sent after \"Place order\".",
     "journey": "Purchase with cookies accepted",
-    "device": "desktop-chrome"
+    "device": "desktop-chrome",
+    "where": {
+     "step": "Place order",
+     "n": 9,
+     "of": 10,
+     "url": "https://demo-shop.example/thank-you.html?order=***",
+     "at": "2026-12-26T08:03:34.668Z",
+     "consent": "Accepted"
+    }
    },
    {
     "fingerprint": "Purchase with cookies accepted|desktop-chrome|duplicate_transaction|ga4.purchase|8",
@@ -58,12 +76,20 @@
      "h59",
      "h62"
     ],
-    "message": "GA4 \"purchase\" with transaction_id \"ORD-478907\" was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.",
+    "message": "GA4 \"purchase\" with transaction_id \"ORD-373175\" was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.",
     "details": {
-     "transaction_id": "ORD-478907"
+     "transaction_id": "ORD-373175"
     },
     "journey": "Purchase with cookies accepted",
-    "device": "desktop-chrome"
+    "device": "desktop-chrome",
+    "where": {
+     "step": "Place order",
+     "n": 9,
+     "of": 10,
+     "url": "https://demo-shop.example/thank-you.html?order=***",
+     "at": "2026-12-26T08:03:34.668Z",
+     "consent": "Accepted"
+    }
    },
    {
     "fingerprint": "Purchase with cookies accepted|iphone|duplicate_event|ga4.purchase|8",
@@ -77,7 +103,15 @@
     ],
     "message": "GA4 \"purchase\" was sent 2 times after \"Place order\" (expected once).",
     "journey": "Purchase with cookies accepted",
-    "device": "iphone"
+    "device": "iphone",
+    "where": {
+     "step": "Place order",
+     "n": 9,
+     "of": 10,
+     "url": "https://demo-shop.example/thank-you.html?order=***",
+     "at": "2026-12-26T08:04:13.123Z",
+     "consent": "Accepted"
+    }
    },
    {
     "fingerprint": "Purchase with cookies accepted|iphone|missing_event|meta.Purchase|8",
@@ -87,7 +121,15 @@
     "planEvent": "meta.Purchase",
     "message": "Meta Pixel \"Purchase\" was not sent after \"Place order\".",
     "journey": "Purchase with cookies accepted",
-    "device": "iphone"
+    "device": "iphone",
+    "where": {
+     "step": "Place order",
+     "n": 9,
+     "of": 10,
+     "url": "https://demo-shop.example/thank-you.html?order=***",
+     "at": "2026-12-26T08:04:13.123Z",
+     "consent": "Accepted"
+    }
    },
    {
     "fingerprint": "Purchase with cookies accepted|iphone|duplicate_transaction|ga4.purchase|8",
@@ -99,12 +141,20 @@
      "h59",
      "h63"
     ],
-    "message": "GA4 \"purchase\" with transaction_id \"ORD-383369\" was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.",
+    "message": "GA4 \"purchase\" with transaction_id \"ORD-675414\" was sent 2 times (step 9). GA4 normally keeps one purchase per transaction_id and user, so its revenue may still be right, but nothing else that reads this event is protected.",
     "details": {
-     "transaction_id": "ORD-383369"
+     "transaction_id": "ORD-675414"
     },
     "journey": "Purchase with cookies accepted",
-    "device": "iphone"
+    "device": "iphone",
+    "where": {
+     "step": "Place order",
+     "n": 9,
+     "of": 10,
+     "url": "https://demo-shop.example/thank-you.html?order=***",
+     "at": "2026-12-26T08:04:13.123Z",
+     "consent": "Accepted"
+    }
    },
    {
     "fingerprint": "(all)|(all)|never_observed|meta.Purchase",

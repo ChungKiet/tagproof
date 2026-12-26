@@ -102,6 +102,8 @@ export interface Issue {
   stepIndex?: number;
   hitIds?: string[];
   planEvent?: string;
+  /** Where in the journey it was seen. The address is masked. */
+  where?: { step: string; n: number; of: number; consent: string; url: string; at?: string };
   details?: Record<string, unknown>;
 }
 
@@ -164,6 +166,16 @@ export interface RequirementResult {
   status: 'sent' | 'missing' | 'not_checked';
   /** Why it was not checked. */
   reason?: string;
+}
+
+/** One part of a check that a person can follow while it runs, and see afterwards where it stopped. */
+export interface Part {
+  id: string;
+  name: string;
+  /** skipped: not part of this check after all. */
+  state: 'waiting' | 'running' | 'done' | 'stopped' | 'skipped';
+  /** What it is doing, how far it got, or why it stopped. */
+  note?: string;
 }
 
 export interface ScanReport {

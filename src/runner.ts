@@ -9,7 +9,7 @@ import { isVendorScript, loaderOf } from './crawl/loaders.js';
 import { isOrderEvent, standsForOrder } from './orders.js';
 import { closingHook, holdNextPage, type ClosingRequest, type Leaving } from './leaving.js';
 import { isTrackingUrl, parseRequest, vendorOf } from './parsers/index.js';
-import type { ConsentState, Destination, Hit, ParamValue, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
+import type { ConsentState, Destination, Hit, ParamValue, Part, RunResult, StepResult, TimelineEntry, TrackedItem, TrackerHit } from './types.js';
 import { parseMoney } from './util.js';
 import { VENDOR_NAME } from './vendors.js';
 
@@ -138,6 +138,7 @@ export interface RunOptions {
   /** Which event each plan id stands for: lets a step wait for an expected event that comes late. */
   plan?: Plan;
   onStep?: (journey: string, device: string, step: StepResult) => void;
+  onPart?: (part: Part) => void;
 }
 
 export class BrowserPool {
@@ -201,7 +202,7 @@ export class Session {
   /** Servers that received something like a tracking request, but whose tool is unknown. */
   readonly unknown: { host: string; stepIndex: number }[] = [];
   /** Tracking requests the browser refused to send because of the site's own Content-Security-Policy. */
-  readonly policyBlocked: { tool: string; host: string }[] = [];
+  readonly policyBlocked: { tool: string; host: string; stepIndex: number }[] = [];
   private counter = 0;
   /** HTTP status of the bot check or refusal shown instead of the page, or 0. */
   private turnedAway = 0;
@@ -324,7 +325,7 @@ export class Session {
         const t = trackerOf(u);
         const vendor = isTrackingUrl(u) ? parseRequest(r.url(), r.postData())[0]?.destination : loaderOf(r.url())?.kind;
         const tool = t && !t.silent ? t.name : vendor === 'gtm' ? 'Google Tag Manager' : vendor === 'gtag' ? 'Google tag (gtag.js)' : vendor ? VENDOR_NAME[vendor] : null;
-        if (tool && !this.policyBlocked.some((x) => x.tool === tool && x.host === u.hostname)) this.policyBlocked.push({ tool, host: u.hostname });
+        if (tool && !this.policyBlocked.some((x) => x.tool === tool && x.host === u.hostname)) this.policyBlocked.push({ tool, host: u.hostname, stepIndex: this.stepIndex });
       });
     }
   }

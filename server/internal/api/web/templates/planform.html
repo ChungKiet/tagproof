@@ -4,9 +4,13 @@
       {{with .ProductError}}<p class="help t-red" id="product-err" role="alert">{{.}}</p>{{end}}
       <p class="help">Leave it empty and the audit looks for one that is in stock. It is put in the cart and never ordered.</p></details>{{end}}
 
+{{define "auditretry"}}{{$a := .Audit}}<form method="post" action="/audits" style="margin-top:14px"><input type="hidden" name="url" value="{{$a.URL}}"><input type="hidden" name="product" value="{{$a.Product}}"><button class="btn btn-go" type="submit">Try again</button></form>
+      <p class="muted" style="margin-top:8px">The same address{{if $a.Product}} and product{{end}}, from the start. {{if $a.TestLead}}No test enquiry is sent this time, because one may have been sent already.{{else}}To change it, use the form on this page.{{end}}</p>
+      {{with $a.Parts}}<h3 class="parts-h">How far it got</h3>{{template "parts" (parts . false)}}{{end}}{{end}}
+
 {{define "auditagain"}}{{$a := .Audit}}{{$p := ""}}{{with .Report}}{{with .Product}}{{$p = .Path}}{{end}}{{end}}
 {{if and (not $a.Active) (or $p $a.Product (eq $a.Status "error") (and .Report .Report.IsShop))}}<section class="panel">
-      <div class="panel-h"><h2>{{if eq $a.Status "error"}}Try again{{else}}Product used{{end}}</h2></div>
+      <div class="panel-h"><h2>{{if eq $a.Status "error"}}Change the address{{else}}Product used{{end}}</h2></div>
       <form class="panel-b" method="post" action="/audits">
         {{if eq $a.Status "error"}}<label class="label" for="again-url">Website address</label>
         <input id="again-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" required value="{{$a.URL}}" style="margin-bottom:12px">

@@ -127,6 +127,36 @@ func scheduleLabel(spec string) string {
 
 // ---------- gate ----------
 
+// partRow is one line of "how far it got".
+type partRow struct{ Class, Name, State, Note string }
+
+// partRows puts the parts of a check in words. Once it is over, what still ran is where it stopped.
+func partRows(ps []store.Part, active bool) []partRow {
+	out := make([]partRow, 0, len(ps))
+	for _, p := range ps {
+		r := partRow{Class: "wait", Name: p.Name, State: "Next", Note: p.Note}
+		switch p.State {
+		case "running":
+			r.Class, r.State = "now", "Now"
+			if !active {
+				r.Class, r.State = "stop", "Stopped here"
+			}
+		case "done":
+			r.Class, r.State = "ok", "Done"
+		case "stopped":
+			r.Class, r.State = "stop", "Stopped"
+		case "skipped":
+			r.State = "Left out"
+		default:
+			if !active {
+				r.State = "Not reached"
+			}
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 // undone says in words what a scan could not check. Empty when it checked everything.
 func undone(fs []diff.Finding) string {
 	var steps, events, orders, unsure int
@@ -255,6 +285,22 @@ func money(v float64) string {
 	return out
 }
 
+// clockUTC shows the time of day of a step.
+func clockUTC(iso string) string {
+	t, err := time.Parse(time.RFC3339, iso)
+	if err != nil {
+		return ""
+	}
+	return t.UTC().Format("15:04:05") + " UTC"
+}
+
+func pagePath(raw string) string {
+	if u, err := url.Parse(raw); err == nil && u.Host != "" {
+		return cmp.Or(u.RequestURI(), "/")
+	}
+	return raw
+}
+
 func host(raw string) string {
 	if u, err := url.Parse(raw); err == nil && u.Host != "" {
 		return u.Host
@@ -263,7 +309,12 @@ func host(raw string) string {
 }
 
 var funcs = template.FuncMap{
+	"hasPrefix": strings.HasPrefix,
 	"orderkey":  store.NewToken,
+	"parts":     partRows,
+	"at":        clockUTC,
+	"capital":   func(s string) string { return strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):] },
+	"pagepath":  pagePath,
 	"auditgate": gateOfAudit,
 	"alertsto": func(p any) string {
 		switch p := p.(type) {
@@ -339,7 +390,7 @@ var funcs = template.FuncMap{
 
 var pages = template.Must(template.New("").Funcs(funcs).ParseFS(webFS, "web/templates/*.html"))
 
-const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 // page fills what every page needs.
 func (s *Server) page(r *http.Request, title, stop string) map[string]any {
@@ -869,7 +920,7 @@ func (s *Server) uiStartScan(w http.ResponseWriter, r *http.Request) {
 	if r.PostFormValue("order") == "1" { // the button that says so; the page it was on names the confirmation
 		sc, _, err = s.Store.EnqueueOrder(r.Context(), id, "manual", "", r.PostFormValue("order_key"))
 	} else {
-		sc, _, err = s.Store.Enqueue(r.Context(), id, "manual", "")
+		sc, _, err = s.Store.EnqueueManual(r.Context(), id)
 	}
 	if errors.Is(err, store.ErrOrderKey) || errors.Is(err, store.ErrOrderUsed) {
 		http.Error(w, "No order was placed: this page is out of date. Go back, reload it and press the button again.", http.StatusConflict)

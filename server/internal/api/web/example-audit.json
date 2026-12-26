@@ -6,10 +6,14 @@
   "url": "https://demo-shop.example/",
   "origin": "https://demo-shop.example",
   "title": "Home · TagProof Demo Shop",
-  "startedAt": "2026-12-25T09:47:46.701Z",
-  "durationMs": 21963,
+  "startedAt": "2026-12-26T08:01:00.377Z",
+  "durationMs": 47041,
   "platform": null,
   "isShop": true,
+  "product": {
+    "path": "/product.html?id=p1",
+    "chosen": false
+  },
   "banner": {
     "found": true,
     "cmp": null,
@@ -50,6 +54,35 @@
         "GA4 sent \"page_view\" to G-DEMO12345: no Consent Mode signal, so Google treats the visitor as having agreed (computer, phone)",
         "Meta Pixel sent \"PageView\" to 1234567890 (computer, phone)"
       ],
+      "seen": [
+        {
+          "visit": "Accepts cookies",
+          "device": "computer",
+          "step": "Open the start page",
+          "n": 1,
+          "consent": "Not answered yet",
+          "url": "https://demo-shop.example/",
+          "at": "2026-12-26T08:01:08.525Z"
+        },
+        {
+          "visit": "Accepts cookies",
+          "device": "phone",
+          "step": "Open the start page",
+          "n": 1,
+          "consent": "Not answered yet",
+          "url": "https://demo-shop.example/",
+          "at": "2026-12-26T08:01:08.527Z"
+        },
+        {
+          "visit": "Refuses cookies",
+          "device": "computer",
+          "step": "Open the start page",
+          "n": 1,
+          "consent": "Not answered yet",
+          "url": "https://demo-shop.example/",
+          "at": "2026-12-26T08:01:00.574Z"
+        }
+      ],
       "certainty": "confirmed",
       "verify": "Open the site in a private window, press F12, open \"Network\" and type \"collect\" (Google) or \"facebook.com/tr\" (Meta) in the filter, and reload without touching the banner. The requests are there already."
     },
@@ -65,6 +98,26 @@
         "GA4 sent \"page_view\" to G-DEMO12345: no Consent Mode signal, so Google treats the visitor as having agreed (computer)",
         "Meta Pixel sent \"PageView\" to 1234567890 (computer)"
       ],
+      "seen": [
+        {
+          "visit": "Refuses cookies",
+          "device": "computer",
+          "step": "Open the start page again",
+          "n": 3,
+          "consent": "Refused",
+          "url": "https://demo-shop.example/",
+          "at": "2026-12-26T08:01:02.295Z"
+        },
+        {
+          "visit": "Refuses cookies",
+          "device": "computer",
+          "step": "Open another page",
+          "n": 4,
+          "consent": "Refused",
+          "url": "https://demo-shop.example/product.html?id=p1",
+          "at": "2026-12-26T08:01:07.715Z"
+        }
+      ],
       "certainty": "confirmed",
       "verify": "Open the site in a private window, press F12, open \"Network\" and type \"collect\" (Google) or \"facebook.com/tr\" (Meta) in the filter, answer the banner and open another page. For Google, \"gcs=G111\" in the address means agreed, \"gcs=G100\" refused. Cookies are listed under \"Application\"."
     },
@@ -77,7 +130,17 @@
       "impact": "Analytics and ad tools receive page addresses, so they receive the email address too. Google and Meta forbid this, and it breaks privacy law.",
       "fix": "Remove the address from the link; use a code instead.",
       "evidence": [
-        "https://demo-shop.example/newsletter?email=***@example.com&status=confirmed"
+        "https://demo-shop.example/newsletter?email=***&status=confirmed"
+      ],
+      "seen": [
+        {
+          "visit": "Opens more pages",
+          "device": "computer",
+          "step": "Open the page",
+          "consent": "Before and after accepting",
+          "url": "https://demo-shop.example/newsletter?email=***&status=confirmed",
+          "at": "2026-12-26T08:01:06.853Z"
+        }
       ],
       "certainty": "confirmed",
       "verify": "Open the pages below and read the address bar, or the requests under F12, \"Network\"."
@@ -94,6 +157,17 @@
         "add_to_cart: sent once (computer)",
         "add_to_cart: not sent (phone), on two visits"
       ],
+      "seen": [
+        {
+          "visit": "Accepts cookies",
+          "device": "phone",
+          "step": "Add to cart",
+          "n": 4,
+          "consent": "Accepted",
+          "url": "https://demo-shop.example/product.html?id=p1",
+          "at": "2026-12-26T08:01:15.639Z"
+        }
+      ],
       "certainty": "confirmed",
       "verify": "On the site, press F12, open \"Network\" and type \"g/collect\" in the filter, then do the same step yourself. Each line is one message to the tool."
     },
@@ -108,6 +182,17 @@
       "evidence": [
         "AddToCart: sent once (computer)",
         "AddToCart: not sent (phone), on two visits"
+      ],
+      "seen": [
+        {
+          "visit": "Accepts cookies",
+          "device": "phone",
+          "step": "Add to cart",
+          "n": 4,
+          "consent": "Accepted",
+          "url": "https://demo-shop.example/product.html?id=p1",
+          "at": "2026-12-26T08:01:15.639Z"
+        }
       ],
       "certainty": "confirmed",
       "verify": "On the site, press F12, open \"Network\" and type \"facebook.com/tr\" in the filter, then do the same step yourself. Each line is one message to the tool."
@@ -124,6 +209,24 @@
         "https://demo-shop.example/blog/caring-for-linen-bags",
         "https://demo-shop.example/blog/how-we-glaze-our-mugs"
       ],
+      "seen": [
+        {
+          "visit": "Opens more pages",
+          "device": "computer",
+          "step": "Open the page",
+          "consent": "Before and after accepting",
+          "url": "https://demo-shop.example/blog/caring-for-linen-bags",
+          "at": "2026-12-26T08:01:05.129Z"
+        },
+        {
+          "visit": "Opens more pages",
+          "device": "computer",
+          "step": "Open the page",
+          "consent": "Before and after accepting",
+          "url": "https://demo-shop.example/blog/how-we-glaze-our-mugs",
+          "at": "2026-12-26T08:01:03.449Z"
+        }
+      ],
       "certainty": "confirmed",
       "verify": "On the site, press F12, open \"Network\" and type \"collect\" (Google) or \"facebook.com/tr\" (Meta) in the filter, then do the same step yourself. Each line is one message to the tool."
     },
@@ -137,6 +240,26 @@
       "fix": "Complete the listed fields in the tag, or in the data layer it reads from.",
       "evidence": [
         "view_item sends its value as text (\"24.00\") instead of a number, so GA4 may not add it up (computer, phone)"
+      ],
+      "seen": [
+        {
+          "visit": "Accepts cookies",
+          "device": "computer",
+          "step": "Open a product",
+          "n": 3,
+          "consent": "Accepted",
+          "url": "https://demo-shop.example/product.html?id=p1",
+          "at": "2026-12-26T08:01:10.203Z"
+        },
+        {
+          "visit": "Accepts cookies",
+          "device": "phone",
+          "step": "Open a product",
+          "n": 3,
+          "consent": "Accepted",
+          "url": "https://demo-shop.example/product.html?id=p1",
+          "at": "2026-12-26T08:01:10.190Z"
+        }
       ],
       "certainty": "confirmed",
       "verify": "On the site, press F12, open \"Network\" and type \"g/collect\" in the filter, then do the same step yourself. Each line is one message to the tool."
@@ -153,6 +276,24 @@
         "https://demo-shop.example/blog/caring-for-linen-bags",
         "https://demo-shop.example/blog/how-we-glaze-our-mugs"
       ],
+      "seen": [
+        {
+          "visit": "Opens more pages",
+          "device": "computer",
+          "step": "Open the page",
+          "consent": "Before and after accepting",
+          "url": "https://demo-shop.example/blog/caring-for-linen-bags",
+          "at": "2026-12-26T08:01:05.129Z"
+        },
+        {
+          "visit": "Opens more pages",
+          "device": "computer",
+          "step": "Open the page",
+          "consent": "Before and after accepting",
+          "url": "https://demo-shop.example/blog/how-we-glaze-our-mugs",
+          "at": "2026-12-26T08:01:03.449Z"
+        }
+      ],
       "certainty": "confirmed",
       "verify": "On the site, press F12, open \"Network\" and type \"collect\" (Google) or \"facebook.com/tr\" (Meta) in the filter, then do the same step yourself. Each line is one message to the tool."
     },
@@ -168,6 +309,24 @@
         "https://demo-shop.example/spring-sale",
         "https://demo-shop.example/returns.html"
       ],
+      "seen": [
+        {
+          "visit": "Opens more pages",
+          "device": "computer",
+          "step": "Open the page",
+          "consent": "Not answered yet",
+          "url": "https://demo-shop.example/spring-sale",
+          "at": "2026-12-26T08:01:05.179Z"
+        },
+        {
+          "visit": "Opens more pages",
+          "device": "computer",
+          "step": "Open the page",
+          "consent": "Not answered yet",
+          "url": "https://demo-shop.example/returns.html",
+          "at": "2026-12-26T08:01:06.817Z"
+        }
+      ],
       "certainty": "confirmed",
       "verify": "Open the addresses below."
     },
@@ -181,6 +340,26 @@
       "fix": "Check the id, and that the tag starts and sends a page view after consent. If the tool is no longer used, remove it.",
       "evidence": [
         "TikTok Pixel library CDEMO0TIKTOK0PIXEL0"
+      ],
+      "seen": [
+        {
+          "visit": "Accepts cookies",
+          "device": "computer",
+          "step": "Open the start page",
+          "n": 1,
+          "consent": "Not answered yet",
+          "url": "https://demo-shop.example/",
+          "at": "2026-12-26T08:01:08.525Z"
+        },
+        {
+          "visit": "Accepts cookies",
+          "device": "phone",
+          "step": "Open the start page",
+          "n": 1,
+          "consent": "Not answered yet",
+          "url": "https://demo-shop.example/",
+          "at": "2026-12-26T08:01:08.527Z"
+        }
       ],
       "certainty": "check",
       "verify": "Look in the tool itself: if it shows visits from today, they come from your server and all is well."
@@ -196,6 +375,16 @@
       "evidence": [
         "https://demo-shop.example/about"
       ],
+      "seen": [
+        {
+          "visit": "Opens more pages",
+          "device": "computer",
+          "step": "Open the page",
+          "consent": "Before and after accepting",
+          "url": "https://demo-shop.example/about",
+          "at": "2026-12-26T08:01:03.445Z"
+        }
+      ],
       "certainty": "check",
       "verify": "Open one of the pages with F12, \"Network\", and type \"collect\" in the filter. The tags may only have been late during this audit."
     },
@@ -209,6 +398,16 @@
       "fix": "Change the measurement id in this template to the one used on the rest of the site.",
       "evidence": [
         "https://demo-shop.example/help"
+      ],
+      "seen": [
+        {
+          "visit": "Opens more pages",
+          "device": "computer",
+          "step": "Open the page",
+          "consent": "Before and after accepting",
+          "url": "https://demo-shop.example/help",
+          "at": "2026-12-26T08:01:05.177Z"
+        }
       ],
       "certainty": "check",
       "verify": "A separate property for a part of the site can be intended. If not, compare the measurement ids below with the one in GA4 under Admin, \"Data streams\"."
@@ -357,6 +556,9 @@
         {
           "name": "Open the start page",
           "role": "home",
+          "action": {
+            "goto": "/"
+          },
           "ok": true,
           "url": "https://demo-shop.example/",
           "screenshot": "screenshots/computer-1-home.jpg",
@@ -375,6 +577,10 @@
         {
           "name": "Accept cookies",
           "role": "accept",
+          "action": {
+            "click": "#consent-accept",
+            "consent": "granted"
+          },
           "ok": true,
           "url": "https://demo-shop.example/",
           "screenshot": "screenshots/computer-2-accept.jpg",
@@ -384,6 +590,9 @@
         {
           "name": "Open a product",
           "role": "product",
+          "action": {
+            "goto": "/product.html?id=p1"
+          },
           "ok": true,
           "url": "https://demo-shop.example/product.html?id=p1",
           "screenshot": "screenshots/computer-3-product.jpg",
@@ -410,6 +619,9 @@
         {
           "name": "Add to cart",
           "role": "add_to_cart",
+          "action": {
+            "click": "[data-testid=\"add-to-cart\"]"
+          },
           "ok": true,
           "url": "https://demo-shop.example/product.html?id=p1",
           "screenshot": "screenshots/computer-4-add_to_cart.jpg",
@@ -428,6 +640,9 @@
         {
           "name": "Open the cart",
           "role": "cart",
+          "action": {
+            "goto": "/cart.html"
+          },
           "ok": true,
           "url": "https://demo-shop.example/cart.html",
           "screenshot": "screenshots/computer-5-cart.jpg",
@@ -446,6 +661,9 @@
         {
           "name": "Go to checkout",
           "role": "checkout",
+          "action": {
+            "click": "[data-testid=\"checkout\"]"
+          },
           "ok": true,
           "url": "https://demo-shop.example/checkout.html",
           "screenshot": "screenshots/computer-6-checkout.jpg",
@@ -478,6 +696,9 @@
         {
           "name": "Open the start page",
           "role": "home",
+          "action": {
+            "goto": "/"
+          },
           "ok": true,
           "url": "https://demo-shop.example/",
           "screenshot": "screenshots/phone-1-home.jpg",
@@ -496,6 +717,10 @@
         {
           "name": "Accept cookies",
           "role": "accept",
+          "action": {
+            "click": "#consent-accept",
+            "consent": "granted"
+          },
           "ok": true,
           "url": "https://demo-shop.example/",
           "screenshot": "screenshots/phone-2-accept.jpg",
@@ -505,6 +730,9 @@
         {
           "name": "Open a product",
           "role": "product",
+          "action": {
+            "goto": "/product.html?id=p1"
+          },
           "ok": true,
           "url": "https://demo-shop.example/product.html?id=p1",
           "screenshot": "screenshots/phone-3-product.jpg",
@@ -531,6 +759,9 @@
         {
           "name": "Add to cart",
           "role": "add_to_cart",
+          "action": {
+            "click": "[data-testid=\"add-to-cart-mobile\"]"
+          },
           "ok": true,
           "url": "https://demo-shop.example/product.html?id=p1",
           "screenshot": "screenshots/phone-4-add_to_cart.jpg",
@@ -540,6 +771,9 @@
         {
           "name": "Open the cart",
           "role": "cart",
+          "action": {
+            "goto": "/cart.html"
+          },
           "ok": true,
           "url": "https://demo-shop.example/cart.html",
           "screenshot": "screenshots/phone-5-cart.jpg",
@@ -558,6 +792,9 @@
         {
           "name": "Go to checkout",
           "role": "checkout",
+          "action": {
+            "click": "[data-testid=\"checkout\"]"
+          },
           "ok": true,
           "url": "https://demo-shop.example/checkout.html",
           "screenshot": "screenshots/phone-6-checkout.jpg",
@@ -590,6 +827,9 @@
         {
           "name": "Open the start page",
           "role": "home",
+          "action": {
+            "goto": "/"
+          },
           "ok": true,
           "url": "https://demo-shop.example/",
           "screenshot": "screenshots/refuse-1-home.jpg",
@@ -608,6 +848,10 @@
         {
           "name": "Refuse cookies",
           "role": "reject",
+          "action": {
+            "click": "#consent-reject",
+            "consent": "denied"
+          },
           "ok": true,
           "url": "https://demo-shop.example/",
           "screenshot": "screenshots/refuse-2-reject.jpg",
@@ -617,6 +861,9 @@
         {
           "name": "Open the start page again",
           "role": "browse",
+          "action": {
+            "goto": "/"
+          },
           "ok": true,
           "url": "https://demo-shop.example/",
           "screenshot": "screenshots/refuse-3-browse.jpg",
@@ -635,6 +882,9 @@
         {
           "name": "Open another page",
           "role": "browse",
+          "action": {
+            "goto": "/product.html?id=p1"
+          },
           "ok": true,
           "url": "https://demo-shop.example/product.html?id=p1",
           "screenshot": "screenshots/refuse-4-browse.jpg",
@@ -676,6 +926,11 @@
     "warnings": 6,
     "checks": 3,
     "complete": true,
-    "passed": false
+    "passed": false,
+    "next": "Give \"GA4 and Meta Pixel track visitors before they answer the cookie banner\" to the person who looks after your tags. When it is done, audit the site again.",
+    "notChecked": [
+      "purchases",
+      "what your tools counted"
+    ]
   }
 }

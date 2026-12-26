@@ -33,7 +33,7 @@ type demoScan struct {
 func (d demoScan) findings() []diff.Finding {
 	out := make([]diff.Finding, 0, len(d.Issues))
 	for _, i := range d.Issues {
-		out = append(out, diff.Finding{Fingerprint: i.Key(), Rule: i.Rule, Severity: i.Severity, Message: i.Message, Journey: i.Journey, Device: i.Device})
+		out = append(out, diff.Finding{Fingerprint: i.Key(), Rule: i.Rule, Severity: i.Severity, Message: i.Message, Journey: i.Journey, Device: i.Device, Where: i.Where})
 	}
 	return out
 }
@@ -161,7 +161,7 @@ func (s *Server) demoReport(w http.ResponseWriter, r *http.Request) {
 		for _, a := range d.audit.Areas {
 			areas = append(areas, store.AuditArea(a))
 		}
-		p["Areas"], p["Improve"] = auditAreaRows(areas), sum.Warnings-sum.Checks
+		p["Report"], p["Areas"], p["Improve"] = &d.audit, auditAreaRows(areas), sum.Warnings-sum.Checks
 	})
 }
 

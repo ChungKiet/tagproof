@@ -110,6 +110,9 @@ func (s *Scanner) Run(ctx context.Context, job scanner.Job) (*report.Report, err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Jobs = append(s.Jobs, job)
+	if job.Part != nil {
+		job.Part(report.Part{ID: "0|desktop", Name: "Checkout · desktop", State: "running", Note: "Step 2 of 5: Pay"})
+	}
 	if s.OnRun != nil {
 		s.OnRun(job.ServerRelay)
 	}
@@ -177,6 +180,11 @@ func (a *Auditor) Audit(ctx context.Context, job scanner.AuditJob) (*scanner.Aud
 		return nil, err
 	}
 	job.Progress(50, "Checked 3 pages")
+	if job.Part != nil {
+		for _, p := range []report.Part{{ID: "home", Name: "Open the site", State: "done"}, {ID: "visit", Name: "Visit on a phone", State: "running", Note: "Add to cart"}, {ID: "report", Name: "Write the report", State: "waiting"}} {
+			job.Part(p)
+		}
+	}
 	if job.Seen != nil {
 		job.Seen("Cookie banner: OneTrust")
 	}

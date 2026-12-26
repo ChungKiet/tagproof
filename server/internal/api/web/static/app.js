@@ -37,6 +37,38 @@
     next();
   }
 
+  // A page that waits for a result fetches itself and changes only the part that moves, so scrolling, focus and what a
+  // screen reader is saying stay where they are. When the server does not answer, it says so and goes on trying.
+  const live = document.querySelector('meta[name=live-refresh]');
+  if (live) {
+    const every = Number(live.content) * 1000;
+    let lost = null;
+    const again = (ms) => setTimeout(update, ms);
+    const update = async () => {
+      if (document.hidden) { again(every); return; }
+      try {
+        const res = await fetch(location.href, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+        if (res.status >= 500) throw new Error();
+        const next = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const now = $$('[data-live]'), then = [...next.querySelectorAll('[data-live]')];
+        if (res.redirected || !next.querySelector('meta[name=live-refresh]') || !now.length || now.length !== then.length) { location.replace(location.pathname); return; }
+        lost?.remove(); lost = null;
+        now.forEach((el, i) => { if (el.innerHTML !== then[i].innerHTML) el.innerHTML = then[i].innerHTML; });
+        again(every);
+      } catch {
+        if (!lost) {
+          lost = document.createElement('div');
+          lost.className = 'banner banner-amber'; lost.setAttribute('role', 'status');
+          lost.innerHTML = '<p><b>The server does not answer.</b> Your check is saved. This page goes on trying, so you can leave it open or come back later.</p>';
+          const first = document.querySelector('[data-live]') ?? document.querySelector('.content');
+          first?.before(lost);
+        }
+        again(5000);
+      }
+    };
+    again(every);
+  }
+
   // Copy buttons: <button data-copy="#input-id">
   $$('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
     const el = document.querySelector(btn.dataset.copy);
@@ -141,6 +173,15 @@
     projects.hidden = false;
     apply();
   }
+
+  // A link to a closed part of the page opens it.
+  const openTarget = () => {
+    const el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el && el.tagName === 'DETAILS') { el.open = true; el.scrollIntoView(); }
+  };
+  window.addEventListener('hashchange', openTarget);
+  document.addEventListener('click', (e) => { if (e.target.closest?.('a[href^="#"]')) setTimeout(openTarget); });
+  openTarget();
 
   // The report stays readable without JS. Filter on the evidence as well as the title.
   const tools = document.querySelector('.audit-tools');

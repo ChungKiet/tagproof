@@ -95,6 +95,7 @@ program
       accept: o.accept, reject: o.reject, product: o.product, allowPrivate: o.allowPrivate, settleMs: num(o.settle, 'settle'), stubLibraries: o.stubLibraries, headed: o.headed,
       testLead: o.testLead, formPage: o.formPage,
       onSeen: (fact) => console.log(o.progressJson ? JSON.stringify({ seen: fact }) : dim(`       ${fact}`)),
+      ...(o.progressJson ? { onPart: (part) => console.log(JSON.stringify({ part })) } : {}),
       onProgress: (p, message) => {
         last = Math.max(last, p); // parallel work reports out of order
         if (o.progressJson) console.log(JSON.stringify({ progress: last, message }));
@@ -147,6 +148,7 @@ program
   .option('-b, --base-url <url>', 'override base_url from the journeys file')
   .option('-d, --devices <list>', 'comma-separated devices, e.g. desktop-chrome,iphone')
   .option('--only <text>', 'only run journeys whose name contains this text')
+  .option('--progress-json', 'also print what each part is doing as JSON lines (used by tagproof-server)')
   .option('--allow-orders', 'allow one order: run the first journey with places_order: true, once; without it such journeys are left out and reported as not checked')
   .option('--headed', 'show the browser while running')
   .option('--passthrough', 'let tracking requests reach Google / Meta (default: answered locally)')
@@ -184,6 +186,7 @@ program
       outDir,
       only: o.only,
       allowOrders: o.allowOrders,
+      ...(o.progressJson ? { onPart: (part) => console.log(JSON.stringify({ part })) } : {}),
       devices: o.devices ? String(o.devices).split(',').map((s: string) => s.trim()).filter(Boolean) : undefined,
       onStep: (journey, device, step) => {
         const mark = step.ok ? dim('·') : red('✗');

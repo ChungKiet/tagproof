@@ -11,6 +11,18 @@ type Finding struct {
 	Message     string `json:"message"`
 	Journey     string `json:"journey"`
 	Device      string `json:"device"`
+	// Where is read from the report of the scan, not from the database.
+	Where *Where `json:"where,omitempty"`
+}
+
+// Where names the step in which a finding was seen. The address arrives masked.
+type Where struct {
+	Step    string `json:"step"`
+	N       int    `json:"n"`
+	Of      int    `json:"of"`
+	Consent string `json:"consent"`
+	URL     string `json:"url"`
+	At      string `json:"at,omitempty"`
 }
 
 // StepFailed is the rule of a journey step that could not run; the steps after it are not checked.

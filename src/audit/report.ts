@@ -33,6 +33,15 @@ export function verdict(r: AuditReport): { tone: 'bad' | 'warn' | 'good'; title:
 
 const STATUS: Record<AreaResult['status'], [string, string]> = { pass: ['OK', 'good'], warning: ['Improve', 'warn'], fail: ['Fix', 'bad'], skipped: ['Not checked', 'none'], partial: ['Not fully checked', 'warn'] };
 
+const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+export const clock = (iso: string) => `${iso.slice(11, 19)} UTC`;
+const pageOf = (url: string) => { try { const u = new URL(url); return u.pathname + u.search; } catch { return url; } };
+
+function seen(f: AuditFinding): string {
+  if (!f.seen?.length) return '';
+  return `<div class="scroll"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody>${f.seen.map((s) => `<tr><td>${s.n ? `${s.n}. ` : ''}${esc(s.step)}<div class="muted">${esc(s.visit)}</div></td><td>${esc(s.device)}</td><td>${esc(s.consent)}</td><td class="mono">${esc(pageOf(s.url))}</td><td class="mono">${s.at ? esc(clock(s.at)) : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
 function finding(f: AuditFinding, n: number): string {
   const check = f.certainty === 'check';
   const [tone, word] = f.severity === 'error' ? ['bad', 'Fix'] : check ? ['none', 'Check'] : ['warn', 'Improve'];
@@ -43,7 +52,7 @@ function finding(f: AuditFinding, n: number): string {
       <h3>${esc(f.title)}</h3>
       <p>${esc(f.what)}</p>
       <dl><dt>Why it matters</dt><dd>${esc(f.impact)}</dd>${check ? `<dt>Check first</dt><dd><strong>${esc(f.verify)}</strong></dd><dt>If it is true</dt>` : '<dt>How to fix it</dt>'}<dd>${esc(f.fix)}</dd></dl>
-      ${f.evidence.length ? `<details><summary>Evidence (${f.evidence.length})${check ? '' : ' and how to see it yourself'}</summary><ul>${f.evidence.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>${check ? '' : `<p class="see">${esc(f.verify)}</p>`}</details>` : ''}
+      ${f.evidence.length ? `<details><summary>Evidence (${f.evidence.length})${check ? '' : ' and how to see it yourself'}</summary><ul>${f.evidence.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>${seen(f)}${check ? '' : `<p class="see">${esc(f.verify)}</p>`}<p class="see muted">Rule: <span class="mono">${esc(f.id)}</span></p></details>` : ''}
     </div>
   </article>`;
 }
@@ -128,6 +137,7 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   .step { display:flex; gap:14px; } .step > div { min-width:0; } .step img { width:120px; max-height:150px; object-fit:cover; object-position:top; border:1px solid var(--line); flex:none; } .url { overflow-wrap:anywhere; }
   .sent { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; } .sent span { font:12px/18px "JetBrains Mono",ui-monospace,Consolas,monospace; background:var(--bg); padding:1px 6px; } .sent em { color:var(--muted); font-size:13px; }
   footer { margin-top:48px; padding-top:16px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); } a { color:inherit; }
+  table.seen { font-size:13px; } table.seen td, table.seen th { padding:6px 10px; } table.seen .mono { overflow-wrap:anywhere; }
   .sample { display:flex; flex-wrap:wrap; gap:6px 16px; padding-bottom:12px; border-bottom:1px solid var(--line); margin-bottom:16px; font-size:13px; }
   .sample strong { margin-right:auto; }
   .scope { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); font-size:14px; }
@@ -154,7 +164,8 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   <p class="muted">${esc(date)} · ${plural(r.pages.visited, 'page')} checked${r.platform ? ` · ${esc(r.platform)}` : ''} · seen on a ${r.devices.map(esc).join(' and a ')}</p>
 </header>
 <div class="verdict ${v.tone}"><strong>${esc(v.title)}</strong>${esc(v.text)}
-  <p class="scope"><b>Browser activity only.</b> ${r.isShop ? 'Purchases were not tested. ' : ''}This audit cannot verify what analytics platforms recorded. <a href="#limits">See limits</a></p>
+  ${r.summary.next ? `<p class="scope"><b>Do next.</b> ${esc(r.summary.next)}</p>` : ''}
+  <p class="scope"><b>Not checked:</b> ${esc(list(r.summary.notChecked ?? ['purchases', 'what your tools counted']))}. This audit sees browser activity only. <a href="#limits">See limits</a></p>
 </div>
 ${first ? `<a class="priority" href="#finding-1"><span>${priority}</span><b>${esc(first.title)}</b><em>View details &rarr;</em></a>` : ''}
 <div class="areas">${r.areas.map((a) => `<div><span class="tag ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span><h3>${esc(AREAS[a.area].name)}</h3><p class="muted">${esc(a.note)}</p></div>`).join('')}</div>
@@ -173,9 +184,9 @@ const md = (s: string) => s.replace(/([\\`*_[\]<>|])/g, '\\$1').replace(/\n/g, '
 
 export function renderAuditMarkdown(r: AuditReport): string {
   const v = verdict(r);
-  const out = [`# Tracking audit of ${hostOf(r)}`, '', `**${v.title}.** ${v.text}`, '', '| Area | Result | |', '|---|---|---|',
+  const out = [`# Tracking audit of ${hostOf(r)}`, '', `**${v.title}.** ${v.text}`, '', ...(r.summary.next ? [`**Do next:** ${md(r.summary.next)}`, ''] : []), `**Not checked:** ${md(list(r.summary.notChecked ?? ['purchases', 'what your tools counted']))}.`, '', '| Area | Result | |', '|---|---|---|',
     ...r.areas.map((a) => `| ${AREAS[a.area].name} | ${STATUS[a.status][0]} | ${md(a.note)} |`), ''];
-  r.findings.forEach((f, i) => out.push(`## ${i + 1}. ${md(f.title)}`, '', `*${f.severity === 'error' ? 'Fix' : f.certainty === 'check' ? 'Check' : 'Improve'} · ${AREAS[f.area].name}*`, '', md(f.what), '', `**Why it matters:** ${md(f.impact)}`, '', ...(f.certainty === 'check' ? [`**Check first:** ${md(f.verify)}`, ''] : []), `**${f.certainty === 'check' ? 'If it is true' : 'How to fix it'}:** ${md(f.fix)}`, '', ...f.evidence.map((e) => `- ${md(e)}`), ''));
+  r.findings.forEach((f, i) => out.push(`## ${i + 1}. ${md(f.title)}`, '', `*${f.severity === 'error' ? 'Fix' : f.certainty === 'check' ? 'Check' : 'Improve'} · ${AREAS[f.area].name}*`, '', md(f.what), '', `**Why it matters:** ${md(f.impact)}`, '', ...(f.certainty === 'check' ? [`**Check first:** ${md(f.verify)}`, ''] : []), `**${f.certainty === 'check' ? 'If it is true' : 'How to fix it'}:** ${md(f.fix)}`, '', ...f.evidence.map((e) => `- ${md(e)}`), ...(f.seen ?? []).map((s) => `- Seen at ${s.n ? `step ${s.n}, ` : ''}"${md(s.step)}" (${md(s.visit)}, ${md(s.device)}; cookies: ${md(s.consent.toLowerCase())}${s.at ? `; ${clock(s.at)}` : ''})`), `- Rule: \`${f.id}\``, ''));
   out.push('## What was not checked', '', ...r.limits.map((l) => `- ${md(l)}`), '');
   return out.join('\n');
 }

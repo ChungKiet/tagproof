@@ -217,7 +217,8 @@ export interface FunnelOptions {
   /** Another page to open when there is no product, so more than the homepage is seen. */
   otherPath?: string;
   shots?: { dir: string; prefix: string };
-  onStep?: (role: Role, ok: boolean) => void;
+  /** Called when a step begins. */
+  onStep?: (name: string) => void;
 }
 
 /** A browser error in words anyone understands. */
@@ -237,7 +238,7 @@ async function cartCount(s: Session): Promise<number | null> {
 /** Home → accept cookies → product → add to cart → cart → checkout, as one visitor on one device. */
 export async function walk(session: Session, o: FunnelOptions): Promise<Visit> {
   const v: Visit = { session, steps: [], roles: [], reached: new Set(), addConfirmed: false };
-  const go = async (role: Role, def: Partial<StepDef>) => { const r = await step(v, role, def, o.shots); o.onStep?.(role, r.ok); return r; };
+  const go = async (role: Role, def: Partial<StepDef>) => { if (def.name) o.onStep?.(def.name); return step(v, role, def, o.shots); };
 
   const home = await go('home', { name: 'Open the start page', goto: o.homePath });
   if (!home.ok) { v.stopped = `The start page did not open${why(home.error)}`; return v; }

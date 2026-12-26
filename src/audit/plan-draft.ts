@@ -139,6 +139,7 @@ export function draftPlan(report: AuditReport, input: PlanChoices): PlanDraft {
     c.purchase.steps.forEach((s, i) => {
       if (!s.name) bad('purchase_steps', `Step ${i + 1}: write the words on the button or field.`);
       else if ((s.do === 'type' || s.do === 'choose') && !s.value) bad('purchase_steps', `Step ${i + 1}: write what to ${s.do === 'type' ? 'fill in' : 'choose'}.`);
+      if (s.do === 'press' && c.purchase.steps.some((x, k) => k < i && x.do === 'press' && x.name.toLowerCase() === s.name.toLowerCase())) bad('purchase_steps', `Step ${i + 1}: "${s.name}" is pressed twice. That could place a second order.`);
       if (looksLikeCard(s.value)) bad('purchase_steps', `Step ${i + 1}: this could be a real card number. Use a test card of your payment provider.`);
     });
   }

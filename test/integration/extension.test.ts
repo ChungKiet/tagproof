@@ -48,7 +48,7 @@ it('shows what a page sends, and what is wrong, while it is used', async () => {
   await panel.setViewportSize({ width: 360, height: 900 });
   await panel.goto(`chrome-extension://${id}/panel.html?tab=${tab}`);
   await panel.getByText('Check what this site sends').waitFor();
-  expect(await panel.locator('#command').textContent()).toContain('audit 127.0.0.1');
+  await panel.locator('#command', { hasText: 'audit 127.0.0.1' }).waitFor({ state: 'attached' });
   await panel.getByRole('button', { name: 'Start checking' }).click();
 
   await panel.locator('.hit .event', { hasText: 'page_view' }).first().waitFor();

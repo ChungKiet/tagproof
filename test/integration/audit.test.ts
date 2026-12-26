@@ -22,7 +22,20 @@ async function run<S extends Store>(start: Promise<S>, o: Partial<AuditOptions> 
   const store = await start;
   open.push(store);
   const out = await audit({ url: store.url, allowPrivate: true, stubLibraries: true, settleMs: 350, bannerWaitMs: 1000, maxPages: 8, ...o });
+  located(out.report);
   return { ...out, store };
+}
+/** Every finding of every site here says where it was seen, and that place is in the list of what the audit did. */
+function located(r: AuditReport) {
+  for (const f of r.findings) {
+    expect(f.seen?.length, `${f.id} says where`).toBeGreaterThan(0);
+    for (const s of f.seen!) {
+      expect(s.at, `${f.id} says when`).toMatch(/^20\d\d-.*Z$/);
+      if (s.n) expect(r.visits.find((v) => v.name === s.visit && v.device === s.device)?.steps[s.n - 1]?.name, `${f.id}: ${s.visit}, ${s.device}, step ${s.n}`).toBe(s.step);
+    }
+  }
+  expect(r.summary.next).toBeTruthy();
+  expect(r.summary.notChecked).toContain('purchases');
 }
 const ids = (r: AuditReport) => r.findings.map((f) => f.id).sort();
 const area = (r: AuditReport, a: string) => r.areas.find((x) => x.area === a)!.status;
@@ -44,6 +57,10 @@ describe('audit from an address alone', () => {
     const { report } = await run(shopify({ ignoreConsent: true, noCurrency: true, double: ['add_to_cart'] }));
     expect(ids(report)).toEqual(['consent-after-reject', 'consent-before', 'duplicate-ga4-add_to_cart', 'params-ga4-error']);
     expect(report.findings.find((f) => f.id === 'params-ga4-error')!.evidence).toHaveLength(3);
+    const seen = (id: string) => report.findings.find((f) => f.id === id)!.seen!;
+    expect(seen('consent-before').every((s) => s.n === 1 && s.consent === 'Not answered yet')).toBe(true);
+    expect(seen('consent-after-reject').every((s) => s.visit === 'Refuses cookies' && s.consent === 'Refused' && s.n! > 2)).toBe(true);
+    expect(seen('duplicate-ga4-add_to_cart').map((s) => [s.device, s.consent])).toEqual([['computer', 'Accepted'], ['phone', 'Accepted']]);
   }, 60_000);
 
   it('names a cart update that is counted as an added product, and does not blame the shop for the platform\'s own GA4', async () => {
@@ -58,6 +75,7 @@ describe('audit from an address alone', () => {
     const { report, store } = await run(wooVi());
     expect(ids(report)).toEqual(['shop-missing-ga4-add_to_cart', 'shop-missing-ga4-checkout', 'shop-missing-meta-add_to_cart', 'shop-missing-meta-checkout']);
     expect(report.findings.find((f) => f.id === 'shop-missing-ga4-add_to_cart')!.title).toContain('on the phone');
+    expect(report.findings.find((f) => f.id === 'shop-missing-ga4-add_to_cart')!.seen!.map((s) => s.device)).toEqual(['phone']);
     expect(report.findings.find((f) => f.id === 'shop-missing-ga4-checkout')!.what).toContain('data layer');
     expect(report.banner.acceptText).toBe('Đồng ý tất cả');
     expect(area(report, 'consent')).toBe('pass');

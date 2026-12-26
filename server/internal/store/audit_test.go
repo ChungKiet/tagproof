@@ -16,7 +16,7 @@ func TestAuditQueue(t *testing.T) {
 	}
 	defer st.Close()
 
-	pub, err := st.EnqueuePublicAudit(ctx, "https://visitor.example/", "", 2)
+	pub, err := st.EnqueuePublicAudit(ctx, "https://visitor.example/", "", 2, "")
 	if err != nil || !pub.Public || len(pub.ShareToken) < 32 {
 		t.Fatalf("public audit: %+v %v", pub, err)
 	}
@@ -31,10 +31,10 @@ func TestAuditQueue(t *testing.T) {
 	if a, created, _ := st.EnqueueAudit(ctx, "https://visitor.example/"); !created || a.ID == pub.ID {
 		t.Fatal("a public audit was reused")
 	}
-	if _, err := st.EnqueuePublicAudit(ctx, "https://b.example/", "", 2); err != nil {
+	if _, err := st.EnqueuePublicAudit(ctx, "https://b.example/", "", 2, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.EnqueuePublicAudit(ctx, "https://c.example/", "", 2); !errors.Is(err, ErrQueueFull) {
+	if _, err := st.EnqueuePublicAudit(ctx, "https://c.example/", "", 2, ""); !errors.Is(err, ErrQueueFull) {
 		t.Fatalf("third public audit: %v", err)
 	}
 	if n, _ := st.AuditsAhead(ctx, pub); n != 2 {

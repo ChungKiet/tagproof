@@ -13,8 +13,23 @@ export const AREAS: Record<Area, { name: string; question: string }> = {
   privacy: { name: 'Personal data', question: 'Do tools receive email addresses?' },
 };
 
+/** One place where a finding was seen. Addresses are masked. */
+export interface Sighting {
+  /** Name of the visit, as in `VisitSummary`. */
+  visit: string;
+  device: string;
+  step: string;
+  /** Place of the step in its visit, from 1. */
+  n?: number;
+  /** What the visitor had chosen in the cookie banner by then. */
+  consent: string;
+  url: string;
+  /** When the step began (ISO). */
+  at?: string;
+}
+
 export interface AuditFinding {
-  /** Stable across audits of one site. */
+  /** The rule that found it. Stable across audits of one site. */
   id: string;
   area: Area;
   severity: Severity;
@@ -24,6 +39,8 @@ export interface AuditFinding {
   /** Why it matters to the business. */
   impact: string;
   fix: string;
+  /** Where it was seen, or where the missing thing should have been sent. The first twelve places. */
+  seen?: Sighting[];
   /** Observations that prove it: which device, step and request. */
   evidence: string[];
   /**
@@ -76,5 +93,5 @@ export interface AuditReport {
   pages: { visited: number; templates: number; skipped: number };
   /** What this audit could not or did not check, said openly. */
   limits: string[];
-  summary: { errors: number; warnings: number; /** Of the warnings: how many need a look first. */ checks: number; /** Every check that applies to this site could be done. */ complete: boolean; /** Complete, and nothing to fix. */ passed: boolean };
+  summary: { errors: number; warnings: number; /** Of the warnings: how many need a look first. */ checks: number; /** Every check that applies to this site could be done. */ complete: boolean; /** Complete, and nothing to fix. */ passed: boolean; /** The one thing to do now. */ next?: string; /** The parts nobody should take for checked, in a few words. The reasons are in `limits`. */ notChecked?: string[] };
 }

@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -89,6 +90,8 @@ type Scan struct {
 	ReportDir  string     `json:"-"`
 	// AllowOrders: a person asked for this very scan to place the test order of the project.
 	AllowOrders bool `json:"allow_orders,omitempty"`
+	// Parts says how far each visit got.
+	Parts []Part `json:"parts,omitempty"`
 }
 
 // Done reports whether the scan produced a result that can be compared.
@@ -239,7 +242,11 @@ func addColumns(db *sql.DB) error {
 		{"audits", "test_lead", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "seen", "TEXT NOT NULL DEFAULT '[]'"},
 		{"scans", "allow_orders", "INTEGER NOT NULL DEFAULT 0"},
+		{"scans", "outdated", "INTEGER NOT NULL DEFAULT 0"}, // the project changed while it ran
 		{"audits", "product", "TEXT NOT NULL DEFAULT ''"},
+		{"audits", "parts", "TEXT NOT NULL DEFAULT '[]'"},
+		{"audits", "once", "TEXT NOT NULL DEFAULT ''"},
+		{"scans", "parts", "TEXT NOT NULL DEFAULT '[]'"},
 	} {
 		var n int
 		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.name).Scan(&n); err != nil {
@@ -251,7 +258,10 @@ func addColumns(db *sql.DB) error {
 			}
 		}
 	}
-	_, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != ''`)
+	_, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != '';
+CREATE TRIGGER IF NOT EXISTS scans_outdated AFTER UPDATE OF base_url, devices, journeys, plan ON projects
+WHEN OLD.base_url<>NEW.base_url OR OLD.devices<>NEW.devices OR OLD.journeys<>NEW.journeys OR OLD.plan<>NEW.plan
+BEGIN UPDATE scans SET outdated=1 WHERE project_id=NEW.id AND status='running'; END`)
 	return err
 }
 
@@ -422,17 +432,21 @@ func (s *Store) SetNextRun(ctx context.Context, projectID int64, next *time.Time
 
 // ---- scans ----
 
-const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders`
+const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders, parts`
 
 func scanScan(row interface{ Scan(...any) error }) (*Scan, error) {
 	var sc Scan
 	var queued int64
 	var started, finished sql.NullInt64
-	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders)
+	var parts string
+	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders, &parts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(parts), &sc.Parts); err != nil {
 		return nil, err
 	}
 	sc.QueuedAt = time.UnixMilli(queued).UTC()
@@ -480,6 +494,16 @@ var (
 	// ErrOrderUsed is returned for a key that was used elsewhere, or whose scan is gone.
 	ErrOrderUsed = errors.New("this confirmation of a test order was used already")
 )
+
+// EnqueueManual is Enqueue for a person who presses a button: a scan that already runs with the same settings is the
+// answer to that, so a second press does not start a second scan.
+func (s *Store) EnqueueManual(ctx context.Context, projectID int64) (*Scan, bool, error) {
+	sc, err := scanScan(s.db.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? AND status=? AND outdated=0 ORDER BY id DESC LIMIT 1`, projectID, StatusRunning))
+	if !errors.Is(err, ErrNotFound) {
+		return sc, false, err
+	}
+	return s.Enqueue(ctx, projectID, "manual", "")
+}
 
 // EnqueueOrder is Enqueue for a scan that may place the project's test order. Only for a request that says so: a
 // schedule, a deploy or a change of the site is no permission. key names the confirmation: sent again, at any time and

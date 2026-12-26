@@ -1,5 +1,15 @@
 {{define "auditareas"}}<ul class="areas">{{range .}}<li class="{{.Class}}"><b>{{.Label}}</b><span>{{.Name}}</span><small>{{.Note}}</small></li>{{end}}</ul>{{end}}
 
+{{define "auditnext"}}{{$s := .Report.Summary}}
+      {{with .Report.Findings}}{{$f := index . 0}}<a class="audit-jump" href="#findings"><span>{{if $f.NeedsLook}}Check first{{else if eq $f.Severity "error"}}Fix first{{else}}Improve first{{end}}</span><b>{{$f.Title}}</b><u>View details &rarr;</u></a>{{end}}
+      <dl class="answer">
+        {{with $s.Next}}<div><dt>Do next</dt><dd>{{.}}</dd></div>{{end}}
+        <div><dt>Not checked</dt><dd>{{if $s.NotChecked}}{{capital (join $s.NotChecked ", ")}}{{else}}Purchases, what your tools counted{{end}}. This audit sees browser activity only.{{if .Report.Limits}} <a href="#limits"><u>All limits</u></a>{{end}}</dd></div>
+      </dl>{{end}}
+
+{{define "seen"}}{{if .}}<div class="table-wrap"><table class="t seen-t"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead>
+              <tbody>{{range .}}<tr><td>{{with .N}}{{.}}. {{end}}{{.Step}}<small>{{.Visit}}</small></td><td data-k="Device">{{.Device}}</td><td data-k="Cookies">{{.Consent}}</td><td data-k="Page" class="mono">{{pagepath .URL}}</td><td data-k="Time" class="mono">{{at .At}}</td></tr>{{end}}</tbody></table></div>{{end}}{{end}}
+
 {{define "auditfindings"}}
       <div class="audit-tools" hidden>
         <div class="audit-filters" role="group" aria-label="Filter findings">
@@ -26,7 +36,7 @@
               <span role="status"></span>
               <textarea readonly hidden aria-label="Issue text to copy" rows="6"></textarea>
             </div>
-            {{if $f.Evidence}}<details class="ev"><summary>Evidence</summary><ul>{{range $f.Evidence}}<li>{{.}}</li>{{end}}</ul>{{if and $f.Verify (not $f.NeedsLook)}}<p class="muted"><b>See it yourself.</b> {{$f.Verify}}</p>{{end}}</details>{{end}}
+            {{if $f.Evidence}}<details class="ev"><summary>Evidence</summary><ul>{{range $f.Evidence}}<li>{{.}}</li>{{end}}</ul>{{template "seen" $f.Seen}}{{if and $f.Verify (not $f.NeedsLook)}}<p class="muted"><b>See it yourself.</b> {{$f.Verify}}</p>{{end}}<p class="muted rule-id">Rule: <code>{{$f.ID}}</code></p></details>{{end}}
           </div>
         </details>
         {{end}}
@@ -54,14 +64,14 @@
     <section class="panel verdict-card"><div class="panel-b">
       {{template "gatepill" .Gate}}
       <p class="vc-say">{{$a.Message}}</p>
+      {{template "auditretry" .}}
       {{if .HasLog}}<p class="muted" style="margin-top:8px"><a href="/audits/{{$a.ID}}/files/audit.log" target="_blank" rel="noopener"><u>Technical log</u></a></p>{{end}}
     </div></section>
   {{else}}
     <section class="panel verdict-card"><div class="panel-b">
       {{template "gatepill" .Gate}}
-      <p class="vc-say">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}. Start at the top of the list.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
-      <p class="audit-boundary"><b>Browser activity only.</b> Purchases and GA4 reporting were not verified.</p>
-      {{with $a.Findings}}<a class="audit-jump" href="#findings"><span>First issue</span><b>{{(index . 0).Title}}</b><u>View details &rarr;</u></a>{{end}}
+      <p class="vc-say">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
+      {{if .Report}}{{template "auditnext" .}}{{end}}
     </div>
     <details class="coverage"><summary>Review coverage by category</summary>{{template "auditareas" .Areas}}</details>
     </section>
@@ -79,7 +89,7 @@
       <tbody>{{range $a.Leads}}<tr><td><b>{{.Name}}</b></td><td>{{if eq .Result "measured"}}Measured{{else if eq .Result "not_measured"}}<span class="t-red">Not measured</span>{{else}}<span class="muted">Not tested</span>{{end}}</td><td>{{.Note}}</td></tr>{{end}}</tbody></table></div>
     </section>{{end}}
 
-    {{if $a.Limits}}<details class="panel more"><summary class="panel-h"><h2>What was not checked</h2></summary><div class="panel-b"><ul class="plain">{{range $a.Limits}}<li>{{.}}</li>{{end}}</ul></div></details>{{end}}
+    {{if $a.Limits}}<details class="panel more" id="limits"><summary class="panel-h"><h2>What was not checked</h2></summary><div class="panel-b"><ul class="plain">{{range $a.Limits}}<li>{{.}}</li>{{end}}</ul></div></details>{{end}}
   {{end}}
   </div>
 
@@ -124,7 +134,7 @@
     </section>{{end}}{{end}}
     {{end}}
     {{if not $a.Active}}<div class="aud-foot">
-      <form method="post" action="/audits"><input type="hidden" name="url" value="{{$a.URL}}"><input type="hidden" name="product" value="{{$a.Product}}"><button class="btn" type="submit">{{template "icon" "play"}}Run again</button></form>
+      {{if $a.Done}}<form method="post" action="/audits"><input type="hidden" name="url" value="{{$a.URL}}"><input type="hidden" name="product" value="{{$a.Product}}"><button class="btn" type="submit">{{template "icon" "play"}}Run again</button></form>{{end}}
       <details class="del"><summary>Delete</summary><form method="post" action="/audits/{{$a.ID}}/delete"><p class="muted">Deletes the report and its share link for good.</p><button class="btn" type="submit">Delete this audit</button></form></details>
     </div>{{end}}
   </aside>

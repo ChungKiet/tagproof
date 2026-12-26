@@ -833,18 +833,26 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 		s.renderPublicAudit(w, r, 400, in)
 		return
 	}
+	once := r.PostFormValue("once") // the page's own mark: pressing its button twice is one audit
+	if len(once) > 64 {
+		once = ""
+	}
+	if a, err := s.Store.PublicAuditOnce(r.Context(), u, product, once); err == nil {
+		http.Redirect(w, r, "/r/"+a.ShareToken+"/", http.StatusSeeOther)
+		return
+	}
 	if !s.visitors.allow(s.visitor(r), time.Now(), publicPerHour) {
 		in.Err = fmt.Errorf("You have started %d audits in the last hour. Please try again later.", publicPerHour)
 		s.renderPublicAudit(w, r, 429, in)
 		return
 	}
 	if r.PostFormValue("fresh") != "1" {
-		if a := s.reusePublicAudit(r.Context(), u, product); a != nil {
+		if a := s.reusePublicAudit(r.Context(), u, product, once); a != nil {
 			http.Redirect(w, r, "/r/"+a.ShareToken+"/", http.StatusSeeOther)
 			return
 		}
 	}
-	a, err := s.Store.EnqueuePublicAudit(r.Context(), u, product, publicMaxWaiting)
+	a, err := s.Store.EnqueuePublicAudit(r.Context(), u, product, publicMaxWaiting, once)
 	if errors.Is(err, store.ErrQueueFull) {
 		in.Err = errors.New("Many audits are waiting right now. Please try again in a few minutes.")
 		s.renderPublicAudit(w, r, 503, in)
@@ -860,14 +868,14 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 
 // reusePublicAudit answers with a copy of a report made a moment ago, so that a link shared with many people does not
 // open the same shop again and again. Every visitor still gets a private link. nil: a new audit is needed.
-func (s *Server) reusePublicAudit(ctx context.Context, u, product string) *store.Audit {
+func (s *Server) reusePublicAudit(ctx context.Context, u, product, once string) *store.Audit {
 	from, err := s.Store.RecentPublicAudit(ctx, u, product, time.Now().Add(-publicReuse))
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
 	if err == nil {
 		var a *store.Audit
-		a, err = s.Store.AddPublicCopy(ctx, from, func(id int64) (string, error) {
+		a, err = s.Store.AddPublicCopy(ctx, from, once, func(id int64) (string, error) {
 			dir := auditsvc.Dir(s.DataDir, id)
 			if err := os.CopyFS(dir, os.DirFS(from.ReportDir)); err != nil {
 				os.RemoveAll(dir)

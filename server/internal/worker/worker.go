@@ -76,6 +76,13 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 		defer relay.Close()
 		job.ServerRelay = relay.URL
 	}
+	var parts []store.Part
+	job.Part = func(p store.Part) {
+		parts = store.PutPart(parts, p)
+		if err := w.Store.ScanParts(ctx, sc.ID, parts); err != nil && ctx.Err() == nil {
+			log.Warn("progress not saved", "err", err)
+		}
+	}
 	rep, runErr := w.Scanner.Run(ctx, job)
 	if ctx.Err() != nil {
 		// Shutting down: leave the scan for RecoverInterrupted to mark on next start.
