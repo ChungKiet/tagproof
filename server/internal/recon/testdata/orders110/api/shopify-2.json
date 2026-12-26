@@ -1,0 +1,2167 @@
+{
+ "data": {
+  "orders": {
+   "pageInfo": {
+    "hasNextPage": false,
+    "endCursor": "cursor-2"
+   },
+   "nodes": [
+    {
+     "legacyResourceId": "5890805692257",
+     "name": "#2061",
+     "confirmationNumber": "C388031X",
+     "createdAt": "2026-12-11T01:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "53.14",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "44.57",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.57",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692294",
+     "name": "#2062",
+     "confirmationNumber": "C380112X",
+     "createdAt": "2026-12-11T06:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "56.1",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "51.94",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "4.16",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692331",
+     "name": "#2063",
+     "confirmationNumber": "C372193X",
+     "createdAt": "2026-12-11T09:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "VOIDED",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "64.05",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "59.31",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "4.74",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692368",
+     "name": "#2064",
+     "confirmationNumber": "C364274X",
+     "createdAt": "2026-12-11T13:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "72.01",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "66.68",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.33",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692405",
+     "name": "#2065",
+     "confirmationNumber": "C356355X",
+     "createdAt": "2026-12-11T18:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "79.97",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "74.05",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.92",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692442",
+     "name": "#2066",
+     "confirmationNumber": "C348436X",
+     "createdAt": "2026-12-11T21:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "28.13",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "21.42",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "1.71",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692479",
+     "name": "#2067",
+     "confirmationNumber": "C340517X",
+     "createdAt": "2026-12-12T01:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "36.09",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "28.79",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "2.3",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692516",
+     "name": "#2068",
+     "confirmationNumber": "C332598X",
+     "createdAt": "2026-12-12T06:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "44.05",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "36.16",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "2.89",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692553",
+     "name": "#2069",
+     "confirmationNumber": "C324679X",
+     "createdAt": "2026-12-12T09:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "52.01",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "43.53",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.48",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692590",
+     "name": "#2070",
+     "confirmationNumber": "C316760X",
+     "createdAt": "2026-12-12T13:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "54.97",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "50.9",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "4.07",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692627",
+     "name": "#2071",
+     "confirmationNumber": "C308841X",
+     "createdAt": "2026-12-12T18:15:00Z",
+     "cancelledAt": "2026-12-12T18:15:00Z",
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "62.93",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "58.27",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "4.66",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692664",
+     "name": "#2072",
+     "confirmationNumber": "C300922X",
+     "createdAt": "2026-12-12T21:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "70.89",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "65.64",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.25",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692701",
+     "name": "#2073",
+     "confirmationNumber": "C293003X",
+     "createdAt": "2026-12-13T01:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "78.85",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "73.01",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.84",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692738",
+     "name": "#2074",
+     "confirmationNumber": "C285084X",
+     "createdAt": "2026-12-13T06:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "27.01",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "20.38",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "1.63",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692775",
+     "name": "#2075",
+     "confirmationNumber": "C277165X",
+     "createdAt": "2026-12-13T09:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "34.97",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "27.75",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "2.22",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692812",
+     "name": "#2076",
+     "confirmationNumber": "C269246X",
+     "createdAt": "2026-12-13T13:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "42.93",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "35.12",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "2.81",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692849",
+     "name": "#2077",
+     "confirmationNumber": "C261327X",
+     "createdAt": "2026-12-13T18:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "50.89",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "42.49",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.4",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692886",
+     "name": "#2078",
+     "confirmationNumber": "C253408X",
+     "createdAt": "2026-12-13T21:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "58.85",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "49.86",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.99",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692923",
+     "name": "#2079",
+     "confirmationNumber": "C245489X",
+     "createdAt": "2026-12-14T01:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "61.81",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "57.23",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "4.58",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692960",
+     "name": "#2080",
+     "confirmationNumber": "C237570X",
+     "createdAt": "2026-12-14T06:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "69.77",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "64.6",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.17",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805692997",
+     "name": "#2081",
+     "confirmationNumber": "C229651X",
+     "createdAt": "2026-12-14T09:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "77.73",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "71.97",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.76",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693034",
+     "name": "#2082",
+     "confirmationNumber": "C221732X",
+     "createdAt": "2026-12-14T13:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "25.89",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "19.34",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "1.55",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693071",
+     "name": "#2083",
+     "confirmationNumber": "C213813X",
+     "createdAt": "2026-12-14T18:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "33.85",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "26.71",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "2.14",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693108",
+     "name": "#2084",
+     "confirmationNumber": "C205894X",
+     "createdAt": "2026-12-14T21:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "41.81",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "34.08",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "2.73",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693145",
+     "name": "#2085",
+     "confirmationNumber": "C197975X",
+     "createdAt": "2026-12-15T01:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "49.77",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "41.45",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.32",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693182",
+     "name": "#2086",
+     "confirmationNumber": "C190056X",
+     "createdAt": "2026-12-15T06:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "57.73",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "48.82",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.91",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693219",
+     "name": "#2087",
+     "confirmationNumber": "C182137X",
+     "createdAt": "2026-12-15T09:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "60.69",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "56.19",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "4.5",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693256",
+     "name": "#2088",
+     "confirmationNumber": "C174218X",
+     "createdAt": "2026-12-15T13:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "REFUNDED",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "68.64",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "63.56",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.08",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "68.64",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693293",
+     "name": "#2089",
+     "confirmationNumber": "C166299X",
+     "createdAt": "2026-12-15T18:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "76.6",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "70.93",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.67",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693330",
+     "name": "#2090",
+     "confirmationNumber": "C158380X",
+     "createdAt": "2026-12-15T21:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "24.76",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "18.3",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "1.46",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693367",
+     "name": "#2091",
+     "confirmationNumber": "C150461X",
+     "createdAt": "2026-12-16T01:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "32.72",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "25.67",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "2.05",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693404",
+     "name": "#2092",
+     "confirmationNumber": "C142542X",
+     "createdAt": "2026-12-16T06:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "40.68",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "33.04",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "2.64",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693441",
+     "name": "#2093",
+     "confirmationNumber": "C134623X",
+     "createdAt": "2026-12-16T09:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "48.64",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "40.41",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.23",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693478",
+     "name": "#2094",
+     "confirmationNumber": "C126704X",
+     "createdAt": "2026-12-16T13:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "56.6",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "47.78",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.82",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693515",
+     "name": "#2095",
+     "confirmationNumber": "C118785X",
+     "createdAt": "2026-12-16T18:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "59.56",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "55.15",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "4.41",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693552",
+     "name": "#2096",
+     "confirmationNumber": "C110866X",
+     "createdAt": "2026-12-16T21:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "67.52",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "62.52",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693589",
+     "name": "#2097",
+     "confirmationNumber": "C102947X",
+     "createdAt": "2026-12-17T01:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "75.48",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "69.89",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.59",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693626",
+     "name": "#2098",
+     "confirmationNumber": "C095028X",
+     "createdAt": "2026-12-17T06:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "23.64",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "17.26",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "1.38",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693663",
+     "name": "#2099",
+     "confirmationNumber": "C087109X",
+     "createdAt": "2026-12-17T09:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "31.6",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "24.63",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "1.97",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693700",
+     "name": "#2100",
+     "confirmationNumber": "C079190X",
+     "createdAt": "2026-12-17T13:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "39.56",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "32.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "2.56",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693737",
+     "name": "#2101",
+     "confirmationNumber": "C071271X",
+     "createdAt": "2026-12-17T18:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "47.52",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "39.37",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.15",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693774",
+     "name": "#2102",
+     "confirmationNumber": "C063352X",
+     "createdAt": "2026-12-17T21:15:00Z",
+     "cancelledAt": "2026-12-17T21:15:00Z",
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "55.48",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "46.74",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.74",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693811",
+     "name": "#2103",
+     "confirmationNumber": "C055433X",
+     "createdAt": "2026-12-18T01:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "58.44",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "54.11",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "4.33",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693848",
+     "name": "#2104",
+     "confirmationNumber": "C047514X",
+     "createdAt": "2026-12-18T06:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "66.4",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "61.48",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "4.92",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693885",
+     "name": "#2105",
+     "confirmationNumber": "C039595X",
+     "createdAt": "2026-12-18T09:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "74.36",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "68.85",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "5.51",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693922",
+     "name": "#2106",
+     "confirmationNumber": "C031676X",
+     "createdAt": "2026-12-18T13:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "22.52",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "16.22",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "1.3",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693959",
+     "name": "#2107",
+     "confirmationNumber": "C023757X",
+     "createdAt": "2026-12-18T18:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "30.48",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "23.59",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "1.89",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805693996",
+     "name": "#2108",
+     "confirmationNumber": "C015838X",
+     "createdAt": "2026-12-18T21:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "38.44",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "30.96",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "2.48",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805694033",
+     "name": "#2109",
+     "confirmationNumber": "C007919X",
+     "createdAt": "2026-12-19T01:45:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "46.4",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "38.33",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.07",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    },
+    {
+     "legacyResourceId": "5890805694070",
+     "name": "#2110",
+     "confirmationNumber": "C000000X",
+     "createdAt": "2026-12-19T06:15:00Z",
+     "cancelledAt": null,
+     "test": false,
+     "sourceName": "web",
+     "displayFinancialStatus": "PAID",
+     "paymentGatewayNames": [
+      "Shopify Payments"
+     ],
+     "totalPriceSet": {
+      "shopMoney": {
+       "amount": "54.36",
+       "currencyCode": "USD"
+      }
+     },
+     "subtotalPriceSet": {
+      "shopMoney": {
+       "amount": "45.7",
+       "currencyCode": "USD"
+      }
+     },
+     "totalTaxSet": {
+      "shopMoney": {
+       "amount": "3.66",
+       "currencyCode": "USD"
+      }
+     },
+     "totalShippingPriceSet": {
+      "shopMoney": {
+       "amount": "5.0",
+       "currencyCode": "USD"
+      }
+     },
+     "totalRefundedSet": {
+      "shopMoney": {
+       "amount": "0.0",
+       "currencyCode": "USD"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "extensions": {
+  "cost": {
+   "requestedQueryCost": 50
+  }
+ }
+}

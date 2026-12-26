@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -91,6 +93,7 @@ func LoadGA4Export(r io.Reader) (*Purchases, DailyCounts, error) {
 	sc.Buffer(make([]byte, 1<<20), 16<<20)
 	out := &Purchases{}
 	daily := DailyCounts{}
+	byDay := map[string]Span{} // the first and last event of each day
 	line := 0
 	for sc.Scan() {
 		line++
@@ -114,6 +117,16 @@ func LoadGA4Export(r io.Reader) (*Purchases, DailyCounts, error) {
 		}
 		if day != "" && row.EventName != "" {
 			daily.Add(row.EventName, day, 1)
+		}
+		if day != "" && !ts.IsZero() {
+			s := byDay[day]
+			if s.From.IsZero() || ts.Before(s.From) {
+				s.From = ts
+			}
+			if ts.After(s.To) {
+				s.To = ts
+			}
+			byDay[day] = s
 		}
 		if row.EventName != "purchase" {
 			if !ts.IsZero() {
@@ -149,7 +162,22 @@ func LoadGA4Export(r io.Reader) (*Purchases, DailyCounts, error) {
 		return nil, nil, err
 	}
 	out.Rows = len(out.List)
+	if out.Covers.known() {
+		out.Gaps = gapsBetween(byDay)
+	}
 	return out, daily, nil
+}
+
+// gapsBetween finds whole days without a single event between days with some: the export lacks them, or no tag ran.
+func gapsBetween(byDay map[string]Span) (gaps []Gap) {
+	days := slices.Sorted(maps.Keys(byDay))
+	for i := 1; i < len(days); i++ {
+		a, _ := time.Parse(time.DateOnly, days[i-1])
+		if days[i] > a.AddDate(0, 0, 1).Format(time.DateOnly) {
+			gaps = append(gaps, Gap{Span: Span{byDay[days[i-1]].To, byDay[days[i]].From}})
+		}
+	}
+	return gaps
 }
 
 // LoadDailyCSV reads daily event counts: date, event, count (e.g. a GA4 Data API or Explore export).

@@ -163,8 +163,8 @@ try {
     totalPriceSet: { shopMoney: { amount: value.toFixed(2), currencyCode: 'USD' } }, subtotalPriceSet: { shopMoney: { amount: (value - 5).toFixed(2) } }, ...x });
   world.orders = Array.from({ length: 230 }, (_, i) => order(2000 + i, 50));                       // three pages
   world.orders.push(order(2230, 70, { sourceName: 'pos' }), order(2231, 80, { createdAt: ago(0, -2) }), order(2232, 90, { test: true }), order(2233, 60, { cancelledAt: ago(5), displayFinancialStatus: 'REFUNDED' }));
-  const g = (id, n = 1, v = 50 * n) => [String(id), '20261201', String(n), String(v)];
-  world.ga4 = world.orders.slice(0, 230).map((o, i) => g(i % 2 ? o.legacyResourceId : 2000 + i));   // two tags, two kinds of id
+  const g = (id, n = 1, v = 50 * n, at = ago(10)) => [String(id), at.slice(0, 10).replaceAll('-', ''), String(n), String(v)];
+  world.ga4 = world.orders.slice(0, 230).map((o, i) => g(i % 2 ? o.legacyResourceId : 2000 + i, 1, 50, o.createdAt));   // two tags, two kinds of id
   world.ga4.splice(0, 3);                                                                          // 2000-2002 never arrive
   world.ga4[0] = g(5500000002003, 2);                                                              // counted twice
   world.ga4[1] = g(2004, 1, 5000);                                                                 // wrong value

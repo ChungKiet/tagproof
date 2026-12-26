@@ -71,13 +71,20 @@ var groupText = []Group{
 
 // groups collects items by key.
 type groups struct {
-	by   map[string]*Group
-	max  int
-	fill *strings.Replacer
+	by     map[string]*Group
+	max    int
+	fill   *strings.Replacer
+	partly string         // why the file lacks rows
+	zone   *time.Location // of the orders: the day of a purchase is told in it
 }
 
 func newGroups(tool string, max int) *groups {
 	return &groups{by: map[string]*Group{}, max: max, fill: strings.NewReplacer("{tool}", tool)}
+}
+
+// incomplete moves the orders without a purchase to what is not clear: rows are missing from the file.
+func (g *groups) incomplete(why string) {
+	g.partly = why
 }
 
 func (g *groups) add(key string, it Item) *Group {
@@ -88,6 +95,11 @@ func (g *groups) add(key string, it Item) *Group {
 		x = &t
 		for _, s := range []*string{&x.Title, &x.Why, &x.Do} {
 			*s = g.fill.Replace(*s)
+		}
+		if key == "missing" && g.partly != "" {
+			x.Class = Unclear
+			x.Why = "The file has no purchase with their id, but rows are missing from it: " + g.partly + "."
+			x.Do = "Compare again with a complete file, such as the BigQuery export."
 		}
 		x.Items = []Item{}
 		g.by[key] = x
@@ -116,7 +128,11 @@ func (g *groups) hit(key string, h Hit, why string) {
 		it.Tool = Amount{h.Currency, h.Value}.String()
 	}
 	if !h.Time.IsZero() {
-		it.Day = h.Time.Format(time.DateOnly)
+		at := h.Time
+		if h.Precision == Exact && g.zone != nil {
+			at = at.In(g.zone)
+		}
+		it.Day = at.Format(time.DateOnly)
 	}
 	g.add(key, it)
 }

@@ -14,7 +14,7 @@ then TagProof measures it in the files or leaves the comparison out. It does not
 | **Order id** | `Name` (`#1001`, what the shop shows) and `Id` (a long number). Both are kept, because either may have been sent | `Transaction ID` / `transactionId`: whatever the website sent. `(not set)` means no id came with the purchase | `ecommerce.transaction_id`, else the event parameter `transaction_id` | The column with the order id. Meta calls it `order_id`; an event id is not an order id unless the site uses the same value |
 | **Time** | `Created at`: when the customer completed the order, with the offset of the shop's time zone in the files seen so far (the help page does not state it) | A day (`date`) in the time zone of the property. The Transactions report has no time at all, only the dates in its heading | `event_timestamp`: microseconds, UTC. `event_date`: the day in the time zone of the property | As exported. Without an offset, nobody can tell the time zone from the file alone |
 | **Currency** | `Currency`: the shop's own currency at the time of the order | Every amount is converted to the currency of the property, at the rate of the day before. The file does not name it | The currency the website sent, not converted | As sent |
-| **Goods** | `Subtotal`: before shipping and taxes. Whether discounts are already taken off is not stated | `value` should be the sum of price × quantity, with the price after discounts | `purchase_revenue`, the same `value` | Not stated by Meta: `value` is whatever the site chooses to send |
+| **Goods** | `Subtotal`: before shipping and taxes. The help page of the export does not say more; the Admin API describes the same amount as after discounts and before returns | `value` should be the sum of price × quantity, with the price after discounts | `purchase_revenue`, the same `value` | Not stated by Meta: `value` is whatever the site chooses to send |
 | **Tax** | `Taxes`, an amount of its own. Where prices include tax, the subtotal does too | Google: do not include it in `value`. Has its own field, `tax` | `tax_value` | Not stated |
 | **Shipping** | `Shipping`, an amount of its own | Google: do not include it in `value`. Has its own field, `shipping` | `shipping_value` | Not stated |
 | **Discount** | `Discount Amount`; `Discount Code` leaves out automatic discounts | No field for the whole order: the item price is sent after the discount | Same as sent | Not stated |
@@ -23,6 +23,31 @@ then TagProof measures it in the files or leaves the comparison out. It does not
 | **Cancelled order** | `Cancelled at` is filled in. The status can still say `paid` or `refunded` | Unknown to GA4: the purchase stays | Same | Same |
 | **Repeats** | One order can take several lines, one per product; most fields are filled in on the first line only | Purchases with one transaction id are counted once. Rows are totals: `Ecommerce purchases` says how many | Every event that arrived, repeats included | One line per event; Meta drops a copy with the same event id and name within 48 hours |
 | **Delay** | None | Google: processing can take 24 to 48 hours, and numbers may change until then | A day's table is updated for up to three days | Not stated |
+
+## One shape for files and interfaces
+
+A purchase has to mean the same whether it came in a file or was asked for over an interface. Both are read into the same
+fields, and two sets of made-up transactions, each written down both ways, are held to the same result
+(`server/internal/recon/api_test.go`). The code that signs in to Shopify and Google does not exist yet: this is the
+translation of their answers.
+
+| Field | Shopify CSV | Shopify Admin API (GraphQL `Order`) | GA4 CSV | GA4 Data API |
+| --- | --- | --- | --- | --- |
+| Order id | `Id`, `Name` | `legacyResourceId`, `name`, `confirmationNumber` | `Transaction ID` | `transactionId` |
+| Time | `Created at` | `createdAt` (UTC, told in the shop's zone) | a time or day column, if there is one | `dateHourMinute` in `metadata.timeZone` |
+| Currency | `Currency` | `shopMoney.currencyCode` | not named | `metadata.currencyCode` |
+| Total | `Total` | `totalPriceSet` | | |
+| Goods, or value | `Subtotal` | `subtotalPriceSet` | `Purchase revenue` (after refunds) | `grossPurchaseRevenue` (before refunds) |
+| Tax, shipping, refunded | `Taxes`, `Shipping`, `Refunded Amount` | `totalTaxSet`, `totalShippingPriceSet`, `totalRefundedSet` | | |
+| Status | `Financial Status`, `Cancelled at` | `displayFinancialStatus`, `cancelledAt` | | |
+| Test order | the test gateway in `Payment Method` | `test` | | |
+| Where it was placed | `Source` | `sourceName` | | |
+| How often | | | `Ecommerce purchases` | `ecommercePurchases` |
+| Covered days | first to last order | the days asked for | the dates in the heading | the days asked for |
+
+An answer that is not whole is an error and not a smaller result: a page that is missing, a refused or throttled
+request, rows under `(other)`, a report that was cut off or changed between two pages. If GA4 says that it withholds rows
+with few users, or answers from a sample, orders without a purchase are listed as not clear.
 
 ## The rules of the comparison
 
@@ -54,6 +79,18 @@ An order is not judged while its tool may still be working on it, counted back f
 days) and 48 hours for other tools (our choice; their pages give no figure). That period is left out whole: counting
 only the purchases that did arrive would flatter the tool.
 
+## Days a file holds nothing from
+
+An order can only be missing if the file covers its day.
+
+- If the file says which days it covers, or another event of a day is in it, the day counts, and an order without a
+  purchase is reported. A tool that answered "none" is no excuse.
+- A day that was not loaded is not compared, and the reason is given.
+- If nobody can tell, a run of orders without a single purchase, at the start, at the end or in the middle, is listed as
+  not clear, and a serious finding names the days: either the export lacks them, or the tool recorded nothing. That needs
+  at least five orders, a whole day, and so little loss on other days that chance cannot explain it. Shorter gaps count
+  as ordinary loss.
+
 ## Personal data
 
 The comparison needs the id, the time, the amounts, the currency and the status. It does not need a name, an email, a
@@ -75,9 +112,11 @@ into a file. A file that does not say which days it covers is accepted with a wa
 
 ## Sources
 
-- Shopify: [Exporting orders](https://help.shopify.com/en/manual/orders/export-orders)
+- Shopify: [Exporting orders](https://help.shopify.com/en/manual/orders/export-orders),
+  [Order in the GraphQL Admin API](https://shopify.dev/docs/api/admin-graphql/latest/objects/Order)
 - Google: [purchase event](https://developers.google.com/analytics/devguides/collection/ga4/reference/events?client_type=gtag#purchase),
   [Data API fields](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema),
+  [Data API answers](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/ResponseMetaData),
   [Transactions report](https://support.google.com/analytics/answer/15227167),
   [BigQuery export schema](https://support.google.com/analytics/answer/7029846),
   [BigQuery export](https://support.google.com/analytics/answer/9358801),

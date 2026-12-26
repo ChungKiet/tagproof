@@ -76,9 +76,8 @@ type Destination struct {
 
 	goodsKnown bool // the orders file has a subtotal
 	notes      []Finding
-	early      []*Order
-	late       []*Order
-	spanKnown  bool
+	holes      []hole // times the file holds nothing from
+	incomplete string
 	unknownIDs []string // masked
 }
 
@@ -358,6 +357,9 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 	d = Destination{Name: name, Hits: len(p.List), Segments: []Segment{}, Daily: []DayPoint{}}
 	g := newGroups(tool, opt.MaxItems)
 	defer func() { d.Groups = g.list() }()
+	if !l.first.IsZero() {
+		g.zone = l.first.Location()
+	}
 	x := l.bestIndex(p.List)
 	if x.col < len(l.IDColumns) {
 		d.IDColumn = l.IDColumns[x.col]
@@ -433,6 +435,8 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 		}
 	}
 
+	slices.Sort(d.unknownIDs) // the same data gives the same words, in whatever order it came
+
 	// 3. Without ids, or with ids of another kind, nothing can be said about single orders.
 	inTime := len(p.List) - d.OutsideHits
 	switch {
@@ -466,18 +470,20 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 		rest = append(rest, o)
 	}
 	d.Undecided = g.count("undecided")
-	early, late := notCovered(rest, func(o *Order) bool { return len(got[o]) > 0 }, times, p.Covers)
-	d.early, d.late, d.spanKnown = rest[:early], rest[len(rest)-late:], p.Covers.known()
-	d.NotCompared = early + late
-	period := map[bool]string{true: "period", false: "period_open"}[d.spanKnown]
-	for _, o := range append(slices.Clone(d.early), d.late...) {
-		g.order(period, o, o.id(x.col), "", "")
+	d.incomplete = p.Incomplete
+	g.incomplete(p.Incomplete)
+	rest, d.holes = notCovered(rest, func(o *Order) bool { return len(got[o]) > 0 }, times, p)
+	for _, h := range d.holes {
+		d.NotCompared += len(h.orders)
+		for _, o := range h.orders {
+			g.order(h.group(), o, o.id(x.col), "", h.why)
+		}
 	}
-	rest = rest[early : len(rest)-late]
 	d.Orders = len(rest)
 	d.steps("undecided", "contradictory in the files", -d.Undecided)
 	d.steps("pending", "too recent to judge", -d.Pending)
-	d.steps(period, "on days the file holds nothing from", -d.NotCompared)
+	d.steps("period", "on days the file does not cover", -g.count("period"))
+	d.steps("period_open", "on days the file holds nothing from", -g.count("period_open"))
 	d.steps("", "compared", d.Orders)
 
 	// 5. Order by order.
@@ -605,60 +611,4 @@ func (d *Destination) clock(orders []*Order, got map[*Order][]Hit, p *Purchases,
 	}
 	note("The times in the %s file are %g hours %s those of the orders: the two files are in different time zones. Days were compared with that difference taken out.", tool, h, way)
 	return mid
-}
-
-// notCovered counts the orders at the start and at the end that lie outside the time a file covers. orders are sorted by
-// time. An order the file does hold always ends the run.
-func notCovered(orders []*Order, received func(*Order) bool, times []time.Time, span Span) (early, late int) {
-	n, matched := len(orders), 0
-	for _, o := range orders {
-		if received(o) {
-			matched++
-		}
-	}
-	run := func(at func(int) *Order, outside func(*Order) bool) int {
-		k := 0
-		for k < n && !received(at(k)) && outside(at(k)) {
-			k++
-		}
-		return k
-	}
-	fromStart := func(i int) *Order { return orders[i] }
-	fromEnd := func(i int) *Order { return orders[n-1-i] }
-	if span.known() {
-		early = run(fromStart, func(o *Order) bool { return o.Created.Before(span.From) })
-		if early < n {
-			late = run(fromEnd, func(o *Order) bool { return o.Created.After(span.To) })
-		}
-		return early, late
-	}
-	var lo, hi time.Time
-	for _, t := range times {
-		if lo.IsZero() || t.Before(lo) {
-			lo = t
-		}
-		if t.After(hi) {
-			hi = t
-		}
-	}
-	const slack = 24 * time.Hour // dates without a time, and time zones
-	if matched == 0 {
-		if n > 0 && !lo.IsZero() && (lo.After(orders[n-1].Created.Add(slack)) || hi.Before(orders[0].Created.Add(-slack))) {
-			return n, 0 // no day in common
-		}
-		return 0, 0
-	}
-	any := func(*Order) bool { return true }
-	early, late = run(fromStart, any), run(fromEnd, any)
-	// A few lost orders in a row are ordinary loss. The run counts only when the loss in between makes it all but impossible.
-	loss := 1 - float64(matched)/float64(n-early-late)
-	chance := func(k int) bool { return k < 5 || math.Pow(loss, float64(k)) >= 0.001 }
-	// A purchase of another order (a test, a refund) in those days shows that the file does cover them.
-	if chance(early) || !lo.IsZero() && lo.Before(orders[early].Created.Add(-slack)) {
-		early = 0
-	}
-	if chance(late) || hi.After(orders[n-1-late].Created.Add(slack)) {
-		late = 0
-	}
-	return early, late
 }

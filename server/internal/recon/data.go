@@ -121,6 +121,12 @@ func ParseTime(s string, zone *time.Location) (time.Time, Precision, error) {
 			return t, Day, nil
 		}
 	}
+	// The hours and minutes of GA4: 2026120114, 202612011430. No Unix time of our days begins with 20 and is as long.
+	if strings.HasPrefix(s, "20") && (len(s) == 10 || len(s) == 12) {
+		if t, err := time.ParseInLocation("200601021504"[:len(s)], s, zone); err == nil {
+			return t, Local, nil
+		}
+	}
 	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
 		switch {
 		case n > 1e15:

@@ -14,7 +14,7 @@ import (
 // What is stored of a file has to say the same as the file, down to the line numbers.
 func TestStoredCopySaysTheSame(t *testing.T) {
 	hanoi := time.FixedZone("Hanoi", 7*3600)
-	files, _ := filepath.Glob("testdata/*/*")
+	files, _ := filepath.Glob("testdata/*/*.csv")
 	seen := map[string]int{}
 	for _, file := range files {
 		b, err := os.ReadFile(file)

@@ -1,0 +1,262 @@
+{
+ "dimensionHeaders": [
+  {
+   "name": "transactionId"
+  },
+  {
+   "name": "dateHourMinute"
+  }
+ ],
+ "metricHeaders": [
+  {
+   "name": "ecommercePurchases",
+   "type": "TYPE_INTEGER"
+  },
+  {
+   "name": "grossPurchaseRevenue",
+   "type": "TYPE_CURRENCY"
+  }
+ ],
+ "rows": [
+  {
+   "dimensionValues": [
+    {
+     "value": "Z-9"
+    },
+    {
+     "value": "202612101700"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "72.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "(not set)"
+    },
+    {
+     "value": "202612101500"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "53.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "#B-200"
+    },
+    {
+     "value": "202612101100"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "40.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "A-100"
+    },
+    {
+     "value": "202612101000"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "30.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "418"
+    },
+    {
+     "value": "202612100920"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "21.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "00417"
+    },
+    {
+     "value": "202612100900"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "20.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "600"
+    },
+    {
+     "value": "202612101600"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "15.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "705"
+    },
+    {
+     "value": "202612111400"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "15.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "704"
+    },
+    {
+     "value": "202612111300"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "14.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "703"
+    },
+    {
+     "value": "202612111200"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "13.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "702"
+    },
+    {
+     "value": "202612111100"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "12.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "701"
+    },
+    {
+     "value": "202612111000"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "11.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "700"
+    },
+    {
+     "value": "202612110900"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "10.0"
+    }
+   ]
+  }
+ ],
+ "rowCount": 13,
+ "metadata": {
+  "currencyCode": "USD",
+  "timeZone": "Asia/Ho_Chi_Minh"
+ },
+ "kind": "analyticsData#runReport"
+}

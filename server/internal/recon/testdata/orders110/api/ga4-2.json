@@ -1,0 +1,784 @@
+{
+ "dimensionHeaders": [
+  {
+   "name": "transactionId"
+  },
+  {
+   "name": "dateHourMinute"
+  }
+ ],
+ "metricHeaders": [
+  {
+   "name": "ecommercePurchases",
+   "type": "TYPE_INTEGER"
+  },
+  {
+   "name": "grossPurchaseRevenue",
+   "type": "TYPE_CURRENCY"
+  }
+ ],
+ "rows": [
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690111"
+    },
+    {
+     "value": "202612011615"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "37.11"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805692516"
+    },
+    {
+     "value": "202612121315"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "36.16"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690407"
+    },
+    {
+     "value": "202612030115"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "36.07"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805692812"
+    },
+    {
+     "value": "202612132045"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "35.12"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690703"
+    },
+    {
+     "value": "202612040845"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "35.03"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693108"
+    },
+    {
+     "value": "202612150415"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "34.08"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690999"
+    },
+    {
+     "value": "202612051615"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "33.99"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690999"
+    },
+    {
+     "value": "202612051620"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "33.99"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693404"
+    },
+    {
+     "value": "202612161315"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "33.04"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805691295"
+    },
+    {
+     "value": "202612070115"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "32.95"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693700"
+    },
+    {
+     "value": "202612172045"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "32.0"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805691591"
+    },
+    {
+     "value": "202612080845"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "31.91"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693996"
+    },
+    {
+     "value": "202612190415"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "30.96"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805691887"
+    },
+    {
+     "value": "202612091615"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "30.87"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805692183"
+    },
+    {
+     "value": "202612110115"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "29.83"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805692479"
+    },
+    {
+     "value": "202612120845"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "28.79"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690370"
+    },
+    {
+     "value": "202612022045"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "28.7"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805692775"
+    },
+    {
+     "value": "202612131615"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "27.75"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805692775"
+    },
+    {
+     "value": "202612131620"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "27.75"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690666"
+    },
+    {
+     "value": "202612040415"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "27.66"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693071"
+    },
+    {
+     "value": "202612150115"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "26.71"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690962"
+    },
+    {
+     "value": "202612051315"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "26.62"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805799999"
+    },
+    {
+     "value": "202612100815"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "25.9"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693367"
+    },
+    {
+     "value": "202612160845"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "25.67"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805691258"
+    },
+    {
+     "value": "202612062045"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "25.58"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693663"
+    },
+    {
+     "value": "202612171615"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "24.63"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805691554"
+    },
+    {
+     "value": "202612080415"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "24.54"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693959"
+    },
+    {
+     "value": "202612190115"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "23.59"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805691850"
+    },
+    {
+     "value": "202612091315"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "23.5"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805692146"
+    },
+    {
+     "value": "202612102045"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "22.46"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690037"
+    },
+    {
+     "value": "202612010845"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "22.37"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805692442"
+    },
+    {
+     "value": "202612120415"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "21.42"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805692738"
+    },
+    {
+     "value": "202612131315"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "20.38"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690629"
+    },
+    {
+     "value": "202612040115"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "20.29"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693034"
+    },
+    {
+     "value": "202612142045"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "19.34"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805690925"
+    },
+    {
+     "value": "202612050845"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "19.25"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693330"
+    },
+    {
+     "value": "202612160415"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "18.3"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693626"
+    },
+    {
+     "value": "202612171315"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "17.26"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805693922"
+    },
+    {
+     "value": "202612182045"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "16.22"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805691813"
+    },
+    {
+     "value": "202612090845"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "16.13"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "5890805692109"
+    },
+    {
+     "value": "202612101615"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "15.09"
+    }
+   ]
+  },
+  {
+   "dimensionValues": [
+    {
+     "value": "TEST-77"
+    },
+    {
+     "value": "202612040815"
+    }
+   ],
+   "metricValues": [
+    {
+     "value": "1"
+    },
+    {
+     "value": "10.0"
+    }
+   ]
+  }
+ ],
+ "rowCount": 102,
+ "metadata": {
+  "currencyCode": "USD",
+  "timeZone": "Asia/Ho_Chi_Minh"
+ },
+ "kind": "analyticsData#runReport"
+}

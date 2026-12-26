@@ -30,9 +30,12 @@ type Purchases struct {
 	Rows    int
 	Columns map[string]int
 	Header  []string
-	NoIDs   bool // the file has no column for the order id
-	NoZone  bool // times are written without a time zone
-	Covers  Span // what the file says about its period; zero: nothing
+	NoIDs   bool  // the file has no column for the order id
+	NoZone  bool  // times are written without a time zone
+	Covers  Span  // what the file says about its period; zero: nothing
+	Gaps    []Gap // times inside that period from which it holds nothing at all
+	// Incomplete says why rows may be missing although the tool answered, such as "GA4 withholds small numbers".
+	Incomplete string
 	// MadeAt is when the file was exported, and Delay how long the tool may work on a purchase before it shows. Orders
 	// from that time are not judged. A zero MadeAt: not known, all are.
 	MadeAt time.Time
@@ -50,6 +53,12 @@ const reportRows = 100_000
 
 // Span is the time a file covers.
 type Span struct{ From, To time.Time }
+
+// Gap is a time without any data.
+type Gap struct {
+	Span
+	Why string // it was not loaded; empty: nobody knows whether the tool or the export stopped
+}
 
 func (s Span) known() bool { return !s.From.IsZero() && !s.To.IsZero() }
 
