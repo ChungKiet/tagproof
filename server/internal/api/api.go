@@ -25,10 +25,12 @@ import (
 	"tagproof/server/internal/diff"
 	"tagproof/server/internal/health"
 	"tagproof/server/internal/ingest"
+	"tagproof/server/internal/pull"
 	"tagproof/server/internal/report"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/store"
 	"tagproof/server/internal/tidy"
+	"tagproof/server/internal/vault"
 )
 
 type Server struct {
@@ -49,6 +51,10 @@ type Server struct {
 	AuditAllowPrivate bool
 	// TrustProxy reads the visitor's address from the last X-Forwarded-For entry (set by your reverse proxy).
 	TrustProxy bool
+
+	// Vault seals the keys of connected shops and accounts, Dial reaches them. Without them nothing can be connected.
+	Vault *vault.Vault
+	Dial  func(kind, account string, secret []byte) (pull.Source, error)
 
 	// Limits is what the server was started with, for the page about it.
 	Limits health.Limits
@@ -197,6 +203,12 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("POST /projects/{id}/recon/import/{slot}", s.uiImportFile)
 	ui.HandleFunc("POST /projects/{id}/recon/import/{slot}/save", s.uiImportSave)
 	ui.HandleFunc("POST /projects/{id}/recon/import/{slot}/discard", s.uiImportDiscard)
+	ui.HandleFunc("GET /projects/{id}/recon/connect/{slot}", s.uiConnect)
+	ui.HandleFunc("POST /projects/{id}/recon/connect/{slot}", s.uiConnectCheck)
+	ui.HandleFunc("POST /projects/{id}/recon/connect/{slot}/confirm", s.uiConnectConfirm)
+	ui.HandleFunc("POST /projects/{id}/recon/connect/{slot}/cancel", s.uiConnectCancel)
+	ui.HandleFunc("POST /projects/{id}/recon/connect/{slot}/load", s.uiConnectLoad)
+	ui.HandleFunc("POST /projects/{id}/recon/connect/{slot}/disconnect", s.uiDisconnect)
 	ui.HandleFunc("GET /recon-runs/{id}", s.uiReconRun)
 	ui.HandleFunc("GET /recon-runs/{id}/files/{file}", s.reconFile)
 	mux.Handle("/", s.ui(ui))

@@ -38,8 +38,8 @@ type toolRow struct {
 }
 
 var classAbout = map[string][2]string{
-	recon.Check:     {"To look at", "the files show that something differs"},
-	recon.Unclear:   {"Not clear", "the files do not say enough"},
+	recon.Check:     {"To look at", "the data shows that something differs"},
+	recon.Unclear:   {"Not clear", "the data does not say enough"},
 	recon.Explained: {"Explained", "no sign of a problem"},
 }
 

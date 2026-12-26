@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -83,8 +84,11 @@ func result(t *testing.T, o *recon.Orders, p *recon.Purchases) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	return clock.ReplaceAllString(string(b), `$1"`)
 }
+
+// Without a file there are no lines, so the time of day is told as well.
+var clock = regexp.MustCompile(`("day": "\d{4}-\d\d-\d\d) \d\d:\d\d"`)
 
 func TestSameTransactionsFromFilesAndInterfaces(t *testing.T) {
 	for _, c := range []struct{ folder, column, from, to string }{

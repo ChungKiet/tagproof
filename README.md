@@ -468,6 +468,8 @@ For email alerts, set these environment variables (any provider with SMTP works;
 | `TAGPROOF_SMTP_FROM` | sender, for example `TagProof <alerts@example.com>`; default is the user |
 | `TAGPROOF_NOTIFY` | who is told when a visitor asks for daily checks: email addresses or a webhook URL |
 
+`TAGPROOF_SECRET_KEY` (at least 32 random characters) encrypts the keys of connected shops and GA4 properties. Without it the server makes `secret.key` in the data directory: [docs/connections.md](docs/connections.md#keys).
+
 ## How much data does tracking lose? Reconciliation
 
 Test journeys prove the tags work for one scripted customer. Real customers use Safari with tracking protection, ad blockers, cookie banners, and the occasional broken deploy. `tagproof-recon` measures the loss on real data: it joins your orders with the purchases each tool recorded, and finds unusual days in event volumes.
@@ -487,7 +489,7 @@ cd server && go build -o tagproof-recon ./cmd/tagproof-recon
 What it reports, per tool:
 
 - **Coverage:** the share of orders the tool has a purchase for, and how its denominator came about: orders in the file, less cancelled, refunded and test orders, less orders not placed on the website, less orders so recent that the tool may still be working on them (48 hours for GA4 reports, 72 for the BigQuery export), less days the file does not cover. An order without a purchase is a gap in tracking, never "lost revenue": the shop has the money.
-- **Order by order:** every number leads to its orders: the shortened id, the line in your own file, and the reason. They are sorted into *to look at*, *not clear* (the files do not say enough) and *explained*.
+- **Order by order:** every number leads to its orders: the shortened id, the line in your own file, and the reason. They are sorted into *to look at*, *not clear* (the data does not say enough) and *explained*.
 - **Repeats:** orders received more than once, and what they add if the tool counts them again. The GA4 BigQuery export holds every event; GA4's own reports normally keep one purchase per `transaction_id` and user.
 - **Wrong amounts:** GA4 defines `value` without shipping and tax, ad tools usually get the order total, so with a *Subtotal* column in the orders file each tool is compared with the amount most of its purchases agree with, and the report says which. If most agree with none (a report converted to another currency, cents instead of dollars), that is said once instead of calling every order wrong. Partly refunded orders are explained as such.
 - **Unknown and missing ids:** purchases matching no order, and purchases without an id. If a file has no usable ids, the comparison per order is locked and says what to change; amounts and times are never used to guess.
@@ -499,6 +501,8 @@ What it reports, per tool:
 **Unusual days.** Daily event counts (from the GA4 export, or a `date,event,count` CSV) and funnel ratios such as `purchase / begin_checkout` are compared with the same weekday of the previous four weeks. The expected value is corrected for growth, and the spread comes from out-of-sample errors. A day is flagged alone beyond 5 robust standard deviations; three days in a row outside the usual range (±2.5) are flagged together. Ratios matter: a purchase tag broken on mobile for three days barely shows in daily purchases (daily noise is ~15%), but is obvious in purchases per checkout.
 
 ![Incident](docs/images/recon-incident.png)
+
+**Connected.** On the *Real data* tab a project can also read the orders of Shopify and the purchases of GA4 by itself, every six hours, with a key that can only read. Days that are not loaded are listed as such and never count as lost orders. This is tested against simulated answers and has not been used with a real shop yet: [docs/connections.md](docs/connections.md).
 
 What each field means in Shopify, GA4 and Meta, and the rules of the comparison, are in [docs/reconciliation-data.md](docs/reconciliation-data.md).
 

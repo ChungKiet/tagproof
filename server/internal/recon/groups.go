@@ -69,12 +69,24 @@ var groupText = []Group{
 	{Key: "outside", Class: Explained, Of: "purchase", Title: "Purchases from other days", Why: "They are from days the orders file does not cover."},
 }
 
+// loadedText is what differs when the purchases were loaded from the tool and there is no file.
+var loadedText = map[string]Group{
+	"missing": {Why: "The shop has these orders and their money; {tool} has no purchase with their id. It was not sent, the visitor did not agree to tracking, a blocker stopped it, or it carries another id. The data cannot tell which.",
+		Do: "Look a few up in the shop by their time. Do they share a payment method, a browser or a day? A test purchase of that kind shows whether the tag fires."},
+	"unknown": {Why: "No order has this id. Test purchases look like this, and so does a purchase that is sent with another number than the order's.",
+		Do: "Look them up in {tool} by their time. If it is a test, leave tests out of the live property."},
+	"pending": {Why: "{tool} may still have been working on them when its data was loaded. The whole time is left out, received or not.", Do: "Wait: these days are loaded again by themselves."},
+	"period":  {Title: "Days that were not loaded", Why: "The data of {tool} for these days is not here yet, so nothing can be said about these orders.", Do: "See the state of the connection on the reconciliation page."},
+	"outside": {Why: "They are from days whose orders were not loaded."},
+}
+
 // groups collects items by key.
 type groups struct {
 	by     map[string]*Group
 	max    int
 	fill   *strings.Replacer
 	partly string         // why the file lacks rows
+	loaded bool           // there is no file: the purchases were loaded from the tool
 	zone   *time.Location // of the orders: the day of a purchase is told in it
 }
 
@@ -93,13 +105,16 @@ func (g *groups) add(key string, it Item) *Group {
 		i := slices.IndexFunc(groupText, func(t Group) bool { return t.Key == key })
 		t := groupText[i]
 		x = &t
+		if n, ok := loadedText[key]; ok && g.loaded {
+			x.Title, x.Why, x.Do = cmp.Or(n.Title, x.Title), cmp.Or(n.Why, x.Why), cmp.Or(n.Do, x.Do)
+		}
 		for _, s := range []*string{&x.Title, &x.Why, &x.Do} {
 			*s = g.fill.Replace(*s)
 		}
 		if key == "missing" && g.partly != "" {
 			x.Class = Unclear
-			x.Why = "The file has no purchase with their id, but rows are missing from it: " + g.partly + "."
-			x.Do = "Compare again with a complete file, such as the BigQuery export."
+			x.Why = "There is no purchase with their id, but not all purchases are there: " + g.partly + "."
+			x.Do = "Compare with the BigQuery export, which holds every purchase."
 		}
 		x.Items = []Item{}
 		g.by[key] = x
@@ -113,6 +128,9 @@ func (g *groups) add(key string, it Item) *Group {
 
 func (g *groups) order(key string, o *Order, id, tool, why string) {
 	it := Item{ID: Mask(id), Line: o.Line, Day: o.Created.Format(time.DateOnly), Tool: tool, Why: why}
+	if o.Line == 0 && o.Precision == Exact { // no file to look it up in: the time leads to it in the shop
+		it.Day = o.Created.Format("2006-01-02 15:04")
+	}
 	if o.AmountNote == "" {
 		it.Order = Amount{o.Currency, o.Revenue}.String()
 	}
@@ -133,6 +151,9 @@ func (g *groups) hit(key string, h Hit, why string) {
 			at = at.In(g.zone)
 		}
 		it.Day = at.Format(time.DateOnly)
+		if h.Line == 0 && h.Precision == Exact {
+			it.Day = at.Format("2006-01-02 15:04")
+		}
 	}
 	g.add(key, it)
 }
@@ -149,7 +170,7 @@ func (g *groups) list() []Group {
 	for _, t := range groupText {
 		if x := g.by[t.Key]; x != nil {
 			x.Value = x.Value.tidy()
-			slices.SortStableFunc(x.Items, func(a, b Item) int { return cmp.Compare(a.Line, b.Line) })
+			slices.SortStableFunc(x.Items, func(a, b Item) int { return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Day, b.Day)) })
 			out = append(out, *x)
 		}
 	}

@@ -67,6 +67,7 @@ func (s *Store) DeleteBefore(ctx context.Context, before time.Time) (int64, erro
 		`DELETE FROM incidents WHERE coalesce(end_at, last_at) < ?`,
 		`DELETE FROM deliveries WHERE coalesce(end_at, created_at) < ?`,
 		`DELETE FROM recon_runs WHERE finished_at < ?`,
+		`DELETE FROM source_days WHERE to_at < ?`,
 		`DELETE FROM audits WHERE finished_at < ? AND status IN ('done','error')`,
 	} {
 		res, err := s.db.ExecContext(ctx, q, unix(before))

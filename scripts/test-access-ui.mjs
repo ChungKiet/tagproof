@@ -1,10 +1,10 @@
 /**
  * Can the service be used with a keyboard, a screen reader, 200% zoom and a small screen? A whole audit with the
  * keyboard alone, then every page: where the focus goes and whether it can be seen, whether an action is lost on a small
- * screen, and the rules of axe-core. Starts its own server and demo shop.
+ * screen, and the rules of axe-core. Starts its own server, demo shop and simulated Shopify and GA4 (needs Go).
  *   npm install --no-save axe-core && node scripts/test-access-ui.mjs [server binary] [path of axe.min.js] [screenshot directory]
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
@@ -27,7 +27,8 @@ const post = net.createServer((c) => {
     data = /^DATA/i.test(l); c.write(data ? '354 go on\r\n' : '250 ok\r\n');
   });
 }).listen(SHOP + 1, '127.0.0.1');
-const env = { ...process.env, TAGPROOF_SMTP_HOST: '127.0.0.1', TAGPROOF_SMTP_PORT: String(SHOP + 1), TAGPROOF_SMTP_FROM: 'alerts@example.com' }; delete env.TAGPROOF_API_TOKEN;
+const FAKE = `http://127.0.0.1:${SHOP + 2}`;
+const env = { ...process.env, TAGPROOF_TEST_SHOPIFY: FAKE, TAGPROOF_TEST_GOOGLE: FAKE, TAGPROOF_SMTP_HOST: '127.0.0.1', TAGPROOF_SMTP_PORT: String(SHOP + 1), TAGPROOF_SMTP_FROM: 'alerts@example.com' }; delete env.TAGPROOF_API_TOKEN;
 const up = async (url) => { for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) return; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 200)); } throw new Error(`${url} did not start`); };
 const gone = (p) => new Promise((r) => { if (p.exitCode !== null) r(); else { p.on('exit', r); p.kill(); } });
 const api = async (at, body, method = 'POST') => { const r = await fetch(B + at, body === undefined ? {} : { method, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`${at}: ${r.status} ${await r.text()}`); return r.json(); };
@@ -35,6 +36,9 @@ const problems = [];
 const check = (ok, what) => { if (ok) console.log(`✓ ${what}`); else { problems.push(what); console.log(`✗ ${what}`); } };
 
 const shop = spawn(process.execPath, ['demo-shop/server.mjs', '--port', String(SHOP)], { stdio: 'ignore' });
+const simulated = path.join(data, process.platform === 'win32' ? 'fakeapi.exe' : 'fakeapi');
+execFileSync('go', ['build', '-o', simulated, './internal/pull/fakeapi/run'], { cwd: 'server', stdio: 'inherit' });
+const fake = spawn(simulated, ['-addr', `127.0.0.1:${SHOP + 2}`, '-keys', data], { stdio: 'ignore' });
 const server = spawn(path.resolve(bin), ['-addr', `127.0.0.1:${PORT}`, '-cli', 'dist/cli.js', '-data', data, '-public-audit', '-audit-allow-private'], { env, stdio: 'ignore' });
 // The sign-in page only exists on a server with a token.
 const LOCKED = `http://127.0.0.1:${PORT + 1}`;
@@ -139,9 +143,29 @@ try {
   // A file that waits to be saved, and one with lines that cannot be read.
   const look = async (slot, text) => { const f = new FormData(); f.set('file', new Blob([text], { type: 'text/csv' }), 'export.csv'); const r = await fetch(`${B}/projects/1/recon/import/${slot}`, { method: 'POST', body: f, redirect: 'manual' }); if (r.status !== 303) throw new Error(`import of ${slot}: ${r.status}`); return r.headers.get('location'); };
   const imported = await look('orders', await readFile('server/internal/recon/testdata/orders110/orders.csv', 'utf8')), refused = await look('tracked-meta', 'order_id,value,time\n1,5,2026-12-01\n2,much,some day\n');
+  // A shop and a property that are connected, access to one of them taken back, and a shop that waits to be confirmed.
+  await api('/api/projects', { name: 'Connected shop', base_url, journeys, plan, timezone: 'Asia/Ho_Chi_Minh' });
+  const { property, ...key } = JSON.parse(await readFile(path.join(data, 'shopify.json'), 'utf8'));
+  const connect = async (id, slot, fields, file, confirm = true) => {
+    const at = `${B}/projects/${id}/recon/connect/${slot}`, f = new FormData();
+    for (const [k, v] of Object.entries(fields)) f.set(k, v);
+    if (file) f.set('key', new Blob([file]), 'key.json');
+    let r = await fetch(at, { method: 'POST', body: f, redirect: 'manual' });
+    if (r.status !== 303) throw new Error(`${at}: ${r.status}`);
+    if (!confirm) return;
+    const draft = /name="id" value="(\d+)"/.exec(await (await fetch(at)).text())[1];
+    r = await fetch(`${at}/confirm`, { method: 'POST', body: new URLSearchParams({ id: draft }), redirect: 'manual' });
+    if (r.status !== 303) throw new Error(`${at}/confirm: ${r.status}`);
+  };
+  const loaded = async (want) => { for (let i = 0; i < 150; i++) { const c = (await api('/api/projects/3/recon')).connections ?? []; if (want.every((s, k) => c[k]?.state === s)) return; await new Promise((r) => setTimeout(r, 200)); } throw new Error(`the connections are not ${want}`); };
+  await connect(3, 'orders', key); await connect(3, 'tracked-ga4', { account: property }, await readFile(path.join(data, 'ga4-key.json')));
+  await loaded(['working', 'working']);
+  await fetch(`${FAKE}/-/ga4?refuse=1`, { method: 'POST' }); await fetch(`${B}/projects/3/recon/connect/tracked-ga4/load`, { method: 'POST', redirect: 'manual' });
+  await loaded(['working', 'needs_you']);
+  await connect(1, 'orders', key, null, false);
   const stop = new URL(/^List-Unsubscribe: <(.+)>$/m.exec(mails[0])[1]).pathname;
   const share = new URL((await api('/api/audits/1')).share_url).pathname;
-  const pages = ['/', '/start', '/about', '/server', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/2/recon', '/projects/2/recon/import/orders', '/projects/1/recon/import/tracked-ga4', imported, refused, '/projects/1/recon/import', '/recon-runs/1', '/recon-runs/1?group=ga4-missing', '/recon-runs/1/files/report.html', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
+  const pages = ['/', '/start', '/about', '/server', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/2/recon', '/projects/2/recon/import/orders', '/projects/2/recon/connect/orders', '/projects/2/recon/connect/tracked-ga4', '/projects/1/recon/connect/orders', '/projects/3/recon', '/projects/3/recon/connect/orders', '/projects/3/recon/connect/tracked-ga4', '/projects/1/recon/import/tracked-ga4', imported, refused, '/projects/1/recon/import', '/recon-runs/1', '/recon-runs/1?group=ga4-missing', '/recon-runs/1/files/report.html', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
   // 640 × 450 is what a window of 1280 × 900 becomes at 200% zoom.
   const views = [[1280, 900, 'light'], [1280, 900, 'dark'], [640, 450, 'light'], [360, 740, 'dark']];
   for (const at of pages) {
@@ -182,7 +206,7 @@ try {
   }
 } finally {
   await browser.close();
-  await gone(server); await gone(locked); shop.kill(); post.close();
+  await gone(server); await gone(locked); await gone(fake); shop.kill(); post.close();
   await rm(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }).catch(() => undefined);
 }
 if (problems.length) { console.log(`${problems.length} problems`); process.exit(1); }

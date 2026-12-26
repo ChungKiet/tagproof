@@ -88,7 +88,7 @@ func inGaps(orders []*Order, received func(*Order) bool, gaps []Gap) (rest []*Or
 	for _, o := range orders {
 		i := -1
 		if !received(o) {
-			i = slices.IndexFunc(gaps, func(g Gap) bool { return !o.Created.Before(g.From) && o.Created.Before(g.To) })
+			i = slices.IndexFunc(gaps, func(g Gap) bool { return g.has(o.Created) })
 		}
 		if i < 0 {
 			rest = append(rest, o)

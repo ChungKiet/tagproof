@@ -54,10 +54,15 @@ browser it was started in. If they pass the link on, others read the report and 
 | one audit | *Delete* on its page, or `DELETE /api/audits/{id}` |
 | one project | *Settings → Delete project*, or `DELETE /api/projects/{id}?audits=1`. Its scans, reports, pictures and order files go with it. Files that a running scan still uses are deleted within the hour |
 | one order file | tick *remove* at its source on the *Real data* tab of the project |
+| a connection to Shopify or GA4 | *Disconnect* on its page: the key and everything loaded with it. The client should then uninstall the app or delete the service account |
 | everything | `docker rm -f tagproof-acme && docker volume rm tagproof-acme && docker network rm tagproof-acme` |
 
 Deleted rows are overwritten in the database, and its log is emptied. The number of a deleted project or scan is not
 used again, so an old link in an alert cannot open the result of somebody else.
+
+Keys of a client's shop and Google account are encrypted, and `secret.key` in the data directory opens them. A backup of
+the whole volume holds both. Set `TAGPROOF_SECRET_KEY` and keep it elsewhere, or keep `secret.key` out of the backup:
+[docs/connections.md](connections.md#keys).
 
 What TagProof cannot delete for you: your backups, the logs of your host and proxy, alerts that were already sent, and
 copies the client saved. On an SSD, erased blocks can survive until the drive reuses them; if that matters, put the

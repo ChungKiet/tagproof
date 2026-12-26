@@ -78,6 +78,7 @@ type Destination struct {
 	notes      []Finding
 	holes      []hole // times the file holds nothing from
 	incomplete string
+	loaded     bool     // from the tool, not from a file
 	unknownIDs []string // masked
 }
 
@@ -356,6 +357,8 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 	tool := DisplayName(name)
 	d = Destination{Name: name, Hits: len(p.List), Segments: []Segment{}, Daily: []DayPoint{}}
 	g := newGroups(tool, opt.MaxItems)
+	g.loaded = p.Loaded
+	d.loaded = p.Loaded
 	defer func() { d.Groups = g.list() }()
 	if !l.first.IsZero() {
 		g.zone = l.first.Location()
@@ -462,7 +465,7 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 			g.order("undecided", o, o.id(x.col), "", why)
 			continue
 		}
-		if !p.MadeAt.IsZero() && o.Created.After(p.MadeAt.Add(-p.Delay)) {
+		if p.tooRecent(o) {
 			d.Pending++
 			g.order("pending", o, o.id(x.col), "", map[bool]string{true: "already received", false: "not received yet"}[len(got[o]) > 0])
 			continue
@@ -482,7 +485,7 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 	d.Orders = len(rest)
 	d.steps("undecided", "contradictory in the files", -d.Undecided)
 	d.steps("pending", "too recent to judge", -d.Pending)
-	d.steps("period", "on days the file does not cover", -g.count("period"))
+	d.steps("period", map[bool]string{true: "on days that were not loaded", false: "on days the file does not cover"}[p.Loaded], -g.count("period"))
 	d.steps("period_open", "on days the file holds nothing from", -g.count("period_open"))
 	d.steps("", "compared", d.Orders)
 
@@ -556,7 +559,14 @@ func (d *Destination) steps(key, text string, n int) {
 
 // otherDay says whether a purchase is from a day the orders file does not cover.
 func (l *ledger) otherDay(h Hit, shift time.Duration) bool {
-	if h.Time.IsZero() || l.first.IsZero() {
+	if h.Time.IsZero() {
+		return false
+	}
+	if l.Covers.known() && h.Precision != Day {
+		at := h.Time.Add(-shift)
+		return at.Before(l.Covers.From) || at.After(l.Covers.To) || slices.ContainsFunc(l.Gaps, func(g Gap) bool { return g.has(at) })
+	}
+	if l.first.IsZero() {
 		return false
 	}
 	day := h.Time.Format(time.DateOnly)

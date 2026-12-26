@@ -1,0 +1,112 @@
+{{define "conn-tag"}}{{if eq .State "working"}}<span class="tag tag-green">up to date</span>{{else if eq .State "loading"}}<span class="tag tag-amber">loading</span>{{else if eq .State "waiting"}}<span class="tag tag-amber">waiting for data</span>{{else if eq .State "needs_you"}}<span class="tag tag-red">needs you</span>{{else}}<span class="tag">not used</span>{{end}}{{end}}
+
+{{define "conn-facts"}}{{$c := .Row}}{{$z := .Zone}}
+  <dl class="kv">
+    <div><dt>{{if eq $c.Kind "shopify"}}Shop{{else}}Property{{end}}</dt><dd>{{if eq $c.Kind "shopify"}}{{$c.Name}}, {{end}}{{$c.Account}}</dd></div>
+    <div><dt>Days that are here</dt><dd>{{if $c.Days}}{{$c.Days}}, {{$c.From}} to {{$c.To}}{{else}}none yet{{end}}</dd></div>
+    {{if $c.Missing}}<div><dt>Days still missing</dt><dd>{{len $c.Missing}}: {{$c.Gaps}}</dd></div>{{end}}
+    <div><dt>{{if eq $c.Kind "shopify"}}Orders{{else}}Purchases{{end}}</dt><dd>{{$c.Count}}</dd></div>
+    <div><dt>Last complete load</dt><dd>{{with $c.DoneAt}}{{clockin $z .}}{{else}}none yet{{end}}</dd></div>
+    <div><dt>Next load</dt><dd>{{if eq $c.State "loading"}}running now{{else if eq $c.State "unused"}}none while a file is used{{else}}{{with $c.NextAt}}{{clockin $z .}}{{else}}none until you act{{end}}{{end}}</dd></div>
+  </dl>{{end}}
+
+{{define "recon-connect"}}{{template "top" .}}
+{{$p := .Project}}{{$shop := eq .Kind "shopify"}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / <a href="/projects/{{$p.ID}}/recon">reconciliation</a> / connect</div>
+    <h1>{{if .Have}}{{.Who}} connection{{else}}Connect {{.Who}}{{end}}</h1>
+    <div class="sub"><span>{{if $shop}}reads orders, changes nothing in the shop{{else}}reads one report, changes nothing in Google Analytics{{end}}</span></div>
+  </div>
+</header>
+{{template "ptabs" .}}
+<div class="content"><div class="stack">
+{{with .Error}}<div class="banner banner-red" role="alert"><p><b>Not connected.</b> {{.}}</p></div>{{end}}
+
+{{with .Draft}}
+<section class="panel" id="check">
+  <div class="panel-h"><h2>Is this the right {{if $shop}}shop{{else}}property{{end}}?</h2><span class="meta">Nothing is loaded yet</span></div>
+  <dl class="kv">
+    {{if $shop}}<div><dt>Shop</dt><dd>{{.Name}}</dd></div><div><dt>Address</dt><dd>{{.Account}}</dd></div>{{else}}<div><dt>Property ID</dt><dd>{{.Account}}</dd></div>{{end}}
+    <div><dt>Time zone</dt><dd>{{.Zone}}</dd></div>
+    <div><dt>Currency</dt><dd>{{.Currency}}</dd></div>
+    <div><dt>{{if $shop}}Orders{{else}}Purchases{{end}} of the last 7 days</dt><dd>{{.Count}}</dd></div>
+  </dl>
+  <div class="panel-b stack">
+    {{if $.Other}}<div class="banner banner-amber"><p><b>This is another {{if $shop}}shop{{else}}property{{end}} than the one connected now.</b> What was loaded before is deleted, so that the two never mix.</p></div>{{end}}
+    {{with $.Replaces}}<div class="banner banner-amber"><p><b>The {{if .File}}uploaded file{{else}}address{{end}} used so far is replaced.</b> {{if .File}}Its stored copy is deleted. {{end}}You can upload a file again at any time.</p></div>{{end}}
+    {{if .Extra}}<div class="banner banner-amber"><p><b>This app may do more than TagProof needs.</b> It also has {{range $i, $x := .Extra}}{{if $i}}, {{end}}<code>{{$x}}</code>{{end}}. An app of its own with only <code>read_orders</code> is safer.</p></div>{{end}}
+    {{if and $shop .Reach}}<p class="help">Shopify lets this app read the last {{.Reach}} days. For older orders add the scope <code>read_all_orders</code>. Days that were loaded once stay here.</p>{{end}}
+    {{if not .Count}}<p class="help">{{if $shop}}No order in 7 days. Is it a test shop?{{else}}No purchase in 7 days. Either nothing was sold, or this is not the property the shop sends to.{{end}}</p>{{end}}
+    <div class="form-actions">
+      <form method="post" action="{{$.Base}}/confirm"><input type="hidden" name="id" value="{{$.DraftID}}"><button class="btn btn-ink" type="submit">Yes, use it</button></form>
+      <form method="post" action="{{$.Base}}/cancel"><button class="btn" type="submit">No, forget the key</button></form>
+    </div>
+  </div>
+</section>
+{{else}}
+
+{{with .Have}}
+<section class="panel" id="state">
+  <div class="panel-h"><h2>What is here</h2>{{template "conn-tag" .}}</div>
+  {{template "conn-facts" (dict "Row" . "Zone" $p.Timezone)}}
+  <div class="panel-b stack">
+    {{if eq .State "needs_you"}}<div class="banner banner-red" role="alert"><p><b>{{.Who}} no longer lets TagProof in.</b> {{.Message}}</p></div>
+    {{else if eq .State "unused"}}<div class="banner"><p><b>A file is compared instead.</b> Nothing is loaded meanwhile. The key and the loaded days are still here.</p></div>
+    {{else if .Message}}<div class="banner banner-amber" role="status"><p><b>The last load is not complete.</b> {{.Message}} What was there before is still used.</p></div>{{end}}
+    <p class="help">{{if .Missing}}Orders of days that are not here are listed as not compared, never as missing. {{end}}{{if $shop}}Loaded every 6 hours: the days that are over, and older days again when one of their orders changes.{{else}}Loaded every 6 hours. Google may change a day for up to 3 days, so the last ones are loaded again each time.{{end}} This has nothing to do with when the website is scanned.</p>
+    <div class="form-actions">
+      <form method="post" action="{{$.Base}}/load"><button class="btn btn-ink" type="submit"{{if eq .State "loading"}} disabled{{end}}>{{if eq .State "unused"}}Use the connection again{{else}}Load now{{end}}</button></form>
+      <a class="btn" href="/projects/{{$p.ID}}/recon">Back to the comparison</a>
+    </div>
+  </div>
+</section>
+{{end}}
+
+{{if .Have}}<details class="panel more" id="key"{{if or .Error (eq .Have.State "needs_you")}} open{{end}}><summary class="panel-h"><h2>Use another key</h2></summary>{{else}}<section class="panel" id="get">{{end}}
+  {{if $shop}}
+  {{if not .Have}}<div class="panel-h"><h2>Make a key in Shopify</h2><span class="meta">Done by whoever owns the shop</span></div>{{end}}
+  <div class="panel-b">
+    <ol class="steps-mini">
+      <li>Open <a href="https://dev.shopify.com/dashboard/" target="_blank" rel="noopener noreferrer"><u>the Dev Dashboard</u></a> in the organization that owns the shop. Choose <b>Apps</b>, <b>Create app</b>, <b>Start from Dev Dashboard</b>.</li>
+      <li>On the <b>Versions</b> page write <code>read_orders</code> under <b>Scopes</b> and nothing else. For orders older than 60 days add <code>read_all_orders</code>. Click <b>Release</b>.</li>
+      <li>Under <b>Settings</b>, <b>Access requests</b>, <b>Protected customer data access</b> click <b>Manage</b> and ask for customer data. Leave name, email, phone and address out: TagProof does not read them.</li>
+      <li>Click <b>Install app</b> and choose the shop.</li>
+      <li>Copy the <b>Client ID</b> and the <b>Client secret</b> from <b>Settings</b>.</li>
+    </ol>
+  </div>
+  {{else}}
+  {{if not .Have}}<div class="panel-h"><h2>Make a key in Google</h2><span class="meta">Needs an administrator of the property</span></div>{{end}}
+  <div class="panel-b">
+    <ol class="steps-mini">
+      <li>In <a href="https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com" target="_blank" rel="noopener noreferrer"><u>Google Cloud</u></a> choose or create a project and enable the <b>Google Analytics Data API</b>.</li>
+      <li>Under <b>IAM and admin</b>, <b>Service accounts</b> create a service account. It needs no role.</li>
+      <li>Open it, then <b>Keys</b>, <b>Add key</b>, <b>Create new key</b>, <b>JSON</b>. A file is downloaded. Some organizations do not allow such keys: then use the <a href="/projects/{{$p.ID}}/recon/import/tracked-ga4"><u>file import</u></a>.</li>
+      <li>In Google Analytics open <b>Admin</b>, <b>Property access management</b> and add the address of the service account as a <b>Viewer</b>.</li>
+      <li>The <b>property ID</b> is a number under <b>Admin</b>, <b>Property details</b>. It is not the measurement ID that begins with G-.</li>
+    </ol>
+  </div>
+  {{end}}
+  <form class="fields" method="post" action="{{.Base}}" enctype="multipart/form-data" autocomplete="off">
+    {{if $shop}}
+    <div><label class="label" for="account">Address of the shop</label><input id="account" name="account" type="text" class="mono-in" required placeholder="your-shop.myshopify.com" value="{{index .Form "account"}}" spellcheck="false" autocapitalize="off"></div>
+    <div><label class="label" for="client_id">Client ID</label><input id="client_id" name="client_id" type="text" class="mono-in" required value="{{index .Form "client_id"}}" spellcheck="false" autocapitalize="off"></div>
+    <div><label class="label" for="client_secret">Client secret</label><input id="client_secret" name="client_secret" type="password" class="mono-in" required autocomplete="new-password" aria-describedby="secret-h"></div>
+    {{else}}
+    <div><label class="label" for="account">Property ID</label><input id="account" name="account" type="text" class="mono-in" inputmode="numeric" required placeholder="123456789" value="{{index .Form "account"}}"></div>
+    <div><label class="label" for="keyfile">Key file of the service account</label><input id="keyfile" name="key" type="file" accept=".json,application/json" required aria-describedby="secret-h"></div>
+    {{end}}
+    <p class="help" id="secret-h">The key is stored encrypted on this server, is sent only to {{if $shop}}your shop at Shopify{{else}}Google{{end}} and is never shown again.</p>
+    <div class="form-actions"><button class="btn btn-ink" type="submit">Check it</button>{{if not .Have}}<a class="btn" href="/projects/{{$p.ID}}/recon/import/{{.Slot}}">Import a file instead</a>{{end}}</div>
+  </form>
+{{if .Have}}</details>
+<section class="panel" id="end">
+  <div class="panel-h"><h2>Disconnect</h2></div>
+  <div class="panel-b stack">
+    <p>Deletes the key and everything that was loaded with it. Finished comparisons stay. {{if $shop}}Then uninstall the app in the shop, so that the key opens nothing any more.{{else}}Then delete the service account in Google Cloud, or take it off the property, so that the key opens nothing any more.{{end}}</p>
+    <form method="post" action="{{.Base}}/disconnect"><button class="btn btn-red-o" type="submit">Disconnect {{.Who}}</button></form>
+  </div>
+</section>{{else}}</section>{{end}}
+{{end}}
+</div></div>
+{{template "bottom" .}}{{end}}

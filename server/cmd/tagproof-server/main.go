@@ -25,11 +25,13 @@ import (
 	"tagproof/server/internal/deliver"
 	"tagproof/server/internal/health"
 	"tagproof/server/internal/ingest"
+	"tagproof/server/internal/pull"
 	"tagproof/server/internal/reconsvc"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/schedule"
 	"tagproof/server/internal/store"
 	"tagproof/server/internal/tidy"
+	"tagproof/server/internal/vault"
 	"tagproof/server/internal/watch"
 	"tagproof/server/internal/worker"
 )
@@ -176,6 +178,21 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	}
 	rr := &reconsvc.Runner{Store: st, DataDir: dataDir, PublicURL: publicURL, Fetcher: &reconsvc.Fetcher{AllowPrivate: reconPrivate}, Log: log}
 	wg.Go(func() { rr.Loop(ctx) })
+	secrets, err := vault.Open(dataDir, os.Getenv("TAGPROOF_SECRET_KEY"))
+	if err != nil {
+		return err
+	}
+	if err := st.RecoverLoads(ctx); err != nil {
+		return err
+	}
+	dialer := pull.Dialer{Shopify: os.Getenv("TAGPROOF_TEST_SHOPIFY"), Google: os.Getenv("TAGPROOF_TEST_GOOGLE")}
+	if dialer.Shopify != "" || dialer.Google != "" {
+		log.Warn("this server talks to simulated shops and analytics accounts, not to Shopify and Google")
+	}
+	for range 3 { // one slow shop holds up nobody else's
+		pr := &pull.Runner{Store: st, Vault: secrets, Dial: dialer.Dial, Log: log, Keep: time.Duration(keepDays) * 24 * time.Hour}
+		wg.Go(func() { pr.Loop(ctx) })
+	}
 	for range max(1, ao.workers) {
 		ar := &auditsvc.Runner{Store: st, Auditor: sc, DataDir: dataDir, AllowPrivate: ao.allowPrivate, Log: log}
 		wg.Go(func() { ar.Loop(ctx) })
@@ -198,7 +215,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		Addr: addr,
 		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
 			PublicAudit: ao.public, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy,
-			Limits: limits, Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
+			Vault: secrets, Dial: dialer.Dial, Limits: limits, Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute, // order exports can be large
 		IdleTimeout:       2 * time.Minute,

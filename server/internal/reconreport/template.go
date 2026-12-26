@@ -84,12 +84,12 @@ code{font-size:12px}
 </tbody></table></div>{{end}}
 
 <h2>Every order that is not a plain match</h2>
-<p class="lead">Ids are shortened, because reports get passed on. The line leads to the order in your own file.</p>
+<p class="lead">Ids are shortened, because reports get passed on. The line leads to the order in your own file; orders that came through a connection have none, and their time leads to them in the shop.</p>
 {{range $d := .Destinations}}{{range $c := classes}}{{$first := true}}{{range $d.Groups}}{{if eq .Class $c.Key}}{{if $first}}{{$first = false}}<h3>{{label $d.Name}}: {{$c.Title}}</h3>{{end}}
 <details class="group" id="{{$d.Name}}-{{.Key}}"><summary><b>{{num .Count}}</b> {{.Title}}{{if .Value}} <span class="mute">{{.Value}}</span>{{end}}</summary>
 <p>{{.Why}}{{with .Do}} <b>{{.}}</b>{{end}}</p>
 <div class="card" role="region" aria-label="{{.Title}}" tabindex="0"><table><thead><tr><th>Id</th><th class="num">Line</th><th>Day</th><th class="num">Order</th><th class="num">Tool</th><th>Note</th></tr></thead><tbody>
-{{range first .Items}}<tr><td>{{.ID}}</td><td class="num">{{if .Line}}{{.Line}}{{else}}{{.ToolLine}}{{end}}</td><td>{{.Day}}</td><td class="num">{{.Order}}</td><td class="num">{{.Tool}}</td><td>{{.Why}}</td></tr>{{end}}
+{{range first .Items}}<tr><td>{{.ID}}</td><td class="num">{{if .Line}}{{.Line}}{{else}}{{or .ToolLine "–"}}{{end}}</td><td>{{.Day}}</td><td class="num">{{.Order}}</td><td class="num">{{.Tool}}</td><td>{{.Why}}</td></tr>{{end}}
 </tbody></table></div>
 <p class="mute">{{if eq .Of "purchase"}}Lines are those of the {{label $d.Name}} file.{{else}}Lines are those of the orders file.{{end}}{{if gt .Count (len (first .Items))}} The first {{len (first .Items)}} of {{num .Count}}; report.json holds more.{{end}}</p></details>{{end}}{{end}}{{end}}{{end}}
 {{end}}
@@ -107,7 +107,7 @@ code{font-size:12px}
 <h2>How this was measured</h2>
 <ul class="method">
 <li>Orders and purchases are joined on the order id only, never on the amount or the time. A leading "#" and letter case are ignored; ids that differ in leading zeros are shown, not joined.</li>
-<li>Not in the share: cancelled, refunded and test orders, orders not placed on the website, days a file does not cover, and orders so recent that the tool may still be working on them.</li>
+<li>Not in the share: cancelled, refunded and test orders, orders not placed on the website, days that were not exported or loaded, and orders so recent that the tool may still be working on them.</li>
 <li>A value differs when it is off by more than 0.5% (at least 0.01). It is compared with the goods or the total of the order, whichever most purchases of that tool carry. Only the first purchase of an order is compared; repeats count as repeats.</li>
 <li>Amounts in different currencies are never added up.</li>
 <li>Segment intervals are Wilson 95% intervals. A low segment is "explained" when the match rates of its mix on another dimension predict its rate within that interval (direct standardisation): mobile can be low only because most mobile orders come from Safari.</li>

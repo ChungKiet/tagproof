@@ -21,16 +21,18 @@ type Tracked struct {
 	Name, File string
 	MadeAt     time.Time // when the file was exported; zero: not known, so no order is too recent to judge
 	Reading    recon.Reading
+	Loaded     *recon.Purchases // from the tool itself, instead of a file
 }
 
 type Inputs struct {
 	Orders  string // orders CSV
 	Reading recon.Reading
-	Tracked []Tracked // .jsonl/.json/.ndjson = GA4 BigQuery export, otherwise CSV
-	Daily   string    // daily event counts CSV; default: derived from a GA4 export
-	Exclude string    // order statuses to leave out, comma separated
-	From    time.Time // only orders on or after (zero: no limit)
-	To      time.Time // only orders before (zero: no limit)
+	Loaded  *recon.Orders // from the shop itself, instead of a file
+	Tracked []Tracked     // .jsonl/.json/.ndjson = GA4 BigQuery export, otherwise CSV
+	Daily   string        // daily event counts CSV; default: derived from a GA4 export
+	Exclude string        // order statuses to leave out, comma separated
+	From    time.Time     // only orders on or after (zero: no limit)
+	To      time.Time     // only orders before (zero: no limit)
 	// WindowDays keeps only the last N days of orders, counted back from the newest order (0: all).
 	WindowDays int
 	Title      string
@@ -54,13 +56,21 @@ func IsGA4Export(file string) bool {
 
 func Build(in Inputs) (reconreport.Report, error) {
 	rep := reconreport.Report{Title: in.Title, Generated: time.Now()}
-	if in.Orders == "" && in.Daily == "" && len(in.Tracked) == 0 {
+	if in.Orders == "" && in.Loaded == nil && in.Daily == "" && len(in.Tracked) == 0 {
 		return rep, errors.New("give orders with tracked purchases, and/or daily event counts")
 	}
 	tools := map[string]*recon.Purchases{}
 	var names []string
 	var daily recon.DailyCounts
 	for _, t := range in.Tracked {
+		if t.Loaded != nil {
+			for i := range t.Loaded.List {
+				t.Loaded.List[i].Destination = t.Name
+			}
+			tools[t.Name] = t.Loaded
+			names = append(names, t.Name)
+			continue
+		}
 		if t.Name == "" || t.File == "" {
 			return rep, fmt.Errorf("tracked source needs a name and a file, got %q=%q", t.Name, t.File)
 		}
@@ -91,18 +101,21 @@ func Build(in Inputs) (reconreport.Report, error) {
 		tools[t.Name] = p
 		names = append(names, t.Name)
 	}
-	if in.Orders != "" {
+	if in.Orders != "" || in.Loaded != nil {
 		if len(names) == 0 {
 			return rep, errors.New("orders need at least one tracked source to compare with")
 		}
-		f, err := os.Open(in.Orders)
-		if err != nil {
-			return rep, err
-		}
-		orders, err := recon.ReadOrders(f, in.Reading)
-		f.Close()
-		if err != nil {
-			return rep, fmt.Errorf("%s: %w", filepath.Base(in.Orders), err)
+		orders := in.Loaded
+		if orders == nil {
+			f, err := os.Open(in.Orders)
+			if err != nil {
+				return rep, err
+			}
+			orders, err = recon.ReadOrders(f, in.Reading)
+			f.Close()
+			if err != nil {
+				return rep, fmt.Errorf("%s: %w", filepath.Base(in.Orders), err)
+			}
 		}
 		opt := recon.DefaultOptions()
 		opt.ExcludeStatuses = strings.Split(cmpOr(in.Exclude, DefaultExclude), ",")

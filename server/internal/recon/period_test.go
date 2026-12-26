@@ -108,11 +108,11 @@ func TestGaps(t *testing.T) {
 		return res.Destinations[0], res.Findings
 	}
 	// Five of the ten days could not be loaded, the tool answered for the others and had nothing.
-	d, found := run(&recon.Purchases{List: received(all, middle), Covers: month, Gaps: []recon.Gap{{Span: recon.Span{From: at(11), To: at(16)}, Why: "not loaded yet"}}})
+	d, found := run(&recon.Purchases{List: received(all, middle), Covers: month, Gaps: []recon.Gap{{Span: recon.Span{From: at(11), To: at(16)}, Why: "not loaded yet"}}, Loaded: true})
 	if d.NotCompared != 50 || d.Missing != 50 || d.Orders != 250 {
 		t.Fatalf("not compared %d, missing %d of %d", d.NotCompared, d.Missing, d.Orders)
 	}
-	if g := groupOf(t, d, "period"); g.Count != 50 || g.Class != recon.Explained || g.Items[0].Why != "not loaded yet" || g.Items[0].Day != "2026-11-11" {
+	if g := groupOf(t, d, "period"); g.Count != 50 || g.Class != recon.Explained || g.Items[0].Why != "not loaded yet" || g.Items[0].Day != "2026-11-11 08:00" || g.Title != "Days that were not loaded" {
 		t.Fatalf("days that were not loaded: %+v", g)
 	}
 	for _, f := range found {

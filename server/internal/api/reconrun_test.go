@@ -35,7 +35,7 @@ func TestOrderByOrder(t *testing.T) {
 	mustContain(t, page, "92.0%", `href="/recon-runs/1#ga4-missing"`, "8 without a purchase", "order value 397.44 USD", "2 received twice", "chance alone moves the share between 85.0 and 95.9%")
 
 	_, page = e.page("/recon-runs/1")
-	mustContain(t, page, "92 of 100 orders received, 92.0%", "How the 100 came about", "Orders in the file", `href="#ga4-excluded"`, "<u>-10</u>", `Joined on the column "Id"`,
+	mustContain(t, page, "92 of 100 orders received, 92.0%", "How the 100 came about", "Orders in all", `href="#ga4-excluded"`, "<u>-10</u>", `Joined on the column "Id"`,
 		`id="ga4-missing"`, `id="ga4-repeat"`, `id="ga4-unknown"`, `id="ga4-excluded"`, `id="ga4-excluded_hits"`, "To look at", "Not clear", "Explained", "the id says it is a test")
 	orders, _ := os.ReadFile("../recon/testdata/orders110/orders.csv")
 	for _, id := range regexp.MustCompile(`58908\d{8}|#2\d{3}`).FindAllString(string(orders), -1) {

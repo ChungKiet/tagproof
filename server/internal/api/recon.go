@@ -216,6 +216,8 @@ type reconConfigInput struct {
 type reconView struct {
 	Config *store.ReconConfig `json:"config"`
 	Latest *store.ReconRun    `json:"latest,omitempty"`
+	// Connections says how far each connected source has come.
+	Connections []connView `json:"connections,omitempty"`
 }
 
 func (s *Server) apiRecon(w http.ResponseWriter, r *http.Request) {
@@ -234,6 +236,10 @@ func (s *Server) apiRecon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := reconView{Config: cfg}
+	if v.Connections, err = s.connViews(r.Context(), cfg); err != nil {
+		s.fail(w, err)
+		return
+	}
 	if runs, err := s.Store.ListReconRuns(r.Context(), id, 1); err == nil && len(runs) > 0 {
 		v.Latest = &runs[0]
 	}
@@ -289,7 +295,7 @@ func (s *Server) apiSaveRecon(w http.ResponseWriter, r *http.Request) {
 			}
 			src.URL = x.URL
 			if src.URL == "" {
-				i := slices.IndexFunc(old, func(o store.ReconSource) bool { return reconsvc.Slot(o) == slot && o.File != "" })
+				i := slices.IndexFunc(old, func(o store.ReconSource) bool { return reconsvc.Slot(o) == slot && (o.File != "" || o.Live) })
 				if i < 0 {
 					writeErr(w, 400, fmt.Sprintf("%s: give a url, or upload the file first (PUT /api/projects/%d/recon/files/%s)", reconsvc.Label(src), id, slot))
 					return
@@ -468,6 +474,7 @@ type reconSourceRow struct {
 	Slot, Role, Name, Label string
 	URL                     string // redacted, for display
 	HasURL                  bool
+	Live                    bool
 	File                    string
 	Uploaded                *time.Time
 }
@@ -526,7 +533,7 @@ func (s *Server) renderRecon(w http.ResponseWriter, r *http.Request, p *store.Pr
 	var rows []reconSourceRow
 	tracked := 0
 	for _, x := range cfg.Sources {
-		row := reconSourceRow{Slot: reconsvc.Slot(x), Role: x.Role, Name: x.Name, Label: reconsvc.Label(x), File: x.File, Uploaded: x.Uploaded, HasURL: x.URL != ""}
+		row := reconSourceRow{Slot: reconsvc.Slot(x), Role: x.Role, Name: x.Name, Label: reconsvc.Label(x), File: x.File, Uploaded: x.Uploaded, HasURL: x.URL != "", Live: x.Live}
 		if x.URL != "" {
 			row.URL = reconsvc.Redact(x.URL)
 		}
@@ -562,6 +569,19 @@ func (s *Server) renderRecon(w http.ResponseWriter, r *http.Request, p *store.Pr
 	}
 	d["Tracked"] = tr
 	d["Ready"] = find("daily") != nil || (find("orders") != nil && tracked > 0)
+	if d["Conns"], err = s.connRows(ctx, cfg); err != nil {
+		http.Error(w, "internal error", 500)
+		return
+	}
+	d["CanConnect"] = s.Vault != nil && s.Dial != nil
+	for _, c := range d["Conns"].([]connRow) {
+		if c.State == "loading" {
+			d["SoftRefresh"] = 10
+		}
+		if c.Days == 0 && c.State != "unused" {
+			d["Awaited"] = c.Who // nothing to compare before its first load
+		}
+	}
 	d["When"], d["ZoneName"] = scheduleOf(r, cfg.Schedule), zoneName(p.Timezone)
 
 	for i := range runs {
@@ -693,6 +713,10 @@ func (s *Server) uiSaveRecon(w http.ResponseWriter, r *http.Request) {
 			i := slices.IndexFunc(cfg.Sources, func(x store.ReconSource) bool { return x.Role == "tracked" && x.Name == old })
 			if i >= 0 {
 				moved := cfg.Sources[i]
+				if moved.Live {
+					fail(fmt.Sprintf("%s is loaded through its connection and keeps its name", old))
+					return
+				}
 				removeSource(cfg, "tracked-"+old)
 				if moved.File != "" {
 					dir := reconsvc.UploadDir(s.DataDir, p.ID)

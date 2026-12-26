@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -40,6 +41,13 @@ type Purchases struct {
 	// from that time are not judged. A zero MadeAt: not known, all are.
 	MadeAt time.Time
 	Delay  time.Duration
+	// Waiting are times whose purchases the tool may still have been working on when they were loaded from it.
+	Waiting []Span
+	Loaded  bool // from the tool itself, day by day, and not from a file
+}
+
+func (p *Purchases) tooRecent(o *Order) bool {
+	return !p.MadeAt.IsZero() && o.Created.After(p.MadeAt.Add(-p.Delay)) || slices.ContainsFunc(p.Waiting, func(s Span) bool { return s.has(o.Created) })
 }
 
 // How long tools may take, see docs/reconciliation-data.md.
@@ -61,6 +69,9 @@ type Gap struct {
 }
 
 func (s Span) known() bool { return !s.From.IsZero() && !s.To.IsZero() }
+
+// has includes the first moment and not the last.
+func (s Span) has(t time.Time) bool { return !t.Before(s.From) && t.Before(s.To) }
 
 var hitAliases = map[string][]string{
 	"id":       {"transaction_id", "order_id", "id", "txn_id", "event_id"},

@@ -54,6 +54,7 @@ type ReconSource struct {
 	Role string `json:"role"`           // orders | tracked | daily
 	Name string `json:"name,omitempty"` // tracked: the tool, e.g. ga4, meta
 	URL  string `json:"url,omitempty"`  // fetched at every run; empty: the uploaded file
+	Live bool   `json:"live,omitempty"` // loaded through the connection of this source
 	File string `json:"file,omitempty"` // uploaded file name in the project's recon folder
 	// Uploaded is when the file was last replaced (pipelines push fresh exports through the API).
 	Uploaded *time.Time `json:"uploaded,omitempty"`

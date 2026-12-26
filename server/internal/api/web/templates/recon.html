@@ -25,6 +25,19 @@
     {{with .Busy}}<div class="banner"><p><b>Reconciliation #{{.ID}} is {{.Status}}.</b> This page refreshes on its own.</p></div>{{end}}
     {{with .Error}}<div class="banner bad" role="alert"><p>{{.}}</p></div>{{end}}
 
+    {{if .Conns}}
+    <section class="panel" id="connections">
+      <div class="panel-h"><h2>How fresh the data is</h2><span class="meta">loaded by itself every 6 hours</span></div>
+      <ul class="conns">{{range .Conns}}{{$href := printf "/projects/%d/recon/connect/%s" $p.ID .Slot}}
+        <li>
+          <div class="cn-h"><b>{{.Who}}</b> {{template "conn-tag" .}}</div>
+          <p>{{if .Days}}{{.Count}} {{if eq .Kind "shopify"}}{{plural .Count "order" "orders"}}{{else}}{{plural .Count "purchase" "purchases"}}{{end}}, {{.From}} to {{.To}}.{{else}}Nothing is here yet.{{end}}{{if .Missing}} Not here yet: {{.Gaps}}. Orders of those days wait and are not counted as missing.{{end}}</p>
+          {{if and .Message (ne .State "loading") (ne .State "unused")}}<p class="{{if eq .State "needs_you"}}t-red{{else}}muted{{end}}">{{.Message}}</p>{{end}}
+          <p class="small muted">Last complete load: {{with .DoneAt}}{{clockin $p.Timezone .}}{{else}}none yet{{end}}</p>
+          <div class="form-actions">{{if ne .State "loading"}}<form method="post" action="{{$href}}/load"><button class="btn btn-sm" type="submit" aria-label="{{if eq .State "unused"}}Use the connection to {{.Who}} again{{else}}Load {{.Who}} now{{end}}">{{if eq .State "unused"}}Use it again{{else}}Load now{{end}}</button></form>{{end}}<a class="btn btn-sm" href="{{$href}}" aria-label="Details of the connection to {{.Who}}">Details</a></div>
+        </li>{{end}}</ul>
+    </section>{{end}}
+
     {{if .Last}}{{$l := .Last}}
     <section class="panel">
       <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">run #{{$l.ID}} · {{$l.Orders}} orders{{with $l.Summary.Period}}{{if index . 0}} · {{index . 0}} → {{index . 1}}{{end}}{{end}}</span></div>
@@ -50,9 +63,17 @@
     <section class="panel">
       <div class="panel-h"><h2>Which orders does a tool not have?</h2></div>
       <div class="panel-b stack">
-        <p>Two files for the same dates answer it: the orders of the shop, and the purchases GA4 or another tool recorded. The import says where to get them, shows how each column is read, and stores no names or addresses.</p>
+        {{if .Ready}}<p>{{with .Awaited}}The first load of {{.}} is not complete. The comparison can start after it.{{else}}Both sides are here. The first comparison shows which orders have no purchase.{{end}}</p>
+        <form method="post" action="/projects/{{$p.ID}}/recon/run"><button class="btn btn-ink" type="submit"{{if or .Busy .Awaited}} disabled{{end}}>{{template "icon" "play"}}Compare</button></form>
+        {{else if .Orders}}<p>The orders are here. Now the purchases that GA4 or another tool recorded on the same dates.</p>
+        <div class="form-actions"><a class="btn btn-ink" href="/projects/{{$p.ID}}/recon/import/tracked-ga4">{{template "icon" "upload"}}Import the GA4 report</a>{{if .CanConnect}}<a class="btn" href="/projects/{{$p.ID}}/recon/connect/tracked-ga4">Connect GA4</a>{{end}}</div>
+        {{else if $c.Sources}}<p>The purchases are here. Now the orders of the shop for the same dates.</p>
+        <div class="form-actions"><a class="btn btn-ink" href="/projects/{{$p.ID}}/recon/import/orders">{{template "icon" "upload"}}Import the orders</a>{{if .CanConnect}}<a class="btn" href="/projects/{{$p.ID}}/recon/connect/orders">Connect Shopify</a>{{end}}</div>
+        {{else}}<p>Two files for the same dates answer it: the orders of the shop, and the purchases GA4 or another tool recorded. The import says where to get them, shows how each column is read, and stores no names or addresses.</p>
         <div class="form-actions"><a class="btn btn-ink" href="/projects/{{$p.ID}}/recon/import/orders">{{template "icon" "upload"}}Import the two files</a></div>
-        <p class="help">To compare on a schedule, let a pipeline push the files (<code>PUT /api/projects/{{$p.ID}}/recon/files/orders?run=1</code>) or give addresses below that TagProof downloads at every run. With daily event counts it also flags unusual days.</p>
+        {{if .CanConnect}}<p>Or let TagProof fetch them itself, every 6 hours. It needs a key that can only read, made once by the owner of the shop and of the GA4 property.</p>
+        <div class="form-actions"><a class="btn" href="/projects/{{$p.ID}}/recon/connect/orders">Connect Shopify</a><a class="btn" href="/projects/{{$p.ID}}/recon/connect/tracked-ga4">Connect GA4</a></div>{{end}}{{end}}
+        <p class="help">{{if and .Ready .Conns}}To compare every day, choose it below under <b>Run automatically</b>.{{else}}To compare on a schedule, let a pipeline push the files (<code>PUT /api/projects/{{$p.ID}}/recon/files/orders?run=1</code>) or give addresses below that TagProof downloads at every run. With daily event counts it also flags unusual days.{{end}}</p>
       </div>
     </section>
     {{end}}
@@ -60,7 +81,7 @@
     <details class="panel more" id="sources"{{if or $c.Sources .Error}} open{{end}}>
       <summary class="panel-h"><h2>{{if $c.Sources}}Data sources{{else}}Addresses, schedule and other settings{{end}}</h2></summary>
       <form class="fields" method="post" action="/projects/{{$p.ID}}/recon" enctype="multipart/form-data">
-        {{if $c.Sources}}<div><a class="btn btn-sm" href="/projects/{{$p.ID}}/recon/import">{{template "icon" "upload"}}Replace a file step by step</a></div>{{end}}
+        {{if $c.Sources}}<div class="form-actions"><a class="btn btn-sm" href="/projects/{{$p.ID}}/recon/import">{{template "icon" "upload"}}Replace a file step by step</a>{{if .CanConnect}} <a class="btn btn-sm" href="/projects/{{$p.ID}}/recon/connect/orders">Shopify connection</a> <a class="btn btn-sm" href="/projects/{{$p.ID}}/recon/connect/tracked-ga4">GA4 connection</a>{{end}}</div>{{end}}
         {{template "reconsrc" (srcRow "orders" "Orders" "orders.csv · order id, created at, total, status" .Orders)}}
         <div>
           <span class="label">Purchases each tool recorded</span>
@@ -108,6 +129,6 @@
     <label class="btn btn-sm">{{template "icon" "upload"}}File<input type="file" name="{{.Prefix}}_file" accept=".csv,.jsonl,.json,.ndjson,text/csv"></label>
     <input class="mono-in" name="{{.Prefix}}_url" type="url" placeholder="{{if $s.HasURL}}keep {{$s.URL}}{{else}}or https://… (downloaded at every run){{end}}" aria-label="{{or .Title $s.Name "tool"}} URL">
   </div>
-  <p class="help">{{if $s.File}}uploaded <b class="mono">{{$s.File}}</b>{{with $s.Uploaded}} · {{ago .}}{{end}}{{else if $s.HasURL}}from <span class="mono">{{$s.URL}}</span>{{else}}{{or .Hint "not set"}}{{end}}{{if $s.Slot}} · <label class="inline"><input type="checkbox" name="{{.Prefix}}_remove" value="1"> remove</label>{{end}}</p>
+  <p class="help">{{if $s.Live}}loaded through its connection; a file or an address here replaces it{{else if $s.File}}uploaded <b class="mono">{{$s.File}}</b>{{with $s.Uploaded}} · {{ago .}}{{end}}{{else if $s.HasURL}}from <span class="mono">{{$s.URL}}</span>{{else}}{{or .Hint "not set"}}{{end}}{{if $s.Slot}} · <label class="inline"><input type="checkbox" name="{{.Prefix}}_remove" value="1"> remove</label>{{end}}</p>
 </div>
 {{end}}

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"tagproof/server/internal/alert"
+	"tagproof/server/internal/pull"
 	"tagproof/server/internal/recon"
 	"tagproof/server/internal/reconreport"
 	"tagproof/server/internal/reconrun"
@@ -119,13 +120,16 @@ func (r *Runner) process(ctx context.Context, run *store.ReconRun, end *string) 
 		return err
 	}
 	defer os.RemoveAll(filepath.Join(dir, "inputs")) // downloaded orders are needed for this run only
-	in, err := r.inputs(ctx, p, cfg, dir)
+	in, late, err := r.inputs(ctx, p, cfg, dir)
 	if err != nil {
 		return fail(err.Error())
 	}
 	rep, err := reconrun.Build(in)
 	if err != nil {
 		return fail(err.Error())
+	}
+	if rep.Recon != nil {
+		rep.Recon.Findings = append(late, rep.Recon.Findings...)
 	}
 	if err := reconrun.Write(rep, dir); err != nil {
 		return fail(err.Error())
@@ -225,36 +229,85 @@ func (r *Runner) failure(ctx context.Context, p *store.Project, run *store.Recon
 		Text: fmt.Sprintf("⚠️ TagProof could not reconcile *%s* (run #%d): %s", p.Name, run.ID, run.Message)}, nil
 }
 
-// inputs downloads URL sources into the run folder and points uploaded ones at their files.
-func (r *Runner) inputs(ctx context.Context, p *store.Project, cfg *store.ReconConfig, dir string) (reconrun.Inputs, error) {
+// live reads what the connection of a source has loaded. A source that is late is a finding of its own: what it lacks is
+// not compared, and somebody has to know that.
+func (r *Runner) live(ctx context.Context, p *store.Project, s store.ReconSource, in *reconrun.Inputs) (late []recon.Finding, err error) {
+	c, err := r.Store.Connection(ctx, p.ID, Slot(s), false)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, fmt.Errorf("%s: the connection is gone. Connect again, or upload a file", Label(s))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if s.Role == "orders" {
+		in.Loaded, err = pull.Orders(ctx, r.Store, c)
+	} else {
+		var got *recon.Purchases
+		got, err = pull.Purchases(ctx, r.Store, c)
+		in.Tracked = append(in.Tracked, reconrun.Tracked{Name: s.Name, Loaded: got})
+	}
+	if errors.Is(err, pull.ErrNothing) {
+		if c.Message != "" {
+			return nil, fmt.Errorf("%s: %w. %s", Label(s), err, c.Message)
+		}
+		return nil, fmt.Errorf("%s: %w. The first load takes some minutes", Label(s), err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", Label(s), err)
+	}
+	f, err := pull.State(ctx, r.Store, c, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if f.Late != "" {
+		who := "Shopify"
+		if c.Kind == store.KindGA4 {
+			who = "GA4"
+		}
+		late = append(late, recon.Finding{Severity: "serious", Destination: s.Name, Kind: "source_late",
+			Text: fmt.Sprintf("%s was last loaded up to %s. Later orders wait, none of them is counted as missing. %s", who, f.Last, f.Late)})
+	}
+	return late, nil
+}
+
+// inputs downloads URL sources into the run folder, points uploaded ones at their files and reads the connected ones.
+func (r *Runner) inputs(ctx context.Context, p *store.Project, cfg *store.ReconConfig, dir string) (_ reconrun.Inputs, late []recon.Finding, _ error) {
 	in := reconrun.Inputs{Exclude: cfg.Exclude, Ratios: cfg.Ratios, WindowDays: cfg.WindowDays, Title: "Orders and tracking · " + p.Name}
 	inDir := filepath.Join(dir, "inputs")
 	if err := os.MkdirAll(inDir, 0o755); err != nil {
-		return in, err
+		return in, nil, err
 	}
 	f := r.Fetcher
 	if f == nil {
 		f = &Fetcher{}
 	}
 	for i, s := range cfg.Sources {
+		if s.Live {
+			more, err := r.live(ctx, p, s, &in)
+			if err != nil {
+				return in, nil, err
+			}
+			late = append(late, more...)
+			continue
+		}
 		var file string
 		made := time.Now()
 		switch {
 		case s.URL != "":
 			file = filepath.Join(inDir, fmt.Sprintf("%d-%s%s", i+1, Slot(s), extOf(s.URL)))
 			if err := f.Fetch(ctx, s.URL, file); err != nil {
-				return in, fmt.Errorf("%s: %w", Label(s), err)
+				return in, nil, fmt.Errorf("%s: %w", Label(s), err)
 			}
 		case s.File != "":
 			file = filepath.Join(UploadDir(r.DataDir, p.ID), s.File)
 			if _, err := os.Stat(file); err != nil {
-				return in, fmt.Errorf("%s: the uploaded file is missing, upload it again", Label(s))
+				return in, nil, fmt.Errorf("%s: the uploaded file is missing, upload it again", Label(s))
 			}
 			if s.Uploaded != nil {
 				made = *s.Uploaded
 			}
 		default:
-			return in, fmt.Errorf("%s: no file uploaded and no URL", Label(s))
+			return in, nil, fmt.Errorf("%s: no file uploaded and no URL", Label(s))
 		}
 		switch s.Role {
 		case "orders":
@@ -265,7 +318,7 @@ func (r *Runner) inputs(ctx context.Context, p *store.Project, cfg *store.ReconC
 			in.Tracked = append(in.Tracked, reconrun.Tracked{Name: s.Name, File: file, MadeAt: made, Reading: reading(p, s)})
 		}
 	}
-	return in, nil
+	return in, late, nil
 }
 
 // extOf keeps the file type a URL names (GA4 exports are read by extension), defaulting to CSV.
@@ -282,12 +335,7 @@ func extOf(raw string) string {
 }
 
 // Slot is a source's file name stem: orders, daily, tracked-ga4.
-func Slot(s store.ReconSource) string {
-	if s.Role == "tracked" {
-		return "tracked-" + s.Name
-	}
-	return s.Role
-}
+func Slot(s store.ReconSource) string { return pull.Slot(s) }
 
 func Label(s store.ReconSource) string {
 	switch s.Role {

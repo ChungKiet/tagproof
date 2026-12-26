@@ -12,9 +12,10 @@ import (
 // What the interfaces of Shopify and GA4 answer, in the same shape as what their files hold, so that a purchase means
 // the same whichever way it came. docs/reconciliation-data.md has the fields side by side.
 
-// ShopifyOrdersQuery asks the GraphQL Admin API for orders, oldest first. It asks for nothing about the customer.
-const ShopifyOrdersQuery = `query($search: String, $cursor: String) {
-  orders(first: 250, after: $cursor, query: $search, sortKey: CREATED_AT) {
+// ShopifyOrdersQuery asks the GraphQL Admin API for orders, oldest first, at most 250 on a
+// page. It asks for nothing about the customer.
+const ShopifyOrdersQuery = `query($search: String, $cursor: String, $first: Int!) {
+  orders(first: $first, after: $cursor, query: $search, sortKey: CREATED_AT) {
     pageInfo { hasNextPage endCursor }
     nodes {
       legacyResourceId name confirmationNumber createdAt cancelledAt test sourceName displayFinancialStatus paymentGatewayNames

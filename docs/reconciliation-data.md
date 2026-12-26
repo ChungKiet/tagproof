@@ -85,7 +85,7 @@ An order can only be missing if the file covers its day.
 
 - If the file says which days it covers, or another event of a day is in it, the day counts, and an order without a
   purchase is reported. A tool that answered "none" is no excuse.
-- A day that was not loaded is not compared, and the reason is given.
+- A day that was not loaded is not compared, and the reason is given ([connections](connections.md)).
 - If nobody can tell, a run of orders without a single purchase, at the start, at the end or in the middle, is listed as
   not clear, and a serious finding names the days: either the export lacks them, or the tool recorded nothing. That needs
   at least five orders, a whole day, and so little loss on other days that chance cannot explain it. Shorter gaps count

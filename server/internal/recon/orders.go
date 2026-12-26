@@ -46,7 +46,9 @@ type Orders struct {
 	IDColumns []string       // columns that hold an order id; Order.ID is from the first
 	Columns   map[string]int // which column each field was read from
 	Header    []string
-	NoZone    bool // times are written without a time zone
+	NoZone    bool  // times are written without a time zone
+	Covers    Span  // what was loaded from the shop itself; zero: a file, which says nothing about its period
+	Gaps      []Gap // times inside that period which were not loaded
 	idCols    []int
 }
 

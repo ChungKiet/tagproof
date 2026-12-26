@@ -34,20 +34,30 @@ func (d *Destination) findings(opt Options) []Finding {
 		return append(out, d.notes...)
 	}
 	if d.NotCompared > 0 {
+		if d.Orders == 0 && d.loaded {
+			add("warning", "not_compared", "Nothing was compared: the data of %s for the days of these orders was not loaded.", name)
+			return out
+		}
 		if d.Orders == 0 {
 			add("critical", "not_compared", "The %s file and the orders have no day in common, so nothing was compared. Export both for the same dates.", name)
 			return out
 		}
 		if n, when := d.holesOf("period"); n > 0 {
-			add("warning", "not_compared", "%s (%s) %s not compared: the %s file does not cover those days. Export both for the same dates.",
-				count(n, "order"), when, plural(n, "was", "were"), name)
+			if d.loaded {
+				add("warning", "not_compared", "%s (%s) %s not compared: the data of %s for those days was not loaded.", count(n, "order"), when, plural(n, "was", "were"), name)
+			} else {
+				add("warning", "not_compared", "%s (%s) %s not compared: the %s file does not cover those days. Export both for the same dates.",
+					count(n, "order"), when, plural(n, "was", "were"), name)
+			}
 		}
 		if n, when := d.holesOf("period_open"); n > 0 {
 			add("serious", "not_compared", "The %s file holds none of the %s %s. Either the export does not cover those days, or %s recorded no purchases then. They are not counted as missing: export both for the same dates to find out.",
 				name, count(n, "order"), when, name)
 		}
 	}
-	if d.OutsideHits > 0 {
+	if d.OutsideHits > 0 && d.loaded {
+		add("warning", "outside_hits", "%s in %s %s from days whose orders were not loaded, and %s not compared.", count(d.OutsideHits, "purchase"), name, plural(d.OutsideHits, "is", "are"), plural(d.OutsideHits, "was", "were"))
+	} else if d.OutsideHits > 0 {
 		add("warning", "outside_hits", "%s in the %s file %s from days the orders file does not cover, and %s not compared.", count(d.OutsideHits, "purchase"), name, plural(d.OutsideHits, "is", "are"), plural(d.OutsideHits, "was", "were"))
 	}
 	out = append(out, d.notes...)

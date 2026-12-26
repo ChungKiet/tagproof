@@ -73,7 +73,7 @@ func (k *Keeper) Run(ctx context.Context, now time.Time) error {
 		}
 		err = errors.Join(e, k.uploads(before))
 	}
-	err = errors.Join(err, k.waiting(now.Add(-Waiting)))
+	err = errors.Join(err, k.waiting(now.Add(-Waiting)), k.Store.DropDrafts(ctx, now.Add(-Waiting)))
 	n, e := Files(ctx, k.Store, k.DataDir)
 	if n > 0 {
 		k.Log.Info("files of deleted projects, scans and audits removed", "count", n)
