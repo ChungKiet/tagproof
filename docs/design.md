@@ -68,7 +68,11 @@ Goal: measure how much data is actually lost, not only whether a test journey wo
 
 **Inputs.** Orders CSV (loose column matching; Shopify line-item rows merged; `#` and case ignored in ids; cancelled/voided/refunded/test excluded). Tracked purchases per tool: GA4 BigQuery export as JSONL (transaction id from `ecommerce` or `event_params`, string-encoded numbers) or a generic CSV. Daily counts from the export or a CSV.
 
-**Reconciliation.** Join on normalised order id. Per tool: coverage (Wilson interval), missing revenue, duplicates and the revenue they add, value mismatches (first hit vs order total, tolerance max(0.01, 0.5%)), missing values, currency mismatches, orphan ids, hits for excluded orders. Breakdowns by device, browser, channel and day.
+**Reconciliation.** Join on the order id only. An orders file can have several id columns (Shopify: `Name` and `Id`); per tool the column with the most ids in common is used. Ids that become equal only after normalisation, ids that differ in leading zeros, and orders whose lines contradict each other are *undecided*: in no share and no sum. Every order and purchase that is not a plain match lands in exactly one group of a class (*check*, *unclear*, *explained*); the steps from the orders in the file to the denominator add up, and tests hold every fixture to that. Definitions per source: [reconciliation-data.md](reconciliation-data.md).
+
+**Amounts.** Sums are kept per currency. The amount of the order a tool reports (goods, total, goods with tax or shipping) is the one most of its purchases agree with. If fewer than half agree with the best of them, judged per currency from five orders on, the values are not compared one by one; a steady ratio is named (another currency, cents).
+
+**Clock.** A purchase is sent seconds after its order. If at least 80% of the pairs differ by the same hours, the files are in different time zones: that is said, and days are compared with the difference taken out.
 
 **Same period.** Orders outside the days a file covers are counted as *not compared*, not as missing. A GA4 export tells its days by its other events. For a purchases-only file the days are inferred: unmatched orders at the start or the end count as outside when there are at least five of them and the loss in between makes such a run less likely than 1 in 1,000. That looks the same as tracking that stopped, so the finding is *serious* and names both explanations. A hole in the middle of a file is still counted as missing.
 

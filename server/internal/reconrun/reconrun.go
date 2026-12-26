@@ -17,10 +17,15 @@ import (
 )
 
 // Tracked is one tool's purchases: name (ga4, meta, ...) and file.
-type Tracked struct{ Name, File string }
+type Tracked struct {
+	Name, File string
+	MadeAt     time.Time // when the file was exported; zero: not known, so no order is too recent to judge
+	Reading    recon.Reading
+}
 
 type Inputs struct {
-	Orders  string    // orders CSV
+	Orders  string // orders CSV
+	Reading recon.Reading
 	Tracked []Tracked // .jsonl/.json/.ndjson = GA4 BigQuery export, otherwise CSV
 	Daily   string    // daily event counts CSV; default: derived from a GA4 export
 	Exclude string    // order statuses to leave out, comma separated
@@ -29,6 +34,7 @@ type Inputs struct {
 	// WindowDays keeps only the last N days of orders, counted back from the newest order (0: all).
 	WindowDays int
 	Title      string
+	MaxItems   int    // orders and purchases listed per group (0: the usual number)
 	Ratios     string // funnel ratios to watch: "purchase/begin_checkout,..."
 }
 
@@ -51,8 +57,7 @@ func Build(in Inputs) (reconreport.Report, error) {
 	if in.Orders == "" && in.Daily == "" && len(in.Tracked) == 0 {
 		return rep, errors.New("give orders with tracked purchases, and/or daily event counts")
 	}
-	hits := map[string][]recon.Hit{}
-	spans := map[string][2]string{}
+	tools := map[string]*recon.Purchases{}
 	var names []string
 	var daily recon.DailyCounts
 	for _, t := range in.Tracked {
@@ -63,27 +68,27 @@ func Build(in Inputs) (reconreport.Report, error) {
 		if err != nil {
 			return rep, err
 		}
-		var hs []recon.Hit
+		var p *recon.Purchases
+		delay := recon.ReportDelay
 		if IsGA4Export(t.File) {
 			var d recon.DailyCounts
-			hs, d, err = recon.LoadGA4Export(f)
-			if first, last, ok := d.Span("purchase"); ok {
-				spans[t.Name] = [2]string{first, last}
-			}
+			p, d, err = recon.LoadGA4Export(f)
+			delay = recon.ExportDelay
 			if daily == nil {
 				daily = d
 			}
 		} else {
-			hs, err = recon.LoadHitsCSV(f, t.Name)
+			p, err = recon.ReadPurchases(f, t.Name, t.Reading)
 		}
 		f.Close()
 		if err != nil {
 			return rep, fmt.Errorf("%s: %w", filepath.Base(t.File), err)
 		}
-		for i := range hs {
-			hs[i].Destination = t.Name
+		for i := range p.List {
+			p.List[i].Destination = t.Name
 		}
-		hits[t.Name] = hs
+		p.MadeAt, p.Delay = t.MadeAt, delay
+		tools[t.Name] = p
 		names = append(names, t.Name)
 	}
 	if in.Orders != "" {
@@ -94,17 +99,20 @@ func Build(in Inputs) (reconreport.Report, error) {
 		if err != nil {
 			return rep, err
 		}
-		orders, err := recon.LoadOrders(f)
+		orders, err := recon.ReadOrders(f, in.Reading)
 		f.Close()
 		if err != nil {
 			return rep, fmt.Errorf("%s: %w", filepath.Base(in.Orders), err)
 		}
 		opt := recon.DefaultOptions()
 		opt.ExcludeStatuses = strings.Split(cmpOr(in.Exclude, DefaultExclude), ",")
-		opt.From, opt.To, opt.Spans = in.From, in.To, spans
-		if in.WindowDays > 0 && opt.From.IsZero() && len(orders) > 0 {
-			newest := orders[0].Created
-			for _, o := range orders {
+		opt.From, opt.To = in.From, in.To
+		if in.MaxItems > 0 {
+			opt.MaxItems = in.MaxItems
+		}
+		if in.WindowDays > 0 && opt.From.IsZero() && len(orders.List) > 0 {
+			newest := orders.List[0].Created
+			for _, o := range orders.List {
 				if o.Created.After(newest) {
 					newest = o.Created
 				}
@@ -112,7 +120,7 @@ func Build(in Inputs) (reconreport.Report, error) {
 			y, m, d := newest.Date()
 			opt.From = time.Date(y, m, d, 0, 0, 0, 0, newest.Location()).AddDate(0, 0, 1-in.WindowDays)
 		}
-		res := recon.Reconcile(orders, hits, names, opt)
+		res := recon.Reconcile(orders, tools, names, opt)
 		rep.Recon = &res
 	}
 	if in.Daily != "" {

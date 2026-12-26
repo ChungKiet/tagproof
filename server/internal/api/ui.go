@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"tagproof/server/internal/diff"
+	"tagproof/server/internal/recon"
 	"tagproof/server/internal/store"
 )
 
@@ -255,28 +256,6 @@ type srcRowView struct {
 	Src                 reconSourceRow
 }
 
-// money formats an amount as 12,345.67.
-func money(v float64) string {
-	neg := v < 0
-	if neg {
-		v = -v
-	}
-	s := fmt.Sprintf("%.2f", v)
-	whole, frac := s[:len(s)-3], s[len(s)-3:]
-	var b strings.Builder
-	for i, c := range whole {
-		if i > 0 && (len(whole)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(c)
-	}
-	out := b.String() + frac
-	if neg {
-		out = "−" + out
-	}
-	return out
-}
-
 // clockUTC shows the time of day of a step.
 func clockUTC(iso string) string {
 	t, err := time.Parse(time.RFC3339, iso)
@@ -352,6 +331,13 @@ var funcs = template.FuncMap{
 		}
 		return "±0"
 	},
+	"dict": func(kv ...any) map[string]any {
+		out := map[string]any{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			out[kv[i].(string)] = kv[i+1]
+		}
+		return out
+	},
 	"add":         func(a, b int) int { return a + b },
 	"sub":         func(a, b int) int { return a - b },
 	"join":        strings.Join,
@@ -384,7 +370,7 @@ var funcs = template.FuncMap{
 		}
 		return false
 	},
-	"money":  money,
+	"basis":  recon.BasisText,
 	"missed": func(received float64) float64 { return 1 - received },
 	"pct":    func(p float64) string { return fmt.Sprintf("%.1f%%", p*100) },
 	"srcRow": func(prefix, title, hint string, v any) srcRowView {
@@ -465,7 +451,7 @@ func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data m
 	}
 }
 
-var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "paused": "Automatic checks paused", "resumed": "Automatic checks run again", "cancelled": "Scan cancelled", "signedin": "Signed in", "watch-on": "Changes on the site now start a scan", "watch-off": "Changes on the site no longer start a scan", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued",
+var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "paused": "Automatic checks paused", "resumed": "Automatic checks run again", "cancelled": "Scan cancelled", "signedin": "Signed in", "watch-on": "Changes on the site now start a scan", "watch-off": "Changes on the site no longer start a scan", "recon-saved": "Data sources saved", "file-saved": "File saved", "recon-queued": "Reconciliation queued",
 	"branding": "Report branding saved", "shared": "Share link created", "share-longer": "The link has a new end date", "deleted-later": "Project deleted. Some of its files were in use; they are removed within the hour", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "test-queued": "A test message is on its way. Below you see what becomes of it", "added": "Saved. A test message is on its way, and below you see what becomes of it", "recipient-off": "Taken off. Nothing more is sent there", "resend": "The message goes out again", "resend-not": "Nothing to send again: that message is on its way or was accepted", "upgraded": "Plan upgraded. A scan with the new checks is waiting", "restored": "Earlier plan restored. A scan with it is waiting", "upgrade-dropped": "Proposal removed. Your plan is unchanged", "request-dropped": "Request removed", "approved": "Approved. Every scan is compared with this version"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"tagproof/server/internal/alert"
+	"tagproof/server/internal/recon"
 	"tagproof/server/internal/reconreport"
 	"tagproof/server/internal/reconrun"
 	"tagproof/server/internal/store"
@@ -226,7 +227,7 @@ func (r *Runner) failure(ctx context.Context, p *store.Project, run *store.Recon
 
 // inputs downloads URL sources into the run folder and points uploaded ones at their files.
 func (r *Runner) inputs(ctx context.Context, p *store.Project, cfg *store.ReconConfig, dir string) (reconrun.Inputs, error) {
-	in := reconrun.Inputs{Exclude: cfg.Exclude, Ratios: cfg.Ratios, WindowDays: cfg.WindowDays, Title: "Tracking reconciliation · " + p.Name}
+	in := reconrun.Inputs{Exclude: cfg.Exclude, Ratios: cfg.Ratios, WindowDays: cfg.WindowDays, Title: "Orders and tracking · " + p.Name}
 	inDir := filepath.Join(dir, "inputs")
 	if err := os.MkdirAll(inDir, 0o755); err != nil {
 		return in, err
@@ -237,6 +238,7 @@ func (r *Runner) inputs(ctx context.Context, p *store.Project, cfg *store.ReconC
 	}
 	for i, s := range cfg.Sources {
 		var file string
+		made := time.Now()
 		switch {
 		case s.URL != "":
 			file = filepath.Join(inDir, fmt.Sprintf("%d-%s%s", i+1, Slot(s), extOf(s.URL)))
@@ -248,16 +250,19 @@ func (r *Runner) inputs(ctx context.Context, p *store.Project, cfg *store.ReconC
 			if _, err := os.Stat(file); err != nil {
 				return in, fmt.Errorf("%s: the uploaded file is missing, upload it again", Label(s))
 			}
+			if s.Uploaded != nil {
+				made = *s.Uploaded
+			}
 		default:
 			return in, fmt.Errorf("%s: no file uploaded and no URL", Label(s))
 		}
 		switch s.Role {
 		case "orders":
-			in.Orders = file
+			in.Orders, in.Reading = file, reading(p, s)
 		case "daily":
 			in.Daily = file
 		case "tracked":
-			in.Tracked = append(in.Tracked, reconrun.Tracked{Name: s.Name, File: file})
+			in.Tracked = append(in.Tracked, reconrun.Tracked{Name: s.Name, File: file, MadeAt: made, Reading: reading(p, s)})
 		}
 	}
 	return in, nil
@@ -301,9 +306,16 @@ func Digest(rep reconreport.Report) (store.ReconSummary, []store.ReconIssue) {
 	if rc := rep.Recon; rc != nil {
 		sum.Period = rc.Period
 		for _, d := range rc.Destinations {
+			unclear := 0
+			for _, g := range d.Groups {
+				if g.Class == recon.Unclear {
+					unclear += g.Count
+				}
+			}
 			sum.Destinations = append(sum.Destinations, store.ReconDest{
-				Name: d.Name, NothingShared: d.Orders == 0, NotCompared: d.NotCompared, Received: round(d.Match.P), Low: round(d.Match.Lo), High: round(d.Match.Hi),
-				MissingRevenue: math.Round(d.MissingRevenue*100) / 100, Duplicated: d.Duplicated, Mismatched: d.Mismatched,
+				Name: d.Name, NothingShared: d.Orders == 0, Locked: d.Locked, Orders: d.Orders, Missing: d.Missing, MissingValue: d.MissingValue.String(),
+				Pending: d.Pending, Unclear: unclear, NotCompared: d.NotCompared, Received: round(d.Match.P), Low: round(d.Match.Lo), High: round(d.Match.Hi),
+				Duplicated: d.Duplicated, Mismatched: d.Mismatched,
 			})
 		}
 		for _, f := range rc.Findings {

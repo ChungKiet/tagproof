@@ -132,10 +132,16 @@ try {
   await api(`/api/scans/${cancelled}/cancel`, {});
   await api('/api/projects', { name: 'Paused shop', base_url, journeys, plan, schedule: '0 6 * * *', timezone: 'Asia/Tokyo' });
   await api('/api/projects/2/pause', {});
+  const files = async (slot, name, q = '') => { const r = await fetch(`${B}/api/projects/1/recon/files/${slot}${q}`, { method: 'PUT', body: await readFile(`server/internal/recon/testdata/orders110/${name}`) }); if (!r.ok) throw new Error(await r.text()); };
+  await files('orders', 'orders.csv'); await files('tracked-ga4', 'ga4.csv', '?run=1');
+  for (let i = 0; i < 100 && (await api('/api/projects/1/recon')).latest?.status !== 'done'; i++) await new Promise((r) => setTimeout(r, 200));
   for (let i = 0; i < 50 && !mails.length; i++) await new Promise((r) => setTimeout(r, 200));
+  // A file that waits to be saved, and one with lines that cannot be read.
+  const look = async (slot, text) => { const f = new FormData(); f.set('file', new Blob([text], { type: 'text/csv' }), 'export.csv'); const r = await fetch(`${B}/projects/1/recon/import/${slot}`, { method: 'POST', body: f, redirect: 'manual' }); if (r.status !== 303) throw new Error(`import of ${slot}: ${r.status}`); return r.headers.get('location'); };
+  const imported = await look('orders', await readFile('server/internal/recon/testdata/orders110/orders.csv', 'utf8')), refused = await look('tracked-meta', 'order_id,value,time\n1,5,2026-12-01\n2,much,some day\n');
   const stop = new URL(/^List-Unsubscribe: <(.+)>$/m.exec(mails[0])[1]).pathname;
   const share = new URL((await api('/api/audits/1')).share_url).pathname;
-  const pages = ['/', '/start', '/about', '/server', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
+  const pages = ['/', '/start', '/about', '/server', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/2/recon', '/projects/2/recon/import/orders', '/projects/1/recon/import/tracked-ga4', imported, refused, '/projects/1/recon/import', '/recon-runs/1', '/recon-runs/1?group=ga4-missing', '/recon-runs/1/files/report.html', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
   // 640 × 450 is what a window of 1280 × 900 becomes at 200% zoom.
   const views = [[1280, 900, 'light'], [1280, 900, 'dark'], [640, 450, 'light'], [360, 740, 'dark']];
   for (const at of pages) {
@@ -154,7 +160,7 @@ try {
         await Promise.all([...document.images].map((i) => { i.loading = 'eager'; return i.decode().catch(() => {}); }));
         await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
       });
-      if (shots) await p.screenshot({ path: path.join(shots, `${at.replace(/^.*\/r\/\w+/, 'shared').replace(/^.*\/stop\/\w+/, 'stop').replace(/^http.*\//, '').replace(/\W+/g, '-') || 'home'}-${width}-${colorScheme}.png`), fullPage: true });
+      if (shots) await p.screenshot({ path: path.join(shots, `${at.replace(/^.*\/r\/\w+/, 'shared').replace(/^.*\/stop\/\w+/, 'stop').replace(/^http.*\//, '').replace(/file=\w+/, 'file').replace(/\W+/g, '-') || 'home'}-${width}-${colorScheme}.png`), fullPage: true });
       // How bad a problem is must be a word, not only a colour.
       for (const x of await p.evaluate(() => [...document.querySelectorAll('.fcard > summary')].filter((s) => !/\b(Error|Warning|Fix|Improve|Check)\b/.test(s.innerText)).map((s) => s.innerText))) add(`only a colour says how bad it is: ${x}`, view);
       const w = await p.evaluate(() => document.documentElement.scrollWidth);

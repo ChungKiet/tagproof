@@ -1,0 +1,200 @@
+package recon
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Hit is one purchase event a destination received.
+type Hit struct {
+	Destination string
+	TxnID       string // normalised
+	RawTxnID    string
+	Line        int
+	Value       float64
+	HasValue    bool
+	Currency    string
+	Time        time.Time
+	Precision   Precision // of Time
+}
+
+// Purchases is a file with the purchases a tool recorded.
+type Purchases struct {
+	List    []Hit
+	Rows    int
+	Columns map[string]int
+	Header  []string
+	NoIDs   bool // the file has no column for the order id
+	NoZone  bool // times are written without a time zone
+	Covers  Span // what the file says about its period; zero: nothing
+	// MadeAt is when the file was exported, and Delay how long the tool may work on a purchase before it shows. Orders
+	// from that time are not judged. A zero MadeAt: not known, all are.
+	MadeAt time.Time
+	Delay  time.Duration
+}
+
+// How long tools may take, see docs/reconciliation-data.md.
+const (
+	ReportDelay = 48 * time.Hour
+	ExportDelay = 72 * time.Hour // GA4 BigQuery export
+)
+
+// reportRows is the most rows GA4 writes into the CSV of a report, see docs/reconciliation-data.md.
+const reportRows = 100_000
+
+// Span is the time a file covers.
+type Span struct{ From, To time.Time }
+
+func (s Span) known() bool { return !s.From.IsZero() && !s.To.IsZero() }
+
+var hitAliases = map[string][]string{
+	"id":       {"transaction_id", "order_id", "id", "txn_id", "event_id"},
+	"value":    {"value", "revenue", "purchase_revenue", "gross_purchase_revenue", "amount", "total"},
+	"currency": {"currency", "currency_code"},
+	"time":     {"timestamp", "event_time", "time", "date", "created_at"},
+	// Rows of the GA4 Data API are totals per transaction id, not single events.
+	"count": {"ecommerce_purchases", "transactions"},
+}
+
+// HitFields are the fields of a file with purchases, the needed one first.
+var HitFields = []string{"id", "value", "currency", "time", "count"}
+
+var reHeadingDate = regexp.MustCompile(`(?i)^#\s*(start|end) date:\s*(\d{8})`)
+
+// ReadPurchases reads the purchases a destination received, one row per event (duplicates included): transaction_id,
+// value, currency, timestamp. With a purchase count (GA4 reports and Data API: ecommercePurchases or transactions) a row
+// is a total: 2 purchases become two hits that share the value, and 0 is not a purchase (a refund carries the
+// transaction id too). A file without ids is read as well: it cannot be compared per order, and that is said.
+func ReadPurchases(r io.Reader, destination string, how Reading) (*Purchases, error) {
+	cols := func(h []string) map[string]int { return columnsOf(h, hitAliases, how.Columns) }
+	t, err := openTable(r,
+		func(h []string) bool { return has(cols(h), "id") && (len(h) == 1 || len(cols(h)) > 1) },
+		func(h []string) bool { return has(cols(h), "id") },
+		func(h []string) bool { c := cols(h); return has(c, "time") && (has(c, "value") || has(c, "count")) })
+	if errors.Is(err, errNoHeader) {
+		if name := how.Columns["id"]; name != "" {
+			return nil, fmt.Errorf("%s: the column %q is not in the file", destination, name)
+		}
+		return nil, missingColumn(destination, "transaction id", map[string][]string{"transaction id": hitAliases["id"]})
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", destination, err)
+	}
+	if err := chosenThere(destination, t.Header, how.Columns); err != nil {
+		return nil, err
+	}
+	c := cols(t.Header)
+	out := &Purchases{Header: t.Header, Columns: c, NoIDs: !has(c, "id")}
+	zone := how.Zone
+	if zone == nil {
+		zone = time.UTC
+	}
+	for _, h := range t.Heading {
+		m := reHeadingDate.FindStringSubmatch(h)
+		if m == nil {
+			continue
+		}
+		if d, err := time.ParseInLocation("20060102", m[2], zone); err == nil {
+			if strings.EqualFold(m[1], "start") {
+				out.Covers.From = d
+			} else {
+				out.Covers.To = d.AddDate(0, 0, 1).Add(-time.Nanosecond)
+			}
+		}
+	}
+	bad := &Unreadable{File: destination}
+	for {
+		rec, line, err := t.next()
+		if err != nil {
+			if line > 0 {
+				bad.add(line, "", "%v", err)
+			}
+			break
+		}
+		if blank(rec) {
+			continue
+		}
+		h := Hit{Destination: destination, RawTxnID: cell(rec, c, "id"), Line: line, Currency: strings.ToUpper(cell(rec, c, "currency"))}
+		if strings.EqualFold(h.RawTxnID, "(not set)") {
+			h.RawTxnID = ""
+		} else if (h.RawTxnID == "" || out.NoIDs) && isTotal(rec) {
+			continue
+		}
+		if strings.EqualFold(h.RawTxnID, "(other)") {
+			bad.add(line, t.Header[c["id"]], "GA4 put purchases together under (other), so their ids are missing; export a shorter period")
+		}
+		if reShortened.MatchString(h.RawTxnID) {
+			bad.add(line, t.Header[c["id"]], "a spreadsheet program shortened the id to %s; export the file again and do not save it from there", h.RawTxnID)
+		}
+		out.Rows++
+		h.TxnID = NormID(h.RawTxnID)
+		if h.Value, h.HasValue, err = ParseMoney(cell(rec, c, "value")); err != nil {
+			bad.add(line, t.Header[c["value"]], "%v", err)
+		}
+		if v := cell(rec, c, "time"); v != "" {
+			if h.Time, h.Precision, err = ParseTime(v, how.Zone); err != nil {
+				bad.add(line, t.Header[c["time"]], "%v", err)
+			}
+			out.NoZone = out.NoZone || h.Precision != Exact
+		}
+		n := 1
+		if v := cell(rec, c, "count"); v != "" {
+			f, has, err := ParseMoney(v)
+			if err != nil || !has || f < 0 || f > 1_000_000 || f != math.Trunc(f) {
+				bad.add(line, t.Header[c["count"]], "unrecognised number of purchases %s", quoted(v))
+				continue
+			}
+			n = int(f)
+		}
+		if n > 1 {
+			h.Value /= float64(n)
+		}
+		for range n {
+			out.List = append(out.List, h)
+		}
+	}
+	if _, totals := c["count"]; totals && out.Rows == reportRows {
+		return nil, fmt.Errorf("%s: the file has exactly %d rows, the most GA4 puts into one; the rest is cut off, export a shorter period", destination, reportRows)
+	}
+	out.dropTotalRow()
+	if err := bad.err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// dropTotalRow leaves out a first row without an id that holds the sum of all others: GA4 writes the total of a report
+// there, without a word that it is one.
+func (p *Purchases) dropTotalRow() {
+	if p.NoIDs || len(p.List) < 4 || p.List[0].RawTxnID != "" {
+		return
+	}
+	line, own, rest := p.List[0].Line, 0, 0
+	var ownValue, restValue float64
+	for _, h := range p.List {
+		if h.Line == line {
+			own++
+			ownValue += h.Value
+		} else {
+			rest++
+			restValue += h.Value
+		}
+	}
+	if own == rest && math.Abs(ownValue-restValue) < 0.01*math.Max(1, math.Abs(restValue)) {
+		p.List = p.List[own:]
+		p.Rows--
+	}
+}
+
+func intID(n flexNum) string {
+	if !n.Set || n.V != math.Trunc(n.V) {
+		return ""
+	}
+	return strconv.FormatInt(int64(n.V), 10)
+}

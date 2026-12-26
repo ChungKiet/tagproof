@@ -291,6 +291,8 @@ func fmtTick(f string, v float64) string {
 
 // hoverScript drives crosshair + tooltip for every chart on the page.
 const hoverScript = `
+function openGroup() { var d = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1))); if (d && d.tagName === 'DETAILS') { d.open = true; d.scrollIntoView(); } }
+addEventListener('hashchange', openGroup); openGroup();
 document.querySelectorAll('figure.chart').forEach(function (fig) {
   var data = JSON.parse(fig.querySelector('.chart-data').textContent);
   var svg = fig.querySelector('svg'), hit = svg.querySelector('.hit'), cross = svg.querySelector('.cross'), tip = fig.querySelector('.tip');

@@ -20,7 +20,9 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:40px 0 4px}h3{font-siz
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .tile{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
 .tile b{display:block;font-size:24px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}.tile span{color:var(--text-secondary);font-size:13px}
-.tile.hero b{font-size:32px}
+.tile.hero b{font-size:32px}a.tile{color:inherit;text-decoration:none}a.tile:hover{border-color:var(--text-secondary)}a.tile span{text-decoration:underline;text-underline-offset:2px}
+.steps{color:var(--text-secondary);margin:10px 0 0}.steps b{color:var(--text-primary)}a{color:inherit}
+details.group{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:0 16px}details.group summary{cursor:pointer;padding:12px 0;font-weight:600}details.group summary .mute{font-weight:400}details.group p{margin:0 0 10px}details.group .card{margin:0 0 10px;border-radius:6px}
 ul.findings{list-style:none;padding:0;margin:12px 0 0;background:var(--surface-1);border:1px solid var(--line);border-radius:10px}
 ul.findings li{padding:10px 16px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:110px 60px 1fr;gap:8px;align-items:baseline}ul.findings li:last-child{border:0}
 .sev{font-size:12px;font-weight:650;white-space:nowrap}.sev.critical{color:var(--text-critical)}.sev.serious{color:var(--text-serious)}.sev.warning{color:var(--text-warning)}
@@ -51,21 +53,20 @@ code{font-size:12px}
 </style></head>
 <body><div class="viz-root"><main>
 <h1>{{.R.Title}}</h1>
-{{with .R.Recon}}<p class="lead">{{num .Orders}} orders, {{money .Revenue}}{{range .Currencies}} {{.}}{{end}}, {{index .Period 0}} to {{index .Period 1}}{{if .Excluded}} · {{num .Excluded}} cancelled/test orders left out{{end}} · generated {{$.Generated}}</p>
+{{with .R.Recon}}<p class="lead">{{num .Orders}} orders, {{.Value}}, {{index .Period 0}} to {{index .Period 1}} · generated {{$.Generated}}</p>
 {{else}}<p class="lead">Generated {{$.Generated}}</p>{{end}}
 
 {{with .R.Recon}}
 <h2>What the tools received</h2>
-<p class="lead">Every real order checked against the purchases GA4 and Meta recorded.</p>
+<p class="lead">Every order of the shop, looked up by its id in what each tool recorded. An order without a purchase there is a gap in tracking, not lost money. Each number leads to its orders.</p>
 {{range $i, $d := .Destinations}}<div class="dest"><h3><i style="{{swatch $i}}"></i>{{label $d.Name}}</h3>
+{{with $d.Locked}}<p class="lead"><b>Not compared order by order.</b> {{.}}</p>{{end}}
 <div class="tiles">
 {{if $d.Orders}}<div class="tile hero"><b>{{pct $d.Match.P}}</b><span>of orders received ({{num $d.Matched}} of {{num $d.Orders}})</span></div>
-<div class="tile"><b>{{money $d.MissingRevenue}}</b><span>revenue it never saw ({{num $d.Missing}} orders)</span></div>
-<div class="tile"><b>{{num $d.Duplicated}}</b><span>orders received twice or more (+{{money $d.ExtraRevenue}} if counted again)</span></div>
-<div class="tile"><b>{{num $d.Mismatched}}</b><span>orders without the right value: {{if eq $d.Basis "goods"}}the goods without shipping and tax{{else}}the order total{{end}}, in the currency of the order</span></div>
-<div class="tile"><b>{{num $d.Orphans}}</b><span>purchases matching no order</span></div>
-{{end}}{{if $d.NotCompared}}<div class="tile"><b>{{num $d.NotCompared}}</b><span>orders not compared: the file holds nothing from their days</span></div>
-{{end}}</div></div>{{end}}
+{{end}}{{range $d.Groups}}{{if eq .Class "check"}}<a class="tile" href="#{{$d.Name}}-{{.Key}}"><b>{{num .Count}}</b><span>{{lower .Title}}{{if .Value}}{{if eq .Key "missing"}}, order value {{.Value}}{{end}}{{end}}</span></a>
+{{end}}{{end}}</div>
+<p class="steps">{{range $n, $s := $d.Steps}}{{if not $n}}{{num $s.N}} {{$s.Text}}{{else if eq $s.Text "compared"}} = <b>{{num $s.N}} compared</b>{{else}} − {{if $s.Key}}<a href="#{{$d.Name}}-{{$s.Key}}">{{num (neg $s.N)}} {{$s.Text}}</a>{{else}}{{num (neg $s.N)}} {{$s.Text}}{{end}}{{end}}{{end}}</p>
+</div>{{end}}
 
 <h2>Findings</h2>
 <ul class="findings">{{range .Findings}}<li>{{sev .Severity}}<span class="chip">{{label .Destination}}</span><span>{{.Text}}</span></li>{{else}}<li>No problems found.</li>{{end}}</ul>
@@ -77,24 +78,26 @@ code{font-size:12px}
 {{range $.Segments}}<h2>By {{.Dimension}}</h2>
 <p class="lead">Bars show the share of orders received; the dark tick is the tool's overall rate. A segment is flagged only when its 95% interval sits entirely below (or above) the overall rate.</p>
 <div class="legend">{{range $i, $d := .Dests}}<span><i style="{{swatch $i}}"></i>{{$d}}</span>{{end}}</div>
-<div class="card"><table><thead><tr><th>{{title .Dimension}}</th><th class="num">Orders</th>{{range .Dests}}<th>{{.}} received</th>{{end}}</tr></thead><tbody>
+<div class="card" role="region" aria-label="Share received by {{.Dimension}}" tabindex="0"><table><thead><tr><th>{{title .Dimension}}</th><th class="num">Orders</th>{{range .Dests}}<th>{{.}} received</th>{{end}}</tr></thead><tbody>
 {{range .Rows}}<tr><td>{{.Value}}</td><td class="num">{{num .Orders}}</td>{{range .Cells}}<td><div class="rate"><div class="track"><div class="bar" style="{{barstyle .Rate .Color}}"></div><div class="ref" style="{{leftstyle .Overall}}" title="overall {{pct .Overall}}"></div></div><span class="num">{{pct .Rate}}</span></div>
 {{range .Flags}}<span class="flagtxt">▲ {{.}}</span>{{end}}{{with .Explain}}<span class="explain">{{.}}</span>{{end}}</td>{{end}}</tr>{{end}}
 </tbody></table></div>{{end}}
 
-<h2>Examples</h2>
-{{range .Destinations}}<details class="tableview"><summary>{{label .Name}}: orders it never received, received twice, or with a different value</summary>
-<div class="card"><table><thead><tr><th>Problem</th><th>Order</th><th class="num">Order amount</th><th class="num">Tracked</th><th>Detail</th></tr></thead><tbody>
-{{range .MissingExamples}}<tr><td>never received</td><td>{{.OrderID}}</td><td class="num">{{money .Revenue}}</td><td class="num">–</td><td>{{.Detail}}</td></tr>{{end}}
-{{range .DuplicateExample}}<tr><td>received {{.Hits}}×</td><td>{{.OrderID}}</td><td class="num">{{money .Revenue}}</td><td class="num"></td><td></td></tr>{{end}}
-{{range .MismatchExamples}}<tr><td>different value</td><td>{{.OrderID}}</td><td class="num">{{money .Revenue}}</td><td class="num">{{money .Tracked}}</td><td>{{.Detail}}</td></tr>{{end}}
-</tbody></table></div></details>{{end}}
+<h2>Every order that is not a plain match</h2>
+<p class="lead">Ids are shortened, because reports get passed on. The line leads to the order in your own file.</p>
+{{range $d := .Destinations}}{{range $c := classes}}{{$first := true}}{{range $d.Groups}}{{if eq .Class $c.Key}}{{if $first}}{{$first = false}}<h3>{{label $d.Name}}: {{$c.Title}}</h3>{{end}}
+<details class="group" id="{{$d.Name}}-{{.Key}}"><summary><b>{{num .Count}}</b> {{.Title}}{{if .Value}} <span class="mute">{{.Value}}</span>{{end}}</summary>
+<p>{{.Why}}{{with .Do}} <b>{{.}}</b>{{end}}</p>
+<div class="card" role="region" aria-label="{{.Title}}" tabindex="0"><table><thead><tr><th>Id</th><th class="num">Line</th><th>Day</th><th class="num">Order</th><th class="num">Tool</th><th>Note</th></tr></thead><tbody>
+{{range first .Items}}<tr><td>{{.ID}}</td><td class="num">{{if .Line}}{{.Line}}{{else}}{{.ToolLine}}{{end}}</td><td>{{.Day}}</td><td class="num">{{.Order}}</td><td class="num">{{.Tool}}</td><td>{{.Why}}</td></tr>{{end}}
+</tbody></table></div>
+<p class="mute">{{if eq .Of "purchase"}}Lines are those of the {{label $d.Name}} file.{{else}}Lines are those of the orders file.{{end}}{{if gt .Count (len (first .Items))}} The first {{len (first .Items)}} of {{num .Count}}; report.json holds more.{{end}}</p></details>{{end}}{{end}}{{end}}{{end}}
 {{end}}
 
 {{with .R.Anomaly}}
 <h2>Unusual days</h2>
 <p class="lead">{{$.SeriesCount}} event volumes and funnel ratios, {{num $.Judged}} days judged against the same weekday of previous weeks. {{if .Incidents}}{{len .Incidents}} incident(s):{{else}}Nothing unusual.{{end}}</p>
-{{if .Incidents}}<div class="card"><table><thead><tr><th>When</th><th>Series</th><th>What</th><th class="num">Actual</th><th class="num">Expected</th></tr></thead><tbody>
+{{if .Incidents}}<div class="card" role="region" aria-label="Unusual periods" tabindex="0"><table><thead><tr><th>When</th><th>Series</th><th>What</th><th class="num">Actual</th><th class="num">Expected</th></tr></thead><tbody>
 {{range .Incidents}}<tr><td>{{period .Start .End}}</td><td><code>{{.Series}}</code></td><td><span class="sev {{if eq .Direction "drop"}}critical{{else}}serious{{end}}">{{if eq .Direction "drop"}}▼{{else}}▲{{end}} {{dir .}}</span></td><td class="num">{{fmtv .Kind .Actual}}</td><td class="num">{{fmtv .Kind .Expected}}</td></tr>{{end}}
 </tbody></table></div>
 <div class="legend"><span><i class="sw-actual"></i>Actual</span><span><i class="sw-band"></i>Usual range (±2.5σ)</span><span><i class="sw-expected"></i>Expected</span><span><i class="sw-flag"></i>Flagged day</span></div>
@@ -103,9 +106,10 @@ code{font-size:12px}
 
 <h2>How this was measured</h2>
 <ul class="method">
-<li>Orders and tracked purchases are joined on the order number (a leading "#" and letter case are ignored). Cancelled, voided, refunded and test orders are left out.</li>
-<li>Both files must cover the same dates. Orders before the first or after the last day of a tool's file are shown as not compared, never as missing.</li>
-<li>A value differs when it is off by more than 0.5% (at least 0.01). Only the first purchase of an order is compared; repeats count as duplicates.</li>
+<li>Orders and purchases are joined on the order id only, never on the amount or the time. A leading "#" and letter case are ignored; ids that differ in leading zeros are shown, not joined.</li>
+<li>Not in the share: cancelled, refunded and test orders, orders not placed on the website, days a file does not cover, and orders so recent that the tool may still be working on them.</li>
+<li>A value differs when it is off by more than 0.5% (at least 0.01). It is compared with the goods or the total of the order, whichever most purchases of that tool carry. Only the first purchase of an order is compared; repeats count as repeats.</li>
+<li>Amounts in different currencies are never added up.</li>
 <li>Segment intervals are Wilson 95% intervals. A low segment is "explained" when the match rates of its mix on another dimension predict its rate within that interval (direct standardisation): mobile can be low only because most mobile orders come from Safari.</li>
 <li>Unusual days: expected value = median of the same weekday over the previous 4 weeks, corrected by the recent level; spread = median absolute deviation of out-of-sample errors over 28 days. The shaded band is the usual range (±2.5 robust standard deviations). A single day is flagged beyond 5; three days in a row outside the usual range, in the same direction, are flagged together.</li>
 {{range .R.Notes}}<li>{{.}}</li>{{end}}

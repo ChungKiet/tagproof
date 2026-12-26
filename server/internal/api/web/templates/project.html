@@ -64,8 +64,8 @@
         <p class="muted small">run #{{.ID}} · {{.Orders}} real orders{{with .Summary.Period}} · {{index . 0}} → {{index . 1}}{{end}}</p>
       </div>
       <ul class="recv">{{range $.ReconDests}}<li class="{{.Class}}">
-        <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{.Pct}}%</span></div>
-        <div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received"><span style="width:{{.Width}}%"></span></div>
+        <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{if .NothingShared}}Not compared{{else}}{{.Pct}}%{{end}}</span></div>
+        {{if not .NothingShared}}<div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received"><span style="width:{{.Width}}%"></span></div>{{end}}
       </li>{{end}}</ul>
     </section>
     {{else}}

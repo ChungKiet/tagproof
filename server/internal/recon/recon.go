@@ -14,79 +14,35 @@ type Options struct {
 	ExcludeStatuses []string
 	// From/To limit orders to [From, To) when set.
 	From, To time.Time
-	// A tracked value differs from the order revenue when |diff| > max(AbsTolerance, RelTolerance*revenue).
+	// A tracked value differs from the order when |diff| > max(AbsTolerance, RelTolerance*amount).
 	AbsTolerance, RelTolerance float64
-	// Basis says which amount of the order a destination should report: "total" (what the customer paid) or
-	// "goods" (the subtotal, without shipping and tax). A destination without one gets the amount most of its
-	// purchases agree with, so one odd definition is not reported as thousands of wrong orders.
+	// Basis says which amount of the order a destination should report, see the Basis constants. A destination without
+	// one gets the amount most of its purchases agree with, so one odd definition is not reported as thousands of
+	// wrong orders.
 	Basis map[string]string
-	// Spans is the first and last day (YYYY-MM-DD) a destination's file is known to cover, e.g. from the other
-	// events of a GA4 export. Without one it is inferred from the orders the file matches.
-	Spans map[string][2]string
 	// Segments with fewer orders are shown but never flagged.
 	MinSegment int
 	// Confidence level for segment intervals, as a z value (1.96 = 95%).
 	Z float64
+	// MaxItems is how many orders or purchases of a group are listed one by one. All are counted.
+	MaxItems int
 }
 
 func DefaultOptions() Options {
 	return Options{ExcludeStatuses: []string{"cancelled", "canceled", "voided", "refunded", "test"},
-		AbsTolerance: 0.01, RelTolerance: 0.005, MinSegment: 30, Z: 1.96}
+		AbsTolerance: 0.01, RelTolerance: 0.005, MinSegment: 30, Z: 1.96, MaxItems: 1000}
 }
 
-// Rate is a proportion with a Wilson score interval.
-type Rate struct {
-	N, K   int
-	P      float64
-	Lo, Hi float64
-}
-
-func wilson(k, n int, z float64) Rate {
-	if n == 0 {
-		return Rate{}
-	}
-	p := float64(k) / float64(n)
-	nn := float64(n)
-	den := 1 + z*z/nn
-	centre := (p + z*z/(2*nn)) / den
-	half := z * math.Sqrt(p*(1-p)/nn+z*z/(4*nn*nn)) / den
-	return Rate{N: n, K: k, P: p, Lo: math.Max(0, centre-half), Hi: math.Min(1, centre+half)}
-}
-
-// Segment is one value of a dimension (e.g. browser = Safari) for one destination.
-type Segment struct {
-	Dimension string  `json:"dimension"`
-	Value     string  `json:"value"`
-	Orders    int     `json:"orders"`
-	Revenue   float64 `json:"revenue"`
-	Match     Rate    `json:"match"`
-	Duplicate Rate    `json:"duplicate"` // share of matched orders sent more than once
-	Mismatch  Rate    `json:"mismatch"`  // share of matched orders with a different value
-	// Flags: low_match, high_duplicates, high_mismatch, set only when the interval clears the overall rate.
-	Flags []string `json:"flags,omitempty"`
-	// ExplainedBy names another dimension whose mix explains a low match rate: e.g. mobile is low
-	// only because most mobile orders come from Safari. Expected is the rate that mix predicts.
-	ExplainedBy string  `json:"explained_by,omitempty"`
-	Expected    float64 `json:"expected,omitempty"`
-}
-
-type DayPoint struct {
-	Day     string  `json:"day"`
-	Orders  int     `json:"orders"`
-	Matched int     `json:"matched"`
-	Rate    float64 `json:"rate"`
-}
-
-type Example struct {
-	OrderID string  `json:"order_id"`
-	Revenue float64 `json:"revenue"`
-	Tracked float64 `json:"tracked,omitempty"`
-	Hits    int     `json:"hits,omitempty"`
-	Detail  string  `json:"detail,omitempty"`
-}
-
+// Destination is what one tool received of the orders.
 type Destination struct {
 	Name string `json:"name"`
+
+	// Steps lead from the orders in the file to Orders, the denominator of every share.
+	Steps []Step `json:"steps"`
+	// Locked says why the orders were not compared one by one; empty: they were.
+	Locked string `json:"locked,omitempty"`
+	// IDColumn is the column of the orders file whose ids the tool received.
+	IDColumn string `json:"id_column"`
 
 	Orders       int  `json:"orders"`
 	Matched      int  `json:"matched"`
@@ -97,35 +53,40 @@ type Destination struct {
 	Mismatched   int  `json:"mismatched"`    // matched orders whose first hit has another amount, another currency or no value (all three)
 	NoValue      int  `json:"no_value"`      // matched orders whose hits carry no value
 	CurrencyDiff int  `json:"currency_diff"` // matched orders tracked in another currency
-	Orphans      int  `json:"orphans"`       // tracked ids not found among the orders
+	ValueUnclear int  `json:"value_unclear"` // matched orders whose amount cannot be judged
+	Orphans      int  `json:"orphans"`       // purchases with an id that is no order
+	NoID         int  `json:"no_id"`         // purchases without an id
 	OutsideHits  int  `json:"outside_hits"`  // purchases from days the orders file does not cover
-	Excluded     int  `json:"excluded_hits"` // hits for excluded (e.g. cancelled) orders
+	Excluded     int  `json:"excluded_hits"` // purchases of orders left out (e.g. cancelled)
 	Hits         int  `json:"hits"`
+	Pending      int  `json:"pending"`      // orders the tool may still be working on
+	Undecided    int  `json:"undecided"`    // orders about which the files contradict themselves
+	NotCompared  int  `json:"not_compared"` // orders from days the file holds nothing from
 
-	// Orders before the first or after the last day the file covers. They are in none of the other numbers: nothing
-	// says whether the export stops there or the tracking did.
-	NotCompared        int     `json:"not_compared"`
-	NotComparedRevenue float64 `json:"not_compared_revenue"`
-	early, late        []Order
-
-	// Basis is the amount of the order its values were compared with: total or goods.
+	// Basis is the amount of the order its values were compared with.
 	Basis string `json:"value_basis"`
 
-	OrderRevenue   float64 `json:"order_revenue"`
-	TrackedRevenue float64 `json:"tracked_revenue"` // every purchase it received, repeats included
-	MissingRevenue float64 `json:"missing_revenue"` // revenue of orders it never received
-	ExtraRevenue   float64 `json:"extra_revenue"`   // value of the repeats, if the tool counts them
-	ValueGap       float64 `json:"value_gap"`       // sum of (tracked - real) over mismatched orders
-
-	goodsKnown bool // the orders file has a subtotal
+	MissingValue Sums `json:"missing_value"` // of the orders it has no purchase for. Not lost: the shop has the money
+	RepeatValue  Sums `json:"repeat_value"`  // of the repeats, if the tool counts them
+	ValueGap     Sums `json:"value_gap"`     // sum of (tracked - real) over orders with another amount
 
 	Segments []Segment  `json:"segments"`
 	Daily    []DayPoint `json:"daily"`
+	Groups   []Group    `json:"groups"`
 
-	MissingExamples  []Example `json:"missing_examples"`
-	DuplicateExample []Example `json:"duplicate_examples"`
-	MismatchExamples []Example `json:"mismatch_examples"`
-	OrphanExamples   []string  `json:"orphan_examples"`
+	goodsKnown bool // the orders file has a subtotal
+	notes      []Finding
+	early      []*Order
+	late       []*Order
+	spanKnown  bool
+	unknownIDs []string // masked
+}
+
+// Step is one line of the way to the denominator: how many orders, or how many fewer.
+type Step struct {
+	Key  string `json:"key"` // of the group with these orders; "": a sum
+	Text string `json:"text"`
+	N    int    `json:"n"`
 }
 
 type Finding struct {
@@ -140,181 +101,544 @@ type Finding struct {
 type Result struct {
 	From, To     time.Time     `json:"-"`
 	Period       [2]string     `json:"period"`
-	Orders       int           `json:"orders"`
-	Excluded     int           `json:"excluded_orders"`
-	Revenue      float64       `json:"revenue"`
+	InFile       int           `json:"orders_in_file"`
+	Orders       int           `json:"orders"`          // that count and were placed on the website
+	Excluded     int           `json:"excluded_orders"` // cancelled, refunded, test
+	NoID         int           `json:"rows_without_id"`
+	NoIDLines    []int         `json:"rows_without_id_lines,omitempty"`
+	Value        Sums          `json:"order_value"`
 	Currencies   []string      `json:"currencies"`
 	Destinations []Destination `json:"destinations"`
 	Findings     []Finding     `json:"findings"`
 	Dimensions   []string      `json:"dimensions"`
 }
 
-func (o Order) dim(d string) string {
-	v := ""
-	switch d {
-	case "device":
-		v = o.Device
-	case "browser":
-		v = o.Browser
-	case "channel":
-		v = o.Channel
-	}
-	if v == "" {
-		return "(unknown)"
-	}
-	return v
-}
-
+// What of an order a purchase can carry as its value.
 const (
-	BasisTotal = "total"
-	BasisGoods = "goods"
+	BasisTotal    = "total"
+	BasisGoods    = "goods"
+	BasisTax      = "goods_tax"
+	BasisShipping = "goods_shipping"
 )
 
-func (o Order) amount(basis string) float64 {
-	if basis == BasisGoods && o.HasGoods {
-		return o.Goods
+// BasisText names the amount.
+func BasisText(basis string) string {
+	switch basis {
+	case BasisGoods:
+		return "the goods without shipping and tax"
+	case BasisTax:
+		return "the goods with tax, without shipping"
+	case BasisShipping:
+		return "the goods with shipping, without tax"
+	}
+	return "the order total"
+}
+
+func (o *Order) amount(basis string) float64 {
+	if o.HasGoods {
+		switch basis {
+		case BasisGoods:
+			return o.Goods
+		case BasisTax:
+			return o.Goods + o.Tax
+		case BasisShipping:
+			return o.Goods + o.Shipping
+		}
 	}
 	return o.Revenue
 }
 
 func (opt Options) differs(tracked, real float64) bool {
-	return math.Abs(tracked-real) > math.Max(opt.AbsTolerance, opt.RelTolerance*real)
+	return math.Abs(tracked-real) > math.Max(opt.AbsTolerance, opt.RelTolerance*math.Abs(real))
 }
 
-// basisOf picks the amount most purchases of a destination agree with, judged only on orders where the two differ.
-// Without a majority it follows the vendor: GA4 defines value without shipping and tax.
-func basisOf(name string, orders []Order, byTxn map[string][]Hit, opt Options) string {
-	if b := opt.Basis[name]; b == BasisTotal || b == BasisGoods {
-		return b
-	}
-	total, goods, any := 0, 0, false
-	for _, o := range orders {
-		any = any || o.HasGoods
-		hs := byTxn[o.ID]
-		if !o.HasGoods || len(hs) == 0 || !hs[0].HasValue || !opt.differs(o.Goods, o.Revenue) {
-			continue
-		}
-		if !opt.differs(hs[0].Value, o.Revenue) {
-			total++
-		} else if !opt.differs(hs[0].Value, o.Goods) {
-			goods++
-		}
-	}
-	if any && (goods > total || goods == total && strings.EqualFold(name, "ga4")) {
-		return BasisGoods
-	}
-	return BasisTotal
+func (opt Options) excludes(status string) bool {
+	return slices.ContainsFunc(opt.ExcludeStatuses, func(s string) bool { return strings.EqualFold(strings.TrimSpace(s), status) })
 }
 
-func round2(v float64) float64 { return math.Round(v*100) / 100 }
-
-// Reconcile matches orders with the hits of each destination (in the order given).
-func Reconcile(orders []Order, hits map[string][]Hit, destOrder []string, opt Options) Result {
-	excluded := map[string]bool{}
-	for _, s := range opt.ExcludeStatuses {
-		excluded[strings.ToLower(s)] = true
+// aside says why an order is left out: the group and the words. An empty group: it counts.
+func (opt Options) aside(o *Order) (group, why string) {
+	switch {
+	case o.Cancelled && (opt.excludes("cancelled") || opt.excludes("canceled")):
+		return "excluded", "cancelled"
+	case o.Test && opt.excludes("test"):
+		return "excluded", "paid with the test gateway"
+	case o.AltStatus != "" && opt.excludes(o.Status) != opt.excludes(o.AltStatus):
+		return "undecided", fmt.Sprintf("its lines say both %s and %s", o.Status, o.AltStatus)
+	case opt.excludes(o.Status):
+		return "excluded", o.Status
 	}
-	known := map[string]bool{}
-	excludedIDs := map[string]bool{}
-	var kept []Order
-	var first, last time.Time // of every order in the file, left out or not
-	res := Result{}
+	switch o.Source {
+	case "pos", "point of sale":
+		return "offsite", "point of sale"
+	case "shopify_draft_order", "draft order", "draft_order", "draft orders":
+		return "offsite", "made by staff"
+	}
+	return "", ""
+}
+
+// ledger is the orders file, sorted out once for all tools.
+type ledger struct {
+	*Orders
+	kept        []*Order // sorted by time
+	place       map[*Order][2]string
+	outsideTime int // orders outside From/To
+	first, last time.Time
+}
+
+// Reconcile matches orders with the purchases of each tool (in the order given).
+func Reconcile(file *Orders, tools map[string]*Purchases, names []string, opt Options) Result {
+	l := &ledger{Orders: file, place: map[*Order][2]string{}}
+	res := Result{InFile: len(file.List), NoID: len(file.NoID), NoIDLines: file.NoID[:min(len(file.NoID), max(opt.MaxItems, 0))], Findings: []Finding{}}
 	cur := map[string]bool{}
-	for _, o := range orders {
-		known[o.ID] = true
-		if !o.Created.IsZero() && (first.IsZero() || o.Created.Before(first)) {
-			first = o.Created
+	for i := range file.List {
+		o := &file.List[i]
+		if l.first.IsZero() || o.Created.Before(l.first) {
+			l.first = o.Created
 		}
-		if o.Created.After(last) {
-			last = o.Created
-		}
-		if excluded[o.Status] {
-			excludedIDs[o.ID] = true
-			res.Excluded++
-			continue
+		if o.Created.After(l.last) {
+			l.last = o.Created
 		}
 		if (!opt.From.IsZero() && o.Created.Before(opt.From)) || (!opt.To.IsZero() && !o.Created.Before(opt.To)) {
+			l.outsideTime++
+			l.place[o] = [2]string{"window", ""}
 			continue
 		}
-		kept = append(kept, o)
-		res.Revenue += o.Revenue
+		if group, why := opt.aside(o); group != "" {
+			l.place[o] = [2]string{group, why}
+			if group == "excluded" {
+				res.Excluded++
+			}
+			continue
+		}
+		l.kept = append(l.kept, o)
+		if o.AmountNote == "" {
+			res.Value.Add(o.Currency, o.Revenue)
+		}
 		if o.Currency != "" {
 			cur[o.Currency] = true
 		}
 	}
-	slices.SortFunc(kept, func(a, b Order) int { return a.Created.Compare(b.Created) })
-	res.Orders = len(kept)
-	res.Revenue = round2(res.Revenue)
+	slices.SortStableFunc(l.kept, func(a, b *Order) int { return a.Created.Compare(b.Created) })
+	res.Orders, res.Value = len(l.kept), res.Value.tidy()
 	for c := range cur {
 		res.Currencies = append(res.Currencies, c)
 	}
 	slices.Sort(res.Currencies)
-	if len(kept) > 0 {
-		res.From, res.To = kept[0].Created, kept[len(kept)-1].Created
+	if n := len(l.kept); n > 0 {
+		res.From, res.To = l.kept[0].Created, l.kept[n-1].Created
 		res.Period = [2]string{res.From.Format(time.DateOnly), res.To.Format(time.DateOnly)}
 	}
-
-	dims := []string{}
+	res.Dimensions = []string{}
 	for _, d := range []string{"device", "browser", "channel"} {
-		for _, o := range kept {
-			if o.dim(d) != "(unknown)" {
-				dims = append(dims, d)
-				break
-			}
+		if slices.ContainsFunc(l.kept, func(o *Order) bool { return o.dim(d) != "(unknown)" }) {
+			res.Dimensions = append(res.Dimensions, d)
 		}
 	}
-	res.Dimensions = dims
-
-	for _, name := range destOrder {
-		d := reconcileOne(name, kept, hits[name], known, excludedIDs, [2]time.Time{first, last}, dims, opt)
+	for _, name := range names {
+		d := l.compare(name, tools[name], res.Dimensions, opt)
 		res.Destinations = append(res.Destinations, d)
-		cur := ""
-		if len(res.Currencies) == 1 {
-			cur = res.Currencies[0]
-		}
-		res.Findings = append(res.Findings, findings(d, cur, opt)...)
+		res.Findings = append(res.Findings, d.findings(opt)...)
+	}
+	if n := len(file.NoID); n > 0 {
+		res.Findings = append(res.Findings, Finding{Severity: "warning", Kind: "rows_without_id",
+			Text: fmt.Sprintf("%s of the orders file (line %s) %s no order id and %s left out.", count(n, "row"), lines(file.NoID), plural(n, "has", "have"), plural(n, "was", "were"))})
 	}
 	sev := map[string]int{"critical": 0, "serious": 1, "warning": 2}
 	slices.SortStableFunc(res.Findings, func(a, b Finding) int { return cmp.Compare(sev[a.Severity], sev[b.Severity]) })
 	return res
 }
 
-// notCovered counts the orders at the start and at the end that lie outside the days a destination's file covers.
-// orders are sorted by time. An order the file does hold always ends the run.
-func notCovered(orders []Order, hits []Hit, byTxn map[string][]Hit, span [2]string) (early, late int) {
-	day := func(t time.Time) string { return t.Format(time.DateOnly) }
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+func lines(ns []int) string {
+	var out []string
+	for _, n := range ns[:min(5, len(ns))] {
+		out = append(out, fmt.Sprint(n))
+	}
+	if len(ns) > 5 {
+		out = append(out, "...")
+	}
+	return strings.Join(out, ", ")
+}
+
+func (o *Order) id(col int) string {
+	if col == 0 {
+		return o.RawID
+	}
+	return o.OtherIDs[col-1]
+}
+
+// index finds orders by the ids of one column.
+type index struct {
+	col   int
+	by    map[string][]*Order // normalised id
+	zeros map[string][]*Order // without leading zeros
+}
+
+func (l *ledger) index(col int) *index {
+	x := &index{col: col, by: map[string][]*Order{}, zeros: map[string][]*Order{}}
+	for i := range l.List {
+		o := &l.List[i]
+		id := NormID(o.id(col))
+		if id == "" {
+			continue
+		}
+		x.by[id] = append(x.by[id], o)
+		if z, ok := noZeros(id); ok {
+			x.zeros[z] = append(x.zeros[z], o)
+		}
+	}
+	return x
+}
+
+func noZeros(id string) (string, bool) {
+	z := strings.TrimLeft(id, "0")
+	return z, z != "" && strings.Trim(id, "0123456789") == ""
+}
+
+// find returns the one order of a purchase, or the orders it may belong to and why that is open.
+func (x *index) find(h Hit) (o *Order, maybe []*Order, why string) {
+	list := x.by[h.TxnID]
+	if len(list) == 1 {
+		return list[0], nil, ""
+	}
+	if len(list) > 1 {
+		raw := strings.TrimSpace(h.RawTxnID)
+		var same []*Order
+		for _, o := range list {
+			if o.id(x.col) == raw {
+				same = append(same, o)
+			}
+		}
+		if len(same) == 1 {
+			return same[0], nil, ""
+		}
+		return nil, list, "two orders differ only in # or letter case"
+	}
+	if z, ok := noZeros(h.TxnID); ok {
+		if list = x.zeros[z]; len(list) > 0 {
+			return nil, list, "same number apart from leading zeros"
+		}
+	}
+	return nil, nil, ""
+}
+
+// bestIndex takes the column whose ids the tool received: Shopify has "Name" and "Id", and either may be sent.
+func (l *ledger) bestIndex(hits []Hit) *index {
+	best, most := l.index(0), -1
+	for col := range l.IDColumns {
+		x := best
+		if col > 0 {
+			x = l.index(col)
+		}
+		found := map[string]bool{}
+		for _, h := range hits {
+			if h.TxnID != "" && len(x.by[h.TxnID]) > 0 {
+				found[h.TxnID] = true
+			}
+		}
+		if len(found) > most {
+			best, most = x, len(found)
+		}
+	}
+	return best
+}
+
+func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) (d Destination) {
+	if p == nil {
+		p = &Purchases{}
+	}
+	tool := DisplayName(name)
+	d = Destination{Name: name, Hits: len(p.List), Segments: []Segment{}, Daily: []DayPoint{}}
+	g := newGroups(tool, opt.MaxItems)
+	defer func() { d.Groups = g.list() }()
+	x := l.bestIndex(p.List)
+	if x.col < len(l.IDColumns) {
+		d.IDColumn = l.IDColumns[x.col]
+	}
+
+	// 1. By id, and by nothing else.
+	got := map[*Order][]Hit{}
+	maybe := map[*Order]string{}
+	var alone []Hit // no single order
+	for _, h := range p.List {
+		if h.TxnID == "" {
+			alone = append(alone, h)
+		} else if o, close, why := x.find(h); o != nil {
+			got[o] = append(got[o], h)
+		} else {
+			alone = append(alone, h)
+			for _, o := range close {
+				maybe[o] = why
+			}
+		}
+	}
+	shift := d.clock(l.kept, got, p, tool)
+
+	// 2. The purchases that belong to no order that counts.
+	unknown := map[string]bool{}
+	var times []time.Time // of the purchases, matched or not
+	for _, h := range p.List {
+		if !h.Time.IsZero() {
+			times = append(times, h.Time.Add(-shift))
+		}
+	}
+	for _, h := range alone {
+		_, close, why := x.find(h)
+		switch {
+		case l.otherDay(h, shift):
+			d.OutsideHits++
+			g.hit("outside", h, "")
+		case h.TxnID == "":
+			d.NoID++
+			g.hit("no_id", h, "")
+		case len(close) > 0:
+			g.hit("undecided_hits", h, why)
+		default:
+			d.Orphans++
+			if m := Mask(h.RawTxnID); !unknown[h.TxnID] {
+				unknown[h.TxnID] = true
+				d.unknownIDs = append(d.unknownIDs, m)
+			}
+			why := ""
+			if strings.Contains(h.TxnID, "test") {
+				why = "the id says it is a test"
+			}
+			g.hit("unknown", h, why)
+		}
+	}
+	for i := range l.List {
+		o := &l.List[i]
+		at := l.place[o]
+		switch at[0] {
+		case "":
+			continue
+		case "window":
+			for _, h := range got[o] {
+				d.OutsideHits++
+				g.hit("outside", h, "")
+			}
+			continue
+		}
+		g.order(at[0], o, o.id(x.col), "", at[1])
+		for _, h := range got[o] {
+			d.Excluded++
+			g.hit("excluded_hits", h, at[1])
+		}
+	}
+
+	// 3. Without ids, or with ids of another kind, nothing can be said about single orders.
+	inTime := len(p.List) - d.OutsideHits
+	switch {
+	case p.NoIDs:
+		d.Locked = fmt.Sprintf("The %s file has no column with an order id.", tool)
+	case inTime > 0 && d.NoID*2 > inTime:
+		d.Locked = fmt.Sprintf("%d of %s in the %s file carry no order id.", d.NoID, count(inTime, "purchase"), tool)
+	case len(got) == 0 && len(unknown) > 0 && len(unknown)*5 >= len(l.kept) && len(l.kept) > 0:
+		d.Locked = fmt.Sprintf("None of the %s in the %s file is an order in the orders file. It may be another kind of number, or only tests.", count(len(unknown), "id"), tool)
+	}
+	d.steps("", "orders in the file", len(l.List))
+	d.steps("", "outside the chosen days", -l.outsideTime)
+	d.steps("excluded", "cancelled, refunded or test", -g.count("excluded"))
+	d.steps("offsite", "not placed on the website", -g.count("offsite"))
+	if d.Locked != "" {
+		return d
+	}
+
+	// 4. The orders this file can be held to.
+	var rest []*Order
+	for _, o := range l.kept {
+		if why := maybe[o]; why != "" && len(got[o]) == 0 {
+			g.order("undecided", o, o.id(x.col), "", why)
+			continue
+		}
+		if !p.MadeAt.IsZero() && o.Created.After(p.MadeAt.Add(-p.Delay)) {
+			d.Pending++
+			g.order("pending", o, o.id(x.col), "", map[bool]string{true: "already received", false: "not received yet"}[len(got[o]) > 0])
+			continue
+		}
+		rest = append(rest, o)
+	}
+	d.Undecided = g.count("undecided")
+	early, late := notCovered(rest, func(o *Order) bool { return len(got[o]) > 0 }, times, p.Covers)
+	d.early, d.late, d.spanKnown = rest[:early], rest[len(rest)-late:], p.Covers.known()
+	d.NotCompared = early + late
+	period := map[bool]string{true: "period", false: "period_open"}[d.spanKnown]
+	for _, o := range append(slices.Clone(d.early), d.late...) {
+		g.order(period, o, o.id(x.col), "", "")
+	}
+	rest = rest[early : len(rest)-late]
+	d.Orders = len(rest)
+	d.steps("undecided", "contradictory in the files", -d.Undecided)
+	d.steps("pending", "too recent to judge", -d.Pending)
+	d.steps(period, "on days the file holds nothing from", -d.NotCompared)
+	d.steps("", "compared", d.Orders)
+
+	// 5. Order by order.
+	v := d.values(rest, got, opt)
+	t := newTally(dims)
+	for _, o := range rest {
+		hs := got[o]
+		if len(hs) == 0 {
+			d.Missing++
+			g.order("missing", o, o.id(x.col), "", strings.Trim(strings.Join([]string{o.Device, o.Browser, o.Channel}, " · "), " ·"))
+			t.add(o, false, false, false)
+			continue
+		}
+		d.Matched++
+		if len(hs) > 1 {
+			d.Duplicated++
+			d.ExtraHits += len(hs) - 1
+			for _, h := range hs[1:] {
+				if h.HasValue {
+					d.RepeatValue.Add(cmp.Or(h.Currency, o.Currency), h.Value)
+				}
+			}
+			g.order("repeat", o, o.id(x.col), "", fmt.Sprintf("%d times", len(hs)))
+		}
+		h := hs[0]
+		tracked := Amount{cmp.Or(h.Currency, o.Currency), h.Value}.String()
+		wrong := true
+		switch kind, why := v.judge(o, h); kind {
+		case "no_value":
+			d.NoValue++
+			g.order("no_value", o, o.id(x.col), "", "")
+		case "currency":
+			d.CurrencyDiff++
+			g.order("currency", o, o.id(x.col), tracked, "")
+		case "value":
+			d.ValueGap.Add(o.Currency, h.Value-o.amount(d.Basis))
+			g.order("value", o, o.id(x.col), tracked, why)
+		case "amount":
+			d.ValueUnclear++
+			wrong = false
+			g.order("amount", o, o.id(x.col), tracked, why)
+		case "refund":
+			wrong = false
+			g.order("refund", o, o.id(x.col), tracked, why)
+		default:
+			wrong = false
+		}
+		if wrong {
+			d.Mismatched++
+		}
+		t.add(o, true, len(hs) > 1, wrong)
+	}
+	if m := g.by["missing"]; m != nil {
+		d.MissingValue = slices.Clone(m.Value).tidy()
+	}
+	if m := g.by["value"]; m != nil {
+		m.Why = strings.ReplaceAll(m.Why, "{basis}", BasisText(d.Basis))
+	}
+	d.RepeatValue, d.ValueGap = d.RepeatValue.tidy(), d.ValueGap.tidy()
+	d.Match = wilson(d.Matched, d.Orders, opt.Z)
+	t.finish(&d, opt)
+	return d
+}
+
+func (d *Destination) steps(key, text string, n int) {
+	if n != 0 || key == "" && len(d.Steps) == 0 || text == "compared" {
+		d.Steps = append(d.Steps, Step{key, text, n})
+	}
+}
+
+// otherDay says whether a purchase is from a day the orders file does not cover.
+func (l *ledger) otherDay(h Hit, shift time.Duration) bool {
+	if h.Time.IsZero() || l.first.IsZero() {
+		return false
+	}
+	day := h.Time.Format(time.DateOnly)
+	if h.Precision != Day {
+		day = h.Time.Add(-shift).In(l.first.Location()).Format(time.DateOnly)
+	}
+	return day < l.first.Format(time.DateOnly) || day > l.last.Format(time.DateOnly)
+}
+
+// clock compares the times of orders with those of their purchases. A purchase is sent seconds after the order, so a
+// steady difference of hours is a difference of time zones. It is returned, to compare days in one zone.
+func (d *Destination) clock(orders []*Order, got map[*Order][]Hit, p *Purchases, tool string) time.Duration {
+	var diffs []time.Duration
+	days, other := 0, 0
+	for _, o := range orders {
+		hs := got[o]
+		if len(hs) == 0 || hs[0].Time.IsZero() || o.Precision == Day {
+			continue
+		}
+		if hs[0].Precision == Day {
+			days++
+			if hs[0].Time.Format(time.DateOnly) != o.Created.Format(time.DateOnly) {
+				other++
+			}
+			continue
+		}
+		diffs = append(diffs, hs[0].Time.Sub(o.Created))
+	}
+	note := func(format string, a ...any) {
+		d.notes = append(d.notes, Finding{Severity: "warning", Destination: d.Name, Kind: "clock", Text: fmt.Sprintf(format, a...)})
+	}
+	if days >= 20 && other*10 > days {
+		note("%d of %s in %s are on another day than their order: its days begin at another hour than the shop's. Compare whole periods, not single days.", other, count(days, "purchase"), tool)
+	}
+	if len(diffs) < 5 {
+		return 0
+	}
+	slices.Sort(diffs)
+	mid := diffs[len(diffs)/2].Round(15 * time.Minute)
+	near := 0
+	for _, x := range diffs {
+		if (x - mid).Abs() <= 30*time.Minute {
+			near++
+		}
+	}
+	if mid.Abs() < 45*time.Minute || mid.Abs() > 15*time.Hour || near*10 < len(diffs)*8 {
+		return 0
+	}
+	h, way := mid.Hours(), "ahead of"
+	if h < 0 {
+		h, way = -h, "behind"
+	}
+	note("The times in the %s file are %g hours %s those of the orders: the two files are in different time zones. Days were compared with that difference taken out.", tool, h, way)
+	return mid
+}
+
+// notCovered counts the orders at the start and at the end that lie outside the time a file covers. orders are sorted by
+// time. An order the file does hold always ends the run.
+func notCovered(orders []*Order, received func(*Order) bool, times []time.Time, span Span) (early, late int) {
 	n, matched := len(orders), 0
 	for _, o := range orders {
-		if len(byTxn[o.ID]) > 0 {
+		if received(o) {
 			matched++
 		}
 	}
-	run := func(at func(int) Order, outside func(Order) bool) int {
+	run := func(at func(int) *Order, outside func(*Order) bool) int {
 		k := 0
-		for k < n && len(byTxn[at(k).ID]) == 0 && outside(at(k)) {
+		for k < n && !received(at(k)) && outside(at(k)) {
 			k++
 		}
 		return k
 	}
-	fromStart := func(i int) Order { return orders[i] }
-	fromEnd := func(i int) Order { return orders[n-1-i] }
-	if span[0] != "" {
-		early = run(fromStart, func(o Order) bool { return day(o.Created) < span[0] })
+	fromStart := func(i int) *Order { return orders[i] }
+	fromEnd := func(i int) *Order { return orders[n-1-i] }
+	if span.known() {
+		early = run(fromStart, func(o *Order) bool { return o.Created.Before(span.From) })
 		if early < n {
-			late = run(fromEnd, func(o Order) bool { return day(o.Created) > span[1] })
+			late = run(fromEnd, func(o *Order) bool { return o.Created.After(span.To) })
 		}
 		return early, late
 	}
-	var lo, hi time.Time // of the purchases in the file, matched or not
-	for _, h := range hits {
-		if h.Time.IsZero() {
-			continue
+	var lo, hi time.Time
+	for _, t := range times {
+		if lo.IsZero() || t.Before(lo) {
+			lo = t
 		}
-		if lo.IsZero() || h.Time.Before(lo) {
-			lo = h.Time
-		}
-		if h.Time.After(hi) {
-			hi = h.Time
+		if t.After(hi) {
+			hi = t
 		}
 	}
 	const slack = 24 * time.Hour // dates without a time, and time zones
@@ -324,7 +648,7 @@ func notCovered(orders []Order, hits []Hit, byTxn map[string][]Hit, span [2]stri
 		}
 		return 0, 0
 	}
-	any := func(Order) bool { return true }
+	any := func(*Order) bool { return true }
 	early, late = run(fromStart, any), run(fromEnd, any)
 	// A few lost orders in a row are ordinary loss. The run counts only when the loss in between makes it all but impossible.
 	loss := 1 - float64(matched)/float64(n-early-late)
@@ -338,364 +662,3 @@ func notCovered(orders []Order, hits []Hit, byTxn map[string][]Hit, span [2]stri
 	}
 	return early, late
 }
-
-func reconcileOne(name string, orders []Order, hits []Hit, known, excludedIDs map[string]bool, period [2]time.Time, dims []string, opt Options) Destination {
-	d := Destination{Name: name, Hits: len(hits)}
-	byTxn := map[string][]Hit{}
-	orphans := map[string]bool{}
-	for _, h := range hits {
-		switch {
-		case !known[h.TxnID] && !h.Time.IsZero() && !period[0].IsZero() &&
-			(h.Time.Format(time.DateOnly) < period[0].Format(time.DateOnly) || h.Time.Format(time.DateOnly) > period[1].Format(time.DateOnly)):
-			d.OutsideHits++
-			continue
-		case h.TxnID == "" || !known[h.TxnID]:
-			if !orphans[h.RawTxnID] {
-				orphans[h.RawTxnID] = true
-				if len(d.OrphanExamples) < 10 {
-					d.OrphanExamples = append(d.OrphanExamples, cmp.Or(h.RawTxnID, "(empty)"))
-				}
-			}
-			d.Orphans++
-		case excludedIDs[h.TxnID]:
-			d.Excluded++
-		default:
-			byTxn[h.TxnID] = append(byTxn[h.TxnID], h)
-		}
-		if h.HasValue {
-			d.TrackedRevenue += h.Value
-		}
-	}
-
-	early, late := notCovered(orders, hits, byTxn, opt.Spans[name])
-	d.early, d.late = orders[:early], orders[len(orders)-late:]
-	orders = orders[early : len(orders)-late]
-	d.Orders, d.NotCompared = len(orders), early+late
-	for _, part := range [][]Order{d.early, d.late} {
-		for _, o := range part {
-			d.NotComparedRevenue += o.Revenue
-		}
-	}
-	d.Basis = basisOf(name, orders, byTxn, opt)
-	type acc struct {
-		n, matched, dup, mism int
-		rev                   float64
-	}
-	seg := map[string]map[string]*acc{}
-	for _, dm := range dims {
-		seg[dm] = map[string]*acc{}
-	}
-	days := map[string]*DayPoint{}
-	var dayOrder []string
-	type row struct {
-		o       *Order
-		matched bool
-	}
-	rows := make([]row, 0, len(orders))
-
-	for oi := range orders {
-		o := orders[oi]
-		d.goodsKnown = d.goodsKnown || o.HasGoods
-		d.OrderRevenue += o.Revenue
-		hs := byTxn[o.ID]
-		real := o.amount(d.Basis)
-		matched, dup, mism := len(hs) > 0, len(hs) > 1, false
-		if matched {
-			d.Matched++
-			if dup {
-				d.Duplicated++
-				d.ExtraHits += len(hs) - 1
-				for _, h := range hs[1:] {
-					d.ExtraRevenue += h.Value
-				}
-				if len(d.DuplicateExample) < 10 {
-					d.DuplicateExample = append(d.DuplicateExample, Example{OrderID: o.RawID, Revenue: o.Revenue, Hits: len(hs)})
-				}
-			}
-			first := hs[0]
-			switch {
-			case !first.HasValue:
-				d.NoValue++
-				mism = true
-			case first.Currency != "" && o.Currency != "" && first.Currency != o.Currency:
-				d.CurrencyDiff++
-				mism = true
-			case opt.differs(first.Value, real):
-				d.ValueGap += first.Value - real
-				mism = true
-				if len(d.MismatchExamples) < 10 {
-					d.MismatchExamples = append(d.MismatchExamples, Example{OrderID: o.RawID, Revenue: real, Tracked: first.Value,
-						Detail: fmt.Sprintf("%+.2f", first.Value-real)})
-				}
-			}
-			if mism {
-				d.Mismatched++
-			}
-		} else {
-			d.Missing++
-			d.MissingRevenue += o.Revenue
-			if len(d.MissingExamples) < 10 {
-				d.MissingExamples = append(d.MissingExamples, Example{OrderID: o.RawID, Revenue: o.Revenue,
-					Detail: strings.Trim(strings.Join([]string{o.Device, o.Browser, o.Channel}, " · "), " ·")})
-			}
-		}
-		for _, dm := range dims {
-			a := seg[dm][o.dim(dm)]
-			if a == nil {
-				a = &acc{}
-				seg[dm][o.dim(dm)] = a
-			}
-			a.n++
-			a.rev += o.Revenue
-			if matched {
-				a.matched++
-			}
-			if dup {
-				a.dup++
-			}
-			if mism {
-				a.mism++
-			}
-		}
-		rows = append(rows, row{&orders[oi], matched})
-		day := o.Created.Format(time.DateOnly)
-		p := days[day]
-		if p == nil {
-			p = &DayPoint{Day: day}
-			days[day] = p
-			dayOrder = append(dayOrder, day)
-		}
-		p.Orders++
-		if matched {
-			p.Matched++
-		}
-	}
-	d.Match = wilson(d.Matched, d.Orders, opt.Z)
-	for _, day := range dayOrder {
-		p := days[day]
-		p.Rate = float64(p.Matched) / float64(p.Orders)
-		d.Daily = append(d.Daily, *p)
-	}
-
-	overallDup := ratio(d.Duplicated, d.Matched)
-	overallMism := ratio(d.Mismatched, d.Matched)
-	for _, dm := range dims {
-		var list []Segment
-		for v, a := range seg[dm] {
-			s := Segment{Dimension: dm, Value: v, Orders: a.n, Revenue: round2(a.rev),
-				Match: wilson(a.matched, a.n, opt.Z), Duplicate: wilson(a.dup, a.matched, opt.Z), Mismatch: wilson(a.mism, a.matched, opt.Z)}
-			if a.n >= opt.MinSegment {
-				if s.Match.Hi < d.Match.P {
-					s.Flags = append(s.Flags, "low_match")
-				}
-				if a.dup >= 5 && s.Duplicate.Lo > overallDup {
-					s.Flags = append(s.Flags, "high_duplicates")
-				}
-				if a.mism >= 5 && s.Mismatch.Lo > overallMism {
-					s.Flags = append(s.Flags, "high_mismatch")
-				}
-			}
-			list = append(list, s)
-		}
-		slices.SortFunc(list, func(a, b Segment) int { return cmp.Or(cmp.Compare(b.Orders, a.Orders), cmp.Compare(a.Value, b.Value)) })
-		d.Segments = append(d.Segments, list...)
-	}
-
-	// Standardisation: is a low segment low in its own right, or only because of its mix on another
-	// dimension? Expected rate = average, over the segment's orders, of the match rate of their value
-	// on the other dimension. If that lies inside the segment's interval, the mix explains it.
-	rateOf := map[string]map[string]float64{}
-	for _, s := range d.Segments {
-		if rateOf[s.Dimension] == nil {
-			rateOf[s.Dimension] = map[string]float64{}
-		}
-		rateOf[s.Dimension][s.Value] = s.Match.P
-	}
-	for i := range d.Segments {
-		s := &d.Segments[i]
-		if !slices.Contains(s.Flags, "low_match") {
-			continue
-		}
-		best, bestGap := "", math.Inf(1)
-		for _, other := range dims {
-			if other == s.Dimension {
-				continue
-			}
-			sum, n := 0.0, 0
-			for _, r := range rows {
-				if r.o.dim(s.Dimension) == s.Value {
-					sum += rateOf[other][r.o.dim(other)]
-					n++
-				}
-			}
-			if n == 0 {
-				continue
-			}
-			exp := sum / float64(n)
-			if exp >= s.Match.Lo && exp <= s.Match.Hi && math.Abs(exp-s.Match.P) < bestGap {
-				best, bestGap, s.Expected = other, math.Abs(exp-s.Match.P), exp
-			}
-		}
-		s.ExplainedBy = best
-	}
-	for _, p := range []*float64{&d.OrderRevenue, &d.TrackedRevenue, &d.MissingRevenue, &d.ExtraRevenue, &d.ValueGap, &d.NotComparedRevenue} {
-		*p = round2(*p)
-	}
-	return d
-}
-
-func ratio(k, n int) float64 {
-	if n == 0 {
-		return 0
-	}
-	return float64(k) / float64(n)
-}
-
-func count(n int, noun string) string {
-	if n != 1 {
-		noun += "s"
-	}
-	return fmt.Sprintf("%d %s", n, noun)
-}
-
-func pct(v float64) string { return fmt.Sprintf("%.1f%%", v*100) }
-
-var dimLabel = map[string]string{"device": "device", "browser": "browser", "channel": "channel"}
-
-// DisplayName is how a destination is written in findings.
-func DisplayName(n string) string {
-	switch strings.ToLower(n) {
-	case "ga4":
-		return "GA4"
-	case "meta":
-		return "Meta"
-	case "tiktok":
-		return "TikTok"
-	}
-	return n
-}
-
-func findings(d Destination, cur string, opt Options) []Finding {
-	var out []Finding
-	money := func(v float64) string { return strings.TrimSpace(money(v) + " " + cur) }
-	signedMoney := func(v float64) string { return strings.TrimSpace(signedMoney(v) + " " + cur) }
-	name := DisplayName(d.Name)
-	subject := ""
-	add := func(sev, kind, format string, a ...any) {
-		out = append(out, Finding{Severity: sev, Destination: d.Name, Kind: kind, Subject: subject, Text: fmt.Sprintf(format, a...)})
-	}
-	if d.NotCompared > 0 {
-		if d.Orders == 0 {
-			add("critical", "not_compared", "The %s file and the orders have no day in common, so nothing was compared. Export both for the same dates.", name)
-			return out
-		}
-		var parts []string
-		for i, side := range [][]Order{d.early, d.late} {
-			if len(side) > 0 {
-				parts = append(parts, fmt.Sprintf("%s %s", []string{"up to", "from"}[i], []Order{side[len(side)-1], side[0]}[i].Created.Format(time.DateOnly)))
-			}
-		}
-		_, known := opt.Spans[d.Name]
-		if known {
-			add("warning", "not_compared", "%s (%s, worth %s) were not compared: the %s file does not cover those days. Export both for the same dates.",
-				count(d.NotCompared, "order"), strings.Join(parts, " and "), money(d.NotComparedRevenue), name)
-		} else {
-			add("serious", "not_compared", "The %s file holds none of the %s %s, worth %s. Either the export does not cover those days, or %s recorded no purchases then. They are not counted as missing: export both for the same dates to find out.",
-				name, count(d.NotCompared, "order"), strings.Join(parts, " and "), money(d.NotComparedRevenue), name)
-		}
-	}
-	if d.OutsideHits > 0 {
-		add("warning", "outside_hits", "%s in the %s file are from days the orders file does not cover, and were not compared.", count(d.OutsideHits, "purchase"), name)
-	}
-	if d.Orders == 0 {
-		return out
-	}
-	miss := 1 - d.Match.P
-	sev := "warning"
-	if miss >= 0.2 {
-		sev = "critical"
-	} else if miss >= 0.1 {
-		sev = "serious"
-	}
-	if d.Missing > 0 {
-		add(sev, "missing", "%s never received %d of %d orders (%s), worth %s in revenue.", name, d.Missing, d.Orders, pct(miss), money(d.MissingRevenue))
-	}
-	for _, s := range d.Segments {
-		subject = s.Dimension + "=" + s.Value
-		for _, f := range s.Flags {
-			switch f {
-			case "low_match":
-				if s.ExplainedBy != "" {
-					continue // reported through the dimension that explains it
-				}
-				add("serious", "segment_low_match", "%s receives only %s of orders with %s = %s (%d orders, 95%% CI %s–%s), against %s overall.",
-					name, pct(s.Match.P), dimLabel[s.Dimension], s.Value, s.Orders, pct(s.Match.Lo), pct(s.Match.Hi), pct(d.Match.P))
-			case "high_duplicates":
-				add("warning", "segment_duplicates", "%s received %s of %s = %s orders more than once, against %s overall.",
-					name, pct(s.Duplicate.P), dimLabel[s.Dimension], s.Value, pct(ratio(d.Duplicated, d.Matched)))
-			case "high_mismatch":
-				add("serious", "segment_mismatch", "%s records a different value for %s of %s = %s orders, against %s overall.",
-					name, pct(s.Mismatch.P), dimLabel[s.Dimension], s.Value, pct(ratio(d.Mismatched, d.Matched)))
-			}
-		}
-	}
-	subject = ""
-	if d.Duplicated > 0 {
-		s := "warning"
-		if ratio(d.Duplicated, d.Matched) >= 0.02 {
-			s = "serious"
-		}
-		add(s, "duplicates", "%s received %s more than once (%s, worth %s if the tool counts them again).", name, count(d.Duplicated, "order"), count(d.ExtraHits, "extra purchase"), money(d.ExtraRevenue))
-	}
-	if n := d.Mismatched - d.NoValue - d.CurrencyDiff; n > 0 {
-		against, sev, hint := "the order total", "serious", ""
-		if d.Basis == BasisGoods {
-			against = "the goods without shipping and tax"
-		} else if !d.goodsKnown && strings.EqualFold(d.Name, "ga4") {
-			// GA4 leaves shipping and tax out by definition, so this is no proof without the subtotal.
-			sev, hint = "warning", " GA4 leaves shipping and tax out of the value by definition: add the Subtotal column to the orders file to tell that from a real error."
-		}
-		add(sev, "value_mismatch", "%s recorded a different value for %s, compared with %s; net difference %s.%s", name, count(n, "order"), against, signedMoney(d.ValueGap), hint)
-	}
-	if d.NoValue > 0 {
-		add("serious", "no_value", "%s received %s without a value.", name, count(d.NoValue, "purchase"))
-	}
-	if d.CurrencyDiff > 0 {
-		add("serious", "currency", "%s received %s in a different currency than the order.", name, count(d.CurrencyDiff, "purchase"))
-	}
-	if d.Orphans > 0 {
-		add("warning", "orphans", "%s received %s whose transaction id matches no order (e.g. %s): test orders, or an id that is not the order number.",
-			name, count(d.Orphans, "purchase"), strings.Join(d.OrphanExamples[:min(3, len(d.OrphanExamples))], ", "))
-	}
-	if d.Excluded > 0 {
-		add("warning", "excluded", "%s received %s for orders that were later excluded (cancelled, refunded or test).", name, count(d.Excluded, "purchase"))
-	}
-	return out
-}
-
-func money(v float64) string {
-	s := fmt.Sprintf("%.2f", math.Abs(v))
-	intPart, dec, _ := strings.Cut(s, ".")
-	var b strings.Builder
-	for i, r := range intPart {
-		if i > 0 && (len(intPart)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(r)
-	}
-	sign := ""
-	if v < 0 {
-		sign = "-"
-	}
-	return sign + b.String() + "." + dec
-}
-
-func signedMoney(v float64) string {
-	if v > 0 {
-		return "+" + money(v)
-	}
-	return money(v)
-}
-
-// Money formats an amount with thousands separators (exported for reports).
-func Money(v float64) string { return money(v) }

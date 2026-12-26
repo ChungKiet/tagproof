@@ -174,7 +174,7 @@ try {
   const res = r.v[0], text = res.problems.join('\n');
   console.log(`  ${res.text}`);
   assert.equal(res.orders, 230); assert.equal(res.orders_left_out, 4 - 1);
-  assert.match(text, /never received 3 of 230 orders/); assert.match(text, /received 2 orders more than once/); assert.match(text, /different value for 1 order, compared with the order total;/); assert.match(text, /1 purchase whose transaction id matches no order \(e\.g\. TEST-1\)/);
+  assert.match(text, /no purchase for 3 of 230 orders/); assert.match(text, /received 2 orders more than once/); assert.match(text, /different value for 1 order, compared with the order total;/); assert.match(text, /1 purchase whose transaction id matches no order \(e\.g\. •••T-1\)/);
   pass('orders vs GA4: missing, twice (also with two kinds of id) and wrong value; the till, new, old and test orders left out');
 
   world.meta = { subjectToThresholding: true }; r = await start('orders'); assert.match(r.v[0].text, /hidden a few purchases/);

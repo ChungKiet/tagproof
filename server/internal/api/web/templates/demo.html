@@ -111,7 +111,7 @@
     <ul class="recv">{{range .Dests}}<li class="{{.Class}}">
       <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{.Pct}}%</span></div>
       <div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received"><span style="width:{{.Width}}%"></span></div>
-      <div class="rv-m muted small">Order value absent from this report: {{money .MissingRevenue}} USD{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} orders received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} with a wrong value</span>{{end}}</div>
+      <div class="rv-m muted small">{{.Missing}} orders without a purchase, order value {{.MissingValue}}{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} orders received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} with a wrong value</span>{{end}}</div>
     </li>{{end}}</ul>
     <p class="panel-b muted small">Consent choices and tracking blockers can explain some gaps. Check individual orders before drawing conclusions.</p>
   </section>

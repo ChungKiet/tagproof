@@ -48,33 +48,51 @@ func uploadExt(name string) (string, error) {
 }
 
 // saveUpload stores an uploaded source file and records it in cfg.
-func (s *Server) saveUpload(cfg *store.ReconConfig, src store.ReconSource, filename string, body io.Reader) error {
-	put, err := s.receive(cfg.ProjectID, src, filename, body)
+func (s *Server) saveUpload(cfg *store.ReconConfig, p *store.Project, src store.ReconSource, filename string, body io.Reader) error {
+	put, err := s.receive(p, sourceIn(cfg, src), filename, body)
 	if err != nil {
 		return err
 	}
 	return put(cfg)
 }
 
-// receive takes in an uploaded file, which can last. put moves it to its place and records it in the sources.
-func (s *Server) receive(projectID int64, src store.ReconSource, filename string, body io.Reader) (put func(cfg *store.ReconConfig) error, err error) {
-	ext, err := uploadExt(filename)
+// sourceIn is the source without its file, but with how its files are read.
+func sourceIn(cfg *store.ReconConfig, src store.ReconSource) store.ReconSource {
+	for _, x := range cfg.Sources {
+		if reconsvc.Slot(x) == reconsvc.Slot(src) {
+			return x.Read()
+		}
+	}
+	return src
+}
+
+// receive takes in an uploaded file, which can last, and checks it: a file nobody can read is refused here and not
+// at the next run. put moves what is kept of it to its place and records it in the sources.
+func (s *Server) receive(p *store.Project, src store.ReconSource, filename string, body io.Reader) (put func(cfg *store.ReconConfig) error, err error) {
+	raw, err := s.takeIn(p.ID, src, filename, body, ".upload-*")
 	if err != nil {
 		return nil, err
 	}
-	if src.Role == "orders" || src.Role == "daily" {
-		ext = ".csv"
-		if filepath.Ext(filename) != "" && !strings.EqualFold(filepath.Ext(filename), ".csv") {
-			return nil, fmt.Errorf("%s must be a CSV file", reconsvc.Label(src))
-		}
+	defer os.Remove(raw)
+	return s.keep(p, src, raw)
+}
+
+// takeIn writes an upload to the folder of the project, under a hidden name.
+func (s *Server) takeIn(projectID int64, src store.ReconSource, filename string, body io.Reader, pattern string) (string, error) {
+	ext, err := uploadExt(filename)
+	if err != nil {
+		return "", err
+	}
+	if src.Role != "tracked" && ext != ".csv" {
+		return "", fmt.Errorf("%s must be a CSV file", reconsvc.Label(src))
 	}
 	dir := reconsvc.UploadDir(s.DataDir, projectID)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
+		return "", err
 	}
-	tmp, err := os.CreateTemp(dir, ".upload-*")
+	tmp, err := os.CreateTemp(dir, pattern+ext)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	n, err := io.Copy(tmp, io.LimitReader(body, maxReconUpload+1))
 	if cerr := tmp.Close(); err == nil {
@@ -88,22 +106,32 @@ func (s *Server) receive(projectID int64, src store.ReconSource, filename string
 	}
 	if err != nil {
 		os.Remove(tmp.Name())
+		return "", err
+	}
+	return tmp.Name(), nil
+}
+
+// keep writes the part of the file raw that is stored next to it.
+func (s *Server) keep(p *store.Project, src store.ReconSource, raw string) (put func(cfg *store.ReconConfig) error, err error) {
+	dir, ext := filepath.Dir(raw), filepath.Ext(raw)
+	tmp, err := os.CreateTemp(dir, ".upload-*"+ext)
+	if err != nil {
+		return nil, err
+	}
+	tmp.Close()
+	if _, err := reconsvc.Keep(raw, tmp.Name(), &src, p); err != nil {
+		os.Remove(tmp.Name())
 		return nil, err
 	}
 	return func(cfg *store.ReconConfig) error {
 		name := reconsvc.Slot(src) + ext
-		for _, old := range []string{".csv", ".jsonl", ".json", ".ndjson"} { // a GA4 export may replace a CSV
-			if old != ext {
-				os.Remove(filepath.Join(dir, reconsvc.Slot(src)+old))
-			}
-		}
 		if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
 			os.Remove(tmp.Name())
 			return err
 		}
 		now := time.Now().UTC()
 		src.File, src.URL, src.Uploaded = name, "", &now
-		setSource(cfg, src)
+		setSource(cfg, src) // saveRecon removes the file it replaces, if that had another ending
 		return nil
 	}, nil
 }
@@ -254,6 +282,11 @@ func (s *Server) apiSaveRecon(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, 400, err.Error())
 				return
 			}
+			for _, o := range old {
+				if reconsvc.Slot(o) == slot {
+					src = o.Read()
+				}
+			}
 			src.URL = x.URL
 			if src.URL == "" {
 				i := slices.IndexFunc(old, func(o store.ReconSource) bool { return reconsvc.Slot(o) == slot && o.File != "" })
@@ -261,7 +294,7 @@ func (s *Server) apiSaveRecon(w http.ResponseWriter, r *http.Request) {
 					writeErr(w, 400, fmt.Sprintf("%s: give a url, or upload the file first (PUT /api/projects/%d/recon/files/%s)", reconsvc.Label(src), id, slot))
 					return
 				}
-				src.File, src.Uploaded = old[i].File, old[i].Uploaded
+				src = old[i]
 			}
 			setSource(cfg, src)
 		}
@@ -300,7 +333,8 @@ func (s *Server) apiUploadRecon(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
-	if _, err := s.Store.GetProject(r.Context(), id); err != nil {
+	p, err := s.Store.GetProject(r.Context(), id)
+	if err != nil {
 		writeErr(w, 404, "not found")
 		return
 	}
@@ -313,14 +347,19 @@ func (s *Server) apiUploadRecon(w http.ResponseWriter, r *http.Request) {
 	if filename == "" {
 		filename = map[bool]string{true: "export.jsonl", false: "export.csv"}[strings.Contains(r.Header.Get("Content-Type"), "ndjson") || strings.Contains(r.Header.Get("Content-Type"), "jsonl")]
 	}
-	put, err := s.receive(id, src, filename, r.Body)
+	cfg, err := s.reconConfig(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	put, err := s.receive(p, sourceIn(cfg, src), filename, r.Body)
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
 	s.sources.Lock()
 	defer s.sources.Unlock()
-	cfg, err := s.reconConfig(r.Context(), id)
+	cfg, err = s.reconConfig(r.Context(), id)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -450,6 +489,8 @@ func reconDestRows(ds []store.ReconDest) []reconDestRow {
 	for _, x := range ds {
 		row := reconDestRow{ReconDest: x, Pct: fmt.Sprintf("%.1f", x.Received*100), Lo: fmt.Sprintf("%.1f", x.Low*100), Hi: fmt.Sprintf("%.1f", x.High*100), Width: int(x.Received*100 + 0.5)}
 		switch {
+		case x.Locked != "":
+			row.Class = "bad"
 		case x.NothingShared:
 			row.Class = "warn"
 		case x.Received >= 0.95:
@@ -603,7 +644,7 @@ func (s *Server) uiSaveRecon(w http.ResponseWriter, r *http.Request) {
 		}
 		if f, h, err := r.FormFile(prefix + "_file"); err == nil {
 			defer f.Close()
-			if err := s.saveUpload(cfg, src, h.Filename, f); err != nil {
+			if err := s.saveUpload(cfg, p, src, h.Filename, f); err != nil {
 				fail(reconsvc.Label(src) + ": " + err.Error())
 				return false
 			}
@@ -617,6 +658,7 @@ func (s *Server) uiSaveRecon(w http.ResponseWriter, r *http.Request) {
 				fail(reconsvc.Label(src) + ": " + err.Error())
 				return false
 			}
+			src = sourceIn(cfg, src)
 			src.URL = u
 			setSource(cfg, src)
 		}

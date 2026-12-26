@@ -51,7 +51,7 @@
       <div class="no"><dt>Not checked</dt><dd>Days that only one file covers. They are listed as not compared, never as missing. The cause is a separate check: run an audit.</dd></div>
     </dl>
     <div class="start-do">{{if .Projects}}<p class="label">Which site?</p>
-      <ul class="start-list">{{range .Projects}}<li><a href="/projects/{{.ID}}/recon">{{.Name}}</a></li>{{end}}</ul>{{if .MoreProjects}}<p class="help"><a href="/"><u>All projects</u></a></p>{{end}}
+      <ul class="start-list">{{range .Projects}}<li><a href="/projects/{{.ID}}/recon/import/orders">{{.Name}}</a></li>{{end}}</ul>{{if .MoreProjects}}<p class="help"><a href="/"><u>All projects</u></a></p>{{end}}
       {{else}}<p>The files belong to a project, and there is none yet. Audit the site and turn on daily checks, or <a href="/projects/new"><u>create a project</u></a>.</p>{{end}}</div>
   </section>
 

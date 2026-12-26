@@ -73,6 +73,7 @@ func (k *Keeper) Run(ctx context.Context, now time.Time) error {
 		}
 		err = errors.Join(e, k.uploads(before))
 	}
+	err = errors.Join(err, k.waiting(now.Add(-Waiting)))
 	n, e := Files(ctx, k.Store, k.DataDir)
 	if n > 0 {
 		k.Log.Info("files of deleted projects, scans and audits removed", "count", n)
@@ -85,6 +86,19 @@ func (k *Keeper) uploads(before time.Time) error {
 	files, err := filepath.Glob(filepath.Join(k.DataDir, "recon", "*", "files", "*"))
 	for _, f := range files {
 		if info, e := os.Stat(f); e == nil && !info.IsDir() && info.ModTime().Before(before) {
+			err = errors.Join(err, os.Remove(f))
+		}
+	}
+	return err
+}
+
+// Waiting is how long an uploaded file may wait to be looked at and saved. It still holds all the shop exported.
+const Waiting = time.Hour
+
+func (k *Keeper) waiting(before time.Time) error {
+	files, err := filepath.Glob(filepath.Join(k.DataDir, "recon", "*", "files", ".*"))
+	for _, f := range files {
+		if info, e := os.Stat(f); e == nil && info.ModTime().Before(before) {
 			err = errors.Join(err, os.Remove(f))
 		}
 	}

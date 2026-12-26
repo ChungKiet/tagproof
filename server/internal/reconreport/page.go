@@ -23,6 +23,11 @@ type Report struct {
 	Notes     []string        `json:"notes,omitempty"`
 }
 
+type class struct{ Key, Title string }
+
+// Classes are the kinds of exceptions, in the order they are shown.
+var Classes = []class{{recon.Check, "needs a look"}, {recon.Unclear, "not clear from the files"}, {recon.Explained, "explained"}}
+
 var destLabel = map[string]string{"ga4": "GA4", "meta": "Meta", "tiktok": "TikTok", "ads": "Google Ads"}
 
 func label(d string) string {
@@ -263,7 +268,6 @@ func Render(w io.Writer, r Report) error {
 var page = template.Must(template.New("report").Funcs(template.FuncMap{
 	"pct":   pct,
 	"inc":   func(i int) int { return i + 1 },
-	"money": recon.Money,
 	"label": label,
 	"sev":   sevIcon,
 	"width": func(v float64) string { return fmt.Sprintf("%.1f%%", math.Max(0, math.Min(1, v))*100) },
@@ -274,10 +278,14 @@ var page = template.Must(template.New("report").Funcs(template.FuncMap{
 	"leftstyle": func(v float64) template.CSS {
 		return template.CSS(fmt.Sprintf("left:%.1f%%", math.Max(0, math.Min(1, v))*100))
 	},
-	"swatch": func(i int) template.CSS { return template.CSS(fmt.Sprintf("background:var(--series-%d)", i+1)) },
-	"num":    func(v int) string { return groupThousands(float64(v)) },
-	"period": period,
-	"dir":    directionText,
+	"swatch":  func(i int) template.CSS { return template.CSS(fmt.Sprintf("background:var(--series-%d)", i+1)) },
+	"neg":     func(n int) int { return -n },
+	"lower":   func(s string) string { return strings.ToLower(s[:1]) + s[1:] },
+	"classes": func() []class { return Classes },
+	"first":   func(items []recon.Item) []recon.Item { return items[:min(len(items), 100)] },
+	"num":     func(v int) string { return groupThousands(float64(v)) },
+	"period":  period,
+	"dir":     directionText,
 	"fmtv": func(kind string, v float64) string {
 		if kind == "ratio" {
 			return fmt.Sprintf("%.3f", v)

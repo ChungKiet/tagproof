@@ -12,7 +12,7 @@ import (
 )
 
 // load writes the demo data in its export formats and reads it back with the real loaders.
-func load(t *testing.T, d demo.Data) ([]recon.Order, map[string][]recon.Hit, recon.DailyCounts) {
+func load(t *testing.T, d demo.Data) (*recon.Orders, map[string]*recon.Purchases, recon.DailyCounts) {
 	t.Helper()
 	var ob, gb, mb bytes.Buffer
 	if err := d.WriteOrdersCSV(&ob); err != nil {
@@ -24,7 +24,7 @@ func load(t *testing.T, d demo.Data) ([]recon.Order, map[string][]recon.Hit, rec
 	if err := demo.WriteHitsCSV(&mb, d.Meta); err != nil {
 		t.Fatal(err)
 	}
-	orders, err := recon.LoadOrders(&ob)
+	orders, err := recon.ReadOrders(&ob, recon.Reading{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,11 +32,11 @@ func load(t *testing.T, d demo.Data) ([]recon.Order, map[string][]recon.Hit, rec
 	if err != nil {
 		t.Fatal(err)
 	}
-	meta, err := recon.LoadHitsCSV(&mb, "meta")
+	meta, err := recon.ReadPurchases(&mb, "meta", recon.Reading{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return orders, map[string][]recon.Hit{"ga4": ga4, "meta": meta}, daily
+	return orders, map[string]*recon.Purchases{"ga4": ga4, "meta": meta}, daily
 }
 
 func flagged(d recon.Destination, flag string) []string {
@@ -96,12 +96,14 @@ func TestReconcileFindsPlantedProblems(t *testing.T) {
 	if ga4.Basis != recon.BasisGoods || meta.Basis != recon.BasisTotal {
 		t.Errorf("value basis: ga4 %s, meta %s", ga4.Basis, meta.Basis)
 	}
-	if ga4.ValueGap <= 0 {
-		t.Errorf("email orders include shipping, so the value gap must be positive: %.2f", ga4.ValueGap)
+	if len(ga4.ValueGap) != 1 || ga4.ValueGap[0].Value <= 0 {
+		t.Errorf("email orders include shipping, so the value gap must be positive: %s", ga4.ValueGap)
 	}
-	if ga4.Orphans != d.Truth.TestPurchases || !strings.HasPrefix(ga4.OrphanExamples[0], "TEST-") {
-		t.Errorf("orphans = %d %v", ga4.Orphans, ga4.OrphanExamples)
+	if g := groupOf(t, ga4, "unknown"); ga4.Orphans != d.Truth.TestPurchases || g.Count != ga4.Orphans || g.Items[0].Why == "" {
+		t.Errorf("orphans = %d %+v", ga4.Orphans, g)
 	}
+	checkSteps(t, ga4)
+	checkSteps(t, meta)
 	if ga4.Excluded == 0 {
 		t.Error("purchases of cancelled orders should be counted separately")
 	}
@@ -133,7 +135,7 @@ func TestReconcileFindsPlantedProblems(t *testing.T) {
 	for _, f := range res.Findings {
 		text += f.Text + "\n"
 	}
-	for _, want := range []string{"browser = Safari", "channel = email", "more than once", "TEST-"} {
+	for _, want := range []string{"browser = Safari", "channel = email", "more than once", "matches no order"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("findings do not mention %q:\n%s", want, text)
 		}
@@ -146,24 +148,25 @@ func TestLoadersAcceptCommonFormats(t *testing.T) {
 		"#1001,2026-01-14 10:00:00 +0100,paid,\"1,234.50\",eur,Shirt\n" +
 		"#1001,,,,,Socks\n" +
 		"#1002,2026-01-14 11:00:00 +0100,voided,10.00,EUR,Hat\n"
-	orders, err := recon.LoadOrders(strings.NewReader(shopify))
+	file, err := recon.ReadOrders(strings.NewReader(shopify), recon.Reading{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	orders := file.List
 	if len(orders) != 2 || orders[0].ID != "1001" || orders[0].Revenue != 1234.5 || orders[0].Currency != "EUR" || orders[1].Status != "voided" {
 		t.Fatalf("orders: %+v", orders)
 	}
-	if _, err := recon.LoadOrders(strings.NewReader("foo,bar\n1,2\n")); err == nil || !strings.Contains(err.Error(), "no id column") {
+	if _, err := recon.ReadOrders(strings.NewReader("foo,bar\n1,2\n"), recon.Reading{}); err == nil || !strings.Contains(err.Error(), "no id column") {
 		t.Fatalf("missing columns should name the field: %v", err)
 	}
 
-	for in, want := range map[string]float64{"1.234,50": 1234.5, "$29.00": 29, "29,90 €": 29.9, "1,234": 1234, "-5.10": -5.1} {
+	for in, want := range map[string]float64{"1.234,50": 1234.5, "$29.00": 29, "29,90 €": 29.9, "1,234": 1234, "-5.10": -5.1, "1.250.000 ₫": 1250000} {
 		if v, ok, err := recon.ParseMoney(in); err != nil || !ok || v != want {
 			t.Errorf("ParseMoney(%q) = %v %v %v", in, v, ok, err)
 		}
 	}
 	for _, in := range []string{"2026-01-14", "2026-01-14T10:00:00Z", "1768384800", "1768384800000000", "20260114"} {
-		if _, err := recon.ParseTime(in); err != nil {
+		if _, _, err := recon.ParseTime(in, nil); err != nil {
 			t.Errorf("ParseTime(%q): %v", in, err)
 		}
 	}
@@ -171,34 +174,40 @@ func TestLoadersAcceptCommonFormats(t *testing.T) {
 	// GA4 BigQuery export: ints as strings, transaction id in ecommerce or in event_params.
 	jsonl := `{"event_date":"20260114","event_timestamp":"1768384800000000","event_name":"purchase","ecommerce":{"transaction_id":"1001","purchase_revenue":12.5},"event_params":[{"key":"currency","value":{"string_value":"eur"}}]}
 {"event_date":"20260114","event_timestamp":"1768384801000000","event_name":"purchase","ecommerce":{"transaction_id":"(not set)"},"event_params":[{"key":"transaction_id","value":{"string_value":"#1002"}},{"key":"value","value":{"int_value":"10"}}]}
+{"event_date":"20260114","event_timestamp":"1768384802000000","event_name":"purchase","event_params":[{"key":"transaction_id","value":{"int_value":"5890805694672"}}]}
 {"event_date":"20260114","event_name":"page_view","event_params":[]}
 `
-	hits, daily, err := recon.LoadGA4Export(strings.NewReader(jsonl))
+	export, daily, err := recon.LoadGA4Export(strings.NewReader(jsonl))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hits) != 2 || hits[0].TxnID != "1001" || hits[0].Value != 12.5 || hits[0].Currency != "EUR" || hits[1].TxnID != "1002" || hits[1].Value != 10 {
-		t.Fatalf("hits: %+v", hits)
+	if hits := export.List; len(hits) != 3 || hits[2].TxnID != "5890805694672" || hits[0].TxnID != "1001" || hits[0].Value != 12.5 || hits[0].Currency != "EUR" || hits[1].TxnID != "1002" || hits[1].Value != 10 {
+		t.Fatalf("hits: %+v", export.List)
 	}
-	if daily["purchase"]["2026-01-14"] != 2 || daily["page_view"]["2026-01-14"] != 1 {
+	if daily["purchase"]["2026-01-14"] != 3 || daily["page_view"]["2026-01-14"] != 1 {
 		t.Fatalf("daily: %v", daily)
 	}
 }
 
 func TestLoadHitsFromGA4DataAPI(t *testing.T) {
-	hits, err := recon.LoadHitsCSV(strings.NewReader("transactionId,date,ecommercePurchases,purchaseRevenue\n1001,20261220,1,50\n1002,20261220,2,40\n1003,20261221,0,-20\n(not set),20261221,1,9\n"), "ga4")
+	file, err := recon.ReadPurchases(strings.NewReader("transactionId,date,ecommercePurchases,purchaseRevenue\n1001,20261220,1,50\n1002,20261220,2,40\n1003,20261221,0,-20\n(not set),20261221,1,9\n"), "ga4", recon.Reading{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	hits := file.List
 	if len(hits) != 4 || hits[0].TxnID != "1001" || hits[0].Value != 50 || hits[1].Value != 20 || hits[2].TxnID != "1002" || hits[3].TxnID != "" {
 		t.Fatalf("%+v", hits)
 	}
 	if hits[0].Time.Format("2006-01-02") != "2026-12-20" {
 		t.Fatal(hits[0].Time)
 	}
-	if _, err := recon.LoadHitsCSV(strings.NewReader("transactionId,transactions\n1,x\n"), "ga4"); err == nil {
+	if _, err := recon.ReadPurchases(strings.NewReader("transactionId,transactions\n1,x\n"), "ga4", recon.Reading{}); err == nil {
 		t.Fatal("a count that is no number must be refused")
 	}
+}
+
+func small(orders []recon.Order, name string, hits []recon.Hit, opt recon.Options) recon.Result {
+	return recon.Reconcile(&recon.Orders{List: orders}, map[string]*recon.Purchases{name: {List: hits}}, []string{name}, opt)
 }
 
 func TestReconcileSmall(t *testing.T) {
@@ -216,10 +225,10 @@ func TestReconcileSmall(t *testing.T) {
 		{TxnID: "4", RawTxnID: "4", Value: 40, HasValue: true},
 		{TxnID: "x", RawTxnID: "x", Value: 5, HasValue: true},
 	}
-	res := recon.Reconcile(orders, map[string][]recon.Hit{"ga4": hits}, []string{"ga4"}, recon.DefaultOptions())
+	res := small(orders, "ga4", hits, recon.DefaultOptions())
 	d := res.Destinations[0]
-	if res.Orders != 3 || res.Excluded != 1 || d.Matched != 2 || d.Missing != 1 || d.MissingRevenue != 30 ||
-		d.Duplicated != 1 || d.ExtraHits != 1 || d.ExtraRevenue != 10 || d.Mismatched != 0 || d.Orphans != 1 || d.Excluded != 1 {
+	if res.Orders != 3 || res.Excluded != 1 || d.Matched != 2 || d.Missing != 1 || d.MissingValue.String() != "30.00 EUR" ||
+		d.Duplicated != 1 || d.ExtraHits != 1 || d.RepeatValue.String() != "10.00 EUR" || d.Mismatched != 0 || d.Orphans != 1 || d.Excluded != 1 {
 		t.Fatalf("result: %+v", d)
 	}
 }
@@ -239,7 +248,7 @@ func TestValueBasis(t *testing.T) {
 		for i, v := range vs {
 			hs = append(hs, hit(orders[i].ID, v))
 		}
-		r := recon.Reconcile(orders, map[string][]recon.Hit{name: hs}, []string{name}, opt)
+		r := small(orders, name, hs, opt)
 		return r.Destinations[0], r.Findings
 	}
 	def := recon.DefaultOptions()
@@ -259,8 +268,8 @@ func TestValueBasis(t *testing.T) {
 		{"ga4", []float64{7, 24, 24}, "goods", 1, -17},
 	} {
 		d, _ := run(orders, c.name, def, c.values...)
-		if d.Basis != c.basis || d.Mismatched != c.mismatch || d.ValueGap != c.gap {
-			t.Errorf("%s %v: basis %s, %d mismatched, gap %.2f; want %+v", c.name, c.values, d.Basis, d.Mismatched, d.ValueGap, c)
+		if d.Basis != c.basis || d.Mismatched != c.mismatch || d.ValueGap.String() != (recon.Sums{{Value: c.gap}}).String() {
+			t.Errorf("%s %v: basis %s, %d mismatched, gap %s; want %+v", c.name, c.values, d.Basis, d.Mismatched, d.ValueGap, c)
 		}
 	}
 	opt := def
@@ -269,14 +278,17 @@ func TestValueBasis(t *testing.T) {
 		t.Errorf("a chosen basis must win: %+v", d)
 	}
 	// Without a subtotal the difference may be shipping: a warning that says so, not an error.
-	bare := []recon.Order{{ID: "1", Created: at, Revenue: 29}}
+	bare := []recon.Order{{ID: "1", RawID: "1", Created: at, Revenue: 29}}
 	if _, fs := run(bare, "ga4", def, 24); !slices.ContainsFunc(fs, func(f recon.Finding) bool {
 		return f.Kind == "value_mismatch" && f.Severity == "warning" && strings.Contains(f.Text, "Subtotal")
 	}) {
 		t.Errorf("findings: %+v", fs)
 	}
-	got, err := recon.LoadOrders(strings.NewReader("Name,Created at,Subtotal,Shipping,Total\n#1,2026-01-14,24.00,5.00,29.00\n#1,,,,\n"))
-	if err != nil || len(got) != 1 || got[0].Goods != 24 || !got[0].HasGoods || got[0].Revenue != 29 {
-		t.Errorf("%+v %v", got, err)
+	file, err := recon.ReadOrders(strings.NewReader("Name,Created at,Subtotal,Shipping,Total\n#1,2026-01-14,24.00,5.00,29.00\n#1,,,,\n"), recon.Reading{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := file.List; len(got) != 1 || got[0].Goods != 24 || !got[0].HasGoods || got[0].Revenue != 29 {
+		t.Errorf("%+v", got)
 	}
 }

@@ -14,7 +14,7 @@ func month() []recon.Order {
 	var out []recon.Order
 	for i := range 300 {
 		id := fmt.Sprint(1000 + i)
-		out = append(out, recon.Order{ID: id, RawID: "#" + id, Revenue: 50, Created: time.Date(2026, 11, 1+i/10, 8+i%10, 0, 0, 0, time.UTC)})
+		out = append(out, recon.Order{ID: id, RawID: "#" + id, Revenue: 50, Created: time.Date(2026, 11, 1+i/10, 8+i%10, 0, 0, 0, time.UTC), Precision: recon.Exact})
 	}
 	return out
 }
@@ -23,7 +23,7 @@ func received(orders []recon.Order, keep func(i int) bool) []recon.Hit {
 	var out []recon.Hit
 	for i, o := range orders {
 		if keep(i) {
-			out = append(out, recon.Hit{TxnID: o.ID, RawTxnID: o.ID, Value: 50, HasValue: true, Time: o.Created})
+			out = append(out, recon.Hit{TxnID: o.ID, RawTxnID: o.ID, Value: 50, HasValue: true, Time: o.Created, Precision: recon.Exact})
 		}
 	}
 	return out
@@ -32,7 +32,7 @@ func received(orders []recon.Order, keep func(i int) bool) []recon.Hit {
 func TestDifferentPeriods(t *testing.T) {
 	all := month()
 	test := func(id string, day int) recon.Hit {
-		return recon.Hit{TxnID: id, RawTxnID: id, Value: 1, HasValue: true, Time: time.Date(2026, 11, day, 12, 0, 0, 0, time.UTC)}
+		return recon.Hit{TxnID: id, RawTxnID: id, Value: 1, HasValue: true, Time: time.Date(2026, 11, day, 12, 0, 0, 0, time.UTC), Precision: recon.Exact}
 	}
 	noTime := received(all, func(i int) bool { return i >= 200 })
 	for i := range noTime {
@@ -61,17 +61,20 @@ func TestDifferentPeriods(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			opt := recon.DefaultOptions()
+			p := &recon.Purchases{List: c.hits}
 			if c.span[0] != "" {
-				opt.Spans = map[string][2]string{"ga4": c.span}
+				from, _ := time.Parse(time.DateOnly, c.span[0])
+				to, _ := time.Parse(time.DateOnly, c.span[1])
+				p.Covers = recon.Span{From: from, To: to.AddDate(0, 0, 1)}
 			}
-			res := recon.Reconcile(c.orders, map[string][]recon.Hit{"ga4": c.hits}, []string{"ga4"}, opt)
+			res := recon.Reconcile(&recon.Orders{List: c.orders}, map[string]*recon.Purchases{"ga4": p}, []string{"ga4"}, recon.DefaultOptions())
 			d := res.Destinations[0]
 			if d.Orders != c.compared || d.Missing != c.missing || d.NotCompared != c.not || d.Orphans != c.orphans || d.OutsideHits != c.outside {
 				t.Fatalf("compared %d missing %d not compared %d orphans %d outside %d\n%+v", d.Orders, d.Missing, d.NotCompared, d.Orphans, d.OutsideHits, res.Findings)
 			}
-			if d.NotComparedRevenue != float64(c.not)*50 || d.MissingRevenue != float64(c.missing)*50 {
-				t.Errorf("revenue: %+v", d)
+			checkSteps(t, d)
+			if want := (recon.Sums{{Value: float64(c.missing) * 50}}); c.missing > 0 && d.MissingValue.String() != want.String() {
+				t.Errorf("value: %s, want %s", d.MissingValue, want)
 			}
 			for _, f := range res.Findings {
 				if f.Kind == "missing" && c.missing == 0 {

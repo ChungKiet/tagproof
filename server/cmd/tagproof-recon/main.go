@@ -72,6 +72,8 @@ type inputs struct {
 	title   string
 	out     string
 	ratios  string
+	zone    string
+	items   int
 }
 
 func (in *inputs) flags(fs *flag.FlagSet) {
@@ -81,19 +83,28 @@ func (in *inputs) flags(fs *flag.FlagSet) {
 	fs.StringVar(&in.exclude, "exclude-status", "cancelled,canceled,voided,refunded,test", "order statuses to leave out")
 	fs.StringVar(&in.from, "from", "", "only orders on or after this date (YYYY-MM-DD)")
 	fs.StringVar(&in.to, "to", "", "only orders before this date (YYYY-MM-DD)")
-	fs.StringVar(&in.title, "title", "Tracking reconciliation", "report title")
+	fs.StringVar(&in.zone, "timezone", "UTC", "time zone of times that are written without one, e.g. Asia/Ho_Chi_Minh")
+	fs.StringVar(&in.title, "title", "Orders and tracking", "report title")
 	fs.StringVar(&in.out, "out", "recon-report", "output directory")
 	fs.StringVar(&in.ratios, "ratios", "purchase/begin_checkout,begin_checkout/add_to_cart,add_to_cart/view_item", "funnel ratios to watch")
 }
 
 func build(in inputs) (reconreport.Report, error) {
-	r := reconrun.Inputs{Orders: in.orders, Daily: in.daily, Exclude: in.exclude, Title: in.title, Ratios: in.ratios}
+	zone, err := time.LoadLocation(in.zone)
+	if err != nil {
+		return reconreport.Report{}, fmt.Errorf("unknown time zone %q (write it like Asia/Ho_Chi_Minh)", in.zone)
+	}
+	r := reconrun.Inputs{Orders: in.orders, Reading: recon.Reading{Zone: zone}, MaxItems: in.items, Daily: in.daily, Exclude: in.exclude, Title: in.title, Ratios: in.ratios}
 	for _, t := range in.tracked {
 		name, file, ok := strings.Cut(t, "=")
 		if !ok || name == "" || file == "" {
 			return reconreport.Report{}, fmt.Errorf("--tracked must be name=file, got %q", t)
 		}
-		r.Tracked = append(r.Tracked, reconrun.Tracked{Name: name, File: file})
+		tr := reconrun.Tracked{Name: name, File: file, Reading: recon.Reading{Zone: zone}}
+		if st, err := os.Stat(file); err == nil {
+			tr.MadeAt = st.ModTime()
+		}
+		r.Tracked = append(r.Tracked, tr)
 	}
 	for _, p := range []struct {
 		s string
@@ -117,11 +128,11 @@ func summary(rep reconreport.Report, out string) {
 		fmt.Printf("%d orders, %s to %s\n", r.Orders, r.Period[0], r.Period[1])
 		for _, d := range r.Destinations {
 			if d.Orders == 0 {
-				fmt.Printf("  %-6s nothing compared\n", d.Name)
+				fmt.Printf("  %-6s nothing compared. %s\n", d.Name, d.Locked)
 				continue
 			}
-			fmt.Printf("  %-6s received %5.1f%%  missing %s  duplicated %d  wrong value %d  unknown ids %d\n",
-				d.Name, d.Match.P*100, recon.Money(d.MissingRevenue), d.Duplicated, d.Mismatched, d.Orphans)
+			fmt.Printf("  %-6s received %d of %d orders (%.1f%%)  without a purchase %d (%s)  duplicated %d  wrong value %d  unknown ids %d\n",
+				d.Name, d.Matched, d.Orders, d.Match.P*100, d.Missing, d.MissingValue, d.Duplicated, d.Mismatched, d.Orphans)
 		}
 		for _, f := range r.Findings {
 			fmt.Printf("  [%s] %s\n", f.Severity, f.Text)
@@ -187,8 +198,9 @@ func cmdDemo(args []string) error {
 		tracked: multi{"ga4=" + filepath.Join(dataDir, "ga4_export.jsonl"), "meta=" + filepath.Join(dataDir, "meta_purchases.csv")},
 		daily:   filepath.Join(dataDir, "ga4_daily_events.csv"),
 		exclude: "cancelled,canceled,voided,refunded,test",
-		title:   "Tracking reconciliation · demo shop",
+		title:   "Orders and tracking · demo shop",
 		ratios:  "purchase/begin_checkout,begin_checkout/add_to_cart,add_to_cart/view_item",
+		items:   50,
 	}
 	rep, err := build(in)
 	if err != nil {

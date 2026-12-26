@@ -12,7 +12,7 @@
   </div>
   <div class="head-side">
     <div class="actions">
-      {{with .Last}}<a class="btn" href="/recon-runs/{{.ID}}/files/report.html">{{template "icon" "external"}}Full report #{{.ID}}</a>{{end}}
+      {{with .Last}}{{if .Orders}}<a class="btn" href="/recon-runs/{{.ID}}">{{template "icon" "search"}}Order by order</a>{{end}}<a class="btn" href="/recon-runs/{{.ID}}/files/report.html">{{template "icon" "external"}}Report #{{.ID}}</a>{{end}}
       <form method="post" action="/projects/{{$p.ID}}/recon/run"><button class="btn btn-ink" type="submit"{{if or .Busy (not .Ready)}} disabled{{end}}{{if .Busy}} title="A reconciliation is already queued or running"{{else if not .Ready}} title="Add data sources first"{{end}}>{{template "icon" "play"}}Run now</button></form>
     </div>
   </div>
@@ -28,11 +28,13 @@
     {{if .Last}}{{$l := .Last}}
     <section class="panel">
       <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">run #{{$l.ID}} · {{$l.Orders}} orders{{with $l.Summary.Period}}{{if index . 0}} · {{index . 0}} → {{index . 1}}{{end}}{{end}}</span></div>
-      {{if .Dests}}<ul class="recv">{{range .Dests}}
+      {{if .Dests}}<ul class="recv">{{range $x := .Dests}}
         <li class="{{.Class}}">
           <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{if .NothingShared}}Not compared{{else}}{{.Pct}}%{{end}}</span></div>
-          {{if .NothingShared}}<div class="rv-m small muted">Its file and the orders have no day in common.</div>{{else}}<div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received, 95% interval {{.Lo}}–{{.Hi}}%"><span style="width:{{.Width}}%"></span></div>
-          <div class="rv-m mono small muted">95% CI {{.Lo}}–{{.Hi}}% · value of unmatched orders {{money .MissingRevenue}}{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} wrong value</span>{{end}}{{if .NotCompared}} · <span class="t-amber">{{.NotCompared}} not compared</span>{{end}}</div>{{end}}
+          {{if .Locked}}<div class="rv-m small muted">{{.Locked}} <a href="/recon-runs/{{$l.ID}}#{{.Name}}"><u>What this means</u></a></div>
+          {{else if .NothingShared}}<div class="rv-m small muted">{{if .Pending}}All its orders are too recent to judge. Compare again with a file exported in a few days.{{else}}Its file and the orders have no day in common.{{end}}</div>{{else}}<div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received, 95% interval {{.Lo}}–{{.Hi}}%"><span style="width:{{.Width}}%"></span></div>
+          <div class="rv-m small muted">{{if .MissingValue}}{{with .Missing}}<a href="/recon-runs/{{$l.ID}}#{{$x.Name}}-missing"><u>{{.}} without a purchase</u></a>, order value {{$x.MissingValue}}{{else}}no order without a purchase{{end}}{{if .Duplicated}} · <a href="/recon-runs/{{$l.ID}}#{{.Name}}-repeat"><u>{{.Duplicated}} received twice</u></a>{{end}}{{if .Mismatched}} · <a href="/recon-runs/{{$l.ID}}#{{.Name}}"><u>{{.Mismatched}} without the right amount</u></a>{{end}}{{if .Unclear}} · <a href="/recon-runs/{{$l.ID}}#{{.Name}}"><u>{{.Unclear}} not clear</u></a>{{end}}{{if .Pending}} · {{.Pending}} too recent to judge{{end}}{{else}}{{if .Duplicated}}{{.Duplicated}} received twice · {{end}}{{if .Mismatched}}{{.Mismatched}} without the right amount{{end}}{{end}}</div>
+          <div class="rv-m small muted">With so many orders, chance alone moves the share between {{.Lo}} and {{.Hi}}%.</div>{{end}}
         </li>{{end}}</ul>
       {{else}}<div class="panel-b muted">No orders file: only unusual days are checked.</div>{{end}}
     </section>
@@ -46,22 +48,19 @@
     </section>
     {{else}}
     <section class="panel">
-      <div class="panel-h"><h2>How it works</h2></div>
-      <div class="panel-b">
-        <p>Compare store orders with reported purchases. A gap in tracking does not establish a loss of sales.</p>
-        <ol class="steps-mini">
-          <li>Give the <b>orders</b> (Shopify / WooCommerce export, or any CSV with order id, date, total).</li>
-          <li>Give the purchases each <b>tool</b> recorded: the GA4 BigQuery export (.jsonl), or a CSV with transaction id, value, timestamp (Meta, TikTok, Ads).</li>
-          <li>Optionally, <b>daily event counts</b> (date, event, count) to flag unusual days; a GA4 export provides them already.</li>
-        </ol>
-        <p class="help">Upload files here, push them from a pipeline (<code>PUT /api/projects/{{$p.ID}}/recon/files/orders?run=1</code>), or give URLs the service downloads at every run (signed GCS / S3 links, an export endpoint). Alerts go where the other alerts of the project go when a new problem appears.</p>
+      <div class="panel-h"><h2>Which orders does a tool not have?</h2></div>
+      <div class="panel-b stack">
+        <p>Two files for the same dates answer it: the orders of the shop, and the purchases GA4 or another tool recorded. The import says where to get them, shows how each column is read, and stores no names or addresses.</p>
+        <div class="form-actions"><a class="btn btn-ink" href="/projects/{{$p.ID}}/recon/import/orders">{{template "icon" "upload"}}Import the two files</a></div>
+        <p class="help">To compare on a schedule, let a pipeline push the files (<code>PUT /api/projects/{{$p.ID}}/recon/files/orders?run=1</code>) or give addresses below that TagProof downloads at every run. With daily event counts it also flags unusual days.</p>
       </div>
     </section>
     {{end}}
 
-    <section class="panel" id="sources">
-      <div class="panel-h"><h2>Data sources</h2><span class="st">upload a file or give a URL · same dates in every file</span></div>
+    <details class="panel more" id="sources"{{if or $c.Sources .Error}} open{{end}}>
+      <summary class="panel-h"><h2>{{if $c.Sources}}Data sources{{else}}Addresses, schedule and other settings{{end}}</h2></summary>
       <form class="fields" method="post" action="/projects/{{$p.ID}}/recon" enctype="multipart/form-data">
+        {{if $c.Sources}}<div><a class="btn btn-sm" href="/projects/{{$p.ID}}/recon/import">{{template "icon" "upload"}}Replace a file step by step</a></div>{{end}}
         {{template "reconsrc" (srcRow "orders" "Orders" "orders.csv · order id, created at, total, status" .Orders)}}
         <div>
           <span class="label">Purchases each tool recorded</span>
@@ -70,10 +69,10 @@
         </div>
         {{template "reconsrc" (srcRow "daily" "Daily event counts" "optional · date, event, count" .Daily)}}
         <div class="fields-2">
-          <div><label class="label" for="exclude">Leave out order statuses</label><input id="exclude" name="exclude" class="mono-in" value="{{$c.Exclude}}"></div>
-          <div><label class="label" for="window_days">Window (days of orders)</label><input id="window_days" name="window_days" class="mono-in" inputmode="numeric" value="{{$c.WindowDays}}"><p class="help">counted back from the newest order · 0 = all</p></div>
+          <div><label class="label" for="exclude">Leave out order statuses</label><input type="text" id="exclude" name="exclude" class="mono-in" value="{{$c.Exclude}}"></div>
+          <div><label class="label" for="window_days">Window (days of orders)</label><input type="text" id="window_days" name="window_days" class="mono-in" inputmode="numeric" value="{{$c.WindowDays}}"><p class="help">counted back from the newest order · 0 = all</p></div>
         </div>
-        <div><label class="label" for="ratios">Funnel ratios to watch</label><input id="ratios" name="ratios" class="mono-in" value="{{$c.Ratios}}"></div>
+        <div><label class="label" for="ratios">Funnel ratios to watch</label><input type="text" id="ratios" name="ratios" class="mono-in" value="{{$c.Ratios}}"></div>
         <div>
           <span class="label">Run automatically</span>
           {{template "when" .When}}
@@ -81,7 +80,7 @@
         </div>
         <div class="form-actions"><button class="btn" type="submit">Save</button><button class="btn btn-ink" type="submit" name="and_run" value="1">Save and run</button></div>
       </form>
-    </section>
+    </details>
   </div>
 
   <aside class="stack">
@@ -90,7 +89,7 @@
       {{if .Runs}}<div class="table-wrap"><table class="t">
         <thead><tr><th>Run</th><th>Status</th><th class="r">Problems</th></tr></thead>
         <tbody>{{range .Runs}}<tr>
-          <td class="num">{{if eq .Status "done"}}<a href="/recon-runs/{{.ID}}/files/report.html"><b>#{{.ID}}</b></a>{{else}}<b>#{{.ID}}</b>{{end}}</td>
+          <td class="num">{{if eq .Status "done"}}<a href="/recon-runs/{{.ID}}{{if not .Orders}}/files/report.html{{end}}"><b>#{{.ID}}</b></a>{{else}}<b>#{{.ID}}</b>{{end}}</td>
           <td><span class="tag {{if eq .Status "error"}}tag-red{{else if eq .Status "done"}}tag-green{{else}}tag-amber{{end}}">{{.Status}}</span><div class="mono muted small">{{.Trigger}} · {{clock (ptr .QueuedAt)}}{{if eq .Status "done"}} · {{.Orders}} orders{{end}}</div></td>
           <td class="r num">{{if eq .Status "done"}}{{add .Summary.Findings .Summary.Incidents}}{{else}}–{{end}}</td>
         </tr>{{with .Message}}<tr class="msg"><td colspan="3" class="mono small t-red">{{.}}</td></tr>{{end}}{{end}}</tbody>
@@ -104,7 +103,7 @@
 {{define "reconsrc"}}{{$s := .Src}}
 <div class="src">
   {{if .Title}}<span class="label">{{.Title}}</span>{{else}}
-  <input class="mono-in src-name" name="{{.Prefix}}_name" value="{{$s.Name}}" placeholder="tool, e.g. tiktok" aria-label="Tool name"><input type="hidden" name="{{.Prefix}}_old" value="{{if $s.Slot}}{{$s.Name}}{{end}}">{{end}}
+  <input type="text" class="mono-in src-name" name="{{.Prefix}}_name" value="{{$s.Name}}" placeholder="tool, e.g. tiktok" aria-label="Tool name"><input type="hidden" name="{{.Prefix}}_old" value="{{if $s.Slot}}{{$s.Name}}{{end}}">{{end}}
   <div class="src-in">
     <label class="btn btn-sm">{{template "icon" "upload"}}File<input type="file" name="{{.Prefix}}_file" accept=".csv,.jsonl,.json,.ndjson,text/csv"></label>
     <input class="mono-in" name="{{.Prefix}}_url" type="url" placeholder="{{if $s.HasURL}}keep {{$s.URL}}{{else}}or https://… (downloaded at every run){{end}}" aria-label="{{or .Title $s.Name "tool"}} URL">

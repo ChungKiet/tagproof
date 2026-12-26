@@ -57,6 +57,18 @@ type ReconSource struct {
 	File string `json:"file,omitempty"` // uploaded file name in the project's recon folder
 	// Uploaded is when the file was last replaced (pipelines push fresh exports through the API).
 	Uploaded *time.Time `json:"uploaded,omitempty"`
+	// How to read the file where its column names and times leave it open.
+	Columns map[string]string `json:"columns,omitempty"`  // field to header; "" as header: the file has none
+	Zone    string            `json:"timezone,omitempty"` // of times without one; empty: the project's
+	// What the uploaded file held.
+	Count  int       `json:"count,omitempty"`  // orders, or purchases
+	Days   [2]string `json:"days,omitzero"`    // it covers
+	Locked bool      `json:"locked,omitempty"` // it has no order ids: nothing can be compared order by order
+}
+
+// Read forgets what an uploaded file held, but not how to read the next one.
+func (s ReconSource) Read() ReconSource {
+	return ReconSource{Role: s.Role, Name: s.Name, Columns: s.Columns, Zone: s.Zone}
 }
 
 type ReconConfig struct {
@@ -103,11 +115,17 @@ type ReconSummary struct {
 type ReconDest struct {
 	Name           string  `json:"name"`
 	NothingShared  bool    `json:"nothing_shared,omitempty"` // no order could be compared: Received says nothing
+	Locked         string  `json:"locked,omitempty"`         // why the orders were not compared one by one
+	Orders         int     `json:"orders"`                   // compared: the denominator of Received
+	Missing        int     `json:"missing"`                  // of those, without a purchase
+	MissingValue   string  `json:"missing_value"`            // their order value, per currency
+	Pending        int     `json:"pending,omitempty"`        // too recent to judge
+	Unclear        int     `json:"unclear,omitempty"`        // orders, purchases and amounts the files leave open
 	NotCompared    int     `json:"not_compared,omitempty"`   // orders outside the days its file covers
 	Received       float64 `json:"received"`                 // share of orders the tool got
 	Low            float64 `json:"received_low"`
 	High           float64 `json:"received_high"`
-	MissingRevenue float64 `json:"missing_revenue"`
+	MissingRevenue float64 `json:"missing_revenue,omitempty"` // of runs before amounts were kept per currency
 	Duplicated     int     `json:"duplicated"`
 	Mismatched     int     `json:"mismatched"`
 }

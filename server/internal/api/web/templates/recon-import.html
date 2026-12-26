@@ -1,0 +1,156 @@
+{{define "import-head"}}{{$p := .Project}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / <a href="/projects/{{$p.ID}}/recon">reconciliation</a> / import</div>
+    <h1>{{.H1}}</h1>
+  </div>
+</header>
+{{template "ptabs" .}}
+<div class="content">
+<ol class="walk" aria-label="Steps">{{range $i, $s := .Steps}}<li{{if .Now}} class="on"{{end}}><a href="{{.Href}}"{{if .Now}} aria-current="step"{{end}}><b>{{add $i 1}}</b> {{.Title}}{{if .Done}} <span class="tag tag-green">saved</span>{{end}}</a></li>{{end}}</ol>{{end}}
+
+{{define "import-select"}}{{$h := .Header}}{{with .Field}}<div><label class="label" for="c_{{.Key}}">{{.Label}}</label>
+  <select id="c_{{.Key}}" name="c_{{.Key}}"{{if .Help}} aria-describedby="h_{{.Key}}"{{end}}><option value="">{{if .Level}}Not in the file{{else}}Choose a column{{end}}</option>{{$v := .Value}}{{range $h}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
+  {{with .Help}}<p class="help" id="h_{{$.Field.Key}}">{{.}}</p>{{end}}</div>{{end}}{{end}}
+
+{{define "recon-import"}}{{template "top" .}}{{template "import-head" .}}
+{{$p := .Project}}{{$f := .File}}
+<div class="stack">
+{{with .Error}}<div class="banner banner-red" role="alert"><p>{{.}}</p></div>{{end}}
+{{if not $f}}
+<section class="panel" id="get">
+  {{if .Tracked}}
+  {{if eq .Src.Name "ga4"}}
+  <div class="panel-h"><h2>Get the file from GA4</h2><span class="meta">Same dates as the orders</span></div>
+  <div class="panel-b">
+    <ol class="steps-mini">
+      <li>In Google Analytics open <b>Reports</b>, then <b>Monetization</b>, then <b>Transactions</b>. If it is not in the menu, search for "Transactions".</li>
+      <li>At the top right choose the <b>same first and last day</b> as in the orders file.</li>
+      <li>Click <b>Share this report</b>, then <b>Download file</b>, then <b>Download CSV</b>.</li>
+    </ol>
+    <p>Wait two days before you compare: Google needs up to 48 hours to process a purchase. A file holds 100,000 rows at most.</p>
+    <p class="help">With the BigQuery export switched on, the days as newline-delimited JSON (<code>.jsonl</code>) are better: they have the time of every purchase and show repeats one by one.</p>
+  </div>
+  {{else}}
+  <div class="panel-h"><h2>Get the file for {{vendor .Src.Name}}</h2><span class="meta">Same dates as the orders</span></div>
+  <div class="panel-b">
+    <p>A CSV with one row per purchase and the <b>order number</b> in it, best also the value, the currency and the time.</p>
+    <p>The reports of advertising tools usually show totals without order numbers, and those cannot be compared order by order. Ask whoever sends the events (a server container, an app of the shop, a developer) for the log of what was sent. Then keep in mind that it shows what was sent, and not what the tool counted.</p>
+  </div>
+  {{end}}
+  {{else}}
+  <div class="panel-h"><h2>Get the file from the shop</h2><span class="meta">Shopify, WooCommerce or any other</span></div>
+  <div class="panel-b">
+    <h3>Shopify</h3>
+    <ol class="steps-mini">
+      <li>In the Shopify admin open <b>Orders</b> and click <b>Export</b>.</li>
+      <li>Choose <b>Orders by date</b> with a first and last day, and the plain CSV file.</li>
+      <li>Click <b>Export orders</b>. Shopify sends the file by email.</li>
+    </ol>
+    <h3>WooCommerce</h3>
+    <ol class="steps-mini">
+      <li>In WordPress open <b>Analytics</b>, then <b>Orders</b>, and choose the days.</li>
+      <li>Click <b>Download</b>. If the file has a single amount, choose that column for both amounts on the next page.</li>
+    </ol>
+    <h3>Any other shop</h3>
+    <p>A CSV with the order number, the time and the total of every order.</p>
+    <p class="help">Do not open and save the file in a spreadsheet program: it changes long order numbers and removes leading zeros.</p>
+  </div>
+  {{end}}
+</section>
+<section class="panel" id="upload">
+  <div class="panel-h"><h2>Upload it</h2><span class="meta">{{if .Tracked}}.csv or .jsonl{{else}}.csv{{end}}, up to 200 MB</span></div>
+  <form class="fields" method="post" action="/projects/{{$p.ID}}/recon/import/{{.Slot}}" enctype="multipart/form-data">
+    {{with .Have}}<p>Saved: {{template "held" .}} A new file replaces it.</p>{{end}}
+    <div><label class="label" for="file">File</label><input id="file" name="file" type="file" required accept="{{if .Tracked}}.csv,.jsonl,.json,.ndjson,text/csv{{else}}.csv,text/csv{{end}}" aria-describedby="file-h">
+      <p class="help" id="file-h">Names, emails, phone numbers and addresses are not needed. If the file has them, they are not stored: you see on the next page which columns are kept. The file itself is deleted when you save, or within two hours.</p></div>
+    <div class="form-actions"><button class="btn btn-ink" type="submit">{{template "icon" "upload"}}Upload and look at it</button></div>
+  </form>
+</section>
+{{if .Tracked}}<section class="panel" id="other">
+  <div class="panel-h"><h2>Another tool</h2></div>
+  <form class="fields" method="get" action="/projects/{{$p.ID}}/recon/import-tool">
+    <div><label class="label" for="tool">Its name</label><input id="tool" name="tool" type="text" maxlength="20" placeholder="meta" autocomplete="off" required></div>
+    <div class="form-actions"><button class="btn" type="submit">Continue</button>{{if ne .Src.Name "ga4"}}<a class="btn" href="/projects/{{$p.ID}}/recon/import/tracked-ga4">Back to GA4</a>{{end}}</div>
+  </form>
+</section>{{end}}
+
+{{else}}
+{{if .Changed}}<div class="banner banner-amber" role="status"><p><b>You changed the columns.</b> Nothing is saved yet. See what they hold now, then save.</p></div>{{end}}
+{{with .Wrong}}<div class="banner banner-red" role="alert"><p><b>The file cannot be used like this.</b> {{.}}</p></div>{{end}}
+{{if .Problems}}<section class="panel" id="problems">
+  <div class="panel-h"><h2>Lines that cannot be read</h2><span class="meta">{{.ProblemCount}}</span></div>
+  <div class="panel-b"><p>Nothing is left out in silence, so the file is not accepted with them. Correct them at the source, or choose another column below. The line numbers are those of your file.</p></div>
+  <div class="table-wrap"><table class="t"><thead><tr><th>Line</th><th>Column</th><th>Problem</th></tr></thead>
+  <tbody>{{range .Problems}}<tr><td class="num">{{.Line}}</td><td>{{or .Column "–"}}</td><td>{{.Text}}</td></tr>{{end}}</tbody></table></div>
+  {{if gt .ProblemCount (len .Problems)}}<div class="panel-b"><p class="help">The first {{len .Problems}} of {{.ProblemCount}}.</p></div>{{end}}
+</section>{{end}}
+{{if .Ready}}<section class="panel" id="read">
+  <div class="panel-h"><h2>What TagProof reads</h2><span class="meta">{{$f.Count}} {{if .Tracked}}{{plural $f.Count "purchase" "purchases"}}{{else}}{{plural $f.Count "order" "orders"}}{{end}}</span></div>
+  {{if $f.Locked}}<div class="panel-b"><p><b>No order number, so no comparison order by order.</b> TagProof never guesses from amounts or times which purchase belongs to which order. You can save the file, but the result will only say that it could not be compared. Choose the column with the order number, or export a file that has one.</p></div>{{end}}
+  <dl class="kv">
+    <div><dt>{{if .Tracked}}Purchases{{else}}Orders{{end}}</dt><dd>{{$f.Count}}{{if and $f.Rows (ne $f.Rows $f.Count)}} in {{$f.Rows}} rows{{end}}</dd></div>
+    <div><dt>Days</dt><dd>{{if index $f.Days 0}}{{index $f.Days 0}} to {{index $f.Days 1}}{{else}}the file does not say{{end}}</dd></div>
+    <div><dt>Currency</dt><dd>{{if $f.Currencies}}{{range $i, $c := $f.Currencies}}{{if $i}}, {{end}}{{$c}}{{end}}{{else}}the file does not say{{end}}</dd></div>
+    {{if $f.NoID}}<div><dt>Without an order number</dt><dd>{{$f.NoID}}</dd></div>{{end}}
+    {{if gt (len $f.IDColumns) 1}}<div><dt>Order numbers in</dt><dd>{{range $i, $c := $f.IDColumns}}{{if $i}}, {{end}}{{$c}}{{end}}: the one the tool received is used</dd></div>{{end}}
+  </dl>
+  <div class="table-wrap"><table class="t"><thead><tr><th>Order number</th><th>{{if .Tracked}}Time{{else}}Placed at{{end}}</th><th class="r">{{if .Tracked}}Value{{else}}Total{{end}}</th>{{if not .Tracked}}<th class="r">Goods</th>{{end}}<th>Currency</th>{{if not .Tracked}}<th>Status</th>{{end}}</tr></thead>
+  <tbody>{{$tr := .Tracked}}{{range .Rows}}<tr><td class="num">{{.ID}}</td><td class="num">{{.When}}</td><td class="r num">{{.Total}}</td>{{if not $tr}}<td class="r num">{{.Goods}}</td>{{end}}<td class="num">{{.Currency}}</td>{{if not $tr}}<td>{{.Status}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+  <div class="panel-b"><p class="help">The first {{len .Rows}}. Order numbers are shortened here.</p></div>
+</section>{{end}}
+<form method="post" action="/projects/{{$p.ID}}/recon/import/{{.Slot}}/save" class="stack">
+  <input type="hidden" name="file" value="{{.Token}}">
+  {{if .Seen}}<input type="hidden" name="seen" value="{{.Seen}}">
+  <section class="panel" id="columns">
+    <div class="panel-h"><h2>Which column is what</h2><span class="meta">Found by name. Change what is wrong</span></div>
+    <div class="fields">
+      <div class="maps">{{range .Needed}}{{template "import-select" (dict "Field" . "Header" $f.Look.Header)}}{{end}}{{range .Useful}}{{template "import-select" (dict "Field" . "Header" $f.Look.Header)}}{{end}}</div>
+      {{if .More}}<details class="more"><summary>More columns</summary><div class="maps">{{range .More}}{{template "import-select" (dict "Field" . "Header" $f.Look.Header)}}{{end}}</div></details>{{end}}
+    </div>
+  </section>{{end}}
+  {{if .Zones}}<section class="panel" id="zone"><div class="panel-h"><h2>Time zone of the file</h2></div><div class="fields">
+    <div><label class="label" for="zone-in">{{if and .Tracked (eq .Src.Name "ga4")}}Time zone of the GA4 property{{else}}Its times are in{{end}}</label>{{$z := .Zone}}
+      <select id="zone-in" name="zone" aria-describedby="zone-h"><option value="">As the project: {{.ProjectZone}}</option>{{range .Zones}}<option{{if eq . $z}} selected{{end}}>{{.}}</option>{{end}}</select>
+      <p class="help" id="zone-h">The file does not say it. With the wrong one, orders around midnight fall on another day.</p></div></div></section>{{end}}
+  {{if .Ready}}<section class="panel" id="kept"><div class="panel-h"><h2>What is stored</h2></div><div class="panel-b">
+    {{if $f.Export}}<p>The name and time of every event, and the order number, value and currency of purchases. Nothing about the visitors: no user ids, devices or places.</p>
+    {{else}}<p><b>Stored:</b> {{range $i, $c := $f.Kept}}{{if $i}}, {{end}}{{$c}}{{end}}.</p>
+    {{if $f.NotKept}}<p><b>Not stored:</b> {{range $i, $c := $f.NotKept}}{{if $i}}, {{end}}{{$c}}{{end}}.</p>{{end}}{{end}}
+    <p class="help">An email address inside a stored column is left out as well.</p></div></section>{{end}}
+  <div class="form-actions">
+    {{if .Ready}}<button class="btn btn-ink" type="submit">Save this file</button>{{end}}
+    {{if or .Seen .Zones}}<button class="btn{{if not .Ready}} btn-ink{{end}}" type="submit" formmethod="get" formaction="/projects/{{$p.ID}}/recon/import/{{.Slot}}">Look again</button>{{end}}
+    <button class="btn" type="submit" formaction="/projects/{{$p.ID}}/recon/import/{{.Slot}}/discard">Use another file</button>
+  </div>
+</form>
+{{end}}
+</div></div>
+{{template "bottom" .}}{{end}}
+
+{{define "held"}}{{if .Count}}<b>{{.Count}} {{if eq .Role "orders"}}{{plural .Count "order" "orders"}}{{else}}{{plural .Count "purchase" "purchases"}}{{end}}</b>{{if index .Days 0}}, {{index .Days 0}} to {{index .Days 1}}{{end}}{{else if .URL}}downloaded at every run{{else}}a file{{end}}{{with .Uploaded}}, uploaded {{ago .}}{{end}}.{{end}}
+
+{{define "recon-compare"}}{{template "top" .}}{{template "import-head" .}}
+{{$p := .Project}}{{$c := .Config}}
+<div class="stack">
+<section class="panel">
+  <div class="panel-h"><h2>The files</h2></div>
+  <dl class="needs">
+    <div><dt>Orders</dt><dd>{{with .Orders}}{{template "held" .}} <a href="/projects/{{$p.ID}}/recon/import/orders"><u>Replace</u></a>{{else}}<a href="/projects/{{$p.ID}}/recon/import/orders"><u>Add the orders of the shop</u></a>{{end}}</dd></div>
+    {{range .Tools}}<div><dt>{{vendor .Name}}</dt><dd>{{template "held" .ReconSource}} <a href="{{.Href}}"><u>Replace</u></a></dd></div>
+    {{else}}<div><dt>Tool</dt><dd><a href="/projects/{{$p.ID}}/recon/import/tracked-ga4"><u>Add the purchases a tool recorded</u></a></dd></div>{{end}}
+  </dl>
+</section>
+{{range .Tools}}
+{{if .Locked}}<div class="banner banner-amber"><p><b>{{vendor .Name}}: no order numbers.</b> Its file cannot be compared order by order, and the result will only say so.</p></div>
+{{else if .None}}<div class="banner banner-red"><p><b>{{vendor .Name}}: the files have no day in common.</b> Export both for the same dates.</p></div>
+{{else}}
+{{if .DaysOpen}}<div class="banner banner-amber"><p><b>{{vendor .Name}}: the file does not say which days it covers.</b> An order from a day it leaves out would look missing. Make sure that both files are for the same dates.</p></div>{{end}}
+{{if .Part}}<div class="banner banner-amber"><p><b>{{vendor .Name}}: only {{index .Common 0}} to {{index .Common 1}} is in both files.</b> Orders of other days are listed as not compared, never as missing.</p></div>{{end}}
+{{if .Recent}}<div class="banner"><p><b>{{vendor .Name}}: the newest orders may still be on their way.</b> Orders of the last days before the export are listed as too recent to judge.</p></div>{{end}}
+{{end}}{{end}}
+{{if .Cut}}<div class="banner banner-amber"><p><b>Only the last {{$c.WindowDays}} days of orders are compared.</b> <a href="/projects/{{$p.ID}}/recon#window_days"><u>Change the window</u></a>, 0 stands for all.</p></div>{{end}}
+<form method="post" action="/projects/{{$p.ID}}/recon/run"><div class="form-actions"><button class="btn btn-ink" type="submit"{{if not .Ready}} disabled{{end}}>{{template "icon" "play"}}Compare</button></div>
+{{if not .Ready}}<p class="help">{{if and .Orders .Tools}}There is nothing to compare yet.{{else}}Both files are needed.{{end}}</p>{{end}}</form>
+</div></div>
+{{template "bottom" .}}{{end}}

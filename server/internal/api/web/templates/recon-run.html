@@ -1,0 +1,44 @@
+{{define "group"}}<div class="grp-b">
+  <p>{{.Why}}</p>{{with .Do}}<p><b>What to do.</b> {{.}}</p>{{end}}
+  <div class="table-wrap" role="region" aria-label="{{.Title}}" tabindex="0"><table class="t">
+    <thead><tr><th>Id</th><th>{{.LineOf}}</th><th>Day</th>{{if .HasOrder}}<th class="r">Order</th>{{end}}{{if .HasTool}}<th class="r">{{.Tool}}</th>{{end}}{{if .HasWhy}}<th>Note</th>{{end}}</tr></thead>
+    <tbody>{{$g := .}}{{range .Shown}}<tr><td class="num">{{.ID}}</td><td class="num">{{if $g.Purchases}}{{.ToolLine}}{{else}}{{.Line}}{{end}}</td><td class="num">{{or .Day "–"}}</td>{{if $g.HasOrder}}<td class="r num">{{or .Order "–"}}</td>{{end}}{{if $g.HasTool}}<td class="r num">{{or .Tool "–"}}</td>{{end}}{{if $g.HasWhy}}<td>{{.Why}}</td>{{end}}</tr>{{end}}</tbody>
+  </table></div>
+  {{if gt .Count (len .Shown)}}<p class="help">The first {{len .Shown}} of {{.Count}}.{{if .More}} <a href="{{.More}}"><u>Show {{if .Cut}}the first {{.Cut}}{{else}}all{{end}}</u></a>{{end}}</p>{{end}}
+</div>{{end}}
+
+{{define "recon-run"}}{{template "top" .}}
+{{$p := .Project}}{{$r := .Run}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / <a href="/projects/{{$p.ID}}/recon">reconciliation</a> / {{if .Only}}<a href="/recon-runs/{{$r.ID}}">run #{{$r.ID}}</a>{{else}}run #{{$r.ID}}{{end}}</div>
+    <h1>{{if .Only}}{{.Only.Title}}{{else}}Order by order{{end}}</h1>
+    <div class="sub">{{if .Only}}<span>{{.Only.Count}} in run #{{$r.ID}}</span>{{else}}{{with .Result}}<span>{{.Orders}} orders{{if index .Period 0}} · {{index .Period 0}} to {{index .Period 1}}{{end}}</span><span>{{.Value}}</span>{{end}}{{end}}<span>{{clock $r.FinishedAt}}</span></div>
+  </div>
+  <div class="head-side"><div class="actions"><a class="btn" href="/recon-runs/{{$r.ID}}/files/report.html">{{template "icon" "external"}}Report with charts</a></div></div>
+</header>
+{{template "ptabs" .}}
+<div class="content"><div class="stack">
+{{if .Only}}<section class="panel"><div class="panel-b">{{template "group" .Only}}</div></section>
+{{else if not .Result}}<section class="panel"><div class="panel-b muted">This run is from an earlier version and has no list of its orders. Run the comparison again to get one.</div></section>
+{{else}}
+{{range $t := .Tools}}
+<section class="panel" id="{{.Name}}">
+  <div class="panel-h"><h2>{{vendor .Name}}</h2><span class="meta">{{if .Locked}}not compared{{else if .Orders}}{{.Matched}} of {{.Orders}} orders received, {{pct .Match.P}}{{else}}nothing compared{{end}}</span></div>
+  {{with .Locked}}<div class="panel-b"><p><b>Without the right ids there is no comparison per order.</b> {{.}} Send the order id with every purchase (transaction_id), or export a column that has it. Amounts and times are never used to guess.</p></div>{{end}}
+  <div class="ways">
+    <h3>How the {{if .Locked}}orders were counted{{else}}{{.Orders}} came about{{end}}</h3>
+    <dl class="kv">{{range $i, $s := .Steps}}<div{{if eq .Text "compared"}} class="sum"{{end}}><dt>{{if not $i}}Orders in the file{{else if eq .Text "compared"}}Compared{{else}}less {{.Text}}{{end}}</dt><dd>{{if .Key}}<a href="#{{$t.Name}}-{{.Key}}"><u>{{.N}}</u></a>{{else}}{{.N}}{{end}}</dd></div>{{end}}</dl>
+    {{if and .IDColumn .Matched}}<p class="help">Joined on the column "{{.IDColumn}}" of the orders file. The amounts were compared with {{basis .Basis}}.</p>{{end}}
+  </div>
+  {{range .Classes}}<h3 class="cls">{{.Title}} <span class="muted">{{.About}}</span></h3>
+  {{range .Groups}}<details class="grp" id="{{$t.Name}}-{{.Key}}"><summary><b class="n">{{.Count}}</b><span class="t">{{.Title}}</span>{{if .Value}}<span class="v">{{.Value}}</span>{{end}}</summary>{{template "group" .}}</details>
+  {{else}}<p class="none muted">None.</p>{{end}}{{end}}
+</section>
+{{end}}
+{{if .Result.NoID}}<section class="panel" id="no-id"><div class="panel-h"><h2>Rows of the orders file without an order id</h2><span class="meta">{{.Result.NoID}}</span></div>
+  <div class="panel-b"><p>They cannot be compared and are in no number above. Lines: <span class="mono">{{range $i, $n := .Result.NoIDLines}}{{if $i}}, {{end}}{{$n}}{{end}}</span>.</p></div></section>{{end}}
+<p class="help">An order without a purchase is a gap in tracking: the shop has the order and its money. Ids are shortened, the line leads to the order in your own file.</p>
+{{end}}
+</div></div>
+{{template "bottom" .}}{{end}}
