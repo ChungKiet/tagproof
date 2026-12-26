@@ -61,8 +61,8 @@ func TestRequirementsWithoutYAML(t *testing.T) {
 	mustContain(t, start, `href="/audits/1/plan"`)
 	_, page := e.page("/audits/1/plan")
 	mustContain(t, page, "Sent on the computer.", "cannot be checked until it does", "The audit saw G-TEST1")
-	// What was seen is not chosen: the only thing set is that no order is placed.
-	if n := strings.Count(page, " checked>"); n != 1 || !strings.Contains(page, `value="no" checked`) || strings.Contains(page, `role="alert"`) {
+	// What was seen is not chosen: only that no order is placed, and that both devices count.
+	if n := strings.Count(page, " checked>"); n != 3 || !strings.Contains(page, `value="no" checked`) || !strings.Contains(page, `value="phone" checked`) || strings.Contains(page, `role="alert"`) {
 		t.Fatalf("%d choices were made for the user", n)
 	}
 
@@ -74,7 +74,7 @@ func TestRequirementsWithoutYAML(t *testing.T) {
 		t.Fatal(code)
 	}
 	choice := func(do string, more ...string) url.Values {
-		v := url.Values{"do": {do}, "action": {"view_item"}, "consent": {"strict"}, "currency": {"usd"}, "value": {"1"}, "name": {"Mine"}, "when": {"daily"}}
+		v := url.Values{"do": {do}, "action": {"view_item"}, "device": {"computer"}, "consent": {"strict"}, "currency": {"usd"}, "value": {"1"}, "name": {"Mine"}, "when": {"daily"}}
 		for i := 0; i < len(more); i += 2 {
 			v[more[i]] = append(v[more[i]], more[i+1])
 		}
@@ -104,16 +104,23 @@ func TestRequirementsWithoutYAML(t *testing.T) {
 	if p.Name != "Mine" || p.Schedule == "" || !p.WatchChanges || len(p.Devices) != 0 {
 		t.Fatalf("%+v", p)
 	}
-	if last := e.sc.Drafts[len(e.sc.Drafts)-1]; last.ApprovedOn == "" || last.Site != "mine.example" || last.Purchase.Test {
+	if last := e.sc.Drafts[len(e.sc.Drafts)-1]; last.ApprovedOn == "" || last.Site != "mine.example" || len(last.Devices) != 1 || last.Purchase.Test {
 		t.Fatalf("%+v", last)
 	}
 	if code, body, _ = post(choice("approve", "approved", "1")); code != 409 || !strings.Contains(body, "already exists") {
 		t.Fatal(code)
 	}
 
-	// An order is placed by every run, so such a project never runs by itself, whatever was posted.
+	if code, body, _ = post(choice("preview", "action", "begin_checkout")); code != 200 || !strings.Contains(body, "1 requirement cannot be checked yet") {
+		t.Fatal("the gap is not said before the approval")
+	}
+	if code, _, _ = post(choice("preview", "device", "fridge")); code != 400 {
+		t.Fatal(code)
+	}
+
+	// A project with a test order never runs by itself, whatever was posted.
 	pay := []string{"purchase", "allowed", "purchase_by", "The owner", "step_do", "type", "step_name", "Email", "step_value", "a@b.example", "step_do", "press", "step_name", "", "step_value", ""}
-	if code, body, _ = post(choice("preview", pay...)); code != 200 || !strings.Contains(body, "Every run places one order.") || strings.Contains(body, `value="daily"`) {
+	if code, body, _ = post(choice("preview", pay...)); code != 200 || !strings.Contains(body, "One order each time you press") || strings.Contains(body, `value="daily"`) {
 		t.Fatal(code)
 	}
 	v := choice("approve", append(pay, "approved", "1")...)

@@ -57,7 +57,12 @@
     </ul>
     {{with index $e "actions"}}<div style="padding:0 18px 14px">{{template "planerr" .}}</div>{{end}}
     <div class="panel-b" style="border-top:1px solid var(--line)">
-      <p class="label">Each shop event must carry</p>
+      <p class="label">Checked on</p>
+      <label class="check"><input type="checkbox" name="device" value="computer"{{if $f.On "computer"}} checked{{end}}><span>A computer</span></label>
+      <label class="check"><input type="checkbox" name="device" value="phone"{{if $f.On "phone"}} checked{{end}}><span>A phone</span></label>
+      {{template "planerr" (index $e "devices")}}
+      <p class="help">What cannot be checked on a device you keep is reported as "Not fully checked", never as passed.</p>
+      <p class="label" style="margin-top:16px">Each shop event must carry</p>
       <div class="plan-radio">
         <label class="check"><input type="checkbox" name="value" value="1"{{if $f.Value}} checked{{end}}><span>Value and currency</span></label>
         <label class="check"><input type="checkbox" name="items" value="1"{{if $f.Items}} checked{{end}}><span>The products</span></label>
@@ -85,7 +90,7 @@
     <div class="panel-h"><h2 id="buy-h">4. May the purchase be tested?</h2></div>
     <div class="panel-b"><div class="plan-radio">
       <label class="check"><input type="radio" name="purchase" value="no"{{if not $f.Purchase.Test}} checked{{end}}><span><b>No</b><small>The check stops at the checkout. No order is placed, and the report says that the purchase was not checked.</small></span></label>
-      <label class="check"><input type="radio" name="purchase" value="allowed"{{if $f.Purchase.Test}} checked{{end}}><span><b>Yes, the owner allows test orders</b><small>Every run places one real order in the shop system. Best on a test copy of the shop, with a test payment method.</small></span></label></div>
+      <label class="check"><input type="radio" name="purchase" value="allowed"{{if $f.Purchase.Test}} checked{{end}}><span><b>Yes, the owner allows test orders</b><small>One real order in the shop system each time you start a scan with a test order. Best on a test copy of the shop, with a test payment method.</small></span></label></div>
       <details class="lead-option"{{if $f.Purchase.Test}} open{{end}}><summary>Details of the test order</summary>
         <label class="label" for="by" style="margin-top:14px">Who allowed it?</label>
         <input class="narrow" id="by" type="text" name="purchase_by" maxlength="120" value="{{$f.Purchase.By}}" placeholder="The shop owner, 26 December"{{if index $e "purchase_by"}} aria-invalid="true"{{end}}>
@@ -121,20 +126,21 @@
 </header>
 <div class="content">
 <form class="plan" method="post" action="/audits/{{$a.ID}}/plan">
-  <input type="hidden" name="measurement_id" value="{{$f.MeasurementID}}">{{range $f.Actions}}<input type="hidden" name="action" value="{{.}}">{{end}}
+  <input type="hidden" name="measurement_id" value="{{$f.MeasurementID}}">{{range $f.Actions}}<input type="hidden" name="action" value="{{.}}">{{end}}{{range $f.Devices}}<input type="hidden" name="device" value="{{.}}">{{end}}
   <input type="hidden" name="value" value="{{if $f.Value}}1{{end}}"><input type="hidden" name="items" value="{{if $f.Items}}1{{end}}"><input type="hidden" name="once" value="{{if $f.Once}}1{{end}}">
   <input type="hidden" name="currency" value="{{$f.Currency}}"><input type="hidden" name="consent" value="{{$f.Consent}}">
   <input type="hidden" name="purchase" value="{{if $f.Purchase.Test}}allowed{{else}}no{{end}}"><input type="hidden" name="purchase_by" value="{{$f.Purchase.By}}">
   {{range $f.Purchase.Steps}}<input type="hidden" name="step_do" value="{{.Do}}"><input type="hidden" name="step_name" value="{{.Name}}"><input type="hidden" name="step_value" value="{{.Value}}">{{end}}
 
-  {{if $r.OrdersPerRun}}<div class="banner banner-amber"><p><b>Every run places one order.</b> Allowed by: {{$f.Purchase.By}}. It only runs when you start it, or when your release calls the deploy address of the project.</p></div>{{end}}
+  {{if $r.OrdersPerRun}}<div class="banner banner-amber"><p><b>One order each time you press "Run and place one test order".</b> Allowed by: {{$f.Purchase.By}}. Every other scan, also after a deploy, places none and says that the purchase was not checked.</p></div>{{end}}
+  {{if $r.Unreachable}}<div class="banner banner-amber"><p><b>{{$r.Unreachable}} {{plural $r.Unreachable "requirement cannot" "requirements cannot"}} be checked yet.</b> {{plural $r.Unreachable "It is" "They are"}} marked below. Until a visit gets there, every scan ends as "Not fully checked", never as passed.</p></div>{{end}}
 
   <section class="panel">
     <div class="panel-h"><h2>GA4 must receive</h2><span class="meta">{{if $f.MeasurementID}}{{upper $f.MeasurementID}}{{else}}any GA4 property{{end}}</span></div>
     <table class="t plan-req"><thead><tr><th>When a customer</th><th>With</th><th>Checked on</th></tr></thead><tbody>
       {{range $r.Requirements}}<tr><td><b>{{.Label}}</b><br><code>{{.Event}}</code></td>
         <td>{{if .Must}}<ul>{{range .Must}}<li>{{.}}</li>{{end}}</ul>{{else}}<span class="muted">nothing more is asked</span>{{end}}</td>
-        <td>{{join .On ", "}}{{range .Gaps}}<p class="gap">{{.}}</p>{{end}}</td></tr>{{end}}
+        <td>{{with .On}}{{join . ", "}}{{end}}{{range .Gaps}}<p class="gap">{{.}}</p>{{end}}</td></tr>{{end}}
     </tbody></table>
   </section>
   <section class="panel"><div class="panel-h"><h2>Cookies</h2></div><div class="panel-b">{{range $r.Consent}}<p>{{.}}</p>{{end}}</div></section>

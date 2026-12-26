@@ -23,5 +23,8 @@ export function renderJunit(report: ScanReport): string {
     const failed = cases.filter((c) => c.includes('<failure')).length;
     return `<testsuite name="${esc(`${run.journey} [${run.device}]`)}" tests="${cases.length}" failures="${failed}" skipped="${skipped}" time="${(run.durationMs / 1000).toFixed(3)}">${cases.join('')}</testsuite>`;
   });
+  // What was required and has no step above to stand for it is a skipped test, not a silent gap.
+  const open = report.issues.filter((x) => x.rule === 'requirement_not_checked').map((x) => `<testcase classname="requirements" name="${esc(`${x.planEvent ?? x.journey} [${x.device}]`)}"><skipped message="${esc(x.message)}"/></testcase>`);
+  if (open.length) suites.push(`<testsuite name="requirements not checked" tests="${open.length}" failures="0" skipped="${open.length}">${open.join('')}</testsuite>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="tagproof: ${esc(report.plan)}">${suites.join('')}</testsuites>\n`;
 }

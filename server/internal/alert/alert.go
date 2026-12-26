@@ -71,8 +71,8 @@ func Decide(o Outcome) *Event {
 		if o.HadPrevious && o.PrevStatus == "incomplete" {
 			return nil
 		}
-		for _, f := range errorsOnly(append(append([]diff.Finding{}, o.Diff.New...), o.Diff.Persisting...)) {
-			if f.Rule == diff.StepFailed {
+		for _, f := range append(append([]diff.Finding{}, o.Diff.New...), o.Diff.Persisting...) {
+			if f.Rule == diff.StepFailed || f.Rule == diff.NotChecked {
 				ev.New = append(ev.New, f)
 			}
 		}

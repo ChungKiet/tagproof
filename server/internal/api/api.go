@@ -439,12 +439,16 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 
 // ---- scans ----
 
-func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, projectID int64, trigger, ref string) {
+func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, projectID int64, trigger, ref string, order bool) {
 	if _, err := s.Store.GetProject(r.Context(), projectID); err != nil {
 		s.fail(w, err)
 		return
 	}
-	sc, created, err := s.Store.Enqueue(r.Context(), projectID, trigger, ref)
+	add := s.Store.Enqueue
+	if order {
+		add = s.Store.EnqueueOrder
+	}
+	sc, created, err := add(r.Context(), projectID, trigger, ref)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -459,11 +463,12 @@ func (s *Server) startScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// With a ref ({"ref": "GTM version 42"}) this is a scan after a change, like the deploy hook.
-	if ref := scanRef(r); ref != "" {
-		s.enqueue(w, r, id, "deploy", ref)
+	ref, order := scanRequest(r)
+	if ref != "" {
+		s.enqueue(w, r, id, "deploy", ref, order)
 		return
 	}
-	s.enqueue(w, r, id, "api", "")
+	s.enqueue(w, r, id, "api", "", order)
 }
 
 func (s *Server) deployHook(w http.ResponseWriter, r *http.Request) {
@@ -472,16 +477,19 @@ func (s *Server) deployHook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
-	s.enqueue(w, r, p.ID, "deploy", scanRef(r))
+	// Whoever has the deploy address can start a scan, but not an order.
+	ref, _ := scanRequest(r)
+	s.enqueue(w, r, p.ID, "deploy", ref, false)
 }
 
-// scanRef reads the optional body {"ref": "<commit or release>"}. Anything else is ignored.
-func scanRef(r *http.Request) string {
+// scanRequest reads the optional body {"ref": "<commit or release>", "allow_orders": true}. Anything else is ignored.
+func scanRequest(r *http.Request) (ref string, order bool) {
 	var body struct {
-		Ref string `json:"ref"`
+		Ref         string `json:"ref"`
+		AllowOrders bool   `json:"allow_orders"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body)
-	return store.ClipRef(strings.Join(strings.Fields(body.Ref), " "))
+	return store.ClipRef(strings.Join(strings.Fields(body.Ref), " ")), body.AllowOrders
 }
 
 // ingestURL is where the project's backend sends its server-side calls ("" when turned off).

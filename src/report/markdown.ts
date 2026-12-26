@@ -1,4 +1,5 @@
 import type { ScanReport } from '../types.js';
+import { notDone } from '../scan.js';
 import { RULE_LABELS } from './html.js';
 
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
@@ -10,7 +11,7 @@ const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 export function renderMarkdown(report: ScanReport, opts: { maxIssues?: number; reportUrl?: string } = {}): string {
   const max = opts.maxIssues ?? 25;
   const { summary } = report;
-  const verdict = summary.passed ? '✅ **Tracking checks passed**' : summary.status === 'incomplete' ? `⚠️ **Not fully checked: ${summary.stepsNotRun} step(s) did not run**` : `❌ **Tracking checks failed: ${summary.errors} error(s)**`;
+  const verdict = summary.passed ? '✅ **Tracking checks passed**' : summary.status === 'incomplete' ? `⚠️ **Not fully checked: ${notDone(report)}**` : `❌ **Tracking checks failed: ${summary.errors} error(s)**${notDone(report) ? `, and ${notDone(report)}` : ''}`;
   const lines = [
     `### TagProof · ${cell(report.plan)}`,
     '',
@@ -23,6 +24,12 @@ export function renderMarkdown(report: ScanReport, opts: { maxIssues?: number; r
   for (const run of report.runs) {
     const errs = report.issues.filter((i) => i.journey === run.journey && i.device === run.device && i.severity === 'error').length;
     lines.push(`| ${cell(run.journey)} | ${run.device} | ${run.hits.length} | ${errs ? `**${errs}**` : 0} |`);
+  }
+
+  const required = report.coverage.flatMap((c) => (c.devices ?? []).map((d) => ({ ...d, planEvent: c.planEvent }))).filter((d) => d.status !== 'sent');
+  if (required.length) {
+    lines.push('', '| Required event | Device | Result |', '|---|---|---|');
+    for (const d of required) lines.push(`| ${cell(d.planEvent)} | ${d.device} | ${d.status === 'missing' ? 'not sent' : `not checked: ${cell(d.reason ?? '')}`} |`);
   }
 
   const sorted = [...report.issues].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1));

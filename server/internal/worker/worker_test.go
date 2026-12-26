@@ -118,3 +118,18 @@ func TestEmptyQueue(t *testing.T) {
 		t.Fatalf("empty queue: %v %v", worked, err)
 	}
 }
+
+// The permission to place an order reaches the scanner for the scan that has it, and for no other.
+func TestOrderPermissionReachesTheScanner(t *testing.T) {
+	st, p, sc, _, w := setup(t, testutil.Report(), testutil.Report())
+	if _, _, err := st.EnqueueOrder(context.Background(), p.ID, "manual", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.RunNext(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	runScan(t, st, p, w)
+	if len(sc.Jobs) != 2 || !sc.Jobs[0].AllowOrders || sc.Jobs[1].AllowOrders {
+		t.Fatalf("%+v", sc.Jobs)
+	}
+}

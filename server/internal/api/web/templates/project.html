@@ -13,7 +13,7 @@
   </div>
   <div class="head-side">
     <div class="actions">
-      <form method="post" action="/projects/{{$p.ID}}/scan"><button class="btn btn-ink" type="submit"{{if .Busy}} disabled title="A scan is already queued or running"{{end}}>{{template "icon" "play"}}Run scan now</button></form>
+      <form method="post" action="/projects/{{$p.ID}}/scan">{{if $p.PlacesOrder}}<button class="btn" type="submit" name="order" value="1"{{if .Busy}} disabled{{end}}>Run and place one test order</button> {{end}}<button class="btn btn-ink" type="submit"{{if .Busy}} disabled title="A scan is already queued or running"{{end}}>{{template "icon" "play"}}Run scan now{{if $p.PlacesOrder}} without an order{{end}}</button></form>
     </div>
   </div>
 </header>
@@ -34,7 +34,7 @@
       <div class="sc-top">
         <div>
           {{template "gatepill" $.Gate}}
-          <p class="vc-say">{{if eq $l.Status "incomplete"}}Scan #{{$l.ID}} could not finish: a step did not run, so the steps after it were not checked.{{else if $bad}}Scan #{{$l.ID}} found {{$l.Errors}} {{plural $l.Errors "problem" "problems"}}{{if $.Affected}} in {{$.Affected}} of {{len $.JourneyStats}} {{plural (len $.JourneyStats) "journey" "journeys"}}{{end}}.{{else}}Scan #{{$l.ID}} passed{{if $l.Warnings}} with {{$l.Warnings}} {{plural $l.Warnings "warning" "warnings"}}{{end}}.{{end}}</p>
+          <p class="vc-say">{{if eq $l.Status "incomplete"}}Scan #{{$l.ID}} is not a pass. {{with $.Undone}}{{.}}{{else}}Not everything that is required could be checked.{{end}}{{else if $bad}}Scan #{{$l.ID}} found {{$l.Errors}} {{plural $l.Errors "problem" "problems"}}{{if $.Affected}} in {{$.Affected}} of {{len $.JourneyStats}} {{plural (len $.JourneyStats) "journey" "journeys"}}{{end}}.{{else}}Scan #{{$l.ID}} passed{{if $l.Warnings}} with {{$l.Warnings}} {{plural $l.Warnings "warning" "warnings"}}{{end}}.{{end}}</p>
           <p class="muted">{{ago $l.FinishedAt}}{{with $.Since}}{{if ne .ID $l.ID}} · {{if $bad}}blocked{{else if eq $l.Status "incomplete"}}not fully checked{{else}}passing{{end}} since scan #{{.ID}} ({{$.Streak}} scans){{end}}{{end}}</p>
         </div>
         <div class="sc-act">

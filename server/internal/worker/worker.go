@@ -63,7 +63,7 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 	log.Info("scan started", "trigger", sc.Trigger)
 	started := time.Now()
 
-	job := scanner.Job{Journeys: p.Journeys, Plan: p.Plan, BaseURL: p.BaseURL, Devices: p.Devices, OutDir: dir}
+	job := scanner.Job{Journeys: p.Journeys, Plan: p.Plan, BaseURL: p.BaseURL, Devices: p.Devices, OutDir: dir, AllowOrders: sc.AllowOrders}
 	if p.IngestToken != "" && w.Ingest != nil {
 		end := w.Ingest.Begin(p.ID)
 		defer end()

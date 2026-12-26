@@ -51,6 +51,20 @@ describe('requirements without YAML', () => {
     expect(result.requirements[2]).toMatchObject({ on: ['computer'], gaps: ['Not checked on the phone: no checkout button was found in the cart.'] });
   });
 
+  it('keeps a requirement on every device, also where no visit gets to it', () => {
+    const { plan, result } = files({ actions: ['begin_checkout'], consent: 'none' });
+    expect(plan.events[0].required_on).toEqual(['desktop-chrome', 'android']);
+    expect(result.unreachable).toBe(1);
+    const one = files({ actions: ['begin_checkout'], consent: 'none', devices: ['computer'] });
+    expect(one.plan.events[0].required_on).toEqual(['desktop-chrome']);
+    expect(one.journeys.journeys.map((j) => j.name)).toEqual(['Customer on a computer']);
+    expect([one.result.unreachable, one.result.untested.join()]).toEqual([0, expect.stringContaining('Anything on the phone: you left it out.')]);
+    expect(fields({ actions: ['page_view'], consent: 'none', devices: [] })).toEqual(['devices']);
+    const broken = report([walk('computer'), { ...walk('phone'), steps: [] }]);
+    expect(fields({ actions: ['page_view'], consent: 'none', devices: ['phone'] }, broken)).toEqual(['devices']);
+    expect(files({ actions: ['page_view'], consent: 'none' }, broken).result.requirements[0].gaps).toHaveLength(1);
+  });
+
   it('checks no consent when none is needed, and says what a missing banner means', () => {
     const { plan, journeys } = files({ actions: ['page_view'], consent: 'none' });
     expect([plan.consent.required, journeys.other_tools, journeys.journeys.length]).toEqual([false, false, 2]);
@@ -76,6 +90,8 @@ describe('requirements without YAML', () => {
     expect(buying.map((j) => j.devices)).toEqual([['desktop-chrome']]);
     expect(buying[0].steps.slice(-2)).toMatchObject([{ expect: ['ga4.purchase'] }, { reload: true, expect_none: ['ga4.purchase'] }]);
     expect(result.ordersPerRun).toBe(1);
+    expect(journeys.journeys.map((j) => j.places_order)).toEqual([...journeys.journeys.slice(1).map(() => false), true]);
+    expect(plan.events[0].required_on).toEqual(['desktop-chrome']);
   });
 
   it('refuses a number that could be a real card, and explains other mistakes', () => {

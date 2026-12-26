@@ -27,6 +27,10 @@ inputs:
     description: Fail the step on `error` (default), `warning` or `never`.
     required: false
     default: error
+  allow-orders:
+    description: "'true' also runs journeys that place an order (`places_order: true`). Otherwise they are left out and the result is not a pass."
+    required: false
+    default: 'false'
   out:
     description: Directory for report.html, report.json, report.md and junit.xml.
     required: false
@@ -42,8 +46,11 @@ inputs:
 
 outputs:
   passed:
-    description: '"true" when there were no errors.'
+    description: '"true" when everything required was checked and there were no errors.'
     value: ${{ steps.scan.outputs.passed }}
+  status:
+    description: passed, failed or incomplete (no error, but not everything required could be checked).
+    value: ${{ steps.scan.outputs.status }}
   errors:
     description: Number of errors.
     value: ${{ steps.scan.outputs.errors }}
@@ -78,6 +85,7 @@ runs:
         TP_BASE_URL: ${{ inputs.base-url }}
         TP_DEVICES: ${{ inputs.devices }}
         TP_GTM: ${{ inputs.gtm-container }}
+        TP_ORDERS: ${{ inputs.allow-orders }}
         TP_OUT: ${{ inputs.out }}
         TP_CLI: ${{ github.action_path }}/dist/cli.js
       run: |
@@ -85,12 +93,13 @@ runs:
         [ -n "$TP_BASE_URL" ] && args+=(-b "$TP_BASE_URL")
         [ -n "$TP_DEVICES" ] && args+=(-d "$TP_DEVICES")
         [ -n "$TP_GTM" ] && args+=(--gtm "$TP_GTM")
+        [ "$TP_ORDERS" = "true" ] && args+=(--allow-orders)
         node "$TP_CLI" "${args[@]}"
         cat "$TP_OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
         node -e '
           const s = require(require("path").resolve(process.argv[1], "report.json")).summary;
           const out = require("fs");
-          out.appendFileSync(process.env.GITHUB_OUTPUT, `passed=${s.passed}\nerrors=${s.errors}\nwarnings=${s.warnings}\n`);
+          out.appendFileSync(process.env.GITHUB_OUTPUT, `passed=${s.passed}\nstatus=${s.status}\nerrors=${s.errors}\nwarnings=${s.warnings}\n`);
         ' "$TP_OUT"
         echo "report=$TP_OUT/report.html" >> "$GITHUB_OUTPUT"
 
@@ -120,10 +129,15 @@ runs:
       shell: bash
       env:
         FAIL_ON: ${{ inputs.fail-on }}
+        STATUS: ${{ steps.scan.outputs.status }}
         ERRORS: ${{ steps.scan.outputs.errors }}
         WARNINGS: ${{ steps.scan.outputs.warnings }}
         REPORT: ${{ steps.scan.outputs.report }}
       run: |
+        if [ "$FAIL_ON" != "never" ] && [ "$STATUS" = "incomplete" ]; then
+          echo "::error::TagProof could not check everything that is required. That is not a pass. See the job summary and $REPORT."
+          exit 1
+        fi
         if [ "$FAIL_ON" = "error" ] && [ "$ERRORS" != "0" ]; then
           echo "::error::TagProof found $ERRORS tracking error(s). See the job summary and $REPORT."
           exit 1

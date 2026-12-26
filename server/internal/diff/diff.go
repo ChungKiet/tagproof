@@ -16,6 +16,9 @@ type Finding struct {
 // StepFailed is the rule of a journey step that could not run; the steps after it are not checked.
 const StepFailed = "step_failed"
 
+// NotChecked is the rule of a required event that no step could check, or of a journey left out because it places an order.
+const NotChecked = "requirement_not_checked"
+
 type Result struct {
 	// New: found now, not in the previous scan (or there it was only a warning and is now an error).
 	New []Finding `json:"new"`
@@ -52,7 +55,7 @@ func Compare(prev, cur []Finding) Result {
 	var r Result
 	for _, f := range cur {
 		now[f.Fingerprint] = true
-		if f.Rule == StepFailed {
+		if f.Rule == StepFailed || f.Rule == NotChecked && f.Journey != "(all)" {
 			stopped[[2]string{f.Journey, f.Device}] = true
 		}
 		old, seen := before[f.Fingerprint]
@@ -68,7 +71,7 @@ func Compare(prev, cur []Finding) Result {
 	for _, f := range prev {
 		switch {
 		case now[f.Fingerprint]:
-		case f.Rule != StepFailed && (stopped[[2]string{f.Journey, f.Device}] || f.Journey == "(all)" && len(stopped) > 0):
+		case f.Rule != StepFailed && f.Rule != NotChecked && (stopped[[2]string{f.Journey, f.Device}] || f.Journey == "(all)" && len(stopped) > 0):
 			r.Unverified = append(r.Unverified, f)
 		default:
 			r.Resolved = append(r.Resolved, f)

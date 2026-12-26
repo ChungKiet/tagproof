@@ -46,6 +46,9 @@ func (s *Store) ReplacePlan(ctx context.Context, was *Project, journeys, plan st
 	}
 	defer tx.Rollback()
 	now := unix(time.Now())
+	if _, err := tx.ExecContext(ctx, dropPermission, was.ID, journeys, was.BaseURL); err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE projects SET journeys=?, plan=?, base_audit=?, updated_at=? WHERE id=? AND journeys=? AND plan=?`,
 		journeys, plan, baseAudit, now, was.ID, was.Journeys, was.Plan)
 	if err != nil {

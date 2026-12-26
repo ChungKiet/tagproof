@@ -29,6 +29,9 @@ type planForm struct {
 // Has says an action is ticked.
 func (f planForm) Has(event string) bool { return slices.Contains(f.Actions, event) }
 
+// On says a device is ticked.
+func (f planForm) On(device string) bool { return slices.Contains(f.Devices, device) }
+
 // Rows are the steps of the test order, with empty lines to fill in.
 func (f planForm) Rows() []scanner.PurchaseStep {
 	rows := slices.Clone(f.Purchase.Steps)
@@ -47,6 +50,7 @@ func readPlanForm(v url.Values) (planForm, error) {
 	f := planForm{Name: one("name"), When: one("when")}
 	f.MeasurementID, f.Currency, f.Consent = one("measurement_id"), one("currency"), one("consent")
 	f.Actions = v["action"]
+	f.Devices = append([]string{}, v["device"]...) // none ticked is an answer to complain about, not "all"
 	f.Value, f.Items, f.Once = one("value") == "1", one("items") == "1", one("once") == "1"
 	f.Purchase = scanner.PurchaseChoice{Test: one("purchase") == "allowed", By: one("purchase_by")}
 	do, name, value := v["step_do"], v["step_name"], v["step_value"]
@@ -69,6 +73,9 @@ func readPlanForm(v url.Values) (planForm, error) {
 		if !slices.ContainsFunc(purchaseActions, func(o planOption) bool { return o.Value == s.Do }) {
 			return f, errors.New("a step of the test order has an unknown action")
 		}
+	}
+	if slices.ContainsFunc(f.Devices, func(d string) bool { return d != "computer" && d != "phone" }) {
+		return f, errors.New("unknown device")
 	}
 	if !slices.Contains([]string{"", "strict", "cookieless", "none"}, f.Consent) {
 		return f, errors.New("unknown consent rule")
@@ -97,6 +104,7 @@ func (s *Server) uiPlanForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := planForm{Name: strings.TrimPrefix(host(a.URL), "www.") + " requirements", When: "manual"}
+	f.Devices = []string{"computer", "phone"}
 	d, err := s.Scanner.DraftPlan(r.Context(), filepath.Join(a.ReportDir, "audit.json"), f.PlanChoices)
 	if err != nil {
 		s.planFailed(w, a, err)
@@ -192,7 +200,11 @@ func (s *Server) uiPlanPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.PostForm.Get("run") == "1" {
-		sc, _, err := s.Store.Enqueue(r.Context(), p.ID, "manual", "")
+		add := s.Store.Enqueue
+		if draft.Result.OrdersPerRun > 0 { // the box says that it places one
+			add = s.Store.EnqueueOrder
+		}
+		sc, _, err := add(r.Context(), p.ID, "manual", "")
 		if err == nil {
 			http.Redirect(w, r, fmt.Sprintf("/scans/%d", sc.ID), http.StatusSeeOther)
 			return
@@ -202,7 +214,8 @@ func (s *Server) uiPlanPost(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/projects/%d?done=created", p.ID), http.StatusSeeOther)
 }
 
-// createPlanned makes the project. One that places orders never runs by itself: no schedule, no scan after a change.
+// createPlanned makes the project. One with a test order gets no schedule: a scan that starts by itself places no order,
+// so it would never be complete.
 func (s *Server) createPlanned(r *http.Request, f planForm, draft *scanner.PlanDraft) (*store.Project, int, error) {
 	in := projectInput{Name: f.Name, Journeys: draft.Result.Journeys, Plan: draft.Result.Plan}
 	watch := f.When == "daily" && draft.Result.OrdersPerRun == 0

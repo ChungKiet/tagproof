@@ -158,6 +158,14 @@ export interface RunResult {
   durationMs: number;
 }
 
+/** A required event on one device. `missing`: its step ran and the event did not come. */
+export interface RequirementResult {
+  device: string;
+  status: 'sent' | 'missing' | 'not_checked';
+  /** Why it was not checked. */
+  reason?: string;
+}
+
 export interface ScanReport {
   tool: { name: string; version: string };
   plan: string;
@@ -166,19 +174,23 @@ export interface ScanReport {
   durationMs: number;
   runs: RunResult[];
   issues: Issue[];
-  /** `notChecked`: not seen, but a journey stopped early. */
-  coverage: { planEvent: string; observed: number; notChecked?: boolean }[];
+  /** `notChecked`: not seen, but a journey stopped early. `devices`: where the event is required, and what came of it. */
+  coverage: { planEvent: string; observed: number; notChecked?: boolean; devices?: RequirementResult[] }[];
+  /** Journeys left out because they place an order and this run was not allowed to. */
+  ordersNotPlaced?: { journey: string; device: string }[];
   /** Present when the scan was replayed through a GTM container (`--gtm`). */
   gtm?: { container: string; version: string; simulatedRuns: number };
   /** Present when server-side events were collected (`--server-sink`). */
   server?: { sink: string; events: number; unknownRequests: { method: string; url: string }[] };
   summary: {
     runs: number; hits: number; errors: number; warnings: number;
-    /** True only when every step ran and nothing was wrong. */
+    /** True only when every step ran, every requirement was checked and nothing was wrong. */
     passed: boolean;
-    /** `incomplete`: no tracking error, but a step could not run, so part of the plan was not checked. */
+    /** `incomplete`: no tracking error, but a step could not run or a required event could not be checked. */
     status: 'passed' | 'failed' | 'incomplete';
     /** Steps that failed or came after a failed one. */
     stepsNotRun: number;
+    /** Required events that could not be checked, counted once per device. */
+    requirementsNotChecked: number;
   };
 }

@@ -248,7 +248,7 @@ var gateChecks = []struct {
 	Label string
 	Rules []string
 }{
-	{"Expected events sent", []string{"missing_event", "step_failed", "never_observed", "gtm_tag_not_sent"}},
+	{"Expected events sent", []string{"missing_event", "step_failed", "never_observed", "requirement_not_checked", "gtm_tag_not_sent"}},
 	{"Consent respected", []string{"consent_violation", "consent_not_updated", "server_consent_violation"}},
 	{"Parameters match the plan", []string{"missing_param", "wrong_type", "invalid_value", "missing_items", "item_field", "item_missing_field", "value_mismatch"}},
 	{"Tools agree with each other", []string{"cross_tool_mismatch", "inconsistent"}},
@@ -479,11 +479,15 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if sc.ReportDir != "" {
-		if rep, err := report.Load(filepath.Join(sc.ReportDir, "report.json")); err == nil && rep.Server != nil {
-			d["ServerEvents"] = serverPanel(rep)
+		if rep, err := report.Load(filepath.Join(sc.ReportDir, "report.json")); err == nil {
+			if rep.Server != nil {
+				d["ServerEvents"] = serverPanel(rep)
+			}
+			d["Required"] = requiredRows(rep)
 		}
 	}
 
+	d["Undone"] = undone(det.Findings)
 	journeys := journeyNames(p.Journeys)
 	d["Matrix"] = buildMatrix(journeys, planVendors(p.Plan), det.Findings)
 	checks := buildGate(det.Findings)
@@ -559,6 +563,34 @@ func runFor(x store.Scan, current, base int64) runItem {
 func lastPoint(vals []int, w, h int) [2]float64 {
 	top := max(slices.Max(vals), 1)
 	return [2]float64{float64(w), float64(h-2) - float64(vals[len(vals)-1])*float64(h-4)/float64(top)}
+}
+
+// requiredRow is one required event with its result on each device.
+type requiredRow struct {
+	Event   string
+	Results []requiredResult
+}
+type requiredResult struct{ Device, Class, Text, Reason string }
+
+func requiredRows(rep *report.Report) []requiredRow {
+	var out []requiredRow
+	for _, c := range rep.Coverage {
+		row := requiredRow{Event: c.PlanEvent}
+		for _, d := range c.Devices {
+			r := requiredResult{Device: d.Device, Class: "tag-amber", Text: "not checked", Reason: d.Reason}
+			switch d.Status {
+			case "sent":
+				r.Class, r.Text = "tag-green", "sent"
+			case "missing":
+				r.Class, r.Text = "tag-red", "not sent"
+			}
+			row.Results = append(row.Results, r)
+		}
+		if len(row.Results) > 0 {
+			out = append(out, row)
+		}
+	}
+	return out
 }
 
 // serverEventsView is the "Server-side events" panel of a scan.

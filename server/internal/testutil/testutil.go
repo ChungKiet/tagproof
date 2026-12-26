@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -91,11 +92,15 @@ func (s *Scanner) DraftPlan(ctx context.Context, auditFile string, c scanner.Pla
 		return d, nil
 	}
 	r := &scanner.DraftResult{Journeys: "base_url: https://mine.example\njourneys:\n  - name: Customer\n", Plan: "name: requirements\n", Consent: []string{"Rule: " + c.Consent}, Untested: []string{"Whether GA4 counted it."}}
+	if slices.Contains(c.Actions, "begin_checkout") {
+		r.Unreachable = 1
+	}
 	for _, a := range c.Actions {
 		r.Requirements = append(r.Requirements, scanner.DraftRequirement{Label: "Action", Event: a, On: []string{"computer"}})
 	}
 	if c.Purchase.Test {
 		r.OrdersPerRun = 1
+		r.Journeys += "  - name: Test order\n    places_order: true\n"
 	}
 	d.Result = r
 	return d, nil

@@ -116,11 +116,26 @@ node dist/cli.js run --journeys journeys.yaml --plan tracking-plan.yaml --out re
 | `-d, --devices <list>` | `desktop-chrome`, `desktop-safari`, `desktop-firefox`, `iphone`, `android`, `ipad`, or any Playwright device name |
 | `--only <text>` | Run only journeys whose name contains the text |
 | `--fail-on error\|warning\|never` | Exit code policy for CI (default `error`) |
+| `--allow-orders` | Also run journeys marked `places_order: true`. Without it they are left out and the scan ends as *incomplete* |
 | `--screenshots` | Save a screenshot after every step |
 | `--headed` | Watch the browser |
 | `--passthrough` | Let hits reach Google/Meta. By default they are answered locally, to keep test traffic out of your real data ([limits](docs/verification.md#known-limits)). |
 
 `node dist/cli.js validate --plan tracking-plan.yaml --journeys journeys.yaml` checks both files without opening a browser.
+
+**A scan ends as passed, failed or incomplete.** *Incomplete* means that nothing wrong was found, but not everything required was checked. It is never a pass: the exit code is not zero unless you use `--fail-on never`. Two settings decide what is required:
+
+```yaml
+# tracking-plan.yaml
+- event: begin_checkout
+  required_on: [desktop-chrome, iphone]   # must be seen on both. Not reached on the phone = incomplete; reached and not sent = failed
+
+# journeys.yaml
+- name: Test order
+  places_order: true                       # runs only when a person allows it for that run, once, on its first device
+```
+
+An event without `required_on` is for reference: if no step sees it, that is a warning.
 
 ## Chrome extension
 
@@ -317,7 +332,7 @@ jobs:
           gtm-container: tracking/gtm-container.json   # optional: root cause for each failure
 ```
 
-The action installs TagProof and the browsers, writes the Markdown summary to the job page, keeps **one** PR comment up to date with the findings, and sets the outputs `passed`, `errors`, `warnings` and `report`. Upload the `tagproof-report/` folder with `actions/upload-artifact` to keep the HTML report.
+The action installs TagProof and the browsers, writes the Markdown summary to the job page, keeps **one** PR comment up to date with the findings, and sets the outputs `passed`, `status`, `errors`, `warnings` and `report`. A result of `incomplete` fails the job too, unless `fail-on` is `never`. Journeys that place an order are left out unless you set `allow-orders: 'true'`. Upload the `tagproof-report/` folder with `actions/upload-artifact` to keep the HTML report.
 
 Other CI systems: run `node dist/cli.js run ...` and publish `junit.xml`. Each journey step becomes a test case, so tracking failures show up next to your other test results. Add a nightly run as well: tag manager changes and vendor script updates break tracking without any code change.
 
@@ -342,7 +357,7 @@ Open `http://localhost:8080`, sign in with the token (tick *keep me signed in* t
 
 **Which check do I need?** *New* (`/start`) offers four: a website audit, a test run before a release, real orders against what a tool recorded, and a daily check. Each says what you have to give, what it checks and what it leaves out. A daily check starts only after you tick that you have read the audit it will be compared with.
 
-**Say what must be tracked, without writing files.** From a finished audit, *Set requirements* asks four things: which GA4 property, which actions GA4 must report and with what, what may happen before a visitor accepts cookies, and whether the purchase may be tested. Nothing is ticked for you: what the audit saw is shown next to each action, but a site that sends the wrong thing is not a requirement. You read the result in plain words, change it, and approve it; only then a project exists. A purchase is included only after you write down who allowed it and how to get from the checkout to the thank-you page. Every run then places one order, so such a project has no daily schedule. Card fields inside a payment provider's frame cannot be filled in.
+**Say what must be tracked, without writing files.** From a finished audit, *Set requirements* asks four things: which GA4 property, which actions GA4 must report and with what, what may happen before a visitor accepts cookies, and whether the purchase may be tested. Nothing is ticked for you: what the audit saw is shown next to each action, but a site that sends the wrong thing is not a requirement. You read the result in plain words, change it, and approve it; only then a project exists. A purchase is included only after you write down who allowed it and how to get from the checkout to the thank-you page. An order is placed only when you press *Run and place one test order*, never by a schedule, a deploy or a change of the site, and such a project has no daily schedule. You also choose the devices. A requirement no visit can get to is named before you approve, and keeps every scan at *Not fully checked* until it can be checked. Card fields inside a payment provider's frame cannot be filled in.
 
 **Audits in the service.** Type an address on the first page and watch the audit run. The audit looks for a product in stock by itself; *Choose the product yourself* takes the address of another one on the same site. The result page lists what to fix in order, and offers three things: a PDF, a **share link** that shows only that report (turn it off any time), and **Check daily**, which makes a project from the audit so its visits (cookie choice, other tools and tracking cookies included, product, cart, checkout, contact page and phone tap) are repeated every morning with history and alerts. It asks who to tell when something breaks: an email address or a Slack link, with a button to send a test. No order is placed in the daily check, so mistakes in the purchase itself need [a journey with a test order](#the-two-files). The look at the site's other pages is not part of it either; run the audit again, or `tagproof crawl`, for that. Put your own name and logo on the reports under *Audits*. For your own site, tick *send one test enquiry* to have the contact form tried for real.
 
@@ -407,7 +422,7 @@ What the service does:
 | `GET/POST/DELETE /api/projects/{id}/plan-upgrade` | the proposed new checks; audit the site again to get some; forget them |
 | `POST /api/projects/{id}/plan-upgrade/apply` `{"reviewed": "…"}` | use the proposal you read (`reviewed` comes with it; 409 when the plan has changed since) |
 | `GET /api/projects/{id}/plan-versions`, `POST …/plan-versions/{version}/restore` `{"reviewed": "…"}` | the files before each upgrade; go back to them |
-| `POST /api/projects/{id}/scans` | queue a scan now; `{"ref": "GTM version 42"}` names the change it follows |
+| `POST /api/projects/{id}/scans` | queue a scan now; `{"ref": "GTM version 42"}` names the change it follows, `{"allow_orders": true}` lets this one scan place the test order |
 | `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff |
 | `GET /api/projects/{id}/trend` | errors, warnings, hits and event volumes per scan |
 | `POST /hooks/deploy/{token}` | deploy webhook (per-project secret) |

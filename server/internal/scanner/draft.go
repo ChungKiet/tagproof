@@ -18,6 +18,7 @@ type PlanChoices struct {
 	ApprovedOn    string         `json:"approved_on,omitempty"`
 	MeasurementID string         `json:"measurement_id"`
 	Actions       []string       `json:"actions"`
+	Devices       []string       `json:"devices"` // computer, phone; nil: every device the audit used
 	Value         bool           `json:"value"`
 	Currency      string         `json:"currency"`
 	Items         bool           `json:"items"`
@@ -72,8 +73,10 @@ type DraftResult struct {
 			Expects []string `json:"expects"`
 		} `json:"steps"`
 	} `json:"visits"`
-	Untested     []string `json:"untested"`
-	OrdersPerRun int      `json:"ordersPerRun"`
+	Untested []string `json:"untested"`
+	// Unreachable counts requirements no visit gets to, per device: until one does, no scan can pass.
+	Unreachable  int `json:"unreachable"`
+	OrdersPerRun int `json:"ordersPerRun"`
 }
 
 // PlanDraft has no Result while something is missing or wrong; Errors says what.

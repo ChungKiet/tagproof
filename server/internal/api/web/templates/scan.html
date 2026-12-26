@@ -13,7 +13,7 @@
   <div class="head-side">
     <div class="actions">
       {{if .HasReport}}<a class="btn" href="/scans/{{$s.ID}}/files/report.html" target="_blank" rel="noopener">{{template "icon" "external"}}Full report</a>{{end}}
-      <form method="post" action="/projects/{{$p.ID}}/scan"><button class="btn btn-ink" type="submit"{{if .Running}} disabled{{end}}>{{template "icon" "play"}}Run again</button></form>
+      <form method="post" action="/projects/{{$p.ID}}/scan">{{if $p.PlacesOrder}}<button class="btn" type="submit" name="order" value="1"{{if .Running}} disabled{{end}}>Run and place one test order</button> {{end}}<button class="btn btn-ink" type="submit"{{if .Running}} disabled{{end}}>{{template "icon" "play"}}Run again{{if $p.PlacesOrder}} without an order{{end}}</button></form>
     </div>
   </div>
 </header>
@@ -34,7 +34,7 @@
     <section class="panel verdict-card">
       <div class="panel-b">
         {{template "gatepill" .Gate}}
-        <p class="vc-say">{{if eq $s.Status "incomplete"}}{{$s.Errors}} {{plural $s.Errors "step" "steps"}} could not run, so the steps after {{plural $s.Errors "it" "them"}} were not checked. No tracking error in the part that ran. See if the shop changed or kept the scan out, then run it again.{{else if $s.Errors}}{{$s.Errors}} {{plural $s.Errors "problem" "problems"}} block this release{{with .Kinds}}, of {{.}} {{plural . "kind" "kinds"}}{{end}}.{{else if $s.Warnings}}No blocking problem. {{$s.Warnings}} {{plural $s.Warnings "warning" "warnings"}} to review.{{else}}Every journey sent what the tracking plan expects.{{end}}</p>
+        <p class="vc-say">{{if eq $s.Status "incomplete"}}{{with .Undone}}{{.}}{{else}}Not everything that is required could be checked.{{end}} No tracking error in the part that was.{{else if $s.Errors}}{{$s.Errors}} {{plural $s.Errors "problem" "problems"}} block this release{{with .Kinds}}, of {{.}} {{plural . "kind" "kinds"}}{{end}}.{{with .Undone}} {{.}}{{end}}{{else if $s.Warnings}}No blocking problem. {{$s.Warnings}} {{plural $s.Warnings "warning" "warnings"}} to review.{{else}}Every journey sent what the tracking plan expects.{{end}}</p>
         {{with .Diff}}<p class="vc-diff">
           <a href="?tab=new#problems" class="{{if .New}}bad{{end}}"><b>{{len .New}}</b> new</a>
           <a href="?tab=open#problems"><b>{{len .Persisting}}</b> still open</a>
@@ -53,6 +53,13 @@
 
     {{with .GateChecks}}
     <ul class="gchecks" aria-label="Release checks">{{range .}}<li class="{{.Class}}"><span>{{.Label}}</span><b>{{if eq .Class "ok"}}✓{{else if eq .Class "bad"}}✗ {{.Errors}}{{else}}⚠ {{.Warnings}}{{end}}</b></li>{{end}}</ul>
+    {{end}}
+
+    {{with .Required}}
+    <section class="panel">
+      <div class="panel-h"><h2>What is required</h2><span class="meta">per device</span></div>
+      <ul class="list">{{range .}}<li class="row"><span class="mono small">{{.Event}}</span><span>{{range .Results}}<span class="req-on"><span class="muted small">{{.Device}}</span> <span class="tag {{.Class}}">{{.Text}}</span>{{with .Reason}}<small class="muted">{{.}}</small>{{end}}</span>{{end}}</span></li>{{end}}</ul>
+    </section>
     {{end}}
 
     <section class="panel" id="problems">

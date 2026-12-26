@@ -109,6 +109,7 @@ code, .mono { font-family: var(--mono); font-size: 12px; font-variant-numeric: t
 .hero .cap { margin-top: 8px; font: 11px/12px var(--pixel); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
 .actions { display: flex; gap: 8px; }
 .actions form { margin: 0; }
+.actions:has([name="order"]), .actions form:has([name="order"]) { display: flex; flex-wrap: wrap; gap: 8px; }
 .tabsbar { display: flex; gap: 26px; padding: 0 32px; border-bottom: 1px solid var(--frame); background: color-mix(in srgb, var(--canvas) 70%, var(--panel)); }
 .tabsbar a { padding: 12px 0 11px; border-bottom: 2px solid transparent; color: var(--ink-2); font-weight: 500; white-space: nowrap; }
 .tabsbar a:hover { color: var(--ink); text-decoration: none; }
@@ -657,6 +658,7 @@ details.more[open] > summary { border-bottom: 1px solid var(--frame); }
 details.more > summary h2::after { content: " +"; color: var(--ink-3); }
 details.more[open] > summary h2::after { content: " −"; }
 .list > li.row { justify-content: space-between; padding: 10px 18px; flex-wrap: nowrap; }
+.req-on { display: block; text-align: right; } .req-on + .req-on { margin-top: 6px; } .req-on small { display: block; font-size: 13px; line-height: 19px; }
 @media (max-width: 720px) {
   .probs-list .fcard > summary { grid-template-columns: 10px minmax(0, 1fr) 28px 14px; }
   .probs-list .pv { display: none; }
@@ -943,6 +945,7 @@ input[type=file] { max-width: 100%; font-size: 13px; }
   .btn { min-height: 40px; }
 }
 @media (max-width: 365px) {
+  .panel form > .btn { height: auto; min-height: 36px; padding-block: 7px; white-space: normal; }
   .rail:has(.signout) .workspace-brand { display: none; }
   .rail .stop { padding-inline: 2px; }
 }

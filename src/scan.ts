@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { JourneyFile, Plan } from './config.js';
 import type { Container } from './gtm/container.js';
 import { explainWithGtm } from './gtm/rootcause.js';
-import { evaluate } from './rules/index.js';
+import { evaluate, type OrderNotPlaced } from './rules/index.js';
 import { BrowserPool, runJourney, type RunOptions } from './runner.js';
 import type { ReceivedEvent, ServerEventSource } from './server/sink.js';
 import type { ConsentState, RunResult, ScanReport, ServerHit } from './types.js';
@@ -20,6 +20,8 @@ export interface ScanOptions extends RunOptions {
   devices?: string[];
   /** Only run journeys whose name contains this text. */
   only?: string;
+  /** Run journeys that place an order (`places_order`). Without it they are left out and reported as not checked. */
+  allowOrders?: boolean;
   /** GTM container export: replay each run through it to explain missing and duplicate events. */
   gtm?: Container;
   /** Collect the site backend's server-side events (CAPI, MP, Events API) during each run. */
@@ -38,6 +40,16 @@ export function attachServerHits(run: RunResult, received: ReceivedEvent[], cons
   });
 }
 
+/** Says what a scan could not do, for its verdict. Empty when it did everything. */
+export function notDone({ summary, ordersNotPlaced }: ScanReport): string {
+  const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+  return [
+    ...(summary.stepsNotRun ? [`${many(summary.stepsNotRun, 'step', 'steps')} did not run`] : []),
+    ...(summary.requirementsNotChecked ? [`${many(summary.requirementsNotChecked, 'required event was', 'required events were')} not checked`] : []),
+    ...(ordersNotPlaced?.length ? ['no test order was placed'] : []),
+  ].join(', ');
+}
+
 export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions = {}): Promise<ScanReport> {
   // A filter that matches nothing must not look like a scan that found nothing.
   const wanted = journeys.journeys.filter((j) => !opts.only || j.name.toLowerCase().includes(opts.only.toLowerCase()));
@@ -45,9 +57,13 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
   const started = Date.now();
   const pool = new BrowserPool(opts.headed);
   const runs: RunResult[] = [];
+  const left: OrderNotPlaced[] = [];
   try {
     for (const journey of wanted) {
-      for (const device of opts.devices ?? journey.devices ?? journeys.devices) {
+      const own = journey.devices?.length ? journey.devices : journeys.devices;
+      if (journey.places_order && !opts.allowOrders) { left.push({ journey: journey.name, device: own[0] }); continue; }
+      // One permission is one order: more devices would each place another.
+      for (const device of journey.places_order ? own.slice(0, 1) : opts.devices ?? journey.devices ?? journeys.devices) {
         await opts.server?.sink.drain(); // late events of an earlier run or of no run at all
         const run = await runJourney(journeys, journey, device, pool, { ...opts, plan });
         if (opts.server) {
@@ -60,7 +76,7 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
   } finally {
     await pool.close();
   }
-  const { issues, coverage } = evaluate(plan, journeys, runs);
+  const { issues, coverage } = evaluate(plan, journeys, runs, left);
   let gtm: ScanReport['gtm'];
   if (opts.gtm) {
     const { added, simulated } = explainWithGtm(plan, runs, issues, opts.gtm);
@@ -70,7 +86,8 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
   const errors = issues.filter((i) => i.severity === 'error').length;
   const stepsNotRun = runs.reduce((n, r) => n + wanted.find((j) => j.name === r.journey)!.steps.length - r.steps.filter((s) => s.ok).length, 0);
   const trackingErrors = issues.some((i) => i.severity === 'error' && i.rule !== 'step_failed');
-  const status = trackingErrors ? 'failed' : stepsNotRun || !runs.length ? 'incomplete' : 'passed';
+  const requirementsNotChecked = coverage.reduce((n, c) => n + (c.devices ?? []).filter((d) => d.status === 'not_checked').length, 0);
+  const status = trackingErrors ? 'failed' : stepsNotRun || requirementsNotChecked || left.length || !runs.length ? 'incomplete' : 'passed';
   return {
     tool: { name: 'tagproof', version: VERSION },
     plan: plan.name,
@@ -80,6 +97,7 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
     runs,
     issues,
     coverage,
+    ...(left.length ? { ordersNotPlaced: left } : {}),
     ...(gtm ? { gtm } : {}),
     ...(opts.server ? {
       server: {
@@ -96,6 +114,7 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
       passed: status === 'passed',
       status,
       stepsNotRun,
+      requirementsNotChecked,
     },
   };
 }

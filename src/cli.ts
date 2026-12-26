@@ -17,7 +17,7 @@ import { counts, gtmToJson, renderGtmHtml, renderGtmMarkdown } from './gtm/repor
 import { renderHtml, RULE_LABELS } from './report/html.js';
 import { renderJunit } from './report/junit.js';
 import { renderMarkdown } from './report/markdown.js';
-import { scan, VERSION } from './scan.js';
+import { notDone, scan, VERSION } from './scan.js';
 import { RelaySource, ServerSink, type ServerEventSource } from './server/sink.js';
 import type { ScanReport } from './types.js';
 import { upgradePlan } from './upgrade.js';
@@ -47,7 +47,7 @@ function printSummary(report: ScanReport): void {
     summary.passed
       ? green(`PASSED · ${summary.runs} runs · ${summary.hits} hits · ${summary.warnings} warning(s)`)
       : summary.status === 'incomplete'
-      ? yellow(`NOT FULLY CHECKED · ${summary.stepsNotRun} step(s) did not run, no tracking error in the rest · ${summary.runs} runs · ${summary.hits} hits`)
+      ? yellow(`NOT FULLY CHECKED · ${notDone(report)}, no tracking error in the rest · ${summary.runs} runs · ${summary.hits} hits`)
       : red(`FAILED · ${summary.errors} error(s), ${summary.warnings} warning(s) · ${summary.runs} runs · ${summary.hits} hits`),
   );
 }
@@ -147,6 +147,7 @@ program
   .option('-b, --base-url <url>', 'override base_url from the journeys file')
   .option('-d, --devices <list>', 'comma-separated devices, e.g. desktop-chrome,iphone')
   .option('--only <text>', 'only run journeys whose name contains this text')
+  .option('--allow-orders', 'also run journeys that place an order (places_order: true); without it they are left out and reported as not checked')
   .option('--headed', 'show the browser while running')
   .option('--passthrough', 'let tracking requests reach Google / Meta (default: answered locally)')
   .option('--screenshots', 'save a screenshot after every step')
@@ -182,6 +183,7 @@ program
       headed: o.headed,
       outDir,
       only: o.only,
+      allowOrders: o.allowOrders,
       devices: o.devices ? String(o.devices).split(',').map((s: string) => s.trim()).filter(Boolean) : undefined,
       onStep: (journey, device, step) => {
         const mark = step.ok ? dim('·') : red('✗');

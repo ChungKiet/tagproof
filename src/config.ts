@@ -32,6 +32,11 @@ const PlanEvent = z.object({
   /** Only what is sent to this id counts, e.g. `G-ABC123` when the site also feeds another GA4 property. */
   tracking_id: z.string().optional(),
   description: z.string().optional(),
+  /**
+   * Devices on which this event has to be checked, e.g. `[desktop-chrome, android]`. A scan that cannot check it there
+   * is `incomplete`, never `passed`. Without it, an event no journey expects is for reference only.
+   */
+  required_on: z.array(z.string()).optional(),
   params: z.record(z.string(), ParamRule).default({}),
   items: ItemsRule.optional(),
   /** Param that must be unique across the whole run (e.g. transaction_id). */
@@ -134,6 +139,11 @@ export const valueChecks = (step: { expect_value?: z.infer<typeof ValueCheck> | 
 const Journey = z.object({
   name: z.string(),
   devices: z.array(z.string()).optional(),
+  /**
+   * This journey places a real order. It is left out unless the run allows it (`--allow-orders`), and then it runs
+   * once, on its own first device, whatever devices the run asks for.
+   */
+  places_order: z.boolean().default(false),
   steps: z.array(Step).min(1),
 });
 

@@ -25,7 +25,7 @@ async function check(report: AuditReport, id: string, only?: string) {
   });
   expect(errors).toEqual([]);
   const plan = parsePlan(result!.plan);
-  const out = await scan(plan, { ...parseJourneys(result!.journeys, plan), settle_ms: 350, late_events_ms: 1200, vendor_scripts: 'stub', other_tools: false }, { only });
+  const out = await scan(plan, { ...parseJourneys(result!.journeys, plan), settle_ms: 350, late_events_ms: 1200, vendor_scripts: 'stub', other_tools: false }, { only, allowOrders: true });
   return { out, rules: [...new Set(out.issues.filter((i) => i.severity === 'error').map((i) => `${i.rule}${i.planEvent ? ` ${i.planEvent}` : ''}`))].sort() };
 }
 

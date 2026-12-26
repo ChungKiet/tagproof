@@ -172,6 +172,8 @@ export interface SessionOptions {
   clickThroughOverlays?: boolean;
   /** Also record (and block) hits of other marketing tools, and tracking cookies per step. */
   recordTrackers?: boolean;
+  /** The visit places an order: a page that answered a sent form is not reloaded, because that sends the form again. */
+  placesOrder?: boolean;
   /** Appended to the browser's user agent, so site owners can recognise and allow the traffic. */
   userAgentSuffix?: string;
   /** End the visit when the page runs away (never stops, floods windows or requests, eats memory). */
@@ -210,6 +212,8 @@ export class Session {
   private queuedFrom?: number;
   /** The running step opens a page itself (goto, reload) instead of clicking something on the open one. */
   private opening = false;
+  /** The open page is the answer to a sent form. */
+  private answersForm = false;
   private browserName: BrowserName = 'chromium';
 
   private constructor(readonly device: string, private o: SessionOptions) {}
@@ -301,6 +305,7 @@ export class Session {
     this.page = await context.newPage();
     if (o.watch) this.watching = watchPage(context, this.page, o.watch === true ? {} : o.watch);
     onNewDocument(this.page, () => { this.doc++; });
+    this.page.on('request', (r) => { try { if (r.isNavigationRequest() && r.frame() === this.page.mainFrame()) this.answersForm = r.method() !== 'GET'; } catch { /* no frame yet */ } });
     // On a stranger's site a refusal is an answer to the audit, not to a visitor.
     onDocument(this.page, (r) => { this.turnedAway = isBotCheck(r) || (o.watch && [403, 429, 503].includes(r.status())) ? r.status() : 0; });
     if (o.recordTrackers) {
@@ -386,6 +391,7 @@ export class Session {
       } else if (step.select) {
         await page.locator(step.select.selector).first().selectOption(step.select.value, { timeout: 10_000 });
       } else if (step.reload) {
+        if (this.o.placesOrder && this.answersForm) throw new Error('This page is the direct answer to the order form. Reloading it would send the form, and maybe the order, a second time');
         await this.navigate((w) => page.reload(w));
       } else if (step.wait !== undefined) {
         await page.waitForTimeout(step.wait);
@@ -495,6 +501,7 @@ export async function runJourney(
     settleMs: file.settle_ms,
     clickThroughOverlays: file.click_through_overlays,
     recordTrackers: file.other_tools,
+    placesOrder: journey.places_order,
   });
   try {
     for (let i = 0; i < journey.steps.length; i++) {

@@ -15,6 +15,8 @@ const Choices = z.object({
   /** GA4 property that must receive the events; empty: any. */
   measurement_id: z.string().trim().default(''),
   actions: z.array(z.string()).default([]),
+  /** Where every action has to be checked. Left out: on each device the audit used. */
+  devices: z.array(z.enum(['computer', 'phone'])).nullish(),
   value: z.boolean().default(false),
   currency: z.string().trim().default(''),
   items: z.boolean().default(false),
@@ -49,6 +51,8 @@ export interface PlanDraft {
     consent: string[];
     visits: { name: string; steps: { name: string; expects: string[] }[] }[];
     untested: string[];
+    /** Requirements the visits do not reach, counted per device. Until they do, no scan can pass. */
+    unreachable: number;
     ordersPerRun: number;
   };
 }
@@ -123,10 +127,14 @@ export function draftPlan(report: AuditReport, input: PlanChoices): PlanDraft {
   if (c.currency && !/^[A-Z]{3}$/i.test(c.currency)) bad('currency', 'A currency has three letters, for example USD.');
   if (c.currency && !c.value) bad('currency', 'To require a currency, also tick "Value and currency".');
   if (!c.consent) bad('consent', 'Choose what may happen before a visitor accepts cookies.');
-  const buyer = accepting.find((v) => v.device === 'computer') ?? accepting[0];
+  if (c.devices && !c.devices.length) bad('devices', 'Choose where it has to be checked: on a computer, on a phone, or both.');
+  const devices = c.devices?.length ? [...new Set(c.devices)] : [...new Set(accepting.map((v) => v.device))];
+  const visits = accepting.filter((v) => devices.includes(v.device));
+  if (!errors.some((e) => e.field === 'devices') && !visits.some((v) => usable(v).length)) bad('devices', `The audit has no visit on the ${devices.join(' or ')} that worked. Choose the other one, or run the audit again.`);
+  const buyer = visits.find((v) => v.device === 'computer') ?? visits[0];
   if (c.purchase.test) {
     if (!c.purchase.by) bad('purchase_by', 'Write down who allowed the test orders. Without permission, choose not to test the purchase.');
-    if (!usable(buyer).some((s) => s.role === 'checkout')) bad('purchase_steps', 'The audit did not reach the checkout, so a test order cannot start there. Fix that first, or choose not to test the purchase.');
+    if (!buyer || !usable(buyer).some((s) => s.role === 'checkout')) bad('purchase_steps', 'The audit did not reach the checkout, so a test order cannot start there. Fix that first, or choose not to test the purchase.');
     else if (!c.purchase.steps.length) bad('purchase_steps', 'Describe the way from the checkout to the thank-you page, or choose not to test the purchase.');
     c.purchase.steps.forEach((s, i) => {
       if (!s.name) bad('purchase_steps', `Step ${i + 1}: write the words on the button or field.`);
@@ -143,14 +151,14 @@ export function draftPlan(report: AuditReport, input: PlanChoices): PlanDraft {
   const events: Record<string, unknown>[] = chosen.map((a) => {
     const shop = a.event !== 'page_view';
     return {
-      id: id(a.event), destination: 'ga4', event: a.event, ...tracking, description: a.label,
+      id: id(a.event), destination: 'ga4', event: a.event, ...tracking, description: a.label, required_on: devices.map((d) => DEVICES[d] ?? 'desktop-chrome'),
       ...(shop && c.value ? { params: { value: { type: 'number', required: true, min: 0 }, currency } } : {}),
       ...(shop && c.items ? { items: { required: true } } : {}),
     };
   });
   if (c.purchase.test) {
     events.push({
-      id: id('purchase'), destination: 'ga4', event: 'purchase', ...tracking, description: `Test order, allowed by ${c.purchase.by}`,
+      id: id('purchase'), destination: 'ga4', event: 'purchase', ...tracking, description: `Test order, allowed by ${c.purchase.by}`, required_on: [DEVICES[buyer.device] ?? 'desktop-chrome'],
       params: { transaction_id: { type: 'string', required: true }, value: { type: 'number', required: true, min: 0 }, currency }, items: { required: true }, unique_by: 'transaction_id',
     });
   }
@@ -161,9 +169,12 @@ export function draftPlan(report: AuditReport, input: PlanChoices): PlanDraft {
   const add = (m: Map<string, string[]>, k: string, v: string) => m.set(k, [...(m.get(k) ?? []), v]);
   const journeys: Record<string, unknown>[] = [];
 
-  for (const v of accepting) {
-    const steps = usable(v);
-    if (!steps.length) continue;
+  for (const device of devices) {
+    const v = visits.find((x) => x.device === device), steps = v ? usable(v) : [];
+    if (!v || !steps.length) {
+      for (const a of chosen) add(gaps, a.event, `Not checked on the ${device}: the audit has no visit there that worked.`);
+      continue;
+    }
     // Until the visitor has answered, a tag that waits for consent sends nothing, and that is right.
     const answer = c.consent === 'none' ? -1 : steps.findIndex((s) => s.role === 'accept');
     const expected = new Map<Step, string[]>();
@@ -185,7 +196,7 @@ export function draftPlan(report: AuditReport, input: PlanChoices): PlanDraft {
     const typed: Record<string, unknown>[] = c.purchase.steps.map(purchaseStep);
     typed[typed.length - 1].expect = [id('purchase')];
     journeys.push({
-      name: 'Test order', devices: [DEVICES[buyer.device] ?? 'desktop-chrome'],
+      name: 'Test order', devices: [DEVICES[buyer.device] ?? 'desktop-chrome'], places_order: true,
       steps: [...usable(buyer).map((s) => ({ name: s.name, ...action(s.action!) })), ...typed, { name: 'Reload the thank-you page', reload: true, expect_none: [id('purchase')] }],
     });
   }
@@ -209,11 +220,12 @@ export function draftPlan(report: AuditReport, input: PlanChoices): PlanDraft {
   const untested = [
     ...(c.purchase.test ? [] : ['The purchase. No order is placed.']),
     'Whether GA4 counted what was sent. Compare the orders with GA4 for that.',
+    ...accepting.filter((v) => !devices.includes(v.device)).map((v) => `Anything on the ${v.device}: you left it out.`),
     ...ACTIONS.filter((a) => !chosen.includes(a)).map((a) => `${a.label} (${a.event}): not required, so a missing event is not reported.`),
     ...(c.consent !== 'none' && !banner.reject ? ['Refusing cookies: the audit found no working refuse button.'] : []),
   ];
   out.result = {
-    journeys: files, plan, untested, ordersPerRun: c.purchase.test ? 1 : 0,
+    journeys: files, plan, untested, unreachable: [...gaps.values()].flat().length, ordersPerRun: c.purchase.test ? 1 : 0,
     requirements: [
       ...chosen.map((a) => ({ label: a.label, event: a.event, must: extra(a.event), on: on.get(a.event) ?? [], gaps: gaps.get(a.event) ?? [] })),
       ...(c.purchase.test ? [{ label: 'Places an order', event: 'purchase', must: ['the order number', `the value and the currency${c.currency ? ` ${c.currency.toUpperCase()}` : ''}`, 'the products', 'sent once, also after a reload'], on: [buyer.device], gaps: [] }] : []),

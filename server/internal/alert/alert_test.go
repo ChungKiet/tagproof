@@ -33,3 +33,11 @@ func TestIncompleteScanIsNoPassAndNoTrackingError(t *testing.T) {
 		t.Fatalf("the same state again must stay quiet: %+v", ev)
 	}
 }
+
+func TestRequirementNotCheckedIsNoRecovery(t *testing.T) {
+	n := diff.Finding{Fingerprint: "n", Rule: diff.NotChecked, Severity: "warning", Message: "begin_checkout is required, but no visit gets to it", Journey: "(all)", Device: "iphone"}
+	ev := Decide(Outcome{Project: "Shop", ScanID: 3, Status: "incomplete", HadPrevious: true, PrevStatus: "failed", Diff: diff.Result{New: []diff.Finding{n}}})
+	if ev == nil || ev.Kind != "incomplete" || !strings.Contains(ev.Text, "begin_checkout is required") {
+		t.Fatalf("%+v", ev)
+	}
+}

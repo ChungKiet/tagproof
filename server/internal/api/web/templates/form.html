@@ -75,7 +75,7 @@
             <div id="schedule-custom" style="margin-top:12px"{{if not .CustomSchedule}} hidden{{end}}>
               <input id="schedule-cron" name="schedule" type="text" class="mono-in" value="{{if .CustomSchedule}}{{$f.Schedule}}{{end}}" placeholder="0 6 * * 1-5  or  @every 2h" aria-label="Cron expression">
             </div>
-            <p class="help">deploys also trigger a scan when CI calls the deploy hook</p>
+            <p class="help">deploys also trigger a scan when CI calls the deploy hook{{if .Project}}{{if .Project.PlacesOrder}} · scans that start by themselves place no test order, so they end as "not fully checked"{{end}}{{end}}</p>
           </div>
           <div>
             <label class="toggle"><input type="checkbox" name="watch_changes" value="on"{{if .WatchChanges}} checked{{end}}>scan when GTM or the theme changes</label>

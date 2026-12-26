@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -65,7 +66,7 @@ const (
 	StatusRunning = "running"
 	StatusPassed  = "passed"
 	StatusFailed  = "failed"
-	// StatusIncomplete: a step could not run, and no tracking error was found in the rest. Not a pass, and never
+	// StatusIncomplete: a step could not run or a required event could not be checked, and no tracking error was found in the rest. Not a pass, and never
 	// the scan others are compared with: what it did not see is not fixed.
 	StatusIncomplete = "incomplete"
 	StatusError      = "error" // the scan itself could not run (bad config, timeout, crash)
@@ -86,6 +87,8 @@ type Scan struct {
 	Warnings   int        `json:"warnings"`
 	Message    string     `json:"message,omitempty"`
 	ReportDir  string     `json:"-"`
+	// AllowOrders: a person asked for this very scan to place the test order of the project.
+	AllowOrders bool `json:"allow_orders,omitempty"`
 }
 
 // Done reports whether the scan produced a result that can be compared.
@@ -190,6 +193,7 @@ func addColumns(db *sql.DB) error {
 		{"audits", "restarts", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "test_lead", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "seen", "TEXT NOT NULL DEFAULT '[]'"},
+		{"scans", "allow_orders", "INTEGER NOT NULL DEFAULT 0"},
 		{"audits", "product", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		var n int
@@ -273,8 +277,19 @@ func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 	return nil
 }
 
+var rePlacesOrder = regexp.MustCompile(`(?m)^[ \t-]*["']?places_order["']?[ \t]*:[ \t]*true\b`)
+
+// PlacesOrder says that a journey of the project places an order. For what the pages show: the CLI decides.
+func (p Project) PlacesOrder() bool { return rePlacesOrder.MatchString(p.Journeys) }
+
+// dropPermission takes back the permission for an order from a waiting scan: it was given for other steps.
+const dropPermission = `UPDATE scans SET allow_orders=0 WHERE status='queued' AND project_id IN (SELECT id FROM projects WHERE id=? AND (journeys<>? OR base_url<>?))`
+
 func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 	p.UpdatedAt = time.Now().UTC()
+	if _, err := s.db.ExecContext(ctx, dropPermission, p.ID, p.Journeys, p.BaseURL); err != nil {
+		return err
+	}
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, ingest_token=?, watch_changes=?, alert_email=?, updated_at=? WHERE id=?`,
 		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(p.UpdatedAt), p.ID)
@@ -362,13 +377,13 @@ func (s *Store) SetNextRun(ctx context.Context, projectID int64, next *time.Time
 
 // ---- scans ----
 
-const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir`
+const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders`
 
 func scanScan(row interface{ Scan(...any) error }) (*Scan, error) {
 	var sc Scan
 	var queued int64
 	var started, finished sql.NullInt64
-	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir)
+	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -390,8 +405,19 @@ func ClipRef(s string) string {
 
 // Enqueue adds a scan unless one is already waiting for the project
 // (a burst of deploy webhooks should not pile up identical scans).
-// It returns the queued scan and whether it was newly created.
+// It returns the queued scan and whether it was newly created. Such a scan never places an order.
 func (s *Store) Enqueue(ctx context.Context, projectID int64, trigger, ref string) (*Scan, bool, error) {
+	return s.enqueue(ctx, projectID, trigger, ref, false)
+}
+
+// EnqueueOrder is Enqueue for a scan that may place the project's test order. Only for a request that says so: a
+// schedule, a deploy or a change of the site is no permission. A scan that is waiting already gets the permission,
+// so asking twice before it starts still makes one order.
+func (s *Store) EnqueueOrder(ctx context.Context, projectID int64, trigger, ref string) (*Scan, bool, error) {
+	return s.enqueue(ctx, projectID, trigger, ref, true)
+}
+
+func (s *Store) enqueue(ctx context.Context, projectID int64, trigger, ref string, order bool) (*Scan, bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, err
@@ -410,14 +436,20 @@ func (s *Store) Enqueue(ctx context.Context, projectID int64, trigger, ref strin
 				return nil, false, err
 			}
 		}
+		if order && !existing.AllowOrders {
+			existing.AllowOrders = true
+			if _, err := tx.ExecContext(ctx, `UPDATE scans SET allow_orders=1 WHERE id=?`, existing.ID); err != nil {
+				return nil, false, err
+			}
+		}
 		return existing, false, tx.Commit()
 	}
 	if !errors.Is(err, ErrNotFound) {
 		return nil, false, err
 	}
 	now := time.Now()
-	res, err := tx.ExecContext(ctx, `INSERT INTO scans (project_id, status, trigger, trigger_ref, queued_at) VALUES (?,?,?,?,?)`,
-		projectID, StatusQueued, trigger, ref, unix(now))
+	res, err := tx.ExecContext(ctx, `INSERT INTO scans (project_id, status, trigger, trigger_ref, queued_at, allow_orders) VALUES (?,?,?,?,?,?)`,
+		projectID, StatusQueued, trigger, ref, unix(now), order)
 	if err != nil {
 		return nil, false, err
 	}
@@ -425,7 +457,7 @@ func (s *Store) Enqueue(ctx context.Context, projectID int64, trigger, ref strin
 	if err := tx.Commit(); err != nil {
 		return nil, false, err
 	}
-	return &Scan{ID: id, ProjectID: projectID, Status: StatusQueued, Trigger: trigger, TriggerRef: ref, QueuedAt: now.UTC()}, true, nil
+	return &Scan{ID: id, ProjectID: projectID, Status: StatusQueued, Trigger: trigger, TriggerRef: ref, QueuedAt: now.UTC(), AllowOrders: order}, true, nil
 }
 
 // Claim marks the oldest queued scan as running and returns it, or ErrNotFound when the queue is empty.
@@ -460,10 +492,10 @@ func (s *Store) FailScan(ctx context.Context, id int64, msg, reportDir string) e
 // ScanStatus is how a finished report is recorded.
 func ScanStatus(rep *report.Report) string {
 	switch {
+	case rep.Summary.Status == StatusIncomplete: // first: not checked is never passed
+		return StatusIncomplete
 	case rep.Summary.Passed:
 		return StatusPassed
-	case rep.Summary.Status == StatusIncomplete:
-		return StatusIncomplete
 	}
 	return StatusFailed
 }

@@ -19,6 +19,12 @@ type Report struct {
 	Coverage  []struct {
 		PlanEvent string `json:"planEvent"`
 		Observed  int    `json:"observed"`
+		// Devices says where the event is required and what came of it: sent, missing or not_checked.
+		Devices []struct {
+			Device string `json:"device"`
+			Status string `json:"status"`
+			Reason string `json:"reason"`
+		} `json:"devices"`
 	} `json:"coverage"`
 	Summary Summary `json:"summary"`
 	// Server is set when the scan collected server-side events (CAPI / MP / Events API).
@@ -40,7 +46,8 @@ type Summary struct {
 	Errors   int  `json:"errors"`
 	Warnings int  `json:"warnings"`
 	Passed   bool `json:"passed"`
-	// Status is passed, failed or incomplete (a step could not run and the rest has no tracking error).
+	// Status is passed, failed or incomplete (a step could not run or a required event could not be checked, and the
+	// rest has no tracking error).
 	// Empty in reports written before it existed.
 	Status string `json:"status"`
 }

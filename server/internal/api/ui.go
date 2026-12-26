@@ -39,7 +39,7 @@ var ruleLabels = map[string]string{
 	"value_mismatch": "Value differs from the page", "cross_tool_mismatch": "Tools disagree", "inconsistent": "Tools disagree",
 	"missing_event_id": "No deduplication id", "pii_leak": "Personal data sent",
 	"consent_violation": "Ignores cookie consent", "consent_not_updated": "Consent not updated", "unplanned_event": "Not in tracking plan",
-	"never_observed": "Never observed", "gtm_tag_not_sent": "GTM tag fired, no request", "hit_outside_gtm": "Sent outside GTM",
+	"never_observed": "Never observed", "requirement_not_checked": "Required, but not checked", "gtm_tag_not_sent": "GTM tag fired, no request", "hit_outside_gtm": "Sent outside GTM",
 	"server_event_missing": "No server-side twin", "server_dedup_missing_id": "Server copy has no shared id",
 	"server_dedup_id_mismatch": "Browser and server ids differ", "server_event_name_mismatch": "Browser and server names differ",
 	"server_double_count": "Counted by browser and server", "server_identity_mismatch": "Server uses another user id",
@@ -126,6 +126,36 @@ func scheduleLabel(spec string) string {
 }
 
 // ---------- gate ----------
+
+// undone says in words what a scan could not check. Empty when it checked everything.
+func undone(fs []diff.Finding) string {
+	var steps, events, orders int
+	for _, f := range fs {
+		switch {
+		case f.Rule == diff.StepFailed:
+			steps++
+		case f.Rule == diff.NotChecked && f.Journey == "(all)":
+			events++
+		case f.Rule == diff.NotChecked:
+			orders++
+		}
+	}
+	var out []string
+	if steps == 1 {
+		out = append(out, "1 step could not run, so the steps after it were not checked.")
+	} else if steps > 1 {
+		out = append(out, fmt.Sprintf("%d steps could not run, so the steps after them were not checked.", steps))
+	}
+	if events == 1 {
+		out = append(out, "1 required event was not checked, because no visit gets to it.")
+	} else if events > 1 {
+		out = append(out, fmt.Sprintf("%d required events were not checked, because no visit gets to them.", events))
+	}
+	if orders > 0 {
+		out = append(out, "The purchase was not checked: a test order is only placed when you ask for it.")
+	}
+	return strings.Join(out, " ")
+}
 
 type gateInfo struct{ Class, Label, Short string }
 
@@ -759,7 +789,7 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, code int, p
 					affected++
 				}
 			}
-			d["JourneyStats"], d["Affected"] = js, affected
+			d["JourneyStats"], d["Affected"], d["Undone"] = js, affected, undone(fs)
 		}
 		passed := 0
 		for _, sc := range done {
@@ -828,7 +858,11 @@ func (s *Server) uiStartScan(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	sc, _, err := s.Store.Enqueue(r.Context(), id, "manual", "")
+	add := s.Store.Enqueue
+	if r.PostFormValue("order") == "1" { // the button that says so
+		add = s.Store.EnqueueOrder
+	}
+	sc, _, err := add(r.Context(), id, "manual", "")
 	if err != nil {
 		http.Error(w, "internal error", 500)
 		return

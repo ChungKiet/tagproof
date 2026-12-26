@@ -65,3 +65,14 @@ func TestCompareDowngradeIsNotNew(t *testing.T) {
 		t.Fatal("error -> warning is not a new finding")
 	}
 }
+
+// An order that was not allowed this time says nothing about the purchase errors of last time.
+func TestCompareOrderLeftOut(t *testing.T) {
+	at := func(fp, rule, journey, device string) Finding {
+		return Finding{Fingerprint: fp, Severity: "error", Rule: rule, Journey: journey, Device: device}
+	}
+	prev := []Finding{at("a", "duplicate_event", "Test order", "desktop"), at("b", "duplicate_event", "Customer", "desktop")}
+	r := Compare(prev, []Finding{at("n", NotChecked, "Test order", "desktop")})
+	eq(t, "unverified", r.Unverified, "a")
+	eq(t, "resolved", r.Resolved, "b")
+}

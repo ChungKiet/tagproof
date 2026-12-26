@@ -23,7 +23,9 @@ type Job struct {
 	Plan     string   // tracking plan YAML
 	BaseURL  string   // optional override
 	Devices  []string // optional override
-	OutDir   string   // report.html / report.json / report.md / junit.xml / scan.log go here
+	// AllowOrders runs the journeys that place an order, once. Without it the CLI leaves them out.
+	AllowOrders bool
+	OutDir      string // report.html / report.json / report.md / junit.xml / scan.log go here
 	// ServerRelay, when set, is a local URL serving the backend's server-side calls received during
 	// the scan (see package ingest); the CLI drains it after each journey (`--server-relay`).
 	ServerRelay string
@@ -145,6 +147,9 @@ func (c *CLI) Run(ctx context.Context, job Job) (*report.Report, error) {
 	}
 	if job.ServerRelay != "" {
 		args = append(args, "--server-relay", job.ServerRelay)
+	}
+	if job.AllowOrders {
+		args = append(args, "--allow-orders")
 	}
 	cmd := c.command(ctx, args...)
 	var out bytes.Buffer

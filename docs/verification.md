@@ -98,6 +98,8 @@ applied right, not that every real shop is read right.
 | Ignored cookie choice | control set *Cookie choice*; `audit.test.ts` | technical check, not legal advice. How the banner behaves in other countries is not seen |
 | Personal data in requests | control set *Personal data*; `rules.test.ts` | finds typed values and email addresses in clear text, not names or phone numbers it was never told about |
 | A check that could not run is not a pass | control set *Not checked*; `demo-shop.test.ts`; `TestIncompleteScanIsNoPassAndNoTrackingError`; `alert_test.go` | |
+| A required event that no visit gets to is *not checked*, for each device, and the scan does not pass | `requirements.test.ts` (unit and integration); `TestRequirementNotCheckedInTheUI` | only for events with `required_on`. Projects made from the form before 26 December 2026 do not have it: set the requirements again |
+| A test order is placed only when a person allows it for that run | `requirements.test.ts`; `TestOrdersNeedPermission`; `TestOrderPermissionReachesTheScanner`; `TestCompareOrderLeftOut` | only for journeys marked `places_order: true`. TagProof cannot tell from a journey you wrote yourself that its last step buys something |
 | Audit from an address, no setup | `test/integration/audit.test.ts` (ten test sites with known mistakes, complete lists compared) | 23 public sites were compared by hand in December 2026; six more could not be audited. New sites can still bring new false alarms |
 | Never buys and leaves no enquiry | `audit.test.ts`, *tries phone, chat and the empty form without leaving a lead behind* | |
 | "Proven" findings are shown by recorded requests | `audit.test.ts`; second look at what is missing on one device only | |

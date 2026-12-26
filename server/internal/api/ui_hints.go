@@ -23,6 +23,7 @@ var ruleHints = map[string]string{
 	"consent_not_updated":        "The visitor answered the cookie banner, but the tools were not told. Call the consent update (gtag consent update / the CMP integration) when the banner is answered.",
 	"unplanned_event":            "A tool received an event that is not in the tracking plan. Add it to the plan if it is wanted, or remove the tag.",
 	"never_observed":             "This planned event did not appear in any journey. Either a journey does not cover it yet, or the tag never fires.",
+	"requirement_not_checked":    "You require this event, but no visit got to the place where it should be sent, so nobody knows whether it works. See why the audit stops there, run a new audit once it gets further, and set the requirements again. A purchase is checked when you start a scan with a test order.",
 	"gtm_tag_not_sent":           "The tag manager fired the tag, but no request left the browser. The tag's configuration (id, blocked script) is likely broken.",
 	"hit_outside_gtm":            "This request does not come from the tag manager container (hard-coded in the page or a plugin). Move it into the container so it follows consent and versioning.",
 	"server_event_missing":       "The plan says the server must also send this event (Conversions API / Events API), but nothing arrived. Check the backend integration on staging.",
