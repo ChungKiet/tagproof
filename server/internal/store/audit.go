@@ -78,8 +78,9 @@ type Audit struct {
 	StartedAt  *time.Time `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
 
-	Parts    []Part `json:"parts,omitempty"`
-	Restarts int    `json:"-"` // the server stopped during it and it began again
+	Parts     []Part `json:"parts,omitempty"`
+	RecheckOf int64  `json:"recheck_of,omitempty"` // the earlier audit this one is compared with
+	Restarts  int    `json:"-"`                    // the server stopped during it and it began again
 }
 
 // Active says the audit is still waiting or running.
@@ -89,7 +90,7 @@ func (a Audit) Done() bool   { return a.Status == AuditDone }
 // Asked says a visitor waits for an answer about daily checks.
 func (a Audit) Asked() bool { return a.RequestedAt != nil }
 
-const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at, for_project, product, parts, restarts`
+const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at, for_project, product, parts, restarts, recheck_of`
 
 func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	var a Audit
@@ -97,7 +98,7 @@ func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	var queued int64
 	var project, started, finished, requested, forProject sql.NullInt64
 	err := row.Scan(&a.ID, &a.URL, &a.Status, &a.Public, &a.Progress, &a.Stage, &a.Message, &a.Errors, &a.Warnings, &areas,
-		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested, &forProject, &a.Product, &parts, &a.Restarts)
+		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested, &forProject, &a.Product, &parts, &a.Restarts, &a.RecheckOf)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -137,14 +138,27 @@ func (s *Store) EnqueueOwnAudit(ctx context.Context, url, product string, testLe
 	return a, err == nil, err
 }
 
+// EnqueueRecheck audits the site of a finished audit once more, to be compared with it. Asked for again while that
+// waits or runs, it returns the same one. It never sends a test enquiry.
+func (s *Store) EnqueueRecheck(ctx context.Context, base *Audit) (*Audit, bool, error) {
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at, product, recheck_of) SELECT ?1,?2,?3,?4,?5
+		WHERE NOT EXISTS (SELECT 1 FROM audits WHERE recheck_of=?5 AND public=0 AND status IN (?2,?6)) RETURNING `+auditCols,
+		base.URL, AuditQueued, unix(time.Now()), base.Product, base.ID, AuditRunning))
+	if !errors.Is(err, ErrNotFound) {
+		return a, err == nil, err
+	}
+	a, err = scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE recheck_of=? AND public=0 AND status IN (?,?) ORDER BY id LIMIT 1`, base.ID, AuditQueued, AuditRunning))
+	return a, false, err
+}
+
 // EnqueuePublicAudit queues an audit for a visitor, reachable only by its random link.
 // maxWaiting limits how many public audits may wait at once. once names the form it was sent from ("" when unknown):
-// the same form sent twice makes one audit.
-func (s *Store) EnqueuePublicAudit(ctx context.Context, url, product string, maxWaiting int, once string) (*Audit, error) {
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, share_token, queued_at, product, once)
-		SELECT ?1,?2,1,?3,?4,?5,?6 WHERE (SELECT count(*) FROM audits WHERE public=1 AND status=?2) < ?7
+// the same form sent twice makes one audit. recheckOf is the audit to compare it with, or 0.
+func (s *Store) EnqueuePublicAudit(ctx context.Context, url, product string, maxWaiting int, once string, recheckOf int64) (*Audit, error) {
+	a, err := scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, public, share_token, queued_at, product, once, recheck_of)
+		SELECT ?1,?2,1,?3,?4,?5,?6,?8 WHERE (SELECT count(*) FROM audits WHERE public=1 AND status=?2) < ?7
 			AND (?6='' OR NOT EXISTS (SELECT 1 FROM audits WHERE public=1 AND once=?6 AND url=?1 AND product=?5)) RETURNING `+auditCols,
-		url, AuditQueued, NewToken(), unix(time.Now()), product, once, maxWaiting))
+		url, AuditQueued, NewToken(), unix(time.Now()), product, once, maxWaiting, recheckOf))
 	if errors.Is(err, ErrNotFound) {
 		if a, err := s.PublicAuditOnce(ctx, url, product, once); err == nil {
 			return a, nil
@@ -190,9 +204,10 @@ func (s *Store) AuditDuration(ctx context.Context) (time.Duration, error) {
 	return time.Duration(ms) * time.Millisecond, err
 }
 
-// RecentPublicAudit finds a finished public audit of the same address and product that is younger than since.
+// RecentPublicAudit finds a finished public audit of the same address and product that is younger than since. Not one
+// that is compared with an earlier audit: that is between its visitor and the site.
 func (s *Store) RecentPublicAudit(ctx context.Context, url, product string, since time.Time) (*Audit, error) {
-	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status=? AND rtrim(url, '/')=rtrim(?, '/') AND product=? AND finished_at > ?
+	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status=? AND rtrim(url, '/')=rtrim(?, '/') AND product=? AND recheck_of=0 AND finished_at > ?
 		ORDER BY finished_at DESC LIMIT 1`, AuditDone, url, product, unix(since)))
 }
 

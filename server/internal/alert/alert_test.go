@@ -15,6 +15,13 @@ func TestSameProblemOnTwoDevicesIsOneLine(t *testing.T) {
 	if ev == nil || ev.Text != want {
 		t.Fatalf("%+v", ev)
 	}
+	// Passing at another address is no proof that the old errors were repaired.
+	moved := f("x", "")
+	moved.Why = "the website was changed"
+	ev = Decide(Outcome{Project: "Shop", ScanID: 8, Status: "passed", HadPrevious: true, PrevStatus: "failed", Diff: diff.Result{Unverified: []diff.Finding{moved}}})
+	if ev == nil || len(ev.Resolved) != 0 || !strings.Contains(ev.Text, "0 errors fixed, 1 cannot be compared: the website was changed") {
+		t.Fatalf("%+v", ev)
+	}
 	ev = Decide(Outcome{Project: "Shop", ScanID: 8, Status: "passed", HadPrevious: true, PrevStatus: "failed", Diff: diff.Result{Resolved: []diff.Finding{f("x", "")}}})
 	if !strings.Contains(ev.Text, "(1 error fixed)") {
 		t.Fatal(ev.Text)

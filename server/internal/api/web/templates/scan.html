@@ -1,4 +1,4 @@
-{{define "where"}}<span class="where">{{.Journey}} · {{.Device}}{{with .Where}}<br>Step {{.N}} of {{.Of}}: {{.Step}} · cookies: {{.Consent}}{{with .URL}} · {{pagepath .}}{{end}}{{with .At}} · {{at .}}{{end}}{{end}}</span>{{end}}
+{{define "where"}}<span class="where">{{.Journey}} · {{.Device}}{{with .Where}}<br>Step {{.N}} of {{.Of}}: {{.Step}} · cookies: {{.Consent}}{{with .URL}} · {{pagepath .}}{{end}}{{with .At}} · {{at .}}{{end}}{{end}}{{with .Why}}<br>{{capital .}}.{{end}}</span>{{end}}
 
 {{define "scan"}}{{template "top" .}}
 {{$s := .Scan}}{{$p := .Project}}
@@ -43,7 +43,7 @@
           <a href="?tab=new#problems" class="{{if .New}}bad{{end}}"><b>{{len .New}}</b> new</a>
           <a href="?tab=open#problems"><b>{{len .Persisting}}</b> still open</a>
           <a href="?tab=fixed#problems" class="{{if .Resolved}}ok{{end}}"><b>{{len .Resolved}}</b> fixed</a>
-          {{with .Unverified}}<span title="The journey stopped before the step where they were found"><b>{{len .}}</b> not checked again</span>{{end}}
+          {{with .Unverified}}<a href="?tab=unsure#problems"><b>{{len .}}</b> cannot be compared</a>{{end}}
           <span class="muted">since scan <a href="/scans/{{$.ComparedTo}}">#{{$.ComparedTo}}</a></span>
         </p>{{end}}
         {{with .FixFirst}}
@@ -71,7 +71,8 @@
     {{end}}
 
     <section class="panel" id="problems">
-      <div class="panel-h"><h2>{{if eq .Tab "new"}}New problems{{else if eq .Tab "open"}}Still open{{else if eq .Tab "fixed"}}Fixed since the last scan{{else}}All problems{{end}}</h2>{{if gt (len .Tabs) 1}}<nav class="tabs" aria-label="Problems">{{range .Tabs}}<a href="?tab={{.Key}}#problems" class="{{if eq $.Tab .Key}}on{{end}}">{{.Label}} {{.Count}}</a>{{end}}</nav>{{end}}</div>
+      <div class="panel-h"><h2>{{if eq .Tab "new"}}New problems{{else if eq .Tab "open"}}Still open{{else if eq .Tab "fixed"}}Fixed since the last scan{{else if eq .Tab "unsure"}}Cannot be compared{{else}}All problems{{end}}</h2>{{if gt (len .Tabs) 1}}<nav class="tabs" aria-label="Problems">{{range .Tabs}}<a href="?tab={{.Key}}#problems" class="{{if eq $.Tab .Key}}on{{end}}">{{.Label}} {{.Count}}</a>{{end}}</nav>{{end}}</div>
+      {{if and (eq .Tab "unsure") .Groups}}<p class="panel-b muted">Not seen this time, but this scan did not look at the same thing. That is no proof of a repair: keep these tickets open.</p>{{end}}
       {{if .Groups}}
       <div class="toolbar">
         <label class="search">{{template "icon" "search"}}<input id="finding-search" type="search" placeholder="Search problems…" aria-label="Search problems"></label>

@@ -140,6 +140,7 @@ type auditView struct {
 	Findings  []scanner.AuditFinding `json:"findings,omitempty"`
 	Limits    []string               `json:"limits,omitempty"`
 	Leads     []scanner.AuditLead    `json:"leads,omitempty"`
+	Compared  *scanner.Compared      `json:"compared,omitempty"`
 	report    *scanner.AuditReport
 	CanFollow bool `json:"can_monitor"`
 }
@@ -160,7 +161,7 @@ func (s *Server) auditView(a *store.Audit) auditView {
 		return v
 	}
 	if rep, err := scanner.LoadAudit(filepath.Join(a.ReportDir, "audit.json")); err == nil {
-		v.report, v.Findings, v.Limits, v.Leads = rep, rep.Findings, rep.Limits, rep.Leads
+		v.report, v.Findings, v.Limits, v.Leads, v.Compared = rep, rep.Findings, rep.Limits, rep.Leads, rep.Compared
 		if rep.Platform != nil {
 			v.Platform = *rep.Platform
 		}
@@ -356,6 +357,47 @@ func (s *Server) apiStartAudit(w http.ResponseWriter, r *http.Request) {
 		code = http.StatusOK
 	}
 	writeJSON(w, code, s.auditView(a))
+}
+
+var errNoRecheck = errors.New("only a finished audit can be checked again")
+
+func (s *Server) apiRecheckAudit(w http.ResponseWriter, r *http.Request) {
+	a := s.auditFor(w, r)
+	if a == nil {
+		return
+	}
+	if !a.Done() {
+		writeErr(w, 409, errNoRecheck.Error())
+		return
+	}
+	next, created, err := s.Store.EnqueueRecheck(r.Context(), a)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	code := http.StatusAccepted
+	if !created {
+		code = http.StatusOK
+	}
+	writeJSON(w, code, s.auditView(next))
+}
+
+func (s *Server) uiRecheckAudit(w http.ResponseWriter, r *http.Request) {
+	a := s.auditPost(w, r)
+	if a == nil {
+		return
+	}
+	if !a.Done() {
+		s.auditPage(w, r, 409, errors.New("Only a finished audit can be checked again."))
+		return
+	}
+	next, _, err := s.Store.EnqueueRecheck(r.Context(), a)
+	if err != nil {
+		s.Log.Error("recheck", "audit", a.ID, "err", err)
+		http.Error(w, "internal error", 500)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/audits/%d", next.ID), http.StatusSeeOther)
 }
 
 func (s *Server) apiGetAudit(w http.ResponseWriter, r *http.Request) {
@@ -581,6 +623,14 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
 	d["HasLog"] = slices.Contains(v.Files, "audit.log")
 	d["Report"] = v.report
+	if a.RecheckOf != 0 {
+		if b, err := s.Store.GetAudit(r.Context(), a.RecheckOf); err == nil {
+			d["Earlier"] = b
+		}
+	}
+	if v.Compared != nil {
+		d["Compared"] = comparedGroups(v.Compared)
+	}
 	d["AlertTo"] = clip(r.PostFormValue("alert_to"), 1000)
 	if d["AlertTo"] == "" && s.MailReady {
 		d["AlertTo"] = a.RequestEmail
@@ -600,6 +650,20 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 		}
 	}
 	s.renderCode(w, code, "audit", d)
+}
+
+type comparedGroup struct {
+	Label, Class, Text string
+	Findings           []scanner.ComparedFinding
+}
+
+func comparedGroups(c *scanner.Compared) []comparedGroup {
+	return []comparedGroup{
+		{"Fixed", "green", "The same step was done again and the problem is gone. Its ticket can be closed.", c.Fixed},
+		{"Still there", "red", "", c.Open},
+		{"New", "amber", "", c.Fresh},
+		{"Cannot be compared", "plain", "Not seen this time, but this audit did not look at the same place. Keep the ticket open.", c.Unsure},
+	}
 }
 
 // queueTime says how many audits come first and in about how many minutes the result will be there.
@@ -812,6 +876,7 @@ func (s *Server) renderPublicAudit(w http.ResponseWriter, r *http.Request, code 
 	d := s.page(r, "Free tracking and cookie consent audit", "")
 	typed.into(d)
 	d["Fresh"] = r.FormValue("fresh") == "1"
+	d["Since"] = clip(r.FormValue("since"), 100)
 	s.renderCode(w, code, "public", d)
 }
 
@@ -857,7 +922,7 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	a, err := s.Store.EnqueuePublicAudit(r.Context(), u, product, publicMaxWaiting, once)
+	a, err := s.Store.EnqueuePublicAudit(r.Context(), u, product, publicMaxWaiting, once, s.earlierPublic(r, u))
 	if errors.Is(err, store.ErrQueueFull) {
 		in.Err = errors.New("Many audits are waiting right now. Please try again in a few minutes.")
 		s.renderPublicAudit(w, r, 503, in)
@@ -869,6 +934,16 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/r/"+a.ShareToken+"/", http.StatusSeeOther)
+}
+
+// earlierPublic is the finished audit a visitor comes from to check the same site again, or 0. The visitor names it by
+// its private link, so nobody is shown a comparison with a report they could not read.
+func (s *Server) earlierPublic(r *http.Request, u string) int64 {
+	a, err := s.Store.AuditByShareToken(r.Context(), r.PostFormValue("since"))
+	if err != nil || !a.Done() || host(a.URL) != host(u) {
+		return 0
+	}
+	return a.ID
 }
 
 // reusePublicAudit answers with a copy of a report made a moment ago, so that a link shared with many people does not
@@ -938,7 +1013,7 @@ func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.A
 		http.NotFound(w, r)
 		return
 	}
-	again := "/audit?fresh=1&amp;url=" + url.QueryEscape(a.URL)
+	again := "/audit?fresh=1&amp;url=" + url.QueryEscape(a.URL) + "&amp;since=" + a.ShareToken
 	if a.Product != "" {
 		again += "&amp;product=" + url.QueryEscape(a.Product)
 	}
@@ -958,7 +1033,7 @@ func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.A
 			`</p><a href="/r/` + a.ShareToken + `/monitor" style="display:inline-block;padding:10px 18px;border:1px solid currentColor;font-weight:600;text-decoration:none">` + link + `</a></section>`
 	}
 	// Everything from the audited site is escaped in the report, so the first "<footer>" is its own.
-	page = bytes.Replace(page, []byte("<footer>"), []byte(daily+`<p style="margin-top:40px">Fixed something? <a href="`+again+`">Check this site again</a>, or <a href="/audit">check another site</a>. This page is kept for 30 days.</p><footer>`), 1)
+	page = bytes.Replace(page, []byte("<footer>"), []byte(daily+`<p style="margin-top:40px">Fixed something? <a href="`+again+`">Check this site again</a> and see what is fixed, or <a href="/audit">check another site</a>. This page is kept for 30 days.</p><footer>`), 1)
 	writeReport(w, r, page)
 }
 

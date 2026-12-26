@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"tagproof/server/internal/report"
 	"tagproof/server/internal/store"
@@ -116,5 +117,37 @@ func TestCompleteScanStoresFindingsAndVolumes(t *testing.T) {
 	}
 	if prev, err := st.PreviousCompleted(ctx, p.ID, sc.ID+1); err != nil || prev.ID != sc.ID {
 		t.Fatalf("previous completed: %v", err)
+	}
+}
+
+// Only the same site, devices, journeys and plan can show that something was repaired.
+func TestSettingsNote(t *testing.T) {
+	base := store.Project{BaseURL: "https://a.example", Devices: []string{"iphone"}, Journeys: "j", Plan: "p"}
+	before := &store.Scan{ID: 7, Setup: base.Setup()}
+	for name, c := range map[string]struct {
+		change func(*store.Project)
+		same   bool
+	}{
+		"name and schedule": {func(p *store.Project) { p.Name, p.Schedule = "x", "0 6 * * *" }, true},
+		"address":           {func(p *store.Project) { p.BaseURL = "https://staging.a.example" }, false},
+		"devices":           {func(p *store.Project) { p.Devices = []string{"pixel"} }, false},
+		"journeys":          {func(p *store.Project) { p.Journeys = "k" }, false},
+		"plan":              {func(p *store.Project) { p.Plan = "q" }, false},
+		"server events":     {func(p *store.Project) { p.IngestToken = "t" }, false},
+	} {
+		p := base
+		c.change(&p)
+		if got := store.SettingsNote(&p, before, &store.Scan{Setup: p.Setup()}); (got == "") != c.same {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	// A scan of an older version recorded nothing: only trusted when the project was not edited since.
+	start := time.Now()
+	old, p := &store.Scan{ID: 7, StartedAt: &start}, base
+	if p.UpdatedAt = start.Add(-time.Hour); store.SettingsNote(&p, old, &store.Scan{Setup: p.Setup()}) != "" {
+		t.Error("not edited, and still not compared")
+	}
+	if p.UpdatedAt = start.Add(time.Hour); store.SettingsNote(&p, old, &store.Scan{Setup: p.Setup()}) == "" {
+		t.Error("edited since, and compared all the same")
 	}
 }

@@ -66,6 +66,9 @@ export async function readSitemaps(origin: string, fetcher: (url: string) => Pro
   return pages.slice(0, limit);
 }
 
+/** Source of a page that is only visited because an earlier audit did. Found on the site too, it gets that source. */
+export const EARLIER = 'earlier';
+
 export interface Frontier {
   /** Next URL to visit, or undefined when the budget is spent or nothing is left. */
   next(): string | undefined;
@@ -103,7 +106,8 @@ export function createFrontier(o: FrontierOptions): Frontier {
       if (d > o.maxDepth) return;
       for (const raw of urls) {
         const u = normalizeUrl(raw, o.origin);
-        if (!u || depth.has(u)) continue;
+        if (!u) continue;
+        if (depth.has(u)) { if (from !== EARLIER && source.get(u) === EARLIER) source.set(u, from); continue; }
         const path = new URL(u).pathname + new URL(u).search;
         if (o.include && !o.include.test(path)) continue;
         if (o.exclude?.test(path)) continue;

@@ -57,6 +57,12 @@ func (r *Runner) process(ctx context.Context, a *store.Audit) error {
 	log.Info("audit started", "url", a.URL)
 	started := time.Now()
 	job := scanner.AuditJob{URL: a.URL, Product: a.Product, OutDir: dir, AllowPrivate: r.AllowPrivate && !a.Public, TestLead: a.TestLead && !a.Public}
+	if a.RecheckOf != 0 {
+		job.Compare = r.earlier(ctx, a.RecheckOf)
+		if job.Compare == "" {
+			log.Warn("the earlier report cannot be compared, audit runs without it", "earlier", a.RecheckOf)
+		}
+	}
 	name, err := r.Store.Setting(ctx, BrandName)
 	if err != nil {
 		return err
@@ -110,6 +116,22 @@ func (r *Runner) process(ctx context.Context, a *store.Audit) error {
 	}
 	log.Info("audit finished", "errors", rep.Summary.Errors, "warnings", rep.Summary.Warnings, "took", time.Since(started).Round(time.Second))
 	return r.Store.CompleteAudit(ctx, a.ID, rep.Summary.Errors, rep.Summary.Warnings, areas, dir)
+}
+
+// earlier is the report of an earlier audit, or "" when it is gone or was written before audits could be compared.
+func (r *Runner) earlier(ctx context.Context, id int64) string {
+	a, err := r.Store.GetAudit(ctx, id)
+	if err != nil || !a.Done() {
+		return ""
+	}
+	file, err := filepath.Abs(filepath.Join(a.ReportDir, "audit.json"))
+	if err != nil {
+		return ""
+	}
+	if rep, err := scanner.LoadAudit(file); err != nil || !rep.Comparable() {
+		return ""
+	}
+	return file
 }
 
 // Prune deletes public audits, with their files, once they are older than Keep.

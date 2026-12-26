@@ -125,7 +125,7 @@ type demoAlert struct {
 
 func newDemoAlert(sc store.Scan, prev string, before, now []diff.Finding) demoAlert {
 	ev := alert.Decide(alert.Outcome{Project: demoShop, ScanID: sc.ID, Status: sc.Status, Errors: sc.Errors, Warnings: sc.Warnings,
-		Diff: diff.Compare(before, now), HadPrevious: true, PrevStatus: prev, After: sc.TriggerRef})
+		Diff: diff.Compare(before, now, ""), HadPrevious: true, PrevStatus: prev, After: sc.TriggerRef})
 	a := demoAlert{Scan: sc}
 	if ev != nil {
 		a.Lines = strings.Split(strings.ReplaceAll(ev.Text, "*", ""), "\n") // *bold* in Slack

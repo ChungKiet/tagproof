@@ -7,6 +7,7 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -92,6 +93,27 @@ type Scan struct {
 	AllowOrders bool `json:"allow_orders,omitempty"`
 	// Parts says how far each visit got.
 	Parts []Part `json:"parts,omitempty"`
+	// Setup is a hash of the settings it ran with. Empty for scans of older versions.
+	Setup string `json:"-"`
+}
+
+// Setup names the settings of a project that decide what a scan looks at.
+func (p *Project) Setup() string {
+	b, _ := json.Marshal([]any{p.BaseURL, p.Devices, p.Journeys, p.Plan, p.IngestToken != ""})
+	return fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
+// SettingsNote says why findings of the scan before cannot be called fixed by the scan now, or "" when both did the same.
+func SettingsNote(p *Project, before, now *Scan) string {
+	switch {
+	case before.Setup != "" && before.Setup == now.Setup:
+		return ""
+	case before.Setup == "" && before.StartedAt != nil && p.UpdatedAt.Before(*before.StartedAt):
+		return "" // from an older version, and nothing was edited since
+	case before.Setup == "":
+		return fmt.Sprintf("the project was edited since scan #%d, and that scan did not record its settings", before.ID)
+	}
+	return fmt.Sprintf("the website, devices, journeys or plan of the project were changed after scan #%d", before.ID)
 }
 
 // Done reports whether the scan produced a result that can be compared.
@@ -247,6 +269,8 @@ func addColumns(db *sql.DB) error {
 		{"audits", "parts", "TEXT NOT NULL DEFAULT '[]'"},
 		{"audits", "once", "TEXT NOT NULL DEFAULT ''"},
 		{"scans", "parts", "TEXT NOT NULL DEFAULT '[]'"},
+		{"scans", "setup", "TEXT NOT NULL DEFAULT ''"},         // what the scan was told to do, as a hash
+		{"audits", "recheck_of", "INTEGER NOT NULL DEFAULT 0"}, // the audit it is compared with; that one may be deleted
 	} {
 		var n int
 		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.name).Scan(&n); err != nil {
@@ -432,14 +456,14 @@ func (s *Store) SetNextRun(ctx context.Context, projectID int64, next *time.Time
 
 // ---- scans ----
 
-const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders, parts`
+const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders, parts, setup`
 
 func scanScan(row interface{ Scan(...any) error }) (*Scan, error) {
 	var sc Scan
 	var queued int64
 	var started, finished sql.NullInt64
 	var parts string
-	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders, &parts)
+	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders, &parts, &sc.Setup)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -606,6 +630,12 @@ func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
 	return res.RowsAffected()
 }
 
+// ScanSetup records the settings a scan runs with.
+func (s *Store) ScanSetup(ctx context.Context, id int64, setup string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE scans SET setup=? WHERE id=?`, setup, id)
+	return err
+}
+
 // FailScan records that a scan could not run.
 func (s *Store) FailScan(ctx context.Context, id int64, msg, reportDir string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message=?, report_dir=? WHERE id=?`,
@@ -699,7 +729,7 @@ func (s *Store) PreviousCompleted(ctx context.Context, projectID, scanID int64) 
 }
 
 func (s *Store) Findings(ctx context.Context, scanID int64) ([]diff.Finding, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT fingerprint, rule, severity, message, journey, device FROM issues WHERE scan_id=? ORDER BY rowid`, scanID)
+	rows, err := s.db.QueryContext(ctx, `SELECT fingerprint, rule, severity, message, journey, device, plan_event FROM issues WHERE scan_id=? ORDER BY rowid`, scanID)
 	if err != nil {
 		return nil, err
 	}
@@ -707,7 +737,7 @@ func (s *Store) Findings(ctx context.Context, scanID int64) ([]diff.Finding, err
 	var out []diff.Finding
 	for rows.Next() {
 		var f diff.Finding
-		if err := rows.Scan(&f.Fingerprint, &f.Rule, &f.Severity, &f.Message, &f.Journey, &f.Device); err != nil {
+		if err := rows.Scan(&f.Fingerprint, &f.Rule, &f.Severity, &f.Message, &f.Journey, &f.Device, &f.Event); err != nil {
 			return nil, err
 		}
 		out = append(out, f)

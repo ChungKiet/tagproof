@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { audit, AuditError } from './audit/audit.js';
 import { draftPlan } from './audit/plan-draft.js';
+import type { AuditReport } from './audit/types.js';
 import { writeAudit } from './audit/write.js';
 import { loadJourneys, loadPlan } from './config.js';
 import { auditCrawl, CRAWL_RULE_LABELS, pathOf } from './crawl/audit.js';
@@ -59,6 +60,12 @@ if (process.env.TAGPROOF_PARENT_PIPE) {
   (process.stdin as typeof process.stdin & { unref?: () => void }).unref?.();
 }
 
+async function earlier(file: string): Promise<AuditReport> {
+  const r = JSON.parse(await readFile(file, 'utf8')) as AuditReport;
+  if (!Array.isArray(r?.findings) || !Array.isArray(r.visits) || !r.startedAt) throw new Error(`${file} is not the audit.json of an audit`);
+  return r;
+}
+
 const program = new Command();
 program.name('tagproof').description('QA for analytics tracking: GA4, Meta Pixel, TikTok Pixel, Google Ads and the dataLayer.').version(VERSION);
 
@@ -73,6 +80,7 @@ program
   .option('-d, --devices <list>', 'devices for the visit to the checkout', 'desktop-chrome,android')
   .option('--max-pages <n>', 'pages to sample across the site', '15')
   .option('--product <url>', 'product page to use, if the audit picks none or the wrong one')
+  .option('--compare <file>', 'audit.json of an earlier audit: check the same product and pages again, and say what is fixed, still there, new or cannot be compared')
   .option('--test-lead', 'fill in the contact form and send it ONCE, as "TagProof Test". Only on your own site or with the owner\'s permission')
   .option('--form-page <url>', 'page with the contact form, if the audit picks none or the wrong one')
   .option('--accept <selector>', 'CSS selector of the banner\'s accept button, if it is not found')
@@ -89,10 +97,11 @@ program
     const outDir = path.resolve(o.out);
     await mkdir(outDir, { recursive: true });
     if (!o.progressJson) console.log(bold(`tagproof ${VERSION}`) + dim(` · audit ${url}`));
+    const before = o.compare ? await earlier(o.compare) : undefined;
     let last = 0;
     const { report, files } = await audit({
       url, outDir, devices: String(o.devices).split(',').map((s: string) => s.trim()).filter(Boolean), maxPages: num(o.maxPages, 'max-pages'), funnel: o.funnel,
-      accept: o.accept, reject: o.reject, product: o.product, allowPrivate: o.allowPrivate, settleMs: num(o.settle, 'settle'), stubLibraries: o.stubLibraries, headed: o.headed,
+      accept: o.accept, reject: o.reject, product: o.product ?? before?.product?.path, compareWith: before, allowPrivate: o.allowPrivate, settleMs: num(o.settle, 'settle'), stubLibraries: o.stubLibraries, headed: o.headed,
       testLead: o.testLead, formPage: o.formPage,
       onSeen: (fact) => console.log(o.progressJson ? JSON.stringify({ seen: fact }) : dim(`       ${fact}`)),
       ...(o.progressJson ? { onPart: (part) => console.log(JSON.stringify({ part })) } : {}),
@@ -110,6 +119,13 @@ program
       for (const f of report.findings) {
         console.log(`${f.severity === 'error' ? red('FIX    ') : f.certainty === 'check' ? dim('CHECK  ') : yellow('IMPROVE')} ${bold(f.title)}`);
         console.log(dim(`        ${f.certainty === 'check' ? f.verify : f.fix}`));
+      }
+      const c = report.compared;
+      if (c) {
+        console.log('');
+        console.log(bold(`Since ${c.at.slice(0, 10)}: `) + `${green(`${c.fixed.length} fixed`)}, ${c.open.length} still there, ${c.fresh.length} new, ${c.unsure.length} cannot be compared`);
+        for (const f of c.unsure) console.log(yellow(`  not compared: ${f.title}: ${f.why}`));
+        for (const n of c.notes) console.log(dim(`  ${n}`));
       }
       const { errors, checks } = report.summary;
       const warnings = report.summary.warnings - checks;

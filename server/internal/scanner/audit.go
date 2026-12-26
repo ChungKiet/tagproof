@@ -23,6 +23,7 @@ type AuditJob struct {
 	OutDir       string // audit.html / audit.json / audit.pdf / journeys.yaml / tracking-plan.yaml go here
 	BrandName    string
 	BrandLogo    string // image file
+	Compare      string // audit.json of an earlier audit of the site, or empty
 	AllowPrivate bool   // let the browser reach localhost and private networks
 	// TestLead fills in the site's contact form and sends it once. Only when the owner of the site asked for it.
 	TestLead bool
@@ -81,6 +82,24 @@ type AuditArea struct {
 	Note   string `json:"note"`
 }
 
+// ComparedFinding is a finding of this audit or of the earlier one.
+type ComparedFinding struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Severity string `json:"severity"`
+	Why      string `json:"why,omitempty"`
+}
+
+// Compared is an audit against an earlier one of the same site. Only Fixed was looked at again and found gone.
+type Compared struct {
+	At     string            `json:"at"`
+	Fixed  []ComparedFinding `json:"fixed"`
+	Open   []ComparedFinding `json:"open"`
+	Fresh  []ComparedFinding `json:"fresh"`
+	Unsure []ComparedFinding `json:"unsure"`
+	Notes  []string          `json:"notes"`
+}
+
 // AuditReport is the part of audit.json the service uses.
 type AuditReport struct {
 	URL      string  `json:"url"`
@@ -107,8 +126,11 @@ type AuditReport struct {
 	Pages    struct {
 		Visited int `json:"visited"`
 	} `json:"pages"`
-	Limits  []string `json:"limits"`
-	Summary struct {
+	StartedAt string            `json:"startedAt"`
+	Visits    []json.RawMessage `json:"visits"`
+	Compared  *Compared         `json:"compared"`
+	Limits    []string          `json:"limits"`
+	Summary   struct {
 		Errors   int  `json:"errors"`
 		Warnings int  `json:"warnings"`
 		Checks   int  `json:"checks"` // of the warnings: how many need a look first
@@ -118,6 +140,9 @@ type AuditReport struct {
 		NotChecked []string `json:"notChecked"`
 	} `json:"summary"`
 }
+
+// Comparable says a later audit can be compared with this report.
+func (r *AuditReport) Comparable() bool { return r.StartedAt != "" && len(r.Visits) > 0 }
 
 func LoadAudit(file string) (*AuditReport, error) {
 	b, err := os.ReadFile(file)
@@ -153,6 +178,9 @@ func (c *CLI) Audit(ctx context.Context, job AuditJob) (*AuditReport, error) {
 	}
 	if job.Product != "" {
 		args = append(args, "--product="+job.Product)
+	}
+	if job.Compare != "" {
+		args = append(args, "--compare="+job.Compare)
 	}
 	if job.AllowPrivate {
 		args = append(args, "--allow-private")

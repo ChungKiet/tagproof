@@ -313,6 +313,13 @@ var funcs = template.FuncMap{
 	"orderkey":  store.NewToken,
 	"parts":     partRows,
 	"at":        clockUTC,
+	"on": func(iso string) string {
+		t, err := time.Parse(time.RFC3339, iso)
+		if err != nil {
+			return ""
+		}
+		return t.UTC().Format("2 Jan 2006, 15:04") + " UTC"
+	},
 	"capital":   func(s string) string { return strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):] },
 	"pagepath":  pagePath,
 	"auditgate": gateOfAudit,

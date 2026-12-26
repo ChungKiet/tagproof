@@ -47,6 +47,18 @@ func TestAuditFromAddress(t *testing.T) {
 	if rep, err := scanner.LoadAudit(filepath.Join(a.ReportDir, "audit.json")); err != nil || rep.Product == nil || rep.Product.Path != "/product.html?id=p2" || !rep.Product.Chosen {
 		t.Errorf("the chosen product was not used: %+v %v", rep, err)
 	}
+	// Checked again without a repair: the real CLI finds everything still there.
+	b, _, err := st.EnqueueRecheck(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.RunNext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = st.GetAudit(ctx, b.ID)
+	if rep, err := scanner.LoadAudit(filepath.Join(b.ReportDir, "audit.json")); err != nil || rep.Compared == nil || len(rep.Compared.Open) != len(rep.Findings) || len(rep.Compared.Fixed)+len(rep.Compared.Unsure)+len(rep.Compared.Fresh) != 0 {
+		t.Errorf("checked again: %+v %v", rep, err)
+	}
 	// Requirements chosen in the form become files the CLI accepts.
 	d, err := sc.DraftPlan(ctx, filepath.Join(a.ReportDir, "audit.json"), scanner.PlanChoices{Actions: []string{"view_item", "begin_checkout"}, Consent: "strict"})
 	if err != nil || d.Result == nil || len(d.Result.Requirements) != 2 || len(d.Result.Visits) != 3 || len(d.GA4IDs) == 0 {

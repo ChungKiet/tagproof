@@ -44,7 +44,12 @@ func TestProductOfTheAudit(t *testing.T) {
 		t.Fatal(got)
 	}
 	_, body := e.page("/audits/1")
-	mustContain(t, body, "Product used", "Check another product", `name="product" value="https://mine.example/products/shirt?v=2"`)
+	mustContain(t, body, "Product used", "Check another product", `action="/audits/1/recheck"`)
+	e.form("/audits/1/recheck", nil, "same-origin")
+	e.work()
+	if j := e.aud.Jobs[3]; j.Product != "https://mine.example/products/shirt?v=2" {
+		t.Error("checked again with another product:", j.Product)
+	}
 	if resp, _ := e.do("POST", "/api/audits", `{"url":"mine.example","product":"https://other.example/p"}`, true); resp.StatusCode != 400 {
 		t.Fatal(resp.StatusCode)
 	}

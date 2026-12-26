@@ -84,6 +84,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("DELETE /api/audits/{id}", s.apiDeleteAudit)
 	api.HandleFunc("PUT /api/audits/{id}/share", s.apiShareAudit)
 	api.HandleFunc("POST /api/audits/{id}/monitor", s.apiMonitorAudit)
+	api.HandleFunc("POST /api/audits/{id}/recheck", s.apiRecheckAudit)
 	api.HandleFunc("GET /api/audits/{id}/files/{file}", s.auditFile)
 	api.HandleFunc("GET /api/projects/{id}/plan-upgrade", s.apiUpgrade)
 	api.HandleFunc("POST /api/projects/{id}/plan-upgrade", s.apiStartUpgrade)
@@ -133,6 +134,7 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("GET /audits/{id}/files/{file}", s.auditFile)
 	ui.HandleFunc("POST /audits/{id}/share", s.uiShareAudit)
 	ui.HandleFunc("POST /audits/{id}/monitor", s.uiMonitorAudit)
+	ui.HandleFunc("POST /audits/{id}/recheck", s.uiRecheckAudit)
 	ui.HandleFunc("GET /audits/{id}/plan", s.uiPlanForm)
 	ui.HandleFunc("POST /audits/{id}/plan", s.uiPlanPost)
 	ui.HandleFunc("POST /audits/{id}/request/drop", s.uiDropRequest)
@@ -627,7 +629,11 @@ func (s *Server) scanDetail(ctx context.Context, id int64, against int64) (*scan
 	if err != nil {
 		return nil, err
 	}
-	res := diff.Compare(prev, d.Findings)
+	p, err := s.Store.GetProject(ctx, sc.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	res := diff.Compare(prev, d.Findings, store.SettingsNote(p, base, sc))
 	d.ComparedTo, d.Diff = &base.ID, &res
 	return d, nil
 }

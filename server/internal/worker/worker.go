@@ -63,6 +63,10 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 	log.Info("scan started", "trigger", sc.Trigger)
 	started := time.Now()
 
+	sc.Setup = p.Setup()
+	if err := w.Store.ScanSetup(ctx, sc.ID, sc.Setup); err != nil {
+		return err
+	}
 	job := scanner.Job{Journeys: p.Journeys, Plan: p.Plan, BaseURL: p.BaseURL, Devices: p.Devices, OutDir: dir, AllowOrders: sc.AllowOrders}
 	if p.IngestToken != "" && w.Ingest != nil {
 		end := w.Ingest.Begin(p.ID)
@@ -120,12 +124,14 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 		return err
 	}
 	var before []diff.Finding
+	note := ""
 	if prevErr == nil {
 		if before, err = w.Store.Findings(ctx, prev.ID); err != nil {
 			return err
 		}
+		note = store.SettingsNote(p, prev, sc)
 	}
-	out.Diff = diff.Compare(before, cur)
+	out.Diff = diff.Compare(before, cur, note)
 	out.Status = store.ScanStatus(rep)
 	out.Errors, out.Warnings = rep.Summary.Errors, rep.Summary.Warnings
 	log.Info("scan finished", "status", out.Status, "errors", out.Errors, "warnings", out.Warnings,

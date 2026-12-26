@@ -336,6 +336,7 @@ func scoreOf(cs []gateCheck) gateScore {
 type regRow struct {
 	Rule, Label, Severity string
 	Base, Cur             int
+	Unsure                int // of Base: gone, but this scan did not look at the same thing
 	Evidence, Class       string
 	order                 int
 }
@@ -364,11 +365,18 @@ func buildRegister(r *diff.Result) []regRow {
 	for _, f := range r.Resolved {
 		get(f).Base++
 	}
+	for _, f := range r.Unverified {
+		x := get(f)
+		x.Base++
+		x.Unsure++
+	}
 	out := make([]regRow, 0, len(by))
 	for _, x := range by {
 		switch {
 		case x.Base == 0:
 			x.Evidence, x.Class, x.order = "new", "bad", 0
+		case x.Unsure > 0 && x.Cur <= x.Base:
+			x.Evidence, x.Class, x.order = fmt.Sprintf("%d cannot be compared", x.Unsure), "", 2
 		case x.Cur == 0:
 			x.Evidence, x.Class, x.order = "fixed", "ok", 4
 		case x.Cur > x.Base:
@@ -503,7 +511,11 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 	if det.Diff != nil {
 		d["Diff"], d["ComparedTo"] = det.Diff, *det.ComparedTo
 		d["Register"] = buildRegister(det.Diff)
-		d["Tabs"] = []tab{{"new", "New", len(det.Diff.New)}, {"open", "Still open", len(det.Diff.Persisting)}, {"fixed", "Fixed", len(det.Diff.Resolved)}, {"all", "All", len(det.Findings)}}
+		tabs := []tab{{"new", "New", len(det.Diff.New)}, {"open", "Still open", len(det.Diff.Persisting)}, {"fixed", "Fixed", len(det.Diff.Resolved)}}
+		if n := len(det.Diff.Unverified); n > 0 {
+			tabs = append(tabs, tab{"unsure", "Cannot be compared", n})
+		}
+		d["Tabs"] = append(tabs, tab{"all", "All", len(det.Findings)})
 		if tabKey == "" {
 			tabKey = "all"
 			if len(det.Diff.New) > 0 {
@@ -517,6 +529,8 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 			shown = det.Diff.Persisting
 		case "fixed":
 			shown = det.Diff.Resolved
+		case "unsure":
+			shown = det.Diff.Unverified
 		default:
 			tabKey, shown = "all", det.Findings
 		}
@@ -525,7 +539,7 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		d["Tabs"] = []tab{{"all", "All", len(det.Findings)}}
 	}
 	groups := groupFindings(shown)
-	if rep != nil && tabKey != "fixed" {
+	if rep != nil && tabKey != "fixed" && tabKey != "unsure" {
 		for i := range groups {
 			groups[i].Ticket = scanTicket(groups[i], p, sc, rep)
 		}
@@ -542,10 +556,11 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 	d["Next"] = scanNext(sc, first, det.Findings)
 	d["JourneyErrors"] = journeyErrors(journeys, det.Findings)
 	empty := map[string][2]string{
-		"new":   {"Nothing new", "No problem appeared since the previous scan."},
-		"open":  {"Nothing carried over", "No problem from the previous scan is still open."},
-		"fixed": {"Nothing fixed", "No problem from the previous scan disappeared."},
-		"all":   {"Clean scan", "Every journey sent what the tracking plan expects."},
+		"new":    {"Nothing new", "No problem appeared since the previous scan."},
+		"open":   {"Nothing carried over", "No problem from the previous scan is still open."},
+		"fixed":  {"Nothing fixed", "No problem from the previous scan disappeared."},
+		"unsure": {"Nothing left open", "Everything from the previous scan was looked at again."},
+		"all":    {"Clean scan", "Every journey sent what the tracking plan expects."},
 	}[tabKey]
 	d["EmptyTitle"], d["EmptyText"] = empty[0], empty[1]
 	s.render(w, "scan", d)

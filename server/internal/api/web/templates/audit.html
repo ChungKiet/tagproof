@@ -42,6 +42,14 @@
         {{end}}
       </div>{{end}}
 
+{{define "compared"}}{{$a := .Audit}}{{if .Compared}}
+    <section class="panel" id="compared">
+      <div class="panel-h"><h2>Since {{with .Earlier}}<a href="/audits/{{.ID}}"><u>audit #{{.ID}}</u></a>{{else}}the earlier audit{{end}}</h2><span class="meta">{{on $a.Compared.At}}</span></div>
+      <div class="cmp">{{range .Compared}}<div><h3><span class="tag tag-{{.Class}}">{{.Label}}</span> <b class="num">{{len .Findings}}</b></h3>
+        {{if .Findings}}{{with .Text}}<p class="muted">{{.}}</p>{{end}}<ul>{{range .Findings}}<li>{{.Title}}{{with .Why}}<small>{{capital .}}.</small>{{end}}</li>{{end}}</ul>{{end}}</div>{{end}}</div>
+      {{with $a.Compared.Notes}}<div class="panel-b muted">{{join . " "}}</div>{{end}}
+    </section>{{else if and $a.RecheckOf .Report}}<div class="banner banner-amber"><p>This audit could not be compared: the report of audit #{{$a.RecheckOf}} is gone or was made by an older version.</p></div>{{end}}{{end}}
+
 {{define "audit"}}{{template "top" .}}
 {{$a := .Audit}}
 <header class="head">
@@ -77,6 +85,7 @@
     <details class="coverage"><summary>Review coverage by category</summary>{{template "auditareas" .Areas}}</details>
     </section>
 
+    {{template "compared" .}}
     {{if $a.Findings}}
     <section class="panel" id="findings">
       <div class="panel-h"><h2>What to do, in order</h2></div>
@@ -135,7 +144,7 @@
     </section>{{end}}{{end}}
     {{end}}
     {{if not $a.Active}}<div class="aud-foot">
-      {{if $a.Done}}<form method="post" action="/audits"><input type="hidden" name="url" value="{{$a.URL}}"><input type="hidden" name="product" value="{{$a.Product}}"><button class="btn" type="submit">{{template "icon" "play"}}Run again</button></form>{{end}}
+      {{if $a.Done}}<form method="post" action="/audits/{{$a.ID}}/recheck"><button class="btn" type="submit">{{template "icon" "play"}}Check again</button><p class="help">Fixed something? The same product and pages are checked, and you see what is fixed, still there or new.{{if $a.TestLead}} No test enquiry is sent.{{end}}</p></form>{{end}}
       <details class="del"><summary>Delete</summary><form method="post" action="/audits/{{$a.ID}}/delete"><p class="muted">Deletes the report and its share link for good.</p><button class="btn" type="submit">Delete this audit</button></form></details>
     </div>{{end}}
   </aside>

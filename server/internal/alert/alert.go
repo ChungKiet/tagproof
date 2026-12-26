@@ -107,7 +107,11 @@ func Decide(o Outcome) *Event {
 	case o.Status == "passed" && o.HadPrevious && o.PrevStatus != "passed":
 		ev.Kind = "recovered"
 		ev.Resolved = errorsOnly(o.Diff.Resolved)
-		ev.Text = fmt.Sprintf("✅ *%s*: tracking checks pass again in scan #%d (%s fixed)%s", o.Project, o.ScanID, count(len(ev.Resolved), "error"), link)
+		what := count(len(ev.Resolved), "error") + " fixed"
+		if open := errorsOnly(o.Diff.Unverified); len(open) > 0 { // passing something else is not a repair
+			what += fmt.Sprintf(", %d cannot be compared: %s", len(open), open[0].Why)
+		}
+		ev.Text = fmt.Sprintf("✅ *%s*: tracking checks pass again in scan #%d (%s)%s", o.Project, o.ScanID, what, link)
 	default:
 		return nil
 	}

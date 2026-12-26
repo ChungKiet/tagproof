@@ -1,7 +1,7 @@
 /** The audit as something to hand over: one self-contained HTML file (also printed to PDF) and a short Markdown text. */
 import { EVENTS, STAGES } from './events.js';
 import { trackerName } from './trackers.js';
-import { AREAS, type AreaResult, type AuditFinding, type AuditReport } from './types.js';
+import { AREAS, type AreaResult, type AuditFinding, type AuditReport, type Compared, type ComparedFinding } from './types.js';
 import { VENDOR_NAME } from '../vendors.js';
 
 export interface Branding {
@@ -93,6 +93,21 @@ function visits(r: AuditReport, shots?: Map<string, string>): string {
     }).join('')}</ol>${v.stopped ? `<p class="muted">Stopped here: ${esc(v.stopped)}.</p>` : ''}</details>`).join('')}</section>`;
 }
 
+export const COMPARED: { key: 'fixed' | 'open' | 'fresh' | 'unsure'; label: string; tone: string; text: string }[] = [
+  { key: 'fixed', label: 'Fixed', tone: 'good', text: 'The audit did the same step again and the problem is gone. Its ticket can be closed.' },
+  { key: 'open', label: 'Still there', tone: 'bad', text: '' },
+  { key: 'fresh', label: 'New', tone: 'warn', text: '' },
+  { key: 'unsure', label: 'Cannot be compared', tone: 'none', text: 'Not seen this time, but the audit did not look at the same place. Keep the ticket open.' },
+];
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+export const comparedLine = (c: Compared) => `Since ${day(c.at)}: ${c.fixed.length} fixed, ${c.open.length} still there, ${c.fresh.length} new, ${c.unsure.length} cannot be compared.`;
+
+function compared(c?: Compared): string {
+  if (!c) return '';
+  const row = (f: ComparedFinding) => `<li>${esc(f.title)}${f.why ? `<div class="muted">${esc(f.why.replace(/^./, (x) => x.toUpperCase()))}.</div>` : ''}</li>`;
+  return `<section id="compared"><h2>Since the audit of ${esc(day(c.at))}</h2>${COMPARED.map((g) => `<div class="cmp"><p><span class="tag ${g.tone}">${g.label}</span> <b>${c[g.key].length}</b>${g.text && c[g.key].length ? ` <span class="muted">${g.text}</span>` : ''}</p>${c[g.key].length ? `<ul>${c[g.key].map(row).join('')}</ul>` : ''}</div>`).join('')}${c.notes.map((n) => `<p class="muted">${esc(n)}</p>`).join('')}</section>`;
+}
+
 export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   const v = verdict(r);
   const proven = r.findings.filter((f) => f.certainty === 'confirmed'), open = r.findings.filter((f) => f.certainty === 'check');
@@ -140,6 +155,7 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   footer { margin-top:48px; padding-top:16px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); } a { color:inherit; }
   table.seen { font-size:13px; } table.seen td, table.seen th { padding:6px 10px; } table.seen .mono { overflow-wrap:anywhere; }
   .ticket { margin-top:8px; } .ticket pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 0; padding:12px; border:1px solid var(--line); background:var(--bg); font:12px/1.6 "JetBrains Mono",ui-monospace,Consolas,monospace; }
+  .cmp { background:var(--card); border:1px solid var(--line); border-top:0; padding:12px 16px; } #compared h2 + .cmp { border-top:1px solid var(--line); } .cmp ul { margin-top:6px; padding-left:18px; font-size:14px; }
   .sample { display:flex; flex-wrap:wrap; gap:6px 16px; padding-bottom:12px; border-bottom:1px solid var(--line); margin-bottom:16px; font-size:13px; }
   .sample strong { margin-right:auto; }
   .scope { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); font-size:14px; }
@@ -170,6 +186,7 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   <p class="scope"><b>Not checked:</b> ${esc(list(r.summary.notChecked ?? ['purchases', 'what your tools counted']))}. This audit sees browser activity only. <a href="#limits">See limits</a></p>
 </div>
 ${first ? `<a class="priority" href="#finding-1"><span>${priority}</span><b>${esc(first.title)}</b><em>View details &rarr;</em></a>` : ''}
+${compared(r.compared)}
 <div class="areas">${r.areas.map((a) => `<div><span class="tag ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span><h3>${esc(AREAS[a.area].name)}</h3><p class="muted">${esc(a.note)}</p></div>`).join('')}</div>
 ${proven.length ? `<section><h2>What to do, in order</h2><p class="muted" style="margin-bottom:12px">Proven: the audit recorded each of these.</p>${proven.map((f, i) => finding(f, i + 1)).join('')}</section>` : ''}
 ${open.length ? `<section><h2>Worth a look</h2><p class="muted" style="margin-bottom:12px">Signs, not proof: something the audit cannot see from a browser could explain them. Each says how to find out.</p>${open.map((f, i) => finding(f, proven.length + i + 1)).join('')}</section>` : ''}
@@ -186,7 +203,7 @@ const md = (s: string) => s.replace(/([\\`*_[\]<>|])/g, '\\$1').replace(/\n/g, '
 
 export function renderAuditMarkdown(r: AuditReport): string {
   const v = verdict(r);
-  const out = [`# Tracking audit of ${hostOf(r)}`, '', `**${v.title}.** ${v.text}`, '', ...(r.summary.next ? [`**Do next:** ${md(r.summary.next)}`, ''] : []), `**Not checked:** ${md(list(r.summary.notChecked ?? ['purchases', 'what your tools counted']))}.`, '', '| Area | Result | |', '|---|---|---|',
+  const out = [`# Tracking audit of ${hostOf(r)}`, '', `**${v.title}.** ${v.text}`, '', ...(r.summary.next ? [`**Do next:** ${md(r.summary.next)}`, ''] : []), `**Not checked:** ${md(list(r.summary.notChecked ?? ['purchases', 'what your tools counted']))}.`, '', ...(r.compared ? [`**${comparedLine(r.compared)}**`, '', ...COMPARED.flatMap((g) => r.compared![g.key].map((f) => `- ${g.label}: ${md(f.title)}${f.why ? ` (${md(f.why)})` : ''}`)), ''] : []), '| Area | Result | |', '|---|---|---|',
     ...r.areas.map((a) => `| ${AREAS[a.area].name} | ${STATUS[a.status][0]} | ${md(a.note)} |`), ''];
   r.findings.forEach((f, i) => out.push(`## ${i + 1}. ${md(f.title)}`, '', `*${f.severity === 'error' ? 'Fix' : f.certainty === 'check' ? 'Check' : 'Improve'} · ${AREAS[f.area].name}*`, '', md(f.what), '', `**Why it matters:** ${md(f.impact)}`, '', ...(f.certainty === 'check' ? [`**Check first:** ${md(f.verify)}`, ''] : []), `**${f.certainty === 'check' ? 'If it is true' : 'How to fix it'}:** ${md(f.fix)}`, '', ...f.evidence.map((e) => `- ${md(e)}`), ...(f.seen ?? []).map((s) => `- Seen at ${s.n ? `step ${s.n}, ` : ''}"${md(s.step)}" (${md(s.visit)}, ${md(s.device)}; cookies: ${md(s.consent.toLowerCase())}${s.at ? `; ${clock(s.at)}` : ''})`), `- Rule: \`${f.id}\``, ''));
   out.push('## What was not checked', '', ...r.limits.map((l) => `- ${md(l)}`), '');

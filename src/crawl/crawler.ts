@@ -11,7 +11,7 @@ import { isBotCheck, launchChromium, moveMouse, onDocument, tagClock, watchPage,
 import { isTrackingUrl, parseRequest } from '../parsers/index.js';
 import { DATALAYER_HOOK, dataLayerToHit, onNewDocument, resolveDevice } from '../runner.js';
 import type { Hit } from '../types.js';
-import { createFrontier, normalizeUrl, readSitemaps, templateOf } from './discover.js';
+import { createFrontier, EARLIER, normalizeUrl, readSitemaps, templateOf } from './discover.js';
 import { isVendorScript, loaderOf, type Loader } from './loaders.js';
 
 export interface CrawlOptions {
@@ -26,6 +26,8 @@ export interface CrawlOptions {
   consentClick?: string;
   /** Use robots.txt / sitemap.xml to seed the crawl (default true). */
   sitemap: boolean;
+  /** Pages of an earlier audit, to open before any other. */
+  first?: string[];
   include?: RegExp;
   exclude?: RegExp;
   /** Let tracking hits reach the vendors (default: answered locally). */
@@ -85,6 +87,8 @@ export interface CrawlResult {
   /** Pages seen but not visited because their template was sampled enough. */
   skipped: Record<string, number>;
   sitemapUrls: number;
+  /** Pages from `first` that no longer exist and that nothing on the site leads to any more: not a broken page. */
+  gone?: string[];
   /** `maxMs` ran out with pages left to visit. */
   cutShort?: boolean;
   startedAt: string;
@@ -261,6 +265,7 @@ export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
   const origin = new URL(start).origin;
   const frontier = createFrontier({ origin, maxPages: o.maxPages, perTemplate: o.perTemplate, maxDepth: o.maxDepth, include: o.include, exclude: o.exclude });
   frontier.offer([start], 0, 'start');
+  if (o.first?.length) frontier.offer(o.first, 1, EARLIER);
   let sitemapUrls = 0;
   if (o.sitemap) {
     const urls = await readSitemaps(origin, o.fetchText ?? fetchText);
@@ -302,10 +307,18 @@ export async function crawl(o: CrawlOptions): Promise<CrawlResult> {
   } finally {
     await browser.close();
   }
+  const gone: string[] = [];
+  const kept = pages.filter((p) => {
+    p.source = frontier.sourceOf(p.url) ?? p.source; // a link to it may have been found since
+    if (p.source !== EARLIER) return true;
+    if (p.status === 404 || p.status === 410) { gone.push(p.url); return false; }
+    p.source = 'start';
+    return true;
+  });
   const { onPage: _o, fetchText: _f, proxy: _p, include, exclude, ...rest } = o;
   return {
-    origin, startUrl: start, pages: pages.sort((a, b) => a.depth - b.depth || a.url.localeCompare(b.url)),
-    skipped: Object.fromEntries(frontier.skipped), sitemapUrls, ...(cutShort ? { cutShort } : {}), startedAt: new Date(started).toISOString(), durationMs: Date.now() - started,
+    origin, startUrl: start, pages: kept.sort((a, b) => a.depth - b.depth || a.url.localeCompare(b.url)),
+    skipped: Object.fromEntries(frontier.skipped), sitemapUrls, ...(gone.length ? { gone } : {}), ...(cutShort ? { cutShort } : {}), startedAt: new Date(started).toISOString(), durationMs: Date.now() - started,
     options: { ...rest, include: include?.source, exclude: exclude?.source },
   };
 }

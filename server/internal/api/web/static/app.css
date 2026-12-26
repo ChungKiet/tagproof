@@ -107,7 +107,7 @@ code, .mono { font-family: var(--mono); font-size: 12px; font-variant-numeric: t
 .hero { text-align: right; }
 .hero .n { font: 44px/40px var(--pixel); letter-spacing: -.02em; }
 .hero .cap { margin-top: 8px; font: 11px/12px var(--pixel); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions form { margin: 0; }
 .actions:has([name="order"]), .actions form:has([name="order"]) { display: flex; flex-wrap: wrap; gap: 8px; }
 .tabsbar { display: flex; gap: 26px; padding: 0 32px; border-bottom: 1px solid var(--frame); background: color-mix(in srgb, var(--canvas) 70%, var(--panel)); }
@@ -1012,3 +1012,8 @@ input[type=file] { max-width: 100%; font-size: 13px; }
   .seen-t tr, .seen-t td { display: block; } .seen-t tr { padding: 8px 0; border-top: 1px dashed var(--dash); }
   .seen-t td { padding: 0; border: 0; height: auto; } .seen-t td[data-k]::before { content: attr(data-k) ": "; font: 12px var(--sans); color: var(--ink-3); }
 }
+
+/* What became of the findings of an earlier audit */
+.cmp > div { padding: 12px 16px; border-bottom: 1px solid var(--line); } .cmp > div:last-child { border-bottom: 0; }
+.cmp h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; } .cmp p { margin-top: 6px; font-size: 13px; }
+.cmp ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; } .cmp li small { display: block; color: var(--ink-2); }

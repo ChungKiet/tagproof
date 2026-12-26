@@ -73,6 +73,21 @@ export interface VisitSummary {
   stopped?: string;
 }
 
+export interface ComparedFinding { id: string; title: string; severity: Severity; why?: string }
+/** This audit against an earlier one of the same site. */
+export interface Compared {
+  /** When the earlier audit ran. */
+  at: string;
+  url: string;
+  fixed: ComparedFinding[];
+  open: ComparedFinding[];
+  /** Not in the earlier report. `why`: it may have been there all the same. */
+  fresh: ComparedFinding[];
+  /** Not seen now, which proves nothing. `why` says what was missing. */
+  unsure: ComparedFinding[];
+  notes: string[];
+}
+
 export interface AuditReport {
   tool: { name: string; version: string };
   url: string;
@@ -92,7 +107,8 @@ export interface AuditReport {
   leads: LeadChannel[];
   devices: string[];
   visits: VisitSummary[];
-  pages: { visited: number; templates: number; skipped: number };
+  pages: { visited: number; templates: number; skipped: number; /** Addresses that opened, masked. */ opened?: string[]; /** Pages of the earlier audit that no longer exist, with no link to them left. */ gone?: string[] };
+  compared?: Compared;
   /** What this audit could not or did not check, said openly. */
   limits: string[];
   summary: { errors: number; warnings: number; /** Of the warnings: how many need a look first. */ checks: number; /** Every check that applies to this site could be done. */ complete: boolean; /** Complete, and nothing to fix. */ passed: boolean; /** The one thing to do now. */ next?: string; /** The parts nobody should take for checked, in a few words. The reasons are in `limits`. */ notChecked?: string[] };

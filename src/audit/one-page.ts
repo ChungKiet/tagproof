@@ -1,7 +1,7 @@
 /** The audit on one sheet of paper, for somebody who decides and does not repair. */
 import type { Page } from 'playwright';
 import { AREAS, type AuditReport } from './types.js';
-import { esc, hostOf, list, STATUS, verdict, type Branding } from './report.js';
+import { comparedLine, esc, hostOf, list, STATUS, verdict, type Branding } from './report.js';
 
 const SHOWN = 5;
 const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n).replace(/\s+\S*$/, '')} …`);
@@ -25,7 +25,7 @@ export function renderOnePage(r: AuditReport, b: Branding = {}): string {
 <div class="brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name ?? '')}">` : ''}${!b.logo || b.name ? `<span>${esc(b.name ?? 'TagProof')}</span>` : ''}</div>
 <h1>Tracking audit of ${esc(hostOf(r))}</h1>
 <p class="muted">${esc(date)} · <a href="${esc(r.origin)}">${esc(r.origin)}</a> · ${r.pages.visited} page${r.pages.visited === 1 ? '' : 's'} checked · seen on a ${r.devices.map(esc).join(' and a ')}</p>
-<div class="verdict ${v.tone}"><strong>${esc(v.title)}</strong>${r.summary.next ? `Do next: ${esc(cut(r.summary.next, 260))}` : ''}</div>
+<div class="verdict ${v.tone}"><strong>${esc(v.title)}</strong>${r.compared ? `${esc(comparedLine(r.compared))}<br>` : ''}${r.summary.next ? `Do next: ${esc(cut(r.summary.next, 260))}` : ''}</div>
 ${top.length ? `<h2>${proven.length ? 'Most important first' : 'Worth a look'}</h2><ol>${top.map((f) => { const [w, c] = word(f); return `<li><span class="tag ${c}">${w}</span><div><b>${esc(cut(f.title, 140))}</b><br><span class="muted">${esc(cut(f.certainty === 'check' ? f.verify : f.fix, 300))}</span></div></li>`; }).join('')}</ol>${more > 0 ? `<p class="muted">And ${more} more in the full report.</p>` : ''}` : ''}
 <h2>What was looked at</h2><div class="areas">${r.areas.map((a) => `<div><b>${esc(AREAS[a.area].name)}</b><span class="tag ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span> <span class="muted">${esc(cut(a.note, 90))}</span></div>`).join('')}</div>
 <h2>Not checked</h2><p>${esc(list(r.summary.notChecked ?? ['purchases', 'what your tools counted']).replace(/^./, (c) => c.toUpperCase()))}. The audit sees what the browser sends, not what a tool counted.</p>

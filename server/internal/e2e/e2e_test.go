@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,7 +39,12 @@ func freePort(t *testing.T) int {
 
 // startShop runs demo-shop/server.mjs and returns its base URL; the process is stopped at test end.
 func startShop(t *testing.T, fixed bool) string {
-	port := freePort(t)
+	url, _ := shopAt(t, freePort(t), fixed)
+	return url
+}
+
+// shopAt is startShop on a port of your choice, with a way to stop it before the test ends.
+func shopAt(t *testing.T, port int, fixed bool) (url string, stop func()) {
 	args := []string{filepath.Join(repo, "demo-shop", "server.mjs"), "--port", strconv.Itoa(port)}
 	if fixed {
 		args = append(args, "--fixed")
@@ -48,7 +54,8 @@ func startShop(t *testing.T, fixed bool) string {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	stop = sync.OnceFunc(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	t.Cleanup(stop)
 	ready := make(chan struct{})
 	go func() {
 		sc := bufio.NewScanner(out)
@@ -65,7 +72,7 @@ func startShop(t *testing.T, fixed bool) string {
 	case <-time.After(15 * time.Second):
 		t.Fatal("demo shop did not start")
 	}
-	return "http://127.0.0.1:" + strconv.Itoa(port)
+	return "http://127.0.0.1:" + strconv.Itoa(port), stop
 }
 
 func read(t *testing.T, rel string) string {
@@ -100,7 +107,9 @@ func TestBrokenThenFixed(t *testing.T) {
 	n := &testutil.Notifier{}
 	w := &worker.Worker{Name: "e2e", Store: st, Scanner: sc, Notifier: n, DataDir: t.TempDir(),
 		Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}
-	p := &store.Project{Name: "demo", Journeys: journeys, Plan: plan, BaseURL: startShop(t, false), WebhookURL: "https://hooks.example.com/x"}
+	port := freePort(t)
+	shop, stop := shopAt(t, port, false)
+	p := &store.Project{Name: "demo", Journeys: journeys, Plan: plan, BaseURL: shop, WebhookURL: "https://hooks.example.com/x"}
 	if err := st.CreateProject(ctx, p); err != nil {
 		t.Fatal(err)
 	}
@@ -143,11 +152,9 @@ func TestBrokenThenFixed(t *testing.T) {
 		t.Fatalf("rescan of the same site changed: %d -> %d errors (fingerprints unstable?)", broken.Errors, again.Errors)
 	}
 
-	// "Deploy" the fix.
-	p.BaseURL = startShop(t, true)
-	if err := st.UpdateProject(ctx, p); err != nil {
-		t.Fatal(err)
-	}
+	// "Deploy" the fix, on the same address.
+	stop()
+	shopAt(t, port, true)
 	fixed := scanOnce()
 	if fixed.Status != store.StatusPassed || fixed.Errors != 0 || fixed.Warnings != 0 {
 		t.Fatalf("fixed shop should pass cleanly: %+v", fixed)

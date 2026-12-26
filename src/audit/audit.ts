@@ -15,6 +15,7 @@ import { VERSION } from '../scan.js';
 import { VENDOR_NAME } from '../vendors.js';
 import { findBanner, type Banner } from './consent.js';
 import { analyse, buildMatrix, visitName, type VisitData } from './findings.js';
+import { compare } from './compare.js';
 import { hide, hideUrl } from '../hide.js';
 import { cartLink, facts, scoutProduct, sendTestLead, step, walk, type Visit } from './funnel.js';
 import { guardedFetchText, PrivateAddressError, resolvePublic, startGuardProxy, type GuardProxy } from './guard.js';
@@ -53,6 +54,8 @@ export interface AuditOptions {
    * permission: the message really arrives.
    */
   testLead?: boolean;
+  /** An earlier audit of the site: its pages are opened first, and the report says what became of its findings. */
+  compareWith?: AuditReport;
   /** Page with the form, when the automatic search picks the wrong one. */
   formPage?: string;
   /** Something is certain already, long before the report is ready. */
@@ -215,6 +218,8 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const crawling = maxPages < 1 ? Promise.resolve() : crawl({
       url: start.href, maxPages, perTemplate: 2, maxDepth: 3, concurrency: 3, settleMs: Math.min(settleMs, 4000), device: 'desktop-chrome',
       consentClick: banner?.accept?.selector, sitemap: true, stubLibraries: o.stubLibraries, proxy: guard?.url, fetchText,
+      // The pages of the earlier audit first, so that the same ones are compared.
+      first: o.compareWith?.pages.opened?.filter((u) => !u.includes('***')),
       userAgentSuffix: USER_AGENT_SUFFIX, headed: o.headed, exclude: CRAWL_EXCLUDE, recheck: true, contain: true, maxMs: BUDGET_MS / 2,
       onPage: () => { pagesDone++; part('pages', 'running', `${pagesDone} ${pagesDone > 1 ? 'pages' : 'page'}`); progress(30 + Math.round((pagesDone / maxPages) * 55), `Checked ${pagesDone} page${pagesDone > 1 ? 's' : ''}`); },
     }).then((r) => { crawled = r; part('pages', r.cutShort ? 'stopped' : 'done', `${r.pages.length} ${r.pages.length === 1 ? 'page' : 'pages'}`); });
@@ -320,11 +325,12 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       banner: { found: !!banner, cmp: banner?.cmp ?? null, accept: banner?.accept?.selector ?? null, reject: banner?.reject?.selector ?? null, acceptText: banner?.accept?.text ?? null, rejectText: banner?.reject?.text ?? null },
       tools: a.tools, findings: a.findings, areas: a.areas, matrix: a.matrix, leads: a.leads, devices: visitData.map((v) => v.label),
       visits: [...visitData.map((v, i) => summary(v, visitName({ banner }, 'walk'), visits[i].steps)), summary(refuseData, visitName({ banner }, 'refuse'), refuse.steps), ...(leadData ? [summary(leadData, visitName({ banner }, 'lead'))] : [])],
-      pages: { visited: crawled?.pages.length ?? 0, templates: crawlInput?.audit.templates.length ?? 0, skipped: Object.values(crawled?.skipped ?? {}).reduce((n, x) => n + x, 0) },
+      pages: { visited: crawled?.pages.length ?? 0, templates: crawlInput?.audit.templates.length ?? 0, skipped: Object.values(crawled?.skipped ?? {}).reduce((n, x) => n + x, 0), opened: (crawled?.pages ?? []).filter((p) => !p.error).map((p) => hideUrl(p.url)), ...(crawled?.gone ? { gone: crawled.gone.map(hideUrl) } : {}) },
       limits: a.limits,
       summary: { errors, warnings: a.findings.length - errors, checks: a.findings.filter((f) => f.certainty === 'check').length, complete: a.complete, passed: errors === 0 && a.complete, next: a.next, notChecked: a.notChecked },
     };
     for (const f of report.findings) f.ticket = ticket(f, report);
+    if (o.compareWith) report.compared = compare(o.compareWith, report);
     progress(100, 'Done');
     return { report, files };
   } finally {

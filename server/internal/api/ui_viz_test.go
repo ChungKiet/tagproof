@@ -94,11 +94,12 @@ func TestRegisterComparesRules(t *testing.T) {
 		Persisting: []diff.Finding{f("missing_param", "error"), f("duplicate_event", "warning")},
 		Resolved:   []diff.Finding{f("consent_violation", "error"), f("duplicate_event", "warning")},
 	}
+	r.Unverified = []diff.Finding{f("wrong_type", "error")}
 	var got []string
 	for _, x := range buildRegister(r) {
 		got = append(got, fmt.Sprintf("%s %d→%d %s", x.Rule, x.Base, x.Cur, x.Evidence))
 	}
-	want := []string{"pii_leak 0→1 new", "missing_param 1→2 worse · +1", "duplicate_event 2→1 better · −1", "consent_violation 1→0 fixed"}
+	want := []string{"pii_leak 0→1 new", "missing_param 1→2 worse · +1", "wrong_type 1→0 1 cannot be compared", "duplicate_event 2→1 better · −1", "consent_violation 1→0 fixed"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("register:\n got %q\nwant %q", got, want)
 	}
