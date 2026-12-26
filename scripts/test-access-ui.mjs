@@ -6,15 +6,28 @@
  */
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { chromium } from 'playwright';
 
 const [bin = 'dist/tagproof-server', axeFile = 'node_modules/axe-core/axe.min.js', shots] = process.argv.slice(2);
 const PORT = 8089, SHOP = 4189, B = `http://127.0.0.1:${PORT}`;
 const axe = await readFile(axeFile, 'utf8');
 const data = await mkdtemp(path.join(os.tmpdir(), 'tp-access-'));
-const env = { ...process.env }; delete env.TAGPROOF_API_TOKEN;
+// A mail server that takes everything: the page behind the link in an email can only be opened with an email.
+const mails = [];
+const post = net.createServer((c) => {
+  let data = false, mail = '';
+  c.on('error', () => {}); c.write('220 test\r\n');
+  createInterface({ input: c }).on('line', (l) => {
+    if (data) { if (l === '.') { data = false; mails.push(mail); mail = ''; c.write('250 ok\r\n'); } else mail += `${l}\n`; return; }
+    if (/^QUIT/i.test(l)) { c.end('221 bye\r\n'); return; }
+    data = /^DATA/i.test(l); c.write(data ? '354 go on\r\n' : '250 ok\r\n');
+  });
+}).listen(SHOP + 1, '127.0.0.1');
+const env = { ...process.env, TAGPROOF_SMTP_HOST: '127.0.0.1', TAGPROOF_SMTP_PORT: String(SHOP + 1), TAGPROOF_SMTP_FROM: 'alerts@example.com' }; delete env.TAGPROOF_API_TOKEN;
 const up = async (url) => { for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) return; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 200)); } throw new Error(`${url} did not start`); };
 const gone = (p) => new Promise((r) => { if (p.exitCode !== null) r(); else { p.on('exit', r); p.kill(); } });
 const api = async (at, body, method = 'POST') => { const r = await fetch(B + at, body === undefined ? {} : { method, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`${at}: ${r.status} ${await r.text()}`); return r.json(); };
@@ -104,19 +117,22 @@ try {
 
   // ---- something to look at on every page
   const nobody = 'http://127.0.0.1:1/hook'; // alerts that cannot be delivered
-  await api('/api/audits/1/monitor', { approved: true, alert_to: nobody });
+  await api('/api/audits/1/monitor', { approved: true, alert_to: 'reader@example.com' });
   for (let i = 0; i < 200; i++) { const s = await api('/api/projects/1/scans'); if (s.length && s.every((x) => x.finished_at)) break; await new Promise((r) => setTimeout(r, 1000)); }
   await fetch(`${B}/api/audits/1/share`, { method: 'PUT', body: '{"shared":true}' });
   // A scan that waits after a deploy, one that was cancelled, and a project that is paused.
   const { name, base_url, journeys, plan } = await api('/api/projects/1');
   await api('/api/projects/1', { name, base_url, journeys, plan, schedule: '30 7 * * 1', timezone: 'Europe/Berlin', deploy_delay: 60, webhook_url: nobody }, 'PUT');
+  await api('/api/projects/1/alerts/test', {});
   const waiting = (await api(new URL((await api('/api/projects/1')).deploy_url, B).pathname, { ref: 'v1.4.2' })).scan.id;
   const cancelled = (await api('/api/projects/1/scans', {})).scan.id;
   await api(`/api/scans/${cancelled}/cancel`, {});
   await api('/api/projects', { name: 'Paused shop', base_url, journeys, plan, schedule: '0 6 * * *', timezone: 'Asia/Tokyo' });
   await api('/api/projects/2/pause', {});
+  for (let i = 0; i < 50 && !mails.length; i++) await new Promise((r) => setTimeout(r, 200));
+  const stop = new URL(/^List-Unsubscribe: <(.+)>$/m.exec(mails[0])[1]).pathname;
   const share = new URL((await api('/api/audits/1')).share_url).pathname;
-  const pages = ['/', '/start', '/about', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/projects/1/messages', '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
+  const pages = ['/', '/start', '/about', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
   // 640 × 450 is what a window of 1280 × 900 becomes at 200% zoom.
   const views = [[1280, 900, 'light'], [1280, 900, 'dark'], [640, 450, 'light'], [360, 740, 'dark']];
   for (const at of pages) {
@@ -129,7 +145,7 @@ try {
       const p = await c.newPage();
       await p.goto(new URL(at, B).href);
       await p.evaluate(() => { document.fonts.ready; for (const d of document.querySelectorAll('details')) d.open = true; });
-      if (shots) await p.screenshot({ path: path.join(shots, `${at.replace(/^.*\/r\/\w+/, 'shared').replace(/^http.*\//, '').replace(/\W+/g, '-') || 'home'}-${width}-${colorScheme}.png`), fullPage: true });
+      if (shots) await p.screenshot({ path: path.join(shots, `${at.replace(/^.*\/r\/\w+/, 'shared').replace(/^.*\/stop\/\w+/, 'stop').replace(/^http.*\//, '').replace(/\W+/g, '-') || 'home'}-${width}-${colorScheme}.png`), fullPage: true });
       // How bad a problem is must be a word, not only a colour.
       for (const x of await p.evaluate(() => [...document.querySelectorAll('.fcard > summary')].filter((s) => !/\b(Error|Warning|Fix|Improve|Check)\b/.test(s.innerText)).map((s) => s.innerText))) add(`only a colour says how bad it is: ${x}`, view);
       const w = await p.evaluate(() => document.documentElement.scrollWidth);
@@ -147,11 +163,11 @@ try {
       for (const v of await run(`axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => ({ id: v.id, help: v.help, n: v.nodes.length, at: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ' ' + (n.any[0]?.message ?? '').slice(0, 130)) })))`)) add(`${v.id}: ${v.help} (${v.n}) ${v.at.join(' | ')}`, view);
       await c.close();
     }
-    check(!wrong.size, `${at.replace(LOCKED, '').replace(/\/r\/\w+/, '/r/…')}${[...wrong].map(([w, v]) => `\n    ${w} [${v.join(', ')}]`).join('')}`);
+    check(!wrong.size, `${at.replace(LOCKED, '').replace(/\/r\/\w+/, '/r/…').replace(/stop\/\w+/, 'stop/…')}${[...wrong].map(([w, v]) => `\n    ${w} [${v.join(', ')}]`).join('')}`);
   }
 } finally {
   await browser.close();
-  await gone(server); await gone(locked); shop.kill();
+  await gone(server); await gone(locked); shop.kill(); post.close();
   await rm(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }).catch(() => undefined);
 }
 if (problems.length) { console.log(`${problems.length} problems`); process.exit(1); }

@@ -106,6 +106,12 @@ func (m *Mailer) message(to string, ev *Event, now time.Time) []byte {
 	} {
 		b.WriteString(h[0] + ": " + h[1] + "\r\n")
 	}
+	if ev.StopURL != "" {
+		b.WriteString("List-Unsubscribe: <" + ev.StopURL + ">\r\n")
+		if strings.HasPrefix(ev.StopURL, "https://") { // the button of the mail program (RFC 8058)
+			b.WriteString("List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n")
+		}
+	}
 	b.WriteString("\r\n")
 	body := strings.ReplaceAll(text, "\n• ", "\n\n- ")
 	if ev.ReportURL != "" && !strings.Contains(body, ev.ReportURL) {
@@ -114,7 +120,12 @@ func (m *Mailer) message(to string, ev *Event, now time.Time) []byte {
 	if ev.ReportURL != "" {
 		body += "\n\nThe page behind the link asks for a sign-in."
 	}
-	body += "\n\n-- \nSent by TagProof for " + ev.Project + ". To stop these messages, ask the person who runs the checks.\n"
+	body += "\n\n-- \nSent by TagProof for " + ev.Project + ". "
+	if ev.StopURL != "" {
+		body += "To stop these messages: " + ev.StopURL + "\n"
+	} else {
+		body += "To stop these messages, ask the person who runs the checks.\n"
+	}
 	q := quotedprintable.NewWriter(&b)
 	_, _ = q.Write([]byte(strings.ReplaceAll(body, "\n", "\r\n")))
 	_ = q.Close()

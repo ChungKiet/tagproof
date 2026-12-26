@@ -51,10 +51,12 @@
         if (res.status >= 500) throw new Error();
         const next = new DOMParser().parseFromString(await res.text(), 'text/html');
         const now = $$('[data-live]'), then = [...next.querySelectorAll('[data-live]')];
-        if (res.redirected || !next.querySelector('meta[name=live-refresh]') || !now.length || now.length !== then.length) { location.replace(location.pathname); return; }
+        const over = !next.querySelector('meta[name=live-refresh]');
+        const typing = document.activeElement?.matches('input, textarea, select'); // a new page would lose what they type
+        if (res.redirected || (over && !typing) || !now.length || now.length !== then.length) { location.replace(location.pathname); return; }
         lost?.remove(); lost = null;
         now.forEach((el, i) => { if (el.innerHTML !== then[i].innerHTML) el.innerHTML = then[i].innerHTML; });
-        again(every);
+        if (!over) again(every);
       } catch {
         if (!lost) {
           lost = document.createElement('div');

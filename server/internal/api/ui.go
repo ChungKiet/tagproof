@@ -432,11 +432,16 @@ func (s *Server) page(r *http.Request, title, stop string) map[string]any {
 // alertsTo names the destinations for people; of a webhook only the host, the rest is a secret.
 func alertsTo(p store.Project) string {
 	var out []string
-	if p.AlertEmail != "" {
-		out = append(out, p.AlertEmail)
+	var mails []string
+	for _, t := range p.AlertTargets() {
+		if a, ok := strings.CutPrefix(t, "mailto:"); ok {
+			mails = append(mails, a)
+		} else {
+			out = append(out, host(t))
+		}
 	}
-	if p.WebhookURL != "" {
-		out = append(out, host(p.WebhookURL))
+	if len(mails) > 0 {
+		out = append([]string{strings.Join(mails, ", ")}, out...)
 	}
 	return strings.Join(out, " and ")
 }
@@ -459,7 +464,7 @@ func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data m
 }
 
 var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "paused": "Automatic checks paused", "resumed": "Automatic checks run again", "cancelled": "Scan cancelled", "signedin": "Signed in", "watch-on": "Changes on the site now start a scan", "watch-off": "Changes on the site no longer start a scan", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued",
-	"branding": "Report branding saved", "shared": "Share link created", "share-longer": "The link has a new end date", "deleted-later": "Project deleted. Some of its files were in use; they are removed within the hour", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "alert-sent": "Test message sent", "resend": "The message goes out again", "resend-not": "Nothing to send again: that message is on its way or was accepted", "upgraded": "Plan upgraded. A scan with the new checks is waiting", "restored": "Earlier plan restored. A scan with it is waiting", "upgrade-dropped": "Proposal removed. Your plan is unchanged", "request-dropped": "Request removed", "approved": "Approved. Every scan is compared with this version"}
+	"branding": "Report branding saved", "shared": "Share link created", "share-longer": "The link has a new end date", "deleted-later": "Project deleted. Some of its files were in use; they are removed within the hour", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "test-queued": "A test message is on its way. Below you see what becomes of it", "added": "Saved. A test message is on its way, and below you see what becomes of it", "recipient-off": "Taken off. Nothing more is sent there", "resend": "The message goes out again", "resend-not": "Nothing to send again: that message is on its way or was accepted", "upgraded": "Plan upgraded. A scan with the new checks is waiting", "restored": "Earlier plan restored. A scan with it is waiting", "upgrade-dropped": "Proposal removed. Your plan is unchanged", "request-dropped": "Request removed", "approved": "Approved. Every scan is compared with this version"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
 
@@ -814,12 +819,12 @@ func journeyStats(names []string, fs []diff.Finding) []journeyStat {
 
 func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
 	if p := s.projectFor(w, r); p != nil {
-		s.projectPage(w, r, 200, p, "", nil)
+		s.projectPage(w, r, p)
 	}
 }
 
 // projectPage also answers a form on it that could not be done: what was typed, and why not.
-func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, code int, p *store.Project, alertTo string, actErr error) {
+func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Project) {
 	ctx := r.Context()
 	scans, err := s.Store.ListScans(ctx, p.ID, 100)
 	if err != nil {
@@ -924,11 +929,11 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, code int, p
 	d["Deadband"] = buildDeadband(scans, 30, 960)
 	d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
 	d["PlanEvents"], d["JourneyCount"] = planEvents(p.Plan), len(journeyNames(p.Journeys))
-	d["AlertTo"], d["AlertError"], d["Tab"] = alertTo, actErr, ""
-	if busy != nil && actErr == nil && len(p.AlertTargets()) > 0 { // no refresh while there is a form to fill in
+	d["Tab"] = ""
+	if busy != nil && len(p.AlertTargets()) > 0 { // no refresh while there is a form to fill in
 		d["Refresh"] = 5
 	}
-	s.renderCode(w, code, "project", d)
+	s.render(w, "project", d)
 }
 
 func (s *Server) projectFor(w http.ResponseWriter, r *http.Request) *store.Project {

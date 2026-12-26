@@ -177,7 +177,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		wg.Go(func() { ar.Loop(ctx) })
 	}
 	for range 4 { // one that hangs holds up only the messages to itself
-		dr := &deliver.Runner{Store: st, Notifier: sender, Log: log}
+		dr := &deliver.Runner{Store: st, Notifier: sender, PublicURL: publicURL, Log: log}
 		wg.Go(func() { dr.Loop(ctx) })
 	}
 	keeper := &tidy.Keeper{Store: st, DataDir: dataDir, Keep: time.Duration(keepDays) * 24 * time.Hour, Log: log}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -26,6 +27,7 @@ const (
 const (
 	FromScan  = "scan"
 	FromRecon = "recon"
+	FromTest  = "test"
 )
 
 type Delivery struct {
@@ -61,6 +63,12 @@ CREATE TABLE IF NOT EXISTS deliveries (
   token      TEXT NOT NULL,
   body       BLOB NOT NULL,
   UNIQUE (project_id, source, target)
+);
+CREATE TABLE IF NOT EXISTS stop_links ( -- what is in each email, so that its reader can end them
+  token      TEXT PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  email      TEXT NOT NULL,
+  UNIQUE (project_id, email)
 );
 CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries(state, next_at);
 `
@@ -156,12 +164,35 @@ func queue(ctx context.Context, tx *sql.Tx, projectID int64, source, kind string
 	return nil
 }
 
+// Test queues a test message for each of the targets that has none on its way.
+func (s *Store) Test(ctx context.Context, projectID int64, event any, targets []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var free []string
+	for _, to := range targets {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM deliveries WHERE project_id=? AND target=? AND kind=? AND state IN ('queued','sending')`, projectID, to, FromTest).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			free = append(free, to)
+		}
+	}
+	if err := queue(ctx, tx, projectID, FromTest+":"+NewToken()[:12], FromTest, event, free); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // ClaimDelivery takes the next message that is due. Messages to one recipient keep their order: "fixed" must not arrive
-// before "broken".
+// before "broken". Only a test does not wait for the others: somebody is looking.
 func (s *Store) ClaimDelivery(ctx context.Context, now time.Time) (*Delivery, error) {
 	return scanDelivery(s.db.QueryRowContext(ctx, `UPDATE deliveries SET state='sending', attempts=attempts+1 WHERE id=(
-		SELECT d.id FROM deliveries d WHERE d.state='queued' AND d.next_at<=? AND NOT EXISTS (
-			SELECT 1 FROM deliveries o WHERE o.project_id=d.project_id AND o.target=d.target AND o.id<d.id AND o.state IN ('queued','sending'))
+		SELECT d.id FROM deliveries d WHERE d.state='queued' AND d.next_at<=? AND (d.kind='test' OR NOT EXISTS (
+			SELECT 1 FROM deliveries o WHERE o.project_id=d.project_id AND o.target=d.target AND o.id<d.id AND o.kind<>'test' AND o.state IN ('queued','sending')))
 		ORDER BY d.next_at, d.id LIMIT 1) RETURNING `+deliveryCols, unix(now)))
 }
 
@@ -231,4 +262,54 @@ func (s *Store) deliveries(ctx context.Context, q string, args ...any) ([]Delive
 		out = append(out, *d)
 	}
 	return out, rows.Err()
+}
+
+// StopLink is the secret in the emails of a project to one address, with which its reader can end them.
+func (s *Store) StopLink(ctx context.Context, projectID int64, email string) (token string, err error) {
+	email = strings.ToLower(email)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO stop_links (token, project_id, email) VALUES (?,?,?) ON CONFLICT DO NOTHING`, NewToken(), projectID, email); err != nil {
+		return "", err
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT token FROM stop_links WHERE project_id=? AND email=?`, projectID, email).Scan(&token)
+	return token, err
+}
+
+// StopLinkOf finds the project and the address behind the secret of an email.
+func (s *Store) StopLinkOf(ctx context.Context, token string) (p *Project, email string, err error) {
+	var id int64
+	err = s.db.QueryRowContext(ctx, `SELECT project_id, email FROM stop_links WHERE token=?`, token).Scan(&id, &email)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, "", ErrNotFound
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	p, err = s.GetProject(ctx, id)
+	return p, email, err
+}
+
+// StopAlerts ends the messages of a project to an address, or lets them go out again, on the word of its owner.
+func (s *Store) StopAlerts(ctx context.Context, projectID int64, email string, stop bool) error {
+	email = strings.ToLower(email)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var was string
+	err = tx.QueryRowContext(ctx, `SELECT alert_stopped FROM projects WHERE id=?`, projectID).Scan(&was)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	list := slices.DeleteFunc(strings.Split(was, ", "), func(a string) bool { return a == "" || a == email })
+	if stop {
+		list = append(list, email)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE projects SET alert_stopped=? WHERE id=?`, strings.Join(list, ", "), projectID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

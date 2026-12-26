@@ -49,7 +49,7 @@ type Server struct {
 	// TrustProxy reads the visitor's address from the last X-Forwarded-For entry (set by your reverse proxy).
 	TrustProxy bool
 
-	// Notifier sends test alerts and news for the owner; MailReady says it can send email.
+	// Notifier sends news for the owner; MailReady says it can send email.
 	Notifier  Notifier
 	MailReady bool
 	// NotifyTo is told when a visitor asks for daily checks (a target for Notifier). Empty: only the web pages show it.
@@ -78,6 +78,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/projects/{id}/trend", s.trend)
 	api.HandleFunc("GET /api/scans/{id}", s.getScan)
 	api.HandleFunc("GET /api/projects/{id}/incidents", s.apiIncidents)
+	api.HandleFunc("POST /api/projects/{id}/alerts/test", s.apiTestAlert)
 	api.HandleFunc("GET /api/projects/{id}/messages", s.apiMessages)
 	api.HandleFunc("POST /api/projects/{id}/messages/{message}/resend", s.apiResend)
 	api.HandleFunc("POST /api/scans/{id}/cancel", s.apiCancelScan)
@@ -131,6 +132,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /r/{token}/summary.pdf", s.sharedAuditPDF("summary.pdf"))
 	mux.HandleFunc("GET /r/{token}/monitor", s.askDaily)
 	mux.HandleFunc("POST /r/{token}/monitor", s.askDailyPost)
+	mux.HandleFunc("GET /stop/{token}", s.stopPage)
+	mux.HandleFunc("POST /stop/{token}", s.stopPost)
 	mux.HandleFunc("GET /login", s.uiLogin)
 	mux.HandleFunc("POST /login", s.uiLoginPost)
 	mux.HandleFunc("POST /logout", s.uiLogout)
@@ -169,7 +172,8 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("POST /projects/{id}/baseline/approve", s.uiApproveBaseline)
 	ui.HandleFunc("GET /projects/{id}/versions/{version}", s.uiPlanVersion)
 	ui.HandleFunc("POST /projects/{id}/versions/{version}/restore", s.uiRestorePlan)
-	ui.HandleFunc("POST /projects/{id}/alerts", s.uiSetAlerts)
+	ui.HandleFunc("POST /projects/{id}/alerts", s.uiAddAlerts)
+	ui.HandleFunc("POST /projects/{id}/alerts/remove", s.uiDropAlerts)
 	ui.HandleFunc("POST /projects/{id}/alerts/test", s.uiTestAlert)
 	ui.HandleFunc("POST /projects/{id}/pause", s.uiPause)
 	ui.HandleFunc("GET /projects/{id}/problems", s.uiProblems)

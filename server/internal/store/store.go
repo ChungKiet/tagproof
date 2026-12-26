@@ -45,8 +45,11 @@ type Project struct {
 	PausedAt   *time.Time `json:"paused_at,omitempty"`
 	WebhookURL string     `json:"webhook_url,omitempty"`
 	// AlertEmail is who gets alerts by email: addresses separated by ", ".
-	AlertEmail  string `json:"alert_email,omitempty"`
-	DeployToken string `json:"deploy_token,omitempty"`
+	AlertEmail string `json:"alert_email,omitempty"`
+	// AlertStopped are the addresses whose owners stopped the messages of this project themselves. Taking them off
+	// AlertEmail and putting them back does not change that.
+	AlertStopped string `json:"alert_stopped,omitempty"`
+	DeployToken  string `json:"deploy_token,omitempty"`
 	// IngestToken, when set, turns on server-side event checks: the site's backend sends its
 	// Conversions API / Measurement Protocol / Events API calls to /ingest/<token>/ during scans.
 	IngestToken string `json:"ingest_token,omitempty"`
@@ -63,6 +66,11 @@ type Project struct {
 	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
+// StoppedBy says that the owner of an address wants no messages of this project.
+func (p Project) StoppedBy(email string) bool {
+	return slices.Contains(strings.Split(p.AlertStopped, ", "), strings.ToLower(email))
+}
+
 // AlertTargets lists where alerts go, in the form alert.Sender takes.
 func (p Project) AlertTargets() []string {
 	var out []string
@@ -70,7 +78,7 @@ func (p Project) AlertTargets() []string {
 		out = append(out, p.WebhookURL)
 	}
 	for a := range strings.SplitSeq(p.AlertEmail, ", ") { // one message each: a wrong address stops nobody else's
-		if a != "" && !slices.Contains(out, "mailto:"+a) {
+		if a != "" && !p.StoppedBy(a) && !slices.Contains(out, "mailto:"+a) {
 			out = append(out, "mailto:"+a)
 		}
 	}
@@ -300,6 +308,7 @@ func addColumns(db *sql.DB) error {
 		{"projects", "timezone", "TEXT NOT NULL DEFAULT ''"},
 		{"projects", "deploy_delay", "INTEGER NOT NULL DEFAULT 0"},
 		{"projects", "paused_at", "INTEGER"},
+		{"projects", "alert_stopped", "TEXT NOT NULL DEFAULT ''"},
 		{"scans", "not_before", "INTEGER"},
 		{"projects", "version", "INTEGER NOT NULL DEFAULT 0"},
 		{"projects", "approved_at", "INTEGER"},
@@ -367,14 +376,14 @@ func NewToken() string {
 
 // ---- projects ----
 
-const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, base_audit, version, approved_at, approved_by, timezone, deploy_delay, paused_at`
+const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, base_audit, version, approved_at, approved_by, timezone, deploy_delay, paused_at, alert_stopped`
 
 func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var p Project
 	var devices string
 	var next, approved, paused sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated, &p.BaseAudit, &p.Version, &approved, &p.ApprovedBy, &p.Timezone, &p.DeployDelay, &paused)
+	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated, &p.BaseAudit, &p.Version, &approved, &p.ApprovedBy, &p.Timezone, &p.DeployDelay, &paused, &p.AlertStopped)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

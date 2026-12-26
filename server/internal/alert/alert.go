@@ -36,6 +36,8 @@ type Event struct {
 	After string `json:"after,omitempty"`
 	// DeliveryID is the same each time one message is tried: a receiver that keeps it can leave out a repeated one.
 	DeliveryID string `json:"delivery_id,omitempty"`
+	// StopURL is where the reader of an email ends these messages. It is a secret of that one address.
+	StopURL string `json:"-"`
 }
 
 // Outcome is what the worker knows after a scan.

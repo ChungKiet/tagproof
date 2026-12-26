@@ -2,6 +2,7 @@ package alert_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime"
@@ -33,7 +34,7 @@ func TestParseEmails(t *testing.T) {
 func TestEmailAlert(t *testing.T) {
 	srv := testutil.NewSMTP(t, true)
 	m := &alert.Mailer{Host: srv.Host, Port: srv.Port, User: "me", Pass: "pw", From: "TagProof <alerts@example.com>", TLS: srv.Trust}
-	ev := &alert.Event{Project: "shop\r\nBcc: x@evil.com", ReportURL: "https://tp.example.com/scans/7",
+	ev := &alert.Event{DeliveryID: "same-on-every-try", StopURL: "https://tp.example.com/stop/s3cret", Project: "shop\r\nBcc: x@evil.com", ReportURL: "https://tp.example.com/scans/7",
 		Text: "❌ *shop\r\nBcc: x@evil.com*: 1 new tracking error in scan #7 · https://tp.example.com/scans/7\nFirst scan after: GTM-X version 2\n• GA4 \"purchase\" was sent 2 times.\n.\nend"}
 	s := alert.Sender{Mail: m}
 	if err := s.Send(context.Background(), alert.MailTarget("a@x.com, b@y.com"), ev); err != nil {
@@ -50,11 +51,17 @@ func TestEmailAlert(t *testing.T) {
 	if msg.Header.Get("Bcc") != "" || msg.Header.Get("Date") == "" || msg.Header.Get("Message-Id") == "" || msg.Header.Get("To") != "a@x.com, b@y.com" {
 		t.Fatalf("headers: %v", msg.Header)
 	}
+	if h := msg.Header; h.Get("Message-Id") != "<same-on-every-try@example.com>" || h.Get("List-Unsubscribe") != "<https://tp.example.com/stop/s3cret>" || h.Get("List-Unsubscribe-Post") != "List-Unsubscribe=One-Click" {
+		t.Fatalf("headers: %v", h)
+	}
+	if b, _ := json.Marshal(ev); strings.Contains(string(b), "s3cret") {
+		t.Fatal("a webhook gets the link of a reader")
+	}
 	if sub, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); !strings.HasPrefix(sub, "❌ shop") || strings.Contains(sub, "http") {
 		t.Fatalf("subject: %q", sub)
 	}
 	b, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
-	for _, w := range []string{"First scan after: GTM-X version 2", "- GA4 \"purchase\" was sent 2 times.", "https://tp.example.com/scans/7", "asks for a sign-in"} {
+	for _, w := range []string{"First scan after: GTM-X version 2", "- GA4 \"purchase\" was sent 2 times.", "https://tp.example.com/scans/7", "asks for a sign-in", "To stop these messages: https://tp.example.com/stop/s3cret"} {
 		if !strings.Contains(string(b), w) {
 			t.Errorf("body lacks %q:\n%s", w, b)
 		}

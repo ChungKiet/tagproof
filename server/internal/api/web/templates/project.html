@@ -127,10 +127,9 @@
       <div class="panel-h"><h2>Alerts</h2>{{if alertsto $p}}<span class="tag tag-green">on</span>{{else}}<span class="tag tag-amber">nobody is told</span>{{end}}</div>
       <div class="panel-b">
       {{if alertsto $p}}<p style="overflow-wrap:anywhere">A message goes to <b>{{alertsto $p}}</b> when something new breaks, and when it works again.</p>
-        {{range .Recipients}}<p class="help" style="overflow-wrap:anywhere">{{.To}}: {{with .Last}}{{.Says}}{{else}}no message yet{{end}}</p>{{end}}
-        {{with .AlertError}}<p class="help t-red" role="alert">{{.}}</p>{{end}}
+        {{range .Recipients}}<p class="help" style="overflow-wrap:anywhere">{{.To}}: {{if .Stopped}}stopped by its owner{{else}}{{with .Last}}{{.Says}}{{else}}no message yet{{end}}{{end}}</p>{{end}}
         <form method="post" action="/projects/{{$p.ID}}/alerts/test" style="margin-top:14px"><button class="btn" type="submit">Send a test</button></form>
-        <p class="help"><a href="/projects/{{$p.ID}}/settings#schedule"><u>Change where alerts go</u></a> · <a href="/projects/{{$p.ID}}/messages"><u>All messages</u></a></p>
+        <p class="help"><a href="/projects/{{$p.ID}}/messages"><u>Change who is told, and see all messages</u></a></p>
       {{else}}<p>The checks run, but a problem is only visible on this page.</p>
         <form method="post" action="/projects/{{$p.ID}}/alerts" style="margin-top:14px">{{template "alertto" .}}<button class="btn btn-go" type="submit">Save and send a test</button></form>
       {{end}}

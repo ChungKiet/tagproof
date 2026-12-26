@@ -34,8 +34,10 @@ type Runner struct {
 	Store    *store.Store
 	Notifier Notifier
 	Log      *slog.Logger
-	Poll     time.Duration    // how often to look for messages that are due, default 1s
-	Now      func() time.Time // nil: time.Now
+	// PublicURL is where the readers of an email find the page that ends them.
+	PublicURL string
+	Poll      time.Duration    // how often to look for messages that are due, default 1s
+	Now       func() time.Time // nil: time.Now
 }
 
 func (r *Runner) now() time.Time {
@@ -64,20 +66,32 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 		return true, errors.Join(err, r.Store.RetryDelivery(keep, d.ID, "internal error", r.now().Add(Waits[0])))
 	}
 	if !slices.Contains(p.AlertTargets(), d.Target) {
-		return true, r.Store.EndDelivery(keep, d.ID, store.DeliveryDropped, "no longer a recipient of this project")
+		why := "no longer a recipient of this project"
+		if to, ok := strings.CutPrefix(d.Target, "mailto:"); ok && p.StoppedBy(to) {
+			why = "stopped by the recipient"
+		}
+		return true, r.Store.EndDelivery(keep, d.ID, store.DeliveryDropped, why)
 	}
 	var ev alert.Event
 	if err := json.Unmarshal(d.Body, &ev); err != nil {
 		return true, errors.Join(err, r.Store.EndDelivery(keep, d.ID, store.DeliveryFailed, "the stored message cannot be read"))
 	}
 	ev.DeliveryID = d.Token
+	if to, ok := strings.CutPrefix(d.Target, "mailto:"); ok && r.PublicURL != "" {
+		if token, err := r.Store.StopLink(keep, p.ID, to); err != nil {
+			r.Log.Error("no link to stop the messages", "project", p.Name, "err", err)
+		} else {
+			ev.StopURL = r.PublicURL + "/stop/" + token
+		}
+	}
 	if r.now().Sub(d.CreatedAt) > late {
 		ev.Text += "\n(Written on " + d.CreatedAt.Format("2 Jan 2006, 15:04 UTC") + "; it could not be delivered earlier.)"
 	}
 	if err := r.send(ctx, d.Target, &ev); err != nil {
 		why := short(err.Error())
 		log := r.Log.With("project", p.Name, "message", d.ID, "try", d.Attempts, "err", why)
-		if d.Attempts > len(Waits) {
+		// A test that arrives hours later is no use: whoever asked for it wants to know now.
+		if d.Attempts > len(Waits) || d.Kind == store.FromTest {
 			log.Error("alert given up")
 			return true, r.Store.EndDelivery(keep, d.ID, store.DeliveryFailed, why)
 		}
