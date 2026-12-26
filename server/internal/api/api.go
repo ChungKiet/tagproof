@@ -113,7 +113,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /r/{token}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/r/"+url.PathEscape(r.PathValue("token"))+"/", http.StatusSeeOther)
 	})
-	mux.HandleFunc("GET /r/{token}/audit.pdf", s.sharedAuditPDF)
+	mux.HandleFunc("GET /r/{token}/audit.pdf", s.sharedAuditPDF("audit.pdf"))
+	mux.HandleFunc("GET /r/{token}/summary.pdf", s.sharedAuditPDF("summary.pdf"))
 	mux.HandleFunc("GET /r/{token}/monitor", s.askDaily)
 	mux.HandleFunc("POST /r/{token}/monitor", s.askDailyPost)
 	mux.HandleFunc("GET /login", s.uiLogin)

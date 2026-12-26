@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { audit, AuditError, type AuditOptions } from '../../src/audit/audit.js';
 import type { AuditReport } from '../../src/audit/types.js';
+import { expected } from '../../src/audit/ticket.js';
 import { writeAudit } from '../../src/audit/write.js';
 import { loadJourneys, loadPlan } from '../../src/config.js';
 import { scan } from '../../src/scan.js';
@@ -28,6 +29,8 @@ async function run<S extends Store>(start: Promise<S>, o: Partial<AuditOptions> 
 /** Every finding of every site here says where it was seen, and that place is in the list of what the audit did. */
 function located(r: AuditReport) {
   for (const f of r.findings) {
+    expect(expected(f.id), `${f.id} says what is right`).toBeTruthy();
+    for (const part of ['Expected:', 'Actual:', 'Steps to repeat:\n1. Open http', 'Close when:', `Rule: ${f.id}`]) expect(f.ticket, f.id).toContain(part);
     expect(f.seen?.length, `${f.id} says where`).toBeGreaterThan(0);
     for (const s of f.seen!) {
       expect(s.at, `${f.id} says when`).toMatch(/^20\d\d-.*Z$/);

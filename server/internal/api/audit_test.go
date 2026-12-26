@@ -133,6 +133,9 @@ func TestAuditShareLink(t *testing.T) {
 	if resp, _ := e.anon("GET", strings.TrimSuffix(link, "/"), nil); resp.Header.Get("Location") != link {
 		t.Fatal("the link must work without the last slash:", resp.Header.Get("Location"))
 	}
+	if resp, _ := e.anon("GET", link+"summary.pdf", nil); resp.StatusCode != 200 || resp.Header.Get("Content-Disposition") != `attachment; filename="tracking-summary-mine.example.pdf"` {
+		t.Error(resp.StatusCode, resp.Header)
+	}
 	if resp, _ := e.anon("GET", link+"audit.pdf", nil); resp.StatusCode != 200 {
 		t.Fatal(resp.StatusCode)
 	}

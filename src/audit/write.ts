@@ -3,6 +3,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { renderAuditHtml, renderAuditMarkdown, type Branding } from './report.js';
+import { printOnePage, renderOnePage } from './one-page.js';
 import type { AuditReport } from './types.js';
 import { lineDiff } from '../util.js';
 
@@ -50,9 +51,11 @@ export async function writeAudit(report: AuditReport, files: { journeys: string;
       const page = await browser.newPage();
       await page.setContent(html, { waitUntil: 'load' });
       // Paper cannot be clicked: show the evidence, leave out the step-by-step pictures.
-      await page.evaluate(() => { document.querySelectorAll('.finding details').forEach((d) => { (d as HTMLDetailsElement).open = true; }); document.querySelector('.visits')?.remove(); });
+      await page.evaluate(() => { document.querySelectorAll('.finding details').forEach((d) => { (d as HTMLDetailsElement).open = true; }); document.querySelectorAll('.visits, .ticket').forEach((d) => d.remove()); });
       await page.pdf({ path: path.join(o.dir, 'audit.pdf'), format: 'A4', printBackground: true, preferCSSPageSize: true });
       written.push('audit.pdf');
+      await writeFile(path.join(o.dir, 'summary.pdf'), await printOnePage(page, renderOnePage(report, branding)));
+      written.push('summary.pdf');
     } finally { await browser.close(); }
   }
   return written;

@@ -144,7 +144,7 @@ type auditView struct {
 	CanFollow bool `json:"can_monitor"`
 }
 
-var auditFiles = []string{"audit.html", "audit.pdf", "audit.json", "audit.md", "journeys.yaml", "tracking-plan.yaml", "audit.log"}
+var auditFiles = []string{"audit.html", "summary.pdf", "audit.pdf", "audit.json", "audit.md", "journeys.yaml", "tracking-plan.yaml", "audit.log"}
 
 func (s *Server) auditView(a *store.Audit) auditView {
 	v := auditView{Audit: a, PageURL: fmt.Sprintf("%s/audits/%d", s.PublicURL, a.ID), ShareURL: s.shareURL(a)}
@@ -287,7 +287,11 @@ func serveAuditFile(w http.ResponseWriter, r *http.Request, a *store.Audit, name
 	case ".pdf":
 		// The viewer built into browsers needs its own scripts and styles.
 		w.Header().Del("Content-Security-Policy")
-		w.Header().Set("Content-Disposition", `attachment; filename="tracking-audit-`+fileSafe(host(a.URL))+`.pdf"`)
+		kind := "tracking-audit-"
+		if name == "summary.pdf" {
+			kind = "tracking-summary-"
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="`+kind+fileSafe(host(a.URL))+`.pdf"`)
 	}
 	http.ServeFileFS(w, r, os.DirFS(a.ReportDir), name)
 }
@@ -573,6 +577,7 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	v := s.auditView(a)
 	d := s.page(r, "Audit of "+host(a.URL), "audits")
 	d["Audit"], d["Gate"], d["Areas"], d["Error"] = v, gateOfAudit(*a), auditAreaRows(a.Areas), actErr
+	d["HasSummary"] = slices.Contains(v.Files, "summary.pdf")
 	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
 	d["HasLog"] = slices.Contains(v.Files, "audit.log")
 	d["Report"] = v.report
@@ -971,14 +976,16 @@ func (s *Server) exampleAudit(w http.ResponseWriter, r *http.Request) {
 	writeReport(w, r, exampleReport)
 }
 
-func (s *Server) sharedAuditPDF(w http.ResponseWriter, r *http.Request) {
-	a := s.sharedFor(w, r)
-	if a == nil {
-		return
+func (s *Server) sharedAuditPDF(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a := s.sharedFor(w, r)
+		if a == nil {
+			return
+		}
+		if !a.Done() {
+			http.NotFound(w, r)
+			return
+		}
+		serveAuditFile(w, r, a, name)
 	}
-	if !a.Done() {
-		http.NotFound(w, r)
-		return
-	}
-	serveAuditFile(w, r, a, "audit.pdf")
 }

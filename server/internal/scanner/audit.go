@@ -60,6 +60,8 @@ type AuditFinding struct {
 	Verify    string `json:"verify,omitempty"` // how to see it with one's own eyes
 	// Seen is empty in reports of older versions.
 	Seen []Sighting `json:"seen,omitempty"`
+	// Ticket is the finding as a text to hand over.
+	Ticket string `json:"ticket,omitempty"`
 }
 
 // NeedsLook says the audit could not prove this finding.

@@ -92,6 +92,11 @@
           <div class="pbody">
             <ul>{{range .Findings}}<li data-sev="{{.Severity}}"><span>{{.Message}}</span>{{template "where" .}}</li>{{end}}</ul>
             {{with .Hint}}<div class="howto"><b>How to fix</b><p>{{.}}</p></div>{{end}}
+            {{with .Ticket}}<div class="ticket-tools" hidden>
+              <button type="button" class="btn btn-sm">Copy issue</button>
+              <span role="status"></span>
+              <textarea readonly hidden aria-label="Issue text to copy" rows="10">{{.}}</textarea>
+            </div>{{end}}
           </div>
         </details>
         {{end}}

@@ -85,8 +85,8 @@ try {
     const copy = first.locator('.ticket-tools button');
     await copy.click();
     const issue = await page.evaluate(() => window.copiedText);
-    assert.match(issue, /How to fix/);
-    assert.doesNotMatch(issue, /G-DEMO12345/);
+    for (const part of ['Expected:', 'Actual:', 'Steps to repeat:', 'How to fix:', 'Close when:']) assert.ok(issue.includes(part), part);
+    assert.doesNotMatch(issue, /@[a-z]/i);
     await page.evaluate(() => { window.blockCopy = true; });
     await copy.click();
     assert.equal(await first.locator('textarea').inputValue(), issue);

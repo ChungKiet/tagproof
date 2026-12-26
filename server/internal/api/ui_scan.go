@@ -21,6 +21,7 @@ type findingGroup struct {
 	Vendors, Hint         string
 	Journeys, Devices     int
 	Findings              []diff.Finding
+	Ticket                string // text to hand over; empty without a report
 }
 
 func groupFindings(fs []diff.Finding) []findingGroup {
@@ -478,8 +479,9 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var rep *report.Report
 	if sc.ReportDir != "" {
-		if rep, err := report.Load(filepath.Join(sc.ReportDir, "report.json")); err == nil {
+		if rep, err = report.Load(filepath.Join(sc.ReportDir, "report.json")); err == nil {
 			if rep.Server != nil {
 				d["ServerEvents"] = serverPanel(rep)
 			}
@@ -522,7 +524,13 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		tabKey, shown = "all", det.Findings
 		d["Tabs"] = []tab{{"all", "All", len(det.Findings)}}
 	}
-	d["Tab"], d["Groups"] = tabKey, groupFindings(shown)
+	groups := groupFindings(shown)
+	if rep != nil && tabKey != "fixed" {
+		for i := range groups {
+			groups[i].Ticket = scanTicket(groups[i], p, sc, rep)
+		}
+	}
+	d["Tab"], d["Groups"] = tabKey, groups
 	all := groupFindings(det.Findings)
 	var first []findingGroup
 	for _, g := range all {

@@ -59,6 +59,10 @@ type Run struct {
 	Device  string `json:"device"`
 	Browser string `json:"browser"`
 	Hits    []Hit  `json:"hits"`
+	Steps   []struct {
+		Label string `json:"label"`
+		OK    bool   `json:"ok"`
+	} `json:"steps"`
 	// ServerHits are only decoded for counting; nil when the scan had no server-side events.
 	ServerHits []struct {
 		Destination string `json:"destination"`

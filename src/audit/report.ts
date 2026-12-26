@@ -15,10 +15,10 @@ export interface Branding {
   pdf?: boolean;
 }
 
-const esc = (v: unknown) =>
+export const esc = (v: unknown) =>
   String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const hostOf = (r: AuditReport) => new URL(r.url).hostname.replace(/^www\./, '');
+export const hostOf = (r: AuditReport) => new URL(r.url).hostname.replace(/^www\./, '');
 const toolName = (key: string) => (VENDOR_NAME as Record<string, string>)[key] ?? trackerName(key);
 
 export function verdict(r: AuditReport): { tone: 'bad' | 'warn' | 'good'; title: string; text: string } {
@@ -31,9 +31,9 @@ export function verdict(r: AuditReport): { tone: 'bad' | 'warn' | 'good'; title:
   return { tone: 'good', title: 'No problem found', text: 'Everything that was checked works as it should.' };
 }
 
-const STATUS: Record<AreaResult['status'], [string, string]> = { pass: ['OK', 'good'], warning: ['Improve', 'warn'], fail: ['Fix', 'bad'], skipped: ['Not checked', 'none'], partial: ['Not fully checked', 'warn'] };
+export const STATUS: Record<AreaResult['status'], [string, string]> = { pass: ['OK', 'good'], warning: ['Improve', 'warn'], fail: ['Fix', 'bad'], skipped: ['Not checked', 'none'], partial: ['Not fully checked', 'warn'] };
 
-const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+export const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 export const clock = (iso: string) => `${iso.slice(11, 19)} UTC`;
 const pageOf = (url: string) => { try { const u = new URL(url); return u.pathname + u.search; } catch { return url; } };
 
@@ -53,6 +53,7 @@ function finding(f: AuditFinding, n: number): string {
       <p>${esc(f.what)}</p>
       <dl><dt>Why it matters</dt><dd>${esc(f.impact)}</dd>${check ? `<dt>Check first</dt><dd><strong>${esc(f.verify)}</strong></dd><dt>If it is true</dt>` : '<dt>How to fix it</dt>'}<dd>${esc(f.fix)}</dd></dl>
       ${f.evidence.length ? `<details><summary>Evidence (${f.evidence.length})${check ? '' : ' and how to see it yourself'}</summary><ul>${f.evidence.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>${seen(f)}${check ? '' : `<p class="see">${esc(f.verify)}</p>`}<p class="see muted">Rule: <span class="mono">${esc(f.id)}</span></p></details>` : ''}
+      ${f.ticket ? `<details class="ticket"><summary>Text for a ticket</summary><pre>${esc(f.ticket)}</pre></details>` : ''}
     </div>
   </article>`;
 }
@@ -138,6 +139,7 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   .sent { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; } .sent span { font:12px/18px "JetBrains Mono",ui-monospace,Consolas,monospace; background:var(--bg); padding:1px 6px; } .sent em { color:var(--muted); font-size:13px; }
   footer { margin-top:48px; padding-top:16px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); } a { color:inherit; }
   table.seen { font-size:13px; } table.seen td, table.seen th { padding:6px 10px; } table.seen .mono { overflow-wrap:anywhere; }
+  .ticket { margin-top:8px; } .ticket pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 0; padding:12px; border:1px solid var(--line); background:var(--bg); font:12px/1.6 "JetBrains Mono",ui-monospace,Consolas,monospace; }
   .sample { display:flex; flex-wrap:wrap; gap:6px 16px; padding-bottom:12px; border-bottom:1px solid var(--line); margin-bottom:16px; font-size:13px; }
   .sample strong { margin-right:auto; }
   .scope { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); font-size:14px; }
@@ -159,7 +161,7 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   @page { size:A4; margin:16mm 14mm; }
 </style></head><body><main>
 <header>
-  <div class="brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name ?? '')}">` : ''}${!b.logo || b.name ? `<span>${esc(b.name ?? 'TagProof')}</span>` : ''}${b.pdf ? '<a class="pdf" href="audit.pdf">Download PDF</a>' : ''}</div>
+  <div class="brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name ?? '')}">` : ''}${!b.logo || b.name ? `<span>${esc(b.name ?? 'TagProof')}</span>` : ''}${b.pdf ? '<span class="pdf"><a href="summary.pdf">One page (PDF)</a> · <a href="audit.pdf">Everything (PDF)</a></span>' : ''}</div>
   <h1>Tracking audit of ${esc(hostOf(r))}</h1>
   <p class="muted">${esc(date)} · ${plural(r.pages.visited, 'page')} checked${r.platform ? ` · ${esc(r.platform)}` : ''} · seen on a ${r.devices.map(esc).join(' and a ')}</p>
 </header>

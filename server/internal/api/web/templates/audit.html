@@ -34,7 +34,7 @@
             <div class="ticket-tools" hidden>
               <button type="button" class="btn btn-sm">Copy issue</button>
               <span role="status"></span>
-              <textarea readonly hidden aria-label="Issue text to copy" rows="6"></textarea>
+              <textarea readonly hidden aria-label="Issue text to copy" rows="10">{{$f.Ticket}}</textarea>
             </div>
             {{if $f.Evidence}}<details class="ev"><summary>Evidence</summary><ul>{{range $f.Evidence}}<li>{{.}}</li>{{end}}</ul>{{template "seen" $f.Seen}}{{if and $f.Verify (not $f.NeedsLook)}}<p class="muted"><b>See it yourself.</b> {{$f.Verify}}</p>{{end}}<p class="muted rule-id">Rule: <code>{{$f.ID}}</code></p></details>{{end}}
           </div>
@@ -51,7 +51,8 @@
     <div class="sub"><span><a href="{{$a.URL}}" target="_blank" rel="noopener noreferrer"><u>open the site</u></a></span>{{if $a.FinishedAt}}<span>checked {{ago $a.FinishedAt}}</span>{{end}}{{with .Report}}<span>{{.Pages.Visited}} {{plural .Pages.Visited "page" "pages"}}</span>{{end}}{{with $a.Platform}}<span>{{.}}</span>{{end}}</div>
   </div>
   <div class="head-side"><div class="actions">
-    {{if .HasPDF}}<a class="btn" href="/audits/{{$a.ID}}/files/audit.pdf">Download PDF</a>{{end}}
+    {{if .HasSummary}}<a class="btn" href="/audits/{{$a.ID}}/files/summary.pdf">One page (PDF)</a>{{end}}
+    {{if .HasPDF}}<a class="btn" href="/audits/{{$a.ID}}/files/audit.pdf">{{if .HasSummary}}Everything (PDF){{else}}Download PDF{{end}}</a>{{end}}
     {{if .HasHTML}}<a class="btn btn-ink" href="/audits/{{$a.ID}}/files/audit.html" target="_blank" rel="noopener">{{template "icon" "external"}}Read-only report</a>{{end}}
   </div></div>
 </header>

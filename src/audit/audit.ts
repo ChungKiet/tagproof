@@ -21,6 +21,7 @@ import { guardedFetchText, PrivateAddressError, resolvePublic, startGuardProxy, 
 import { contactPath } from './leads.js';
 import { SHOP_VENDORS } from './events.js';
 import { monitorFiles } from './monitor.js';
+import { ticket } from './ticket.js';
 import { trackerName } from './trackers.js';
 import type { Part } from '../types.js';
 import type { AuditReport, StepAction, VisitSummary } from './types.js';
@@ -323,6 +324,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       limits: a.limits,
       summary: { errors, warnings: a.findings.length - errors, checks: a.findings.filter((f) => f.certainty === 'check').length, complete: a.complete, passed: errors === 0 && a.complete, next: a.next, notChecked: a.notChecked },
     };
+    for (const f of report.findings) f.ticket = ticket(f, report);
     progress(100, 'Done');
     return { report, files };
   } finally {

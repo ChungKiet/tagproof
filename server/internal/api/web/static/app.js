@@ -226,35 +226,35 @@
     });
     tools.hidden = !cards.length;
     filterIssues();
+  }
 
-    for (const card of cards) {
-      const copy = card.querySelector('.ticket-tools');
-      const status = copy.querySelector('[role=status]');
-      const manual = copy.querySelector('textarea');
-      const read = selector => card.querySelector(selector)?.textContent.trim();
-      copy.hidden = false;
-      copy.querySelector('button').addEventListener('click', async () => {
-        // Exclude raw request evidence, private report links and query strings.
-        const text = [
-          '[' + read('.pn') + '] ' + read('.pt'),
-          'Site: ' + (document.querySelector('.demo-site')?.textContent || document.querySelector('h1').textContent.trim()),
-          'Category: ' + read('.pv'),
-          'Observed: ' + read('.observed'),
-          ...$$('.howto', card).map(box => box.querySelector('b').textContent + ': ' + box.querySelector('p').textContent),
-          read('.ev .muted') || '',
-        ].filter(Boolean).join('\n');
-        try {
-          await navigator.clipboard.writeText(text);
-          manual.hidden = true;
-          status.textContent = 'Issue copied without raw evidence.';
-        } catch {
-          manual.value = text;
-          manual.hidden = false;
-          manual.select();
-          status.textContent = 'Select and copy the text below.';
-        }
-      });
-    }
+  // One finding as a text to hand over. The server wrote it; older reports have none, so it is put together from the page.
+  for (const copy of $$('.ticket-tools')) {
+    const card = copy.closest('.fcard');
+    const status = copy.querySelector('[role=status]');
+    const manual = copy.querySelector('textarea');
+    const read = selector => card.querySelector(selector)?.textContent.trim();
+    const text = manual.value || [
+      '[' + read('.pn') + '] ' + read('.pt'),
+      'Site: ' + document.querySelector('h1').textContent.trim(),
+      'Category: ' + read('.pv'),
+      'Observed: ' + read('.observed'),
+      ...$$('.howto', card).map(box => box.querySelector('b').textContent + ': ' + box.querySelector('p').textContent),
+      read('.ev .muted') || '',
+    ].filter(Boolean).join('\n');
+    copy.hidden = false;
+    copy.querySelector('button').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        manual.hidden = true;
+        status.textContent = 'Issue copied. Email addresses and keys are masked.';
+      } catch {
+        manual.value = text;
+        manual.hidden = false;
+        manual.select();
+        status.textContent = 'Select and copy the text below.';
+      }
+    });
   }
 
   // Findings: severity chips + text search; counts per card.

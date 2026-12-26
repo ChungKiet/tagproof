@@ -50,6 +50,8 @@ export interface AuditFinding {
   certainty: 'confirmed' | 'check';
   /** How the reader can see it with their own eyes. */
   verify: string;
+  /** The finding as a text to hand over: expected, actual, steps, fix, and when to close it. */
+  ticket?: string;
 }
 
 /** One way to get in touch, and whether a tool learns about it. */
