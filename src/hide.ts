@@ -5,7 +5,7 @@
  */
 import { EMAIL_RE, mask, safeDecode } from './util.js';
 
-const EMAIL_IN_URL = /[A-Z0-9._+-]+(?:%2B[A-Z0-9._+-]+)*(?:@|%40)[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const EMAIL_IN_URL = /[A-Z0-9._+-]{1,64}(?:%2B[A-Z0-9._+-]{1,64}){0,5}(?:@|%40)[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/gi;
 /** Begins with + or 0 and has nine digits or more. The account numbers of pixels begin otherwise and are needed. */
 const PHONE = /(?<![\w.+-])(?:\+|0)\d[\d ()-]{6,}\d(?![\w-])/g;
 const PRIVATE_NAME = /token|key|secret|pass|auth|session|\bsid\b|code|sig|hash|e?mail|phone|tel|name|address|user|customer|order|checkout|nonce|^(gclid|gbraid|wbraid|fbclid|ttclid|msclkid|_gl)$/i;
@@ -22,7 +22,7 @@ const hideQuery = (query: string, step: boolean): string => query.split('&').fil
   const [name, ...rest] = pair.split('='), value = safeDecode(rest.join('='));
   return value && (step ? PRIVATE_IN_STEP.test(safeDecode(name)) : PRIVATE_NAME.test(safeDecode(name)) || keyLike(value)) ? `${name}=***` : pair;
 }).join('&');
-const maskEmails = (s: string) => s.replace(EMAIL_IN_URL, (m) => mask(safeDecode(m)));
+const maskEmails = (s: string) => (!/@|%40/.test(s) ? s : s.replace(EMAIL_IN_URL, (m) => mask(safeDecode(m))));
 /** The private values in the query of an address, and parts of the path that look like keys. `step`: the page must still be found with it. */
 function hidePath(raw: string, step = false): string {
   const [, p, query] = /^([^?#]*)(?:\?([^#]*))?/.exec(raw)!, hash = raw.slice(raw.indexOf('#') < 0 ? raw.length : raw.indexOf('#'));
@@ -32,10 +32,10 @@ function hidePath(raw: string, step = false): string {
 
 const keysOnly = (text: string) => text.replace(KEYS, '***').replace(NAMED_KEY, '$1$2***');
 
-export const hide = (text: string): string => keysOnly(text
+const withAt = (s: string) => (s.includes('@') ? s.replace(EMAIL_RE, mask) : s);
+export const hide = (text: string): string => withAt(keysOnly(text
   .replace(/https?:\/\/[^\s"'<>)]+/g, hideUrl)
-  .replace(/(?<=^|[\s"'(=])\/[\w~%.@:+?-][^\s"'<>)]*/g, (p) => hidePath(p)))
-  .replace(EMAIL_RE, mask)
+  .replace(/(?<=^|[\s"'(=])\/[\w~%.@:+?-][^\s"'<>)]*/g, (p) => hidePath(p))))
   .replace(PHONE, (n) => (n.replace(/\D/g, '').length >= 9 ? mask(n.trim()) : n));
 
 export function hideUrl(raw: string): string {

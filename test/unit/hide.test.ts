@@ -64,3 +64,14 @@ describe('payloads and known values', () => {
     expect(hiddenNames('/?a=1&token=abc')).toEqual(['token']);
   });
 });
+
+describe('long texts', () => {
+  // A picture in Base64 pushed to the dataLayer is one word of a megabyte. The search for emails used to read it again from every character.
+  it.each([['one word', 'x'], ['digits', '1'], ['dots', 'a.'], ['encoded', '%41'], ['encoded plus', '%2Ba'], ['keys', 'eyJ.'], ['many @', 'a@'], ['base64', 'Ab3+/9']])('are masked in a moment: %s', (_name, piece) => {
+    const long = piece.repeat(Math.ceil(1_000_000 / piece.length));
+    const t0 = performance.now();
+    const shown = JSON.stringify(hider().hit({ params: { long, mail: `${long} anna.long+x@mail.seed.example` }, request: { url: `https://t.example/c?d=${long}`, body: JSON.stringify({ long }) } }));
+    expect(performance.now() - t0).toBeLessThan(4000);
+    expect(shown).not.toContain('anna.long');
+  });
+});

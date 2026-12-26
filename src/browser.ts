@@ -39,12 +39,17 @@ export interface WatchLimits {
   popups: number;
   /** Requests of one document. Heavy real pages stay far below 1,000. */
   requests: number;
+  /** What one visit may send to tracking tools and push to the dataLayer: all of it is kept until the report is written. */
+  hits: number;
+  hitBytes: number;
 }
-const LIMITS: WatchLimits = { silentMs: 30_000, popups: 10, requests: 3_000 };
+const LIMITS: WatchLimits = { silentMs: 30_000, popups: 10, requests: 3_000, hits: 20_000, hitBytes: 20 * 1024 * 1024 };
 
 export interface Watch {
   /** Why the visit was ended, in words that follow "the page". */
   reason?: string;
+  /** Counts a recorded hit of this size. */
+  hit(bytes: number): void;
   stop(): void;
 }
 
@@ -56,9 +61,14 @@ export function watchPage(context: BrowserContext, page: Page, limits: Partial<W
   const l = { ...LIMITS, ...limits };
   let popups = 0;
   let requests = 0;
+  let hits = 0;
+  let hitBytes = 0;
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
-  const watch: Watch = { stop() { stopped = true; clearTimeout(timer); } };
+  const watch: Watch = {
+    stop() { stopped = true; clearTimeout(timer); },
+    hit(bytes) { if (++hits > l.hits || (hitBytes += bytes) > l.hitBytes) end('sends tracking data without stopping'); },
+  };
   const end = (reason: string) => {
     if (stopped) return;
     watch.reason = reason;

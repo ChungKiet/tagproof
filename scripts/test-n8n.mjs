@@ -127,7 +127,7 @@ try {
   // ---- start everything ----
   const server = path.join(dir, process.platform === 'win32' ? 'server.exe' : 'server');
   execFileSync('go', ['build', '-o', server, './cmd/tagproof-server'], { cwd: path.join(root, 'server'), stdio: 'inherit' });
-  run(server, ['-addr', `127.0.0.1:${TP}`, '-data', path.join(dir, 'data'), '-cli', path.join(root, 'dist', 'cli.js')], { TAGPROOF_API_TOKEN: TOKEN }, 'server.log');
+  run(server, ['-addr', `127.0.0.1:${TP}`, '-data', path.join(dir, 'data'), '-cli', path.join(root, 'dist', 'cli.js'), '-audit-allow-private'], { TAGPROOF_API_TOKEN: TOKEN }, 'server.log');
   let shop = run('node', ['demo-shop/server.mjs', '--fixed', '--port', String(SHOP)]);
   await up(`${base}/healthz`, 'TagProof'); await up(`http://127.0.0.1:${SHOP}/`, 'the demo shop');
   const ex = (f) => readFileSync(path.join(root, 'examples', 'demo-shop', f), 'utf8');

@@ -1,5 +1,5 @@
 /**
- * Private-network guard. An audit opens a URL somebody typed, in a browser that runs on our machine, so the page
+ * Private-network guard. An audit, and a scan of the service, open sites in a browser that runs on our machine, so the page
  * (or a redirect, an image, a script on it) could point the browser at internal services: cloud metadata on
  * 169.254.169.254, an admin panel on 10.x, the TagProof service itself on localhost.
  *
@@ -83,11 +83,12 @@ export async function startGuardProxy(maxBytes = MAX_CONNECTION_BYTES): Promise<
         r.pipe(res);
       });
       up.setTimeout(60_000, () => up.destroy(new Error('no answer')));
-      up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+      // Hanging up is what the site itself would look like. An answer of ours would pass for an empty page of the site.
+      up.on('error', () => res.destroy());
       req.pipe(up);
     }).catch((err) => {
       if (err instanceof PrivateAddressError) refused.add(u.hostname);
-      res.writeHead(err instanceof PrivateAddressError ? 403 : 502).end();
+      if (err instanceof PrivateAddressError) res.writeHead(403).end(); else res.destroy();
     });
   });
   server.on('connection', track);

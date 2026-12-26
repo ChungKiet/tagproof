@@ -1,6 +1,6 @@
 import { cookieOwner, trackerName } from '../audit/trackers.js';
 import type { Hit } from '../types.js';
-import { EMAIL_RE, mask, safeDecode } from '../util.js';
+import { firstEmail, mask, safeDecode } from '../util.js';
 import { CONSENT_MODE_VENDORS, VENDOR_NAME } from '../vendors.js';
 import type { RuleContext } from './context.js';
 
@@ -44,7 +44,7 @@ export function checkPii(ctx: RuleContext): void {
     for (const [key, raw] of hitFields(hit)) {
       const value = safeDecode(raw);
       const lower = value.toLowerCase();
-      const leaked = typed.find((t) => lower.includes(t)) ?? value.match(EMAIL_RE)?.[0];
+      const leaked = typed.find((t) => lower.includes(t)) ?? firstEmail(value);
       if (!leaked) continue;
       const hint = /(^|\.)user\.(email|phone_number)$/.test(key)
         ? ' TikTok advanced matching expects a SHA-256 hash here, not the raw value.'

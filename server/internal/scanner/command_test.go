@@ -19,12 +19,30 @@ func script(t *testing.T, js string) string {
 	return f
 }
 
-func TestCLIDoesNotSeeTheToken(t *testing.T) {
-	t.Setenv("TAGPROOF_API_TOKEN", "very-secret")
-	c := &CLI{Script: script(t, `console.log(JSON.stringify(process.env)); process.exit(2)`)}
+// Browsers that open strangers' pages get what a program needs to start, and none of the server's secrets.
+func TestCLIGetsNoSecrets(t *testing.T) {
+	for _, name := range []string{"TAGPROOF_API_TOKEN", "TAGPROOF_SMTP_PASSWORD", "TAGPROOF_SMTP_USER", "TAGPROOF_NOTIFY", "AWS_SECRET_ACCESS_KEY", "DATABASE_URL", "HTTPS_PROXY", "NODE_OPTIONS", "SOMETHING_NEW"} {
+		value := "--title=very-secret" // valid as NODE_OPTIONS too
+		t.Setenv(name, value)
+	}
+	t.Setenv("PLAYWRIGHT_BROWSERS_PATH", "/browsers")
+	t.Setenv("TZ", "UTC")
+	c := &CLI{Script: script(t, `const e = process.env; console.log("PATH" in e || "Path" in e, e.TZ, e.PLAYWRIGHT_BROWSERS_PATH, Object.entries(e).filter(([k, v]) => v.includes("very-secret") || /TAGPROOF_(?!PARENT_PIPE)/.test(k)).map(([k]) => k).join()); process.exit(2)`)}
 	var cfg *ConfigError
-	if err := c.Validate(context.Background(), "a", "b"); !errors.As(err, &cfg) || strings.Contains(cfg.Msg, "very-secret") {
-		t.Fatalf("token passed on, or no answer: %v", err)
+	if err := c.Validate(context.Background(), "a", "b"); !errors.As(err, &cfg) || cfg.Msg != "true UTC /browsers" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// Scans are kept out of private networks unless the server was told otherwise.
+func TestScanIsPublicOnly(t *testing.T) {
+	for _, allow := range []bool{false, true} {
+		c := &CLI{Script: script(t, `console.log(process.argv.includes("--public-only")); process.exit(2)`)}
+		_, err := c.Run(context.Background(), Job{OutDir: t.TempDir(), AllowPrivate: allow})
+		var cfg *ConfigError
+		if want := map[bool]string{false: "true", true: "false"}[allow]; !errors.As(err, &cfg) || cfg.Msg != want {
+			t.Errorf("allowed %v: %v", allow, err)
+		}
 	}
 }
 

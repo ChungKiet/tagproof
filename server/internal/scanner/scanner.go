@@ -26,7 +26,9 @@ type Job struct {
 	Devices  []string // optional override
 	// AllowOrders runs the journeys that place an order, once. Without it the CLI leaves them out.
 	AllowOrders bool
-	OutDir      string // report.html / report.json / report.md / junit.xml / scan.log go here
+	// AllowPrivate lets the browsers reach localhost and private networks (your own staging site).
+	AllowPrivate bool
+	OutDir       string // report.html / report.json / report.md / junit.xml / scan.log go here
 	// ServerRelay, when set, is a local URL serving the backend's server-side calls received during
 	// the scan (see package ingest); the CLI drains it after each journey (`--server-relay`).
 	ServerRelay string
@@ -59,11 +61,29 @@ type CLI struct {
 	AuditTimeout time.Duration
 }
 
+// passed says which environment variables the CLI and its browsers get: what programs need to start, and nothing else.
+// A list of what to leave out would miss the next secret (the password of the mail server, a key of the host).
+func passed(name string) bool {
+	name = strings.ToUpper(name) // Windows does not care about case
+	switch name {
+	case "PATH", "HOME", "TMPDIR", "TMP", "TEMP", "TZ", "LANG", "LANGUAGE", "DISPLAY", "LD_LIBRARY_PATH", "FONTCONFIG_FILE", "FONTCONFIG_PATH",
+		"NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR",
+		"SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+		"PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS":
+		return true
+	}
+	return strings.HasPrefix(name, "LC_") || strings.HasPrefix(name, "XDG_") || name == "PLAYWRIGHT_BROWSERS_PATH"
+}
+
+func cleanEnv(env []string) []string {
+	return slices.DeleteFunc(env, func(v string) bool { name, _, _ := strings.Cut(v, "="); return !passed(name) })
+}
+
 // command prepares a run of the CLI. Browsers under it open strangers' pages, so they do not get our secrets,
 // and when time is up the CLI is asked to stop first: it closes its browsers, which killing it would leave behind.
 func (c *CLI) command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, c.node(), args...)
-	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "TAGPROOF_API_TOKEN=") }), "NO_COLOR=1", "TAGPROOF_PARENT_PIPE=1")
+	cmd.Env = append(cleanEnv(os.Environ()), "NO_COLOR=1", "TAGPROOF_PARENT_PIPE=1")
 	// Nothing is ever written to this pipe. The CLI sees it close when this server is killed, and stops too,
 	// instead of working on as an orphan. Wait closes it.
 	_, _ = cmd.StdinPipe()
@@ -153,6 +173,9 @@ func (c *CLI) Run(ctx context.Context, job Job) (*report.Report, error) {
 	}
 	if job.AllowOrders {
 		args = append(args, "--allow-orders")
+	}
+	if !job.AllowPrivate {
+		args = append(args, "--public-only")
 	}
 	cmd := c.command(ctx, args...)
 	out := output{part: job.Part}

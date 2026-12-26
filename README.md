@@ -371,14 +371,15 @@ Open `http://localhost:8080`, sign in with the token (tick *keep me signed in* t
 **Hosting it for strangers.** People will type addresses of slow, broken and hostile sites. What the service does about it:
 
 - A page that never stops its scripts, opens window after window, sends requests without end or eats memory is closed, and the visitor reads why. A slow site gets a report about what was seen within about 5 minutes; after 8 minutes an audit is stopped in any case.
-- Browsers reach the internet only through a proxy that refuses private addresses, also after a redirect or a DNS change, and they never see the API token.
+- Browsers reach the internet only through a proxy that refuses private addresses, also after a redirect or a DNS change, in audits and in scheduled scans alike. They get none of the settings of the server: no token, no mail password, no other variable of the host.
 - An audit interrupted by a restart runs again by itself, once, and never sends a test enquiry a second time.
 - Audits wait in a queue, so many visitors make the wait longer, not the pages slower. The visitor sees the place in the queue and about how long it takes, then what is known so far. A site that was checked in the last 30 minutes is not visited again: the next visitor gets a private copy of that report, with a link to ask for a new check. The size of a shop hardly matters, because a sample of pages is visited.
 
 What is left to you: put a reverse proxy with HTTPS in front, and give the container limits. In our tests one audit used 0.5 to 1 GB of memory, and a page made to be huge up to 3 GB, so plan about 3 GB for each `-audit-workers`:
 
 ```bash
-docker run -d --init --memory 4g --shm-size 1g --restart unless-stopped -p 127.0.0.1:8080:8080 \
+docker run -d --init --memory 4g --pids-limit 2048 --shm-size 1g --cap-drop ALL --security-opt no-new-privileges \
+  --restart unless-stopped -p 127.0.0.1:8080:8080 \
   -e TAGPROOF_API_TOKEN=change-me -e TAGPROOF_PUBLIC_AUDIT=1 -e TAGPROOF_TRUST_PROXY=1 \
   -v tagproof-data:/data tagproof tagproof-server -public-url https://audit.example.com
 ```
@@ -439,7 +440,7 @@ What the service does:
 | `PUT /api/projects/{id}/recon/files/{slot}[?filename=…&run=1]` | upload a source file (`orders`, `daily`, `tracked-<tool>`) and optionally queue a run |
 | `POST /api/projects/{id}/recon/runs`, `GET /api/projects/{id}/recon/runs`, `GET /api/recon-runs/{id}` | queue a reconciliation, history, one run with its findings and incidents |
 
-Settings: `-addr` (default `127.0.0.1:8080`), `-data`, `-cli`, `-workers`, `-scan-timeout`, `-public-url` (for links in alerts), `-recon-allow-private` (let reconciliation fetch source URLs on private addresses), `-audit-workers`, `-audit-allow-private` (signed-in users may audit localhost and private networks), `-public-audit`, `-trust-proxy`, `-keep-days` (or `TAGPROOF_KEEP_DAYS`: delete results and uploaded order files after this many days; 0, the default, keeps them), and `TAGPROOF_API_TOKEN` (Bearer for the API, the sign-in token for the UI). The server refuses to listen on a non-local address without a token. Storage is a single SQLite file, and only one server can use a data directory at a time. Working for several clients? Give each its own server: [docs/pilots.md](docs/pilots.md).
+Settings: `-addr` (default `127.0.0.1:8080`), `-data`, `-cli`, `-workers`, `-scan-timeout`, `-public-url` (for links in alerts), `-recon-allow-private` (let reconciliation fetch source URLs on private addresses), `-audit-workers`, `-audit-allow-private` (signed-in users may audit, scan and watch sites on localhost and private networks; without it every browser of the server is kept to public addresses, also after a redirect), `-public-audit`, `-trust-proxy`, `-keep-days` (or `TAGPROOF_KEEP_DAYS`: delete results and uploaded order files after this many days; 0, the default, keeps them), and `TAGPROOF_API_TOKEN` (Bearer for the API, the sign-in token for the UI). The server refuses to listen on a non-local address without a token. Storage is a single SQLite file, and only one server can use a data directory at a time. Working for several clients? Give each its own server: [docs/pilots.md](docs/pilots.md).
 
 For email alerts, set these environment variables (any provider with SMTP works; use an app password, not your own):
 

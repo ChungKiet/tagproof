@@ -36,7 +36,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium webkit firefox
       - run: npm run build
       - run: ${{ matrix.run }}
       - name: Upload reports
@@ -128,7 +128,7 @@ jobs:
         run: |
           node demo-shop/server.mjs --port 4173 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
-          docker run -d --name tp --network host -e TAGPROOF_ADDR=127.0.0.1:8080 -e TAGPROOF_API_TOKEN=ci tagproof tagproof-server -audit-allow-private
+          docker run -d --name tp --network host --init --memory 4g --pids-limit 2048 --shm-size 1g --cap-drop ALL --security-opt no-new-privileges -e TAGPROOF_ADDR=127.0.0.1:8080 -e TAGPROOF_API_TOKEN=ci tagproof tagproof-server -audit-allow-private
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/healthz && break; sleep 1; done
           api() { curl -sf -H "Authorization: Bearer ci" "$@"; }
           api -X POST http://127.0.0.1:8080/api/audits -d '{"url":"http://127.0.0.1:4173/"}'

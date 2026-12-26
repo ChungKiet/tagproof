@@ -8,11 +8,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"tagproof/server/internal/alert"
 	"tagproof/server/internal/recon/demo"
@@ -185,13 +187,21 @@ func TestFetcherRefusesInternalAddresses(t *testing.T) {
 	if err := f.Fetch(context.Background(), "file:///etc/passwd", dst); err == nil {
 		t.Fatal("non-http URL must be refused")
 	}
-	for _, ip := range []string{"127.0.0.1", "10.1.2.3", "192.168.0.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "0.0.0.0"} {
+	for _, ip := range []string{"127.0.0.1", "10.1.2.3", "192.168.0.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "0.0.0.0", "0.1.2.3", "172.31.255.255", "192.0.0.192", "198.18.0.1", "224.0.0.1", "240.0.0.1", "255.255.255.255",
+		"::", "fe80::1", "::ffff:10.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "2001:db8::1"} {
 		if !reconsvc.Internal(net.ParseIP(ip)) {
 			t.Errorf("%s should count as internal", ip)
 		}
 	}
-	if reconsvc.Internal(net.ParseIP("8.8.8.8")) {
-		t.Error("public address refused")
+	for _, ip := range []string{"8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111"} {
+		if reconsvc.Internal(net.ParseIP(ip)) {
+			t.Errorf("public address %s refused", ip)
+		}
+	}
+	// A public name that forwards to an internal address: the second connection is checked too.
+	client := reconsvc.SafeClient(false, time.Second)
+	if err := client.CheckRedirect(&http.Request{URL: &url.URL{Scheme: "file", Path: "/etc/passwd"}}, nil); err == nil {
+		t.Error("redirect to a file followed")
 	}
 	if err := (&reconsvc.Fetcher{AllowPrivate: true}).Fetch(context.Background(), srv.URL+"/x.csv", dst); err != nil {
 		t.Fatalf("allowed private: %v", err)

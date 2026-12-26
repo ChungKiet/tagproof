@@ -8,7 +8,7 @@
 import { doublePageViewCause } from '../rules/pageview.js';
 import { hitFields } from '../rules/privacy.js';
 import type { Hit, Severity, VendorDestination } from '../types.js';
-import { EMAIL_RE, mask, safeDecode } from '../util.js';
+import { firstEmail, mask, safeDecode } from '../util.js';
 import { VENDOR_NAME } from '../vendors.js';
 import type { CrawlResult, PageVisit } from './crawler.js';
 import { LOADER_NAME } from './loaders.js';
@@ -73,7 +73,7 @@ export interface AuditOptions {
 const uniq = <T>(xs: T[]) => [...new Set(xs)];
 
 /** A URL safe to show in a report: email addresses (plain or %40-encoded) are masked. */
-export const redactUrl = (u: string) => u.replace(/[A-Z0-9._%+-]+(?:@|%40)[A-Z0-9.-]+\.[A-Z]{2,}/gi, (m) => mask(safeDecode(m)));
+export const redactUrl = (u: string) => u.replace(/[A-Z0-9._%+-]{1,64}(?:@|%40)[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/gi, (m) => mask(safeDecode(m)));
 /** Path and query of a page, redacted: what findings show instead of the full URL. */
 export const pathOf = (u: string) => { try { const x = new URL(u); return redactUrl(x.pathname + x.search); } catch { return redactUrl(u); } };
 const from = (p: PageVisit) => (p.source === 'sitemap' ? 'the sitemap' : p.source === 'start' ? 'the start URL' : pathOf(p.source));
@@ -235,7 +235,7 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
 
     // Personal data.
     const pageUrl = safeDecode(p.finalUrl);
-    const inUrl = pageUrl.match(EMAIL_RE)?.[0];
+    const inUrl = firstEmail(pageUrl);
     if (inUrl) {
       const leaked = vendorHits(p).filter((h) => hitFields(h).some(([, v]) => safeDecode(v).includes(inUrl)));
       const vendors = uniq(leaked.map((h) => VENDOR_NAME[h.destination as VendorDestination]));
@@ -244,7 +244,7 @@ export function auditCrawl(crawl: CrawlResult, opts: AuditOptions): CrawlAudit {
     }
     for (const h of vendorHits(p)) {
       for (const [field, v] of hitFields(h)) {
-        const email = safeDecode(v).match(EMAIL_RE)?.[0];
+        const email = firstEmail(safeDecode(v));
         if (!email || email === inUrl) continue;
         add({ rule: 'pii_leak', severity: 'error', key: `${h.destination}|${field}`, page: p,
           text: (scope) => `${VENDOR_NAME[h.destination as VendorDestination]} receives an email address (${mask(email)}) in "${field}" ${scope}.` });

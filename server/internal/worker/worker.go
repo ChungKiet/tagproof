@@ -30,7 +30,9 @@ type Worker struct {
 	PublicURL string // e.g. https://tagproof.example.com, used for links in alerts
 	Log       *slog.Logger
 	Poll      time.Duration // how often to check an empty queue, default 2s
-	Ingest    *ingest.Hub   // server-side events received for projects that have them turned on
+	// AllowPrivate lets scans reach localhost and private networks.
+	AllowPrivate bool
+	Ingest       *ingest.Hub // server-side events received for projects that have them turned on
 }
 
 // ReportDir is where the files of a scan live.
@@ -67,7 +69,7 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 	if err := w.Store.ScanSetup(ctx, sc.ID, sc.Setup); err != nil {
 		return err
 	}
-	job := scanner.Job{Journeys: p.Journeys, Plan: p.Plan, BaseURL: p.BaseURL, Devices: p.Devices, OutDir: dir, AllowOrders: sc.AllowOrders}
+	job := scanner.Job{Journeys: p.Journeys, Plan: p.Plan, BaseURL: p.BaseURL, Devices: p.Devices, OutDir: dir, AllowOrders: sc.AllowOrders, AllowPrivate: w.AllowPrivate}
 	if p.IngestToken != "" && w.Ingest != nil {
 		end := w.Ingest.Begin(p.ID)
 		defer end()

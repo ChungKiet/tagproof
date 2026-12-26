@@ -4,7 +4,7 @@ import { parseRequest } from '../parsers/index.js';
 import { hitFields } from '../rules/privacy.js';
 import type { Hit, ParamValue, TrackedItem, VendorDestination } from '../types.js';
 import { hider } from '../hide.js';
-import { EMAIL_RE, mask, safeDecode } from '../util.js';
+import { firstEmail, mask, safeDecode } from '../util.js';
 import { VENDOR_NAME } from '../vendors.js';
 
 export interface LiveHit {
@@ -33,7 +33,7 @@ export function toLiveHits(r: { requestId: string; url: string; body: string | n
   return parseRequest(r.url, r.body).map((e, i) => {
     const fields = hitFields({ request: { url: r.url, method: '', body: r.body ?? undefined } } as Hit);
     const personal = fields.flatMap(([field, raw]) => {
-      const email = safeDecode(raw).match(EMAIL_RE)?.[0];
+      const email = firstEmail(safeDecode(raw));
       return email ? [{ field, value: mask(email) }] : [];
     });
     return {

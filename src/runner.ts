@@ -1,4 +1,4 @@
-import { devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page, type Route } from 'playwright';
+import { devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page, type Request, type Route } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { isBotCheck, launchChromium, launchOptions, moveMouse, onDocument, tagClock, watchPage, type LaunchSettings, type Watch, type WatchLimits } from './browser.js';
@@ -141,6 +141,10 @@ export interface RunOptions {
   plan?: Plan;
   onStep?: (journey: string, device: string, step: StepResult) => void;
   onPart?: (part: Part) => void;
+  /** End a visit whose page runs away. */
+  watch?: boolean | Partial<WatchLimits>;
+  /** Hosts the network guard turned down. */
+  refused?: ReadonlySet<string>;
 }
 
 export class BrowserPool {
@@ -180,6 +184,10 @@ export interface SessionOptions {
   placesOrder?: boolean;
   /** Appended to the browser's user agent, so site owners can recognise and allow the traffic. */
   userAgentSuffix?: string;
+  /** Nobody has looked at this site before: a refusal (403, 429, 503) is an answer to us, not to a visitor. */
+  stranger?: boolean;
+  /** Hosts the network guard turned down: a step that leads to one has failed, also when the browser shows an empty page. */
+  refused?: ReadonlySet<string>;
   /** End the visit when the page runs away (never stops, floods windows or requests, eats memory). */
   watch?: boolean | Partial<WatchLimits>;
   /** Moment (ms since 1970) after which no further step is started. */
@@ -211,6 +219,8 @@ export class Session {
   private counter = 0;
   /** HTTP status of the bot check or refusal shown instead of the page, or 0. */
   private turnedAway = 0;
+  /** Private address the last page change led to. */
+  private ledTo?: string;
   private watching?: Watch;
   private context!: BrowserContext;
   private clock!: ReturnType<typeof tagClock>;
@@ -238,7 +248,9 @@ export class Session {
 
   private push(partial: Omit<Hit, 'id' | 'stepIndex' | 'userConsent' | 'timestamp'>): Hit {
     const hit: Hit = { ...partial, id: `h${++this.counter}`, stepIndex: this.queuedFrom ?? this.stepIndex, userConsent: this.consent, timestamp: Date.now(), doc: this.doc };
+    if (this.watching?.reason) return hit; // the visit is over; what still arrives would only fill the memory
     this.hits.push(hit);
+    this.watching?.hit(hit.request.url.length + (hit.request.body?.length ?? 0));
     return hit;
   }
 
@@ -313,8 +325,13 @@ export class Session {
     if (o.watch) this.watching = watchPage(context, this.page, o.watch === true ? {} : o.watch);
     onNewDocument(this.page, () => { this.doc++; });
     this.page.on('request', (r) => { try { if (r.isNavigationRequest() && r.frame() === this.page.mainFrame()) this.answersForm = r.method() !== 'GET'; } catch { /* no frame yet */ } });
+    if (o.refused) {
+      const at = (r: Request) => { try { if (r.isNavigationRequest() && r.frame() === this.page.mainFrame()) { const { hostname } = new URL(r.url()); this.ledTo = o.refused!.has(hostname) ? hostname : undefined; } } catch { /* a page that is already gone */ } };
+      this.page.on('requestfailed', at);
+      this.page.on('requestfinished', at);
+    }
     // On a stranger's site a refusal is an answer to the audit, not to a visitor.
-    onDocument(this.page, (r) => { this.turnedAway = isBotCheck(r) || (o.watch && [403, 429, 503].includes(r.status())) ? r.status() : 0; });
+    onDocument(this.page, (r) => { this.turnedAway = isBotCheck(r) || (o.stranger && [403, 429, 503].includes(r.status())) ? r.status() : 0; });
     if (o.recordTrackers) {
       const site = new URL(o.baseUrl).hostname;
       this.page.on('request', (r) => {
@@ -417,6 +434,7 @@ export class Session {
       const unread = new Set<Destination>();
       for (const r of await this.leaving.collect()) this.takeClosing(r, leftFrom, unread);
       if (unread.size) (this.steps[leftFrom] ?? result).unread = [...unread];
+      if (this.ledTo) throw new Error(`PRIVATE ${this.ledTo}`);
       if (this.turnedAway) throw new Error(`BOTCHECK ${this.turnedAway}`);
       if (awaited) await this.awaitEvents(i, awaited);
       for (const { selector } of valueChecks(step)) {
@@ -425,7 +443,7 @@ export class Session {
       }
     } catch (err) {
       result.ok = false;
-      result.error = this.watching?.reason ? `RUNAWAY ${this.watching.reason}` : (err instanceof Error ? err.message : String(err)).split('\n')[0];
+      result.error = this.watching?.reason ? `RUNAWAY ${this.watching.reason}` : this.ledTo ? `PRIVATE ${this.ledTo}` : (err instanceof Error ? err.message : String(err)).split('\n')[0];
     }
     result.url = page.url();
     const cookies = await this.context.cookies().catch(() => []);
@@ -516,6 +534,8 @@ export async function runJourney(
     clickThroughOverlays: file.click_through_overlays,
     recordTrackers: file.other_tools,
     placesOrder: !!journey.places_order,
+    watch: opts.watch,
+    refused: opts.refused,
   });
   session.neverShow(journey.steps.flatMap((s) => (s.fill?.pii ? [s.fill.value] : [])));
   try {

@@ -140,7 +140,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const session = async (device: string, extra: Partial<SessionOptions> = {}) => {
       const s = await Session.open(pool, device, {
         baseUrl: start.origin, blockHits: true, vendorScripts: o.stubLibraries ? 'stub' : 'load', settleMs, clickThroughOverlays: true,
-        recordTrackers: true, watch: true, deadline: started + BUDGET_MS, userAgentSuffix: USER_AGENT_SUFFIX, ...extra,
+        recordTrackers: true, stranger: true, watch: true, deadline: started + BUDGET_MS, userAgentSuffix: USER_AGENT_SUFFIX, ...extra,
       });
       open.push(s);
       return s;

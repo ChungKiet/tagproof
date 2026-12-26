@@ -82,7 +82,7 @@ func TestSeededDataStaysInside(t *testing.T) {
 	if err := st.CreateProject(ctx, p); err != nil {
 		t.Fatal(err)
 	}
-	w := &worker.Worker{Name: "e2e", Store: st, Scanner: sc, Notifier: alert.Sender{}, DataDir: dir, Log: lg}
+	w := &worker.Worker{Name: "e2e", Store: st, Scanner: sc, Notifier: alert.Sender{}, AllowPrivate: true, DataDir: dir, Log: lg}
 	scan, _, _ := st.Enqueue(ctx, p.ID, "api", "")
 	if _, err := w.RunNext(ctx); err != nil {
 		t.Fatal(err)

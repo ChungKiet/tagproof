@@ -68,7 +68,7 @@ func main() {
 	var ao auditOptions
 	flag.IntVar(&ao.workers, "audit-workers", 1, "site audits to run in parallel (each opens real browsers)")
 	flag.BoolVar(&ao.public, "public-audit", os.Getenv("TAGPROOF_PUBLIC_AUDIT") == "1", "let anyone audit a public site at /audit without signing in (5 per visitor and hour)")
-	flag.BoolVar(&ao.allowPrivate, "audit-allow-private", false, "let signed-in users audit localhost and private networks, and watch such sites for changes")
+	flag.BoolVar(&ao.allowPrivate, "audit-allow-private", false, "let signed-in users audit, scan and watch sites on localhost and private networks (your own staging site)")
 	flag.BoolVar(&ao.trustProxy, "trust-proxy", os.Getenv("TAGPROOF_TRUST_PROXY") == "1", "take visitor addresses from X-Forwarded-For; only behind your own reverse proxy")
 	flag.Parse()
 
@@ -104,6 +104,9 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		publicURL = "http://" + addr
 	}
 
+	if err := closeToNeighbours(); err != nil {
+		log.Warn("other processes of this user can read the settings of this server", "err", err)
+	}
 	release, err := store.Lock(dataDir)
 	if err != nil {
 		return err
@@ -157,7 +160,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	hub := ingest.NewHub()
 	var wg sync.WaitGroup
 	for i := range max(1, workers) {
-		w := &worker.Worker{Name: fmt.Sprintf("w%d", i+1), Store: st, Scanner: sc, Notifier: sender, DataDir: dataDir, PublicURL: publicURL, Log: log, Ingest: hub}
+		w := &worker.Worker{Name: fmt.Sprintf("w%d", i+1), Store: st, Scanner: sc, Notifier: sender, DataDir: dataDir, PublicURL: publicURL, Log: log, Ingest: hub, AllowPrivate: ao.allowPrivate}
 		wg.Go(func() { w.Loop(ctx) })
 	}
 	rr := &reconsvc.Runner{Store: st, DataDir: dataDir, PublicURL: publicURL, Notifier: sender, Fetcher: &reconsvc.Fetcher{AllowPrivate: reconPrivate}, Log: log}

@@ -173,6 +173,7 @@ program
   .option('--gtm <file>', 'GTM container export: explain missing / duplicate events by replaying each run through it')
   .option('--server-sink <port>', 'listen on this port for the site backend\'s server-side events (Meta CAPI, GA4 Measurement Protocol, TikTok Events API) and check they deduplicate with the browser')
   .option('--server-host <host>', 'interface for --server-sink', '127.0.0.1')
+  .option('--public-only', 'refuse localhost and private networks, also after a redirect, and end visits to pages that run away (used by tagproof-server)')
   .option('--server-relay <url>', 'read server-side events received by the TagProof service (used by tagproof-server)')
   .option('--server-wait <ms>', 'after each journey, wait this long for late server-side events', '1500')
   .addOption(new Option('--fail-on <level>', 'exit with code 1 on').choices(['error', 'warning', 'never']).default('error'))
@@ -203,6 +204,7 @@ program
       outDir,
       only: o.only,
       allowOrders: o.allowOrders,
+      publicOnly: o.publicOnly,
       ...(o.progressJson ? { onPart: (part) => console.log(JSON.stringify({ part })) } : {}),
       devices: o.devices ? String(o.devices).split(',').map((s: string) => s.trim()).filter(Boolean) : undefined,
       onStep: (journey, device, step) => {

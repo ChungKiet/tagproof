@@ -53,4 +53,7 @@ export function mask(value: string): string {
   return `${value[0] ?? ''}***`;
 }
 
-export const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+// The name before the @ has 64 characters at most. Without that limit, a long text (a picture in Base64 pushed to the
+// dataLayer) is read again from each of its characters, and a few megabytes take hours.
+export const EMAIL_RE = /[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/gi;
+export const firstEmail = (s: string): string | undefined => (s.includes('@') ? s.match(EMAIL_RE)?.[0] : undefined);

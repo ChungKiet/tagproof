@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"tagproof/server/internal/auditsvc"
+	"tagproof/server/internal/reconsvc"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/store"
 )
@@ -73,7 +74,7 @@ func siteURL(raw string, allowPrivate bool) (string, error) {
 	}
 	h := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
 	ip, ipErr := netip.ParseAddr(h)
-	private := h == "localhost" || strings.HasSuffix(h, ".localhost") || (ipErr == nil && !publicIP(ip))
+	private := h == "localhost" || strings.HasSuffix(h, ".localhost") || (ipErr == nil && !reconsvc.Public(ip))
 	if private && !allowPrivate {
 		return "", errors.New("This address is on a private network. Only sites on the public internet can be audited here.")
 	}
@@ -136,11 +137,6 @@ func shareable(raw string) string {
 		u.RawQuery = q.Encode()
 	}
 	return u.String()
-}
-
-func publicIP(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate()
 }
 
 func clip(s string, n int) string {

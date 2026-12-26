@@ -8,7 +8,8 @@ It is one container and one volume, and it is thrown away when the work is done.
 ```bash
 docker network create tagproof-acme
 docker run -d --name tagproof-acme --network tagproof-acme \
-  --init --memory 4g --shm-size 1g --restart unless-stopped \
+  --init --memory 4g --pids-limit 2048 --shm-size 1g --restart unless-stopped \
+  --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1:8081:8080 -v tagproof-acme:/data \
   -e TAGPROOF_API_TOKEN="$(openssl rand -hex 24)" \
   -e TAGPROOF_PUBLIC_URL=https://acme.qa.example.com \
@@ -23,6 +24,16 @@ docker run -d --name tagproof-acme --network tagproof-acme \
 | host name, with HTTPS | browsers send cookies to every port of a host, so two servers on `example.com:8081` and `example.com:8082` would sign each other out. `acme.qa.example.com` and `bolt.qa.example.com` do not |
 | network | the containers cannot reach each other |
 | keep days | what the client agreed to. Older scans, comparisons, audits and uploaded order files are deleted by themselves, once an hour |
+
+Before the first address of a client goes in, check that:
+
+- the server was started **without** `-audit-allow-private`, and `/audit` asks for a sign-in unless you want it public
+- `docker inspect tagproof-acme` shows the memory limit, the dropped capabilities and the client's own volume
+- the token is new, and the site opens over HTTPS only
+
+A browser that a page broke out of would still run as the user of the server and could read this client's data. Docker's
+default rules switch off Chromium's own sandbox; [the README](../README.md) says how to allow it. That is why clients
+do not share a server.
 
 ## What the client sees
 

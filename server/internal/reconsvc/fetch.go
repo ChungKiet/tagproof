@@ -7,8 +7,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -24,20 +26,33 @@ type Fetcher struct {
 	Timeout      time.Duration // default 2 minutes
 }
 
-var cgnat = mustCIDR("100.64.0.0/10")
-
-func mustCIDR(s string) *net.IPNet {
-	_, n, err := net.ParseCIDR(s)
-	if err != nil {
-		panic(err)
+// inside lists what is not on the public internet, besides what netip knows. The browsers have the same list in
+// src/audit/guard.ts. Some of it leads to an internal IPv4 address in disguise (6to4, NAT64), some to the metadata of a cloud.
+var inside = func() (out []netip.Prefix) {
+	for _, p := range []string{
+		"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
+		"2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20",
+	} {
+		out = append(out, netip.MustParsePrefix(p))
 	}
-	return n
+	return out
+}()
+
+var globalV6 = netip.MustParsePrefix("2000::/3")
+
+// Public says whether everybody on the internet can reach ip, so that it is nothing of ours.
+func Public(ip netip.Addr) bool {
+	ip = ip.Unmap().WithZone("")
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || (ip.Is6() && !globalV6.Contains(ip)) {
+		return false
+	}
+	return !slices.ContainsFunc(inside, func(p netip.Prefix) bool { return p.Contains(ip) })
 }
 
 // Internal says whether ip is an address a fetch must not reach.
 func Internal(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() || cgnat.Contains(ip)
+	a, ok := netip.AddrFromSlice(ip)
+	return !ok || !Public(a)
 }
 
 var errInternal = errors.New("refusing to fetch from an internal address (start the server with -recon-allow-private to allow it)")

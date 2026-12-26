@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { PrivateAddressError, resolvePublic, startGuardProxy, type GuardProxy } from './audit/guard.js';
 import { stepLabel, type JourneyDef, type JourneyFile, type Plan } from './config.js';
 import type { Container } from './gtm/container.js';
 import { explainWithGtm } from './gtm/rootcause.js';
@@ -24,6 +25,11 @@ export interface ScanOptions extends RunOptions {
   only?: string;
   /** Allow one order: the first journey with `places_order: true` runs, once. Every other is left out and reported as not checked. */
   allowOrders?: boolean;
+  /**
+   * The scan runs on a server that others also rely on: its browsers reach public addresses only, also after a redirect,
+   * and are contained like those of an audit.
+   */
+  publicOnly?: boolean;
   /** GTM container export: replay each run through it to explain missing and duplicate events. */
   gtm?: Container;
   /** Collect the site backend's server-side events (CAPI, MP, Events API) during each run. */
@@ -42,6 +48,8 @@ export function attachServerHits(run: RunResult, received: ReceivedEvent[], cons
   });
 }
 
+const isPrivate = (host: string) => `${host} is a private or local address, which this server does not let scans open`;
+
 /** Says what a scan could not do, for its verdict. Empty when it did everything. */
 export function notDone({ summary, ordersNotPlaced }: ScanReport): string {
   const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
@@ -52,6 +60,15 @@ export function notDone({ summary, ordersNotPlaced }: ScanReport): string {
   ].join(', ');
 }
 
+/** What a visit reports in short, in words. */
+function explain(error: string): string {
+  const [, kind, about] = /^(RUNAWAY|BOTCHECK|PRIVATE) (.*)$/s.exec(error) ?? [];
+  if (kind === 'RUNAWAY') return `The page ${about}, so the visit was ended`;
+  if (kind === 'BOTCHECK') return `The site took this visit for a bot (HTTP ${about}). Allow it in the bot protection of the site and scan again`;
+  if (kind === 'PRIVATE') return `The visit was led to ${isPrivate(about)}`;
+  return error;
+}
+
 export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions = {}): Promise<ScanReport> {
   // A filter that matches nothing must not look like a scan that found nothing.
   const wanted = journeys.journeys.filter((j) => !opts.only || j.name.toLowerCase().includes(opts.only.toLowerCase()));
@@ -59,7 +76,15 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
   const started = Date.now();
   const safe = hider([...privateIn(journeys.base_url), ...wanted.flatMap((j) => j.steps.flatMap((s) => [...(s.fill?.pii ? [s.fill.value] : []), ...(s.goto ? privateIn(new URL(s.goto, journeys.base_url).href) : [])]))]);
   const onPart: RunOptions['onPart'] = opts.onPart && ((p) => opts.onPart!(safe(p)));
-  const pool = new BrowserPool(opts.headed);
+  let guard: GuardProxy | undefined;
+  if (opts.publicOnly) {
+    const { protocol, hostname } = new URL(journeys.base_url);
+    if (!/^https?:$/.test(protocol)) throw new Error('base_url: only http and https addresses can be scanned');
+    // A name that does not resolve right now is for the first step to report.
+    await resolvePublic(hostname).catch((err) => { if (err instanceof PrivateAddressError) throw new Error(`base_url: ${isPrivate(hostname)}. For your own staging site, start tagproof-server with -audit-allow-private`); });
+    guard = await startGuardProxy();
+  }
+  const pool = new BrowserPool(opts.headed, guard ? { proxy: guard.url, contain: true } : {});
   const runs: RunResult[] = [];
   const left: OrderNotPlaced[] = [];
   const devicesOf = (j: JourneyDef) => (j.places_order ? (j.devices?.length ? j.devices : journeys.devices).slice(0, 1) : opts.devices ?? j.devices ?? journeys.devices);
@@ -85,7 +110,8 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
         const part = partOf(journey, device), total = journey.steps.length;
         onPart?.({ ...part, state: 'running', note: `Step 1 of ${total}` });
         await opts.server?.sink.drain(); // late events of an earlier run or of no run at all
-        const run = await runJourney(journeys, journey, device, pool, { ...opts, plan, onPart, onStep: (j, d, s) => {
+        const run = await runJourney(journeys, journey, device, pool, { ...opts, plan, onPart, watch: !!guard, refused: guard?.refused, onStep: (j, d, s) => {
+          if (s.error) s.error = explain(s.error);
           opts.onStep?.(j, d, safe(s));
           const next = journey.steps[s.index + 1];
           onPart?.({ ...part, ...(!s.ok ? { state: 'stopped', note: `Stopped at step ${s.index + 1} of ${total}: ${s.label}` }
@@ -101,6 +127,7 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
     }
   } finally {
     await pool.close();
+    await guard?.close();
   }
   const { issues, coverage } = evaluate(plan, journeys, runs, left);
   let gtm: ScanReport['gtm'];

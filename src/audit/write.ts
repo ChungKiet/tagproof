@@ -48,7 +48,8 @@ export async function writeAudit(report: AuditReport, files: { journeys: string;
   if (o.pdf) {
     const browser = await chromium.launch();
     try {
-      const page = await browser.newPage();
+      // The report brings everything it needs. Nothing in it, however it got there, reaches the network from here.
+      const page = await browser.newPage({ offline: true });
       await page.setContent(html, { waitUntil: 'load' });
       // Paper cannot be clicked: show the evidence, leave out the step-by-step pictures.
       await page.evaluate(() => { document.querySelectorAll('.finding details').forEach((d) => { (d as HTMLDetailsElement).open = true; }); document.querySelectorAll('.visits, .ticket').forEach((d) => d.remove()); });
