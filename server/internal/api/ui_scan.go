@@ -432,8 +432,10 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 	d := s.page(r, fmt.Sprintf("Scan #%d · %s", id, p.Name), "projects")
 	d["Scan"], d["Project"], d["Files"], d["Gate"] = sc, p, det.Files, gateOf(sc.Status)
 	d["HasReport"] = slices.Contains(det.Files, "report.html")
-	d["Running"] = sc.Status == store.StatusQueued || sc.Status == store.StatusRunning
-	if d["Running"].(bool) {
+	d["Running"], d["Waits"] = sc.Status == store.StatusQueued || sc.Status == store.StatusRunning, waits(sc)
+	if waits(sc) {
+		d["Refresh"] = 30
+	} else if d["Running"].(bool) {
 		d["Refresh"] = 3
 	}
 

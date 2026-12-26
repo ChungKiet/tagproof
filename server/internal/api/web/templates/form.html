@@ -71,11 +71,15 @@
         <div class="fields">
           <div>
             <span class="label">Run automatically</span>
-            <div class="segmented" role="radiogroup" aria-label="Schedule">{{range .SchedulePresets}}<label><input type="radio" name="preset" value="{{.Value}}" data-preset{{if .Selected}} checked{{end}}>{{.Label}}</label>{{end}}</div>
-            <div id="schedule-custom" style="margin-top:12px"{{if not .CustomSchedule}} hidden{{end}}>
-              <input id="schedule-cron" name="schedule" type="text" class="mono-in" value="{{if .CustomSchedule}}{{$f.Schedule}}{{end}}" placeholder="0 6 * * 1-5  or  @every 2h" aria-label="Cron expression">
-            </div>
-            <p class="help">deploys also trigger a scan when CI calls the deploy hook{{if .Project}}{{if .Project.PlacesOrder}} · scans that start by themselves place no test order, so they end as "not fully checked"{{end}}{{end}}</p>
+            {{template "when" .When}}
+            {{if .Project}}{{if .Project.PlacesOrder}}<p class="help">scans that start by themselves place no test order, so they end as "not fully checked"</p>{{end}}{{end}}
+          </div>
+          <div class="fields-2">
+            <div><label class="label" for="timezone">Time zone</label><input id="timezone" name="timezone" type="text" list="zones" value="{{.Timezone}}" placeholder="{{.ServerZone}}" autocomplete="off" spellcheck="false"{{if not .Editing}} data-zone{{end}}>
+              <datalist id="zones">{{range .Zones}}<option value="{{.}}"></option>{{end}}</datalist>
+              <p class="help">the time stays the same when summer time begins or ends</p></div>
+            <div><label class="label" for="deploy_delay">Wait after a deploy <span class="opt">(minutes)</span></label><input id="deploy_delay" name="deploy_delay" type="number" min="0" max="1440" step="1" inputmode="numeric" value="{{.DeployDelay}}">
+              <p class="help">for caches that need a while · one more deploy starts the wait again, and there is one scan for both</p></div>
           </div>
           <div>
             <label class="toggle"><input type="checkbox" name="watch_changes" value="on"{{if .WatchChanges}} checked{{end}}>scan when GTM or the theme changes</label>

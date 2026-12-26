@@ -125,18 +125,10 @@
     target.focus();
   }));
 
-  // Schedule presets: "Cron" reveals the cron field.
-  const presets = $$('input[data-preset]');
-  const custom = document.querySelector('#schedule-custom');
-  if (presets.length && custom) {
-    const sync = (focus) => {
-      const on = presets.find((p) => p.checked)?.value === 'custom';
-      custom.hidden = !on;
-      if (on && focus) custom.querySelector('input')?.focus();
-    };
-    presets.forEach((p) => p.addEventListener('change', () => sync(true)));
-    sync(false);
-  }
+  // A new schedule is read in the time zone of the person who makes it. The field stays open to change.
+  $$('input[data-zone]').forEach((input) => {
+    if (!input.value) input.value = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  });
 
   // New project: where the journeys and plan come from.
   const files = document.querySelector('#files');

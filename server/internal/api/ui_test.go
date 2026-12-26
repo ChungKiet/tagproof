@@ -261,7 +261,7 @@ func TestUISettingsSave(t *testing.T) {
 	}
 
 	v := projectForm("Demo shop renamed")
-	v.Set("schedule", "custom") // custom with an empty cron field means "no schedule"
+	v.Set("preset", "") // manual only, whatever the hidden cron field says
 	resp, _ := e.form("/projects/"+id+"/settings", v, "same-origin")
 	if resp.StatusCode != 303 || resp.Header.Get("Location") != "/projects/"+id+"?done=saved" {
 		t.Fatalf("save: %d %q", resp.StatusCode, resp.Header.Get("Location"))

@@ -394,7 +394,8 @@ curl -X POST localhost:8080/api/projects -H "Authorization: Bearer change-me" -H
   "base_url": "https://shop.example.com",
   "journeys": $(jq -Rs . < journeys.yaml),
   "plan": $(jq -Rs . < tracking-plan.yaml),
-  "schedule": "0 * * * *",
+  "schedule": "0 6 * * *",
+  "timezone": "Europe/Berlin",
   "webhook_url": "https://hooks.slack.com/services/..." }
 JSON
 ```
@@ -404,6 +405,8 @@ The response includes a `deploy_url`. Call it from your deploy pipeline (`curl -
 What the service does:
 
 - **Queue and workers.** Scans run one at a time per worker (each opens real browsers). Deploy bursts are coalesced: if a scan is already waiting, a second webhook joins it instead of queueing a duplicate.
+- **Schedules in your time zone.** Every hour, every six hours, daily, on weekdays or weekly at a time you choose, or a cron expression, read in the time zone of the project. Six in the morning stays six when summer time begins or ends; a time that the change skips runs right after it, one that comes twice runs once. What fell due while the server was down runs once when it is back. The project page shows the next three runs.
+- **Wait, pause, cancel.** A project can wait some minutes after a deploy, for caches; more deploys in that time give one scan. *Pause* stops everything that starts by itself (schedule, deploys, changes on the site, reconciliation) until you press *Resume*, and what was missed is not made up for. A scan that waits or runs can be cancelled: its browsers are closed, no alert is sent, and the next scan is compared with the last one that finished.
 - **Progress and recovery.** While an audit or a scan runs, its page shows what is done, what runs now and what comes next, and moves on without a reload. Close it, reload it or open it on another device: it is the same check. Pressing the button twice gives one check, not two. When the server restarts, an interrupted audit begins again by itself, once; when a check stops, the page says where, why and how to try again. On the command line, `tagproof run --progress-json` prints the same parts as JSON lines.
 - **Keyboard and small screens.** Every page can be used without a mouse, at 200% zoom and on a phone. `scripts/test-access-ui.mjs` checks that on each change; a test with a screen reader is still to be done.
 - **Check again.** After a repair, press *Check again* on an audit, or run `tagproof audit shop.example.com --compare old/audit.json`. The same product and pages are visited, and the report says what is fixed, still there, new, or cannot be compared, and why. Gone is not the same as fixed: when a step was blocked, another product was used, or the tool sent nothing at all, the ticket stays open. Scans of a project follow the same rule, also when its website, devices, journeys or plan were changed in between. Visitors of the public page get it through *Check this site again* under their report.
@@ -428,7 +431,7 @@ What the service does:
 | `GET /api/audits`, `GET/DELETE /api/audits/{id}` | list; progress, areas and findings of one. `parts` lists what the audit is doing, what is done, what comes next and where it stopped. In a finding, `seen` lists the steps where it was seen |
 | `GET /api/audits/{id}/files/{file}` | `audit.html`, `summary.pdf`, `audit.pdf`, `audit.json`, `audit.md`, `journeys.yaml`, `tracking-plan.yaml` |
 | `PUT /api/audits/{id}/share` `{"shared": true, "days": 7}` | turn the share link on (1 to 90 days, 30 when `days` is left out) or off. With `days` a link that works gets a new end; one that has ended is replaced |
-| `POST /api/audits/{id}/monitor` `{"approved": true}` | make a project that repeats the audit's checks daily, starting with a scan now. `approved` says that a person has read the report, which later checks are compared with (400 without it); `"alert_to": "you@example.com"` (or a webhook URL) says who is told |
+| `POST /api/audits/{id}/monitor` `{"approved": true}` | make a project that repeats the audit's checks daily, starting with a scan now. `approved` says that a person has read the report, which later checks are compared with (400 without it); `"alert_to": "you@example.com"` (or a webhook URL) says who is told, `"timezone"` where 06:00 is |
 | `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}` | manage projects (plan and journeys are validated on save). Deleting one also deletes its reports, pictures and order files; `?audits=1` also the audits it was made from |
 | `GET/POST/DELETE /api/projects/{id}/plan-upgrade` | the proposed new checks; audit the site again to get some; forget them |
 | `POST /api/projects/{id}/plan-upgrade/apply` `{"reviewed": "…"}` | use the proposal you read (`reviewed` comes with it; 409 when the plan has changed since) |
@@ -437,7 +440,9 @@ What the service does:
 | `POST /api/projects/{id}/scans` | queue a scan now; `{"ref": "GTM version 42"}` names the change it follows, `{"allow_orders": true}` lets this one scan place one test order. It needs an `Idempotency-Key` header with a new value for each order you allow; the same value sent again returns the same scan |
 | `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff; `where` names the step, the cookie choice, the page and the time of a finding |
 | `GET /api/projects/{id}/trend` | errors, warnings, hits and event volumes per scan |
-| `POST /hooks/deploy/{token}` | deploy webhook (per-project secret) |
+| `POST /api/scans/{id}/cancel` | stop a scan that waits or runs; its `status` becomes `cancelled`. 409 when it has ended |
+| `POST /api/projects/{id}/pause`, `POST …/resume` | stop and start what runs by itself; `paused_at` and `next_run_at` say how it stands |
+| `POST /hooks/deploy/{token}` | deploy webhook (per-project secret). With `deploy_delay` (minutes, in the project) the scan has a `not_before`. While the project is paused the answer is 200 with `"paused": true` and no scan |
 | `GET/PUT /api/projects/{id}/recon` | reconciliation sources (file or URL per slot), exclusions, ratios, window and schedule |
 | `PUT /api/projects/{id}/recon/files/{slot}[?filename=…&run=1]` | upload a source file (`orders`, `daily`, `tracked-<tool>`) and optionally queue a run |
 | `POST /api/projects/{id}/recon/runs`, `GET /api/projects/{id}/recon/runs`, `GET /api/recon-runs/{id}` | queue a reconciliation, history, one run with its findings and incidents |

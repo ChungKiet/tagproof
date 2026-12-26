@@ -234,8 +234,8 @@ func TestScanSaysWhichVersion(t *testing.T) {
 	sc, _, _ := e.st.Enqueue(ctx, 1, "manual", "")
 	_ = e.st.ScanSetup(ctx, sc.ID, get().Setup(), get().Version)
 	_, body := e.page("/scans/1")
-	mustContain(t, body, `<a href="/projects/1/baseline">version 1</a>, approved`)
+	mustContain(t, body, `<a href="/projects/1/baseline"><u>version 1</u></a>, approved`)
 	save(url.Values{"devices": {"iphone"}})
 	_, body = e.page("/scans/1")
-	mustContain(t, body, `<a href="/projects/1/versions/1">version 1</a>, approved`)
+	mustContain(t, body, `<a href="/projects/1/versions/1"><u>version 1</u></a>, approved`)
 }

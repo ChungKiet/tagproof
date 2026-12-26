@@ -26,7 +26,6 @@ import (
 	"tagproof/server/internal/ingest"
 	"tagproof/server/internal/report"
 	"tagproof/server/internal/scanner"
-	"tagproof/server/internal/schedule"
 	"tagproof/server/internal/store"
 	"tagproof/server/internal/tidy"
 )
@@ -78,6 +77,9 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/projects/{id}/scans", s.listScans)
 	api.HandleFunc("GET /api/projects/{id}/trend", s.trend)
 	api.HandleFunc("GET /api/scans/{id}", s.getScan)
+	api.HandleFunc("POST /api/scans/{id}/cancel", s.apiCancelScan)
+	api.HandleFunc("POST /api/projects/{id}/pause", s.apiPause(true))
+	api.HandleFunc("POST /api/projects/{id}/resume", s.apiPause(false))
 	api.HandleFunc("GET /api/projects/{id}/recon", s.apiRecon)
 	api.HandleFunc("PUT /api/projects/{id}/recon", s.apiSaveRecon)
 	api.HandleFunc("PUT /api/projects/{id}/recon/files/{slot}", s.apiUploadRecon)
@@ -166,7 +168,10 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("POST /projects/{id}/versions/{version}/restore", s.uiRestorePlan)
 	ui.HandleFunc("POST /projects/{id}/alerts", s.uiSetAlerts)
 	ui.HandleFunc("POST /projects/{id}/alerts/test", s.uiTestAlert)
+	ui.HandleFunc("POST /projects/{id}/pause", s.uiPause)
 	ui.HandleFunc("GET /scans/{id}", s.uiScan)
+	ui.HandleFunc("POST /scans/{id}/cancel", s.uiCancelScan)
+	ui.HandleFunc("POST /scans/{id}/now", s.uiStartNow)
 	ui.HandleFunc("GET /scans/{id}/files/{file...}", s.reportFile)
 	ui.HandleFunc("GET /projects/{id}/recon", s.uiRecon)
 	ui.HandleFunc("POST /projects/{id}/recon", s.uiSaveRecon)
@@ -245,6 +250,10 @@ type projectInput struct {
 	ServerEvents *bool `json:"server_events,omitempty"`
 	// WatchChanges scans when a new GTM version or another Shopify theme goes live; omitted keeps the current setting.
 	WatchChanges *bool `json:"watch_changes,omitempty"`
+	// Timezone is where the schedule is read, such as "Europe/Berlin"; "" is the zone of the server. Omitted keeps it.
+	Timezone *string `json:"timezone,omitempty"`
+	// DeployDelay is how many minutes after a deploy the scan starts; omitted keeps the current setting.
+	DeployDelay *int `json:"deploy_delay,omitempty"`
 }
 
 type projectView struct {
@@ -319,7 +328,16 @@ func (s *Server) apply(ctx context.Context, in projectInput, p *store.Project) (
 			return 400, errors.New("alert email: email is not set up on this server; set TAGPROOF_SMTP_HOST, or use a webhook")
 		}
 	}
-	next, err := schedule.Next(strings.TrimSpace(in.Schedule), time.Now())
+	zone, delay := p.Timezone, p.DeployDelay
+	if in.Timezone != nil {
+		zone = strings.TrimSpace(*in.Timezone)
+	}
+	if in.DeployDelay != nil {
+		if delay = *in.DeployDelay; delay < 0 || delay > maxDeployDelay {
+			return 400, fmt.Errorf("deploy delay: 0 to %d minutes", maxDeployDelay)
+		}
+	}
+	next, err := nextRun(strings.TrimSpace(in.Schedule), zone, time.Now())
 	if err != nil {
 		return 400, err
 	}
@@ -333,7 +351,7 @@ func (s *Server) apply(ctx context.Context, in projectInput, p *store.Project) (
 	p.Name, p.BaseURL, p.Devices = in.Name, in.BaseURL, in.Devices
 	p.Journeys, p.Plan = strings.ReplaceAll(in.Journeys, "\r\n", "\n"), strings.ReplaceAll(in.Plan, "\r\n", "\n") // forms send CRLF
 	p.Schedule, p.NextRunAt, p.WebhookURL = strings.TrimSpace(in.Schedule), next, in.WebhookURL
-	p.AlertEmail = email
+	p.AlertEmail, p.Timezone, p.DeployDelay = email, zone, delay
 	if in.WatchChanges != nil {
 		p.WatchChanges = *in.WatchChanges
 	}
@@ -424,11 +442,12 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
+	was := *p
 	if code, err := s.apply(r.Context(), in, p); err != nil {
 		writeErr(w, code, err.Error())
 		return
 	}
-	if err := s.Store.UpdateProject(r.Context(), p); err != nil {
+	if err := s.saveProject(r.Context(), &was, p); err != nil {
 		if isUniqueErr(err) {
 			writeErr(w, 409, "a project with this name already exists")
 			return
@@ -523,7 +542,16 @@ func (s *Server) deployHook(w http.ResponseWriter, r *http.Request) {
 	}
 	// Whoever has the deploy address can start a scan, but not an order.
 	ref, _ := scanRequest(r)
-	s.enqueue(w, r, p.ID, "deploy", ref, false, "")
+	sc, created, err := s.Store.Deployed(r.Context(), p, ref)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if sc == nil { // no error: a deploy must not fail because somebody paused the checks
+		writeJSON(w, 200, map[string]any{"scan": nil, "paused": true, "message": "Automatic checks of this project are paused. No scan was started."})
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"scan": sc, "already_queued": !created})
 }
 
 // scanRequest reads the optional body {"ref": "<commit or release>", "allow_orders": true}. Anything else is ignored.

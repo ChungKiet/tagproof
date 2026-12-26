@@ -155,7 +155,7 @@ func (s *Store) SaveReconConfig(ctx context.Context, c *ReconConfig) error {
 
 // DueRecon returns the configs whose scheduled run time has passed.
 func (s *Store) DueRecon(ctx context.Context, now time.Time) ([]ReconConfig, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT project_id FROM recon_configs WHERE next_run_at IS NOT NULL AND next_run_at <= ?`, unix(now))
+	rows, err := s.db.QueryContext(ctx, `SELECT c.project_id FROM recon_configs c JOIN projects p ON p.id=c.project_id WHERE p.paused_at IS NULL AND c.next_run_at IS NOT NULL AND c.next_run_at <= ?`, unix(now))
 	if err != nil {
 		return nil, err
 	}

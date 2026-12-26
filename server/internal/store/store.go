@@ -28,14 +28,20 @@ var ErrNotFound = errors.New("not found")
 type Store struct{ db *sql.DB }
 
 type Project struct {
-	ID         int64      `json:"id"`
-	Name       string     `json:"name"`
-	BaseURL    string     `json:"base_url,omitempty"`
-	Devices    []string   `json:"devices,omitempty"`
-	Journeys   string     `json:"journeys"`
-	Plan       string     `json:"plan"`
-	Schedule   string     `json:"schedule,omitempty"`
-	NextRunAt  *time.Time `json:"next_run_at,omitempty"`
+	ID        int64      `json:"id"`
+	Name      string     `json:"name"`
+	BaseURL   string     `json:"base_url,omitempty"`
+	Devices   []string   `json:"devices,omitempty"`
+	Journeys  string     `json:"journeys"`
+	Plan      string     `json:"plan"`
+	Schedule  string     `json:"schedule,omitempty"`
+	NextRunAt *time.Time `json:"next_run_at,omitempty"`
+	// Timezone is where the hours of the schedules are meant, such as "Europe/Berlin"; empty: where the server is.
+	Timezone string `json:"timezone,omitempty"`
+	// DeployDelay is how many minutes after a deploy its scan starts: caches and content networks need a while.
+	DeployDelay int `json:"deploy_delay,omitempty"`
+	// PausedAt is set while no scan may start by itself: no schedule, no deploy, no change on the site.
+	PausedAt   *time.Time `json:"paused_at,omitempty"`
 	WebhookURL string     `json:"webhook_url,omitempty"`
 	// AlertEmail is who gets alerts by email: addresses separated by ", ".
 	AlertEmail  string `json:"alert_email,omitempty"`
@@ -77,6 +83,8 @@ const (
 	// the scan others are compared with: what it did not see is not fixed.
 	StatusIncomplete = "incomplete"
 	StatusError      = "error" // the scan itself could not run (bad config, timeout, crash)
+	// StatusCancelled: a person stopped it, before or while it ran. It says nothing about the site.
+	StatusCancelled = "cancelled"
 )
 
 type Scan struct {
@@ -102,6 +110,8 @@ type Scan struct {
 	Setup string `json:"-"`
 	// PlanVersion is the version of the project it ran with, 0 for scans of older versions.
 	PlanVersion int `json:"plan_version,omitempty"`
+	// NotBefore holds a waiting scan back until then: some time after a deploy.
+	NotBefore *time.Time `json:"not_before,omitempty"`
 }
 
 // Setup names the settings of a project that decide what a scan looks at.
@@ -280,6 +290,10 @@ func addColumns(db *sql.DB) error {
 		{"audits", "recheck_of", "INTEGER NOT NULL DEFAULT 0"}, // the audit it is compared with; that one may be deleted
 		{"audits", "share_until", "INTEGER"},                   // the link of an audit of the owner always ends
 		{"audits", "owner_key", "TEXT NOT NULL DEFAULT ''"},    // held by the browser that started a public audit
+		{"projects", "timezone", "TEXT NOT NULL DEFAULT ''"},
+		{"projects", "deploy_delay", "INTEGER NOT NULL DEFAULT 0"},
+		{"projects", "paused_at", "INTEGER"},
+		{"scans", "not_before", "INTEGER"},
 		{"projects", "version", "INTEGER NOT NULL DEFAULT 0"},
 		{"projects", "approved_at", "INTEGER"},
 		{"projects", "approved_by", "TEXT NOT NULL DEFAULT ''"},
@@ -342,14 +356,14 @@ func NewToken() string {
 
 // ---- projects ----
 
-const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, base_audit, version, approved_at, approved_by`
+const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, base_audit, version, approved_at, approved_by, timezone, deploy_delay, paused_at`
 
 func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var p Project
 	var devices string
-	var next, approved sql.NullInt64
+	var next, approved, paused sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated, &p.BaseAudit, &p.Version, &approved, &p.ApprovedBy)
+	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated, &p.BaseAudit, &p.Version, &approved, &p.ApprovedBy, &p.Timezone, &p.DeployDelay, &paused)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -359,7 +373,7 @@ func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	if devices != "" {
 		p.Devices = strings.Split(devices, ",")
 	}
-	p.NextRunAt, p.ApprovedAt = fromUnix(next), fromUnix(approved)
+	p.NextRunAt, p.ApprovedAt, p.PausedAt = fromUnix(next), fromUnix(approved), fromUnix(paused)
 	p.CreatedAt = time.UnixMilli(created).UTC()
 	p.UpdatedAt = time.UnixMilli(updated).UTC()
 	return &p, nil
@@ -371,9 +385,9 @@ func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 		p.DeployToken = NewToken()
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO projects (id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, version, approved_at, approved_by)
-		 VALUES (`+newID("projects")+`,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(now), unix(now), nullTime(p.ApprovedAt), p.ApprovedBy)
+		`INSERT INTO projects (id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, version, approved_at, approved_by, timezone, deploy_delay)
+		 VALUES (`+newID("projects")+`,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(now), unix(now), nullTime(p.ApprovedAt), p.ApprovedBy, p.Timezone, p.DeployDelay)
 	if err != nil {
 		return err
 	}
@@ -404,6 +418,12 @@ func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 		return err
 	}
 	p.Version, p.ApprovedAt, p.ApprovedBy = was.Version, was.ApprovedAt, was.ApprovedBy
+	// The scheduler may have moved the next run since p was read, and other settings must not make it skip or repeat one.
+	if p.PausedAt = was.PausedAt; p.PausedAt != nil {
+		p.NextRunAt = nil
+	} else if p.Schedule == was.Schedule && p.Timezone == was.Timezone {
+		p.NextRunAt = was.NextRunAt
+	}
 	if !was.SameChecks(p) {
 		if err := keepVersion(ctx, tx, was, "edit", p.UpdatedAt); err != nil {
 			return err
@@ -414,8 +434,8 @@ func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 		return err
 	}
 	_, err = tx.ExecContext(ctx,
-		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, ingest_token=?, watch_changes=?, alert_email=?, updated_at=?, version=?, approved_at=?, approved_by=? WHERE id=?`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(p.UpdatedAt), p.Version, nullTime(p.ApprovedAt), p.ApprovedBy, p.ID)
+		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, ingest_token=?, watch_changes=?, alert_email=?, updated_at=?, version=?, approved_at=?, approved_by=?, timezone=?, deploy_delay=? WHERE id=?`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(p.UpdatedAt), p.Version, nullTime(p.ApprovedAt), p.ApprovedBy, p.Timezone, p.DeployDelay, p.ID)
 	if err != nil {
 		return err
 	}
@@ -479,24 +499,19 @@ func (s *Store) projects(ctx context.Context, query string, args ...any) ([]Proj
 
 // DueProjects returns scheduled projects whose next run is at or before now.
 func (s *Store) DueProjects(ctx context.Context, now time.Time) ([]Project, error) {
-	return s.projects(ctx, `SELECT `+projectCols+` FROM projects WHERE schedule != '' AND next_run_at IS NOT NULL AND next_run_at <= ?`, unix(now))
-}
-
-func (s *Store) SetNextRun(ctx context.Context, projectID int64, next *time.Time) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE projects SET next_run_at=? WHERE id=?`, nullTime(next), projectID)
-	return err
+	return s.projects(ctx, `SELECT `+projectCols+` FROM projects WHERE schedule != '' AND paused_at IS NULL AND next_run_at IS NOT NULL AND next_run_at <= ?`, unix(now))
 }
 
 // ---- scans ----
 
-const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders, parts, setup, plan_version`
+const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders, parts, setup, plan_version, not_before`
 
 func scanScan(row interface{ Scan(...any) error }) (*Scan, error) {
 	var sc Scan
 	var queued int64
-	var started, finished sql.NullInt64
+	var started, finished, notBefore sql.NullInt64
 	var parts string
-	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders, &parts, &sc.Setup, &sc.PlanVersion)
+	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders, &parts, &sc.Setup, &sc.PlanVersion, &notBefore)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -507,7 +522,7 @@ func scanScan(row interface{ Scan(...any) error }) (*Scan, error) {
 		return nil, err
 	}
 	sc.QueuedAt = time.UnixMilli(queued).UTC()
-	sc.StartedAt, sc.FinishedAt = fromUnix(started), fromUnix(finished)
+	sc.StartedAt, sc.FinishedAt, sc.NotBefore = fromUnix(started), fromUnix(finished), fromUnix(notBefore)
 	return &sc, nil
 }
 
@@ -605,7 +620,7 @@ func (s *Store) EnqueueOrder(ctx context.Context, projectID int64, trigger, ref,
 
 func enqueue(ctx context.Context, tx *sql.Tx, projectID int64, trigger, ref string, order bool) (*Scan, bool, error) {
 	existing, err := scanScan(tx.QueryRowContext(ctx,
-		`SELECT `+scanCols+` FROM scans WHERE project_id=? AND status=? ORDER BY id LIMIT 1`, projectID, StatusQueued))
+		`SELECT `+scanCols+` FROM scans WHERE project_id=? AND status=? AND coalesce(not_before, 0)<=? ORDER BY id LIMIT 1`, projectID, StatusQueued, unix(time.Now())))
 	if err == nil {
 		// The waiting scan will also be the first one after this change: keep its name.
 		if ref != "" && !strings.Contains(existing.TriggerRef, ref) {
@@ -643,11 +658,11 @@ func (s *Store) Claim(ctx context.Context, worker string) (*Scan, error) {
 	return scanScan(s.db.QueryRowContext(ctx,
 		`UPDATE scans SET status=?, started_at=?, worker=?
 		 WHERE id = (SELECT q.id FROM scans q JOIN projects p ON p.id = q.project_id
-		             WHERE q.status=?
+		             WHERE q.status=? AND coalesce(q.not_before, 0)<=?
 		               -- server-side events are attributed by time, so one scan per such project at a time
 		               AND (p.ingest_token = '' OR NOT EXISTS (SELECT 1 FROM scans r WHERE r.project_id = q.project_id AND r.status=?))
 		             ORDER BY q.id LIMIT 1)
-		 RETURNING `+scanCols, StatusRunning, unix(time.Now()), worker, StatusQueued, StatusRunning))
+		 RETURNING `+scanCols, StatusRunning, unix(time.Now()), worker, StatusQueued, unix(time.Now()), StatusRunning))
 }
 
 // MaybeOrdered goes with a scan that was allowed to place an order and did not end properly.
@@ -671,9 +686,8 @@ func (s *Store) ScanSetup(ctx context.Context, id int64, setup string, version i
 
 // FailScan records that a scan could not run.
 func (s *Store) FailScan(ctx context.Context, id int64, msg, reportDir string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message=?, report_dir=? WHERE id=?`,
-		StatusError, unix(time.Now()), msg, reportDir, id)
-	return err
+	return unlessCancelled(s.db.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message=?, report_dir=? WHERE id=? AND status<>?`,
+		StatusError, unix(time.Now()), msg, reportDir, id, StatusCancelled))
 }
 
 // ScanStatus is how a finished report is recorded.
@@ -695,8 +709,8 @@ func (s *Store) CompleteScan(ctx context.Context, id int64, rep *report.Report, 
 	}
 	defer tx.Rollback()
 	status := ScanStatus(rep)
-	if _, err := tx.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, runs=?, hits=?, errors=?, warnings=?, report_dir=?, message='' WHERE id=?`,
-		status, unix(time.Now()), rep.Summary.Runs, rep.Summary.Hits, rep.Summary.Errors, rep.Summary.Warnings, reportDir, id); err != nil {
+	if err := unlessCancelled(tx.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, runs=?, hits=?, errors=?, warnings=?, report_dir=?, message='' WHERE id=? AND status<>?`,
+		status, unix(time.Now()), rep.Summary.Runs, rep.Summary.Hits, rep.Summary.Errors, rep.Summary.Warnings, reportDir, id, StatusCancelled)); err != nil {
 		return err
 	}
 	for _, i := range rep.Issues {

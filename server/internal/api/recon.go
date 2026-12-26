@@ -16,7 +16,6 @@ import (
 
 	"tagproof/server/internal/reconrun"
 	"tagproof/server/internal/reconsvc"
-	"tagproof/server/internal/schedule"
 	"tagproof/server/internal/store"
 )
 
@@ -163,8 +162,8 @@ func checkSourceURL(raw string) error {
 	return nil
 }
 
-func (s *Server) setReconSchedule(cfg *store.ReconConfig, spec string) error {
-	next, err := schedule.Next(strings.TrimSpace(spec), time.Now())
+func (s *Server) setReconSchedule(cfg *store.ReconConfig, p *store.Project, spec string) error {
+	next, err := nextRun(strings.TrimSpace(spec), p.Timezone, time.Now())
 	if err != nil {
 		return err
 	}
@@ -221,7 +220,8 @@ func (s *Server) apiSaveRecon(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
-	if _, err := s.Store.GetProject(r.Context(), id); err != nil {
+	p, err := s.Store.GetProject(r.Context(), id)
+	if err != nil {
 		writeErr(w, 404, "not found")
 		return
 	}
@@ -280,7 +280,7 @@ func (s *Server) apiSaveRecon(w http.ResponseWriter, r *http.Request) {
 		cfg.WindowDays = *in.WindowDays
 	}
 	if in.Schedule != nil {
-		if err := s.setReconSchedule(cfg, *in.Schedule); err != nil {
+		if err := s.setReconSchedule(cfg, p, *in.Schedule); err != nil {
 			writeErr(w, 400, err.Error())
 			return
 		}
@@ -521,17 +521,7 @@ func (s *Server) renderRecon(w http.ResponseWriter, r *http.Request, p *store.Pr
 	}
 	d["Tracked"] = tr
 	d["Ready"] = find("daily") != nil || (find("orders") != nil && tracked > 0)
-	presets := slices.Clone(schedulePresets)
-	custom := true
-	for i := range presets {
-		if presets[i].Value == cfg.Schedule && presets[i].Value != "custom" {
-			presets[i].Selected, custom = true, false
-		}
-	}
-	if custom {
-		presets[len(presets)-1].Selected = true
-	}
-	d["SchedulePresets"], d["CustomSchedule"] = presets, custom
+	d["When"], d["ZoneName"] = scheduleOf(r, cfg.Schedule), zoneName(p.Timezone)
 
 	for i := range runs {
 		if runs[i].Status == store.ReconQueued || runs[i].Status == store.ReconRunning {
@@ -685,11 +675,11 @@ func (s *Server) uiSaveRecon(w http.ResponseWriter, r *http.Request) {
 		fail("window: a number of days, 0 for all data")
 		return
 	}
-	spec := strings.TrimSpace(r.PostFormValue("schedule"))
-	if preset := r.PostFormValue("preset"); preset != "" && preset != "custom" {
-		spec = preset
+	spec, err := readSchedule(r)
+	if err == nil {
+		err = s.setReconSchedule(cfg, p, spec)
 	}
-	if err := s.setReconSchedule(cfg, spec); err != nil {
+	if err != nil {
 		fail(err.Error())
 		return
 	}

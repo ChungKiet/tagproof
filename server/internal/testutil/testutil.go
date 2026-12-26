@@ -57,6 +57,7 @@ type Scanner struct {
 	ValidateErr error
 	Jobs        []scanner.Job
 	OnRun       func(serverRelay string) // called during Run, like the CLI working
+	Hold        bool
 	Upgrades    []scanner.UpgradeJob
 	Drafts      []scanner.PlanChoices
 	Nothing     bool // the new audit has no check the plan lacks
@@ -134,6 +135,13 @@ func (s *Scanner) Run(ctx context.Context, job scanner.Job) (*report.Report, err
 	}
 	if s.OnRun != nil {
 		s.OnRun(job.ServerRelay)
+	}
+	if s.Hold { // a scan that only ends when it is stopped
+		_ = os.WriteFile(filepath.Join(job.OutDir, "scan.log"), []byte("half a scan"), 0o644)
+		s.mu.Unlock()
+		<-ctx.Done()
+		s.mu.Lock()
+		return nil, ctx.Err()
 	}
 	if len(s.Errs) > 0 {
 		err := s.Errs[0]

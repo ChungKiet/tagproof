@@ -208,7 +208,7 @@ var errNotApproved = errors.New("Read the report first, then approve it. The dai
 
 // monitor turns a finished audit into a project that repeats its checks every day. alertTo is an email address
 // or a webhook, or empty. approved: a person has read the report, which is what later checks are compared with.
-func (s *Server) monitor(ctx context.Context, a *store.Audit, alertTo string, approved bool) (*store.Project, int, error) {
+func (s *Server) monitor(ctx context.Context, a *store.Audit, alertTo, zone string, approved bool) (*store.Project, int, error) {
 	if a.ForProject != 0 { // it belongs to a project already
 		p, err := s.Store.GetProject(ctx, a.ForProject)
 		return p, 200, err
@@ -237,7 +237,7 @@ func (s *Server) monitor(ctx context.Context, a *store.Audit, alertTo string, ap
 	}
 	name := strings.TrimPrefix(host(a.URL), "www.")
 	watch := true
-	in := projectInput{WebhookURL: webhook, AlertEmail: &email, WatchChanges: &watch, Name: clip(name, 100), Journeys: text[0], Plan: text[1], Schedule: auditDaily}
+	in := projectInput{WebhookURL: webhook, AlertEmail: &email, WatchChanges: &watch, Name: clip(name, 100), Journeys: text[0], Plan: text[1], Schedule: auditDaily, Timezone: &zone}
 	p := &store.Project{}
 	if code, err := s.apply(ctx, in, p); err != nil {
 		return nil, code, err
@@ -500,6 +500,7 @@ func (s *Server) apiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		AlertTo  string `json:"alert_to"`
 		Approved bool   `json:"approved"`
+		Timezone string `json:"timezone"`
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
 	if err == nil && len(bytes.TrimSpace(body)) > 0 { // the body is optional
@@ -509,7 +510,7 @@ func (s *Server) apiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid JSON body")
 		return
 	}
-	p, code, err := s.monitor(r.Context(), a, in.AlertTo, in.Approved)
+	p, code, err := s.monitor(r.Context(), a, in.AlertTo, in.Timezone, in.Approved)
 	if errors.Is(err, errNotApproved) {
 		err = fmt.Errorf(`%w Send "approved": true once a person has read it.`, err)
 	}
@@ -768,7 +769,7 @@ func (s *Server) uiMonitorAudit(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
-	p, code, err := s.monitor(r.Context(), a, r.PostFormValue("alert_to"), r.PostFormValue("approved") == "1")
+	p, code, err := s.monitor(r.Context(), a, r.PostFormValue("alert_to"), browserZone(r), r.PostFormValue("approved") == "1")
 	if err != nil {
 		if code == 500 {
 			s.Log.Error("audit to project", "audit", a.ID, "err", err)

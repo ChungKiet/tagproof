@@ -218,7 +218,8 @@ func (s *Server) uiPlanPost(w http.ResponseWriter, r *http.Request) {
 // createPlanned makes the project. One with a test order gets no schedule: a scan that starts by itself places no order,
 // so it would never be complete.
 func (s *Server) createPlanned(r *http.Request, f planForm, draft *scanner.PlanDraft) (*store.Project, int, error) {
-	in := projectInput{Name: f.Name, Journeys: draft.Result.Journeys, Plan: draft.Result.Plan}
+	zone := browserZone(r)
+	in := projectInput{Name: f.Name, Journeys: draft.Result.Journeys, Plan: draft.Result.Plan, Timezone: &zone}
 	watch := f.When == "daily" && draft.Result.OrdersPerRun == 0
 	if watch {
 		in.Schedule = auditDaily

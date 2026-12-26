@@ -33,6 +33,8 @@ type Worker struct {
 	// AllowPrivate lets scans reach localhost and private networks.
 	AllowPrivate bool
 	Ingest       *ingest.Hub // server-side events received for projects that have them turned on
+	// StopCheck is how often a running scan looks whether somebody cancelled it, default 1s.
+	StopCheck time.Duration
 }
 
 // ReportDir is where the files of a scan live.
@@ -49,7 +51,38 @@ func (w *Worker) RunNext(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return true, w.process(ctx, sc)
+	err = w.process(ctx, sc)
+	if errors.Is(err, store.ErrCancelled) {
+		w.Log.Info("scan cancelled", "scan", sc.ID)
+		// What it wrote so far is half a report. If a browser still holds a file, it stays until the project is deleted.
+		if err := os.RemoveAll(ReportDir(w.DataDir, sc.ID)); err != nil {
+			w.Log.Warn("files of a cancelled scan are still there", "scan", sc.ID, "err", err)
+		}
+		return true, nil
+	}
+	return true, err
+}
+
+// stopWhenCancelled ends the browsers of a scan that somebody cancelled.
+func (w *Worker) stopWhenCancelled(ctx context.Context, id int64, stop context.CancelFunc) {
+	every := w.StopCheck
+	if every == 0 {
+		every = time.Second
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		// Also when it is gone: its project was deleted.
+		if sc, err := w.Store.GetScan(ctx, id); errors.Is(err, store.ErrNotFound) || (err == nil && sc.Status == store.StatusCancelled) {
+			stop()
+			return
+		}
+	}
 }
 
 func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
@@ -89,10 +122,16 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 			log.Warn("progress not saved", "err", err)
 		}
 	}
-	rep, runErr := w.Scanner.Run(ctx, job)
+	running, stop := context.WithCancel(ctx)
+	defer stop()
+	go w.stopWhenCancelled(running, sc.ID, stop)
+	rep, runErr := w.Scanner.Run(running, job)
 	if ctx.Err() != nil {
 		// Shutting down: leave the scan for RecoverInterrupted to mark on next start.
 		return ctx.Err()
+	}
+	if running.Err() != nil {
+		return store.ErrCancelled
 	}
 
 	out := alert.Outcome{Project: p.Name, ScanID: sc.ID, ReportURL: w.reportURL(sc.ID), After: sc.TriggerRef}

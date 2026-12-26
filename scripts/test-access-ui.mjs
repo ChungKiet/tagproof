@@ -17,7 +17,7 @@ const data = await mkdtemp(path.join(os.tmpdir(), 'tp-access-'));
 const env = { ...process.env }; delete env.TAGPROOF_API_TOKEN;
 const up = async (url) => { for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) return; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 200)); } throw new Error(`${url} did not start`); };
 const gone = (p) => new Promise((r) => { if (p.exitCode !== null) r(); else { p.on('exit', r); p.kill(); } });
-const api = async (at, body) => { const r = await fetch(B + at, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }); if (!r.ok) throw new Error(`${at}: ${r.status} ${await r.text()}`); return r.json(); };
+const api = async (at, body, method = 'POST') => { const r = await fetch(B + at, body === undefined ? {} : { method, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`${at}: ${r.status} ${await r.text()}`); return r.json(); };
 const problems = [];
 const check = (ok, what) => { if (ok) console.log(`✓ ${what}`); else { problems.push(what); console.log(`✗ ${what}`); } };
 
@@ -106,8 +106,16 @@ try {
   await api('/api/audits/1/monitor', { approved: true });
   for (let i = 0; i < 200; i++) { const s = await api('/api/projects/1/scans'); if (s.length && s.every((x) => x.finished_at)) break; await new Promise((r) => setTimeout(r, 1000)); }
   await fetch(`${B}/api/audits/1/share`, { method: 'PUT', body: '{"shared":true}' });
+  // A scan that waits after a deploy, one that was cancelled, and a project that is paused.
+  const { name, base_url, journeys, plan } = await api('/api/projects/1');
+  await api('/api/projects/1', { name, base_url, journeys, plan, schedule: '30 7 * * 1', timezone: 'Europe/Berlin', deploy_delay: 60 }, 'PUT');
+  const waiting = (await api(new URL((await api('/api/projects/1')).deploy_url, B).pathname, { ref: 'v1.4.2' })).scan.id;
+  const cancelled = (await api('/api/projects/1/scans', {})).scan.id;
+  await api(`/api/scans/${cancelled}/cancel`, {});
+  await api('/api/projects', { name: 'Paused shop', base_url, journeys, plan, schedule: '0 6 * * *', timezone: 'Asia/Tokyo' });
+  await api('/api/projects/2/pause', {});
   const share = new URL((await api('/api/audits/1')).share_url).pathname;
-  const pages = ['/', '/start', '/about', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/1/settings', '/projects/1/recon', '/projects/1/upgrade', '/projects/1/baseline', '/scans/1', '/scans/1?tab=all', '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
+  const pages = ['/', '/start', '/about', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/1/upgrade', '/projects/1/baseline', '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html'];
   // 640 × 450 is what a window of 1280 × 900 becomes at 200% zoom.
   const views = [[1280, 900, 'light'], [1280, 900, 'dark'], [640, 450, 'light'], [360, 740, 'dark']];
   for (const at of pages) {

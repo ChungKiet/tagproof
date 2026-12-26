@@ -39,7 +39,7 @@ type Watch struct {
 
 // DueWatches returns the projects whose site has to be looked at.
 func (s *Store) DueWatches(ctx context.Context, now time.Time) ([]Project, error) {
-	return s.projects(ctx, `SELECT `+projectCols+` FROM projects WHERE watch_changes=1
+	return s.projects(ctx, `SELECT `+projectCols+` FROM projects WHERE watch_changes=1 AND paused_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.project_id=projects.id AND w.next_at > ?) ORDER BY id`, unix(now))
 }
 

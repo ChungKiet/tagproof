@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"tagproof/server/internal/report"
 	"tagproof/server/internal/scanner"
@@ -152,5 +153,84 @@ func TestBrokenOrderScanSaysSo(t *testing.T) {
 	}
 	if worked, _ := w.RunNext(ctx); worked {
 		t.Fatal("tried again by itself")
+	}
+}
+
+// running starts the next scan of the queue in the background and waits until its browsers are open.
+func running(t *testing.T, sc *testutil.Scanner, w *worker.Worker) (ended chan error) {
+	t.Helper()
+	sc.Hold, w.StopCheck = true, 5*time.Millisecond
+	open := make(chan struct{})
+	sc.OnRun = func(string) { close(open) }
+	ended = make(chan error, 1)
+	go func() { _, err := w.RunNext(context.Background()); ended <- err }()
+	select {
+	case <-open:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the scan did not start")
+	}
+	return ended
+}
+
+func stopped(t *testing.T, ended chan error) {
+	t.Helper()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the browsers are still open")
+	}
+}
+
+func TestCancelRunningScan(t *testing.T) {
+	st, p, sc, n, w := setup(t, testutil.Report(testutil.Issue("a", "missing_event", "error")))
+	ctx := context.Background()
+	first := runScan(t, st, p, w)
+	x, _, err := st.EnqueueOrder(ctx, p.ID, "manual", "", "first-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := running(t, sc, w)
+	if ok, err := st.CancelScan(ctx, x.ID); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	stopped(t, ended)
+	got, _ := st.GetScan(ctx, x.ID)
+	if got.Status != store.StatusCancelled || got.FinishedAt == nil || !strings.Contains(got.Message, "may have been placed already") || got.ReportDir != "" {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := os.Stat(worker.ReportDir(w.DataDir, x.ID)); !os.IsNotExist(err) {
+		t.Error("half a report was left behind")
+	}
+	if len(n.Events) != 1 { // of the first scan
+		t.Fatalf("alerts: %v", n.Kinds())
+	}
+	if ok, _ := st.CancelScan(ctx, x.ID); ok {
+		t.Error("cancelled twice")
+	}
+	if ok, _ := st.CancelScan(ctx, first.ID); ok {
+		t.Error("a finished scan was cancelled")
+	}
+	// The next scan is compared with the last one that finished: the same error, so no alert.
+	sc.Hold, sc.OnRun = false, nil
+	if last := runScan(t, st, p, w); last.Status != store.StatusFailed || len(n.Events) != 1 {
+		t.Fatalf("%+v %v", last, n.Kinds())
+	}
+}
+
+func TestDeletedProjectStopsItsScan(t *testing.T) {
+	st, p, sc, n, w := setup(t, testutil.Report())
+	if _, _, err := st.Enqueue(context.Background(), p.ID, "api", ""); err != nil {
+		t.Fatal(err)
+	}
+	ended := running(t, sc, w)
+	if err := st.DeleteProject(context.Background(), p.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	stopped(t, ended)
+	if len(n.Events) != 0 {
+		t.Fatalf("alerts: %v", n.Kinds())
 	}
 }

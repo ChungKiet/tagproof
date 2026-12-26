@@ -107,24 +107,6 @@ var deviceOptions = []option{
 	{Value: "android", Label: "Android"}, {Value: "ipad", Label: "iPad"},
 }
 
-var schedulePresets = []option{
-	{Value: "", Label: "Manual only"}, {Value: "@hourly", Label: "Every hour"},
-	{Value: "0 */6 * * *", Label: "Every 6 hours"}, {Value: "0 6 * * *", Label: "Daily 06:00"},
-	{Value: "0 6 * * 1-5", Label: "Weekdays 06:00"}, {Value: "custom", Label: "Cron"},
-}
-
-func scheduleLabel(spec string) string {
-	if spec == "" {
-		return "manual and deploys only"
-	}
-	for _, p := range schedulePresets {
-		if p.Value == spec && p.Value != "custom" {
-			return strings.ToLower(p.Label)
-		}
-	}
-	return "cron " + spec
-}
-
 // ---------- gate ----------
 
 // partRow is one line of "how far it got".
@@ -208,6 +190,8 @@ func gateOf(status string) gateInfo {
 		return gateInfo{"running", "Scanning", "running"}
 	case store.StatusError:
 		return gateInfo{"error", "Could not run", "error"}
+	case store.StatusCancelled:
+		return gateInfo{"none", "Cancelled", "cancelled"}
 	}
 	return gateInfo{"none", "No scans yet", "no scans"}
 }
@@ -253,6 +237,14 @@ func clock(t *time.Time) string {
 	}
 	return l.Format("2 Jan 15:04")
 }
+
+// waits says that a scan is planned for later, so nothing is going on yet.
+func waits(sc *store.Scan) bool {
+	return sc.Status == store.StatusQueued && sc.NotBefore != nil && sc.NotBefore.After(time.Now())
+}
+
+// tells says that a scan has something to say about the state of a project, or soon will.
+func tells(sc *store.Scan) bool { return sc.Status != store.StatusCancelled && !waits(sc) }
 
 func scanTime(sc store.Scan) *time.Time {
 	return cmp.Or(sc.FinishedAt, sc.StartedAt, &sc.QueuedAt)
@@ -369,9 +361,30 @@ var funcs = template.FuncMap{
 	"ruleLabel":   ruleLabel,
 	"plural":      func(n int, one, many string) string { return map[bool]string{true: one, false: many}[n == 1] },
 	"scheduleFor": scheduleLabel,
-	"money":       money,
-	"missed":      func(received float64) float64 { return 1 - received },
-	"pct":         func(p float64) string { return fmt.Sprintf("%.1f%%", p*100) },
+	"zone":        zoneName,
+	"clockin": func(zone string, t any) string {
+		switch t := t.(type) {
+		case time.Time:
+			return clockIn(zone, t)
+		case *time.Time:
+			if t != nil {
+				return clockIn(zone, *t)
+			}
+		}
+		return "–"
+	},
+	"waits": func(sc any) bool {
+		switch sc := sc.(type) {
+		case store.Scan:
+			return waits(&sc)
+		case *store.Scan:
+			return waits(sc)
+		}
+		return false
+	},
+	"money":  money,
+	"missed": func(received float64) float64 { return 1 - received },
+	"pct":    func(p float64) string { return fmt.Sprintf("%.1f%%", p*100) },
 	"srcRow": func(prefix, title, hint string, v any) srcRowView {
 		r := srcRowView{Prefix: prefix, Title: title, Hint: hint}
 		switch x := v.(type) {
@@ -445,7 +458,7 @@ func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data m
 	}
 }
 
-var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in", "watch-on": "Changes on the site now start a scan", "watch-off": "Changes on the site no longer start a scan", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued",
+var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "paused": "Automatic checks paused", "resumed": "Automatic checks run again", "cancelled": "Scan cancelled", "signedin": "Signed in", "watch-on": "Changes on the site now start a scan", "watch-off": "Changes on the site no longer start a scan", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued",
 	"branding": "Report branding saved", "shared": "Share link created", "share-longer": "The link has a new end date", "deleted-later": "Project deleted. Some of its files were in use; they are removed within the hour", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "alert-sent": "Test message sent", "upgraded": "Plan upgraded. A scan with the new checks is waiting", "restored": "Earlier plan restored. A scan with it is waiting", "upgrade-dropped": "Proposal removed. Your plan is unchanged", "request-dropped": "Request removed", "approved": "Approved. Every scan is compared with this version"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
@@ -499,11 +512,17 @@ type stripBar struct {
 // strip is the run history as tiny bars, oldest first.
 func strip(scans []store.Scan, n int) []stripBar {
 	var out []stripBar
-	for i := min(len(scans), n) - 1; i >= 0; i-- {
-		sc := scans[i]
+	for _, sc := range scans {
+		if len(out) == n {
+			break
+		}
+		if !tells(&sc) {
+			continue
+		}
 		c := map[string]string{store.StatusFailed: "f", store.StatusError: "e", store.StatusIncomplete: "e", store.StatusQueued: "n", store.StatusRunning: "n"}[sc.Status]
 		out = append(out, stripBar{c, sc.ID, fmt.Sprintf("#%d · %s · %d errors", sc.ID, gateOf(sc.Status).Short, sc.Errors)})
 	}
+	slices.Reverse(out)
 	return out
 }
 
@@ -541,6 +560,9 @@ func changeLog(scans []store.Scan, project string, projectID int64, n int) []log
 			e.Tail = "could not run"
 		default:
 			e.Tail = sc.Status
+			if waits(&sc) {
+				e.Tail = "starts " + ago(sc.NotBefore)
+			}
 		}
 		if sc.Done() {
 			for _, prev := range scans[i+1:] {
@@ -592,13 +614,13 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		row := projectRow{Project: p, Gate: gateOf(""), Journeys: len(journeyNames(p.Journeys))}
 		scans, _ := s.Store.ListScans(ctx, p.ID, 40)
 		row.Strip = strip(scans, 14)
-		if len(scans) > 0 {
-			row.Latest = &scans[0]
-			row.Gate = gateOf(scans[0].Status)
-			if !scans[0].Done() && scans[0].Status != store.StatusError {
+		if i := slices.IndexFunc(scans, func(sc store.Scan) bool { return tells(&sc) }); i >= 0 {
+			row.Latest = &scans[i]
+			row.Gate = gateOf(scans[i].Status)
+			if !scans[i].Done() && scans[i].Status != store.StatusError {
 				refresh = true
 			}
-			if t := scanTime(scans[0]); lastScan == nil || t.After(*lastScan) {
+			if t := scanTime(scans[i]); lastScan == nil || t.After(*lastScan) {
 				lastScan = t
 			}
 		}
@@ -620,7 +642,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, sc := range scans {
-			if sc.QueuedAt.Before(week) {
+			if sc.QueuedAt.Before(week) || !tells(&sc) {
 				continue
 			}
 			scans7++
@@ -805,10 +827,16 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, code int, p
 		return
 	}
 	d := s.page(r, p.Name, "projects")
-	var latest, busy *store.Scan
+	var latest, busy, waiting *store.Scan
 	var done []*store.Scan
 	for i := range scans {
 		sc := &scans[i]
+		if waits(sc) {
+			waiting = sc
+		}
+		if !tells(sc) {
+			continue
+		}
 		if (sc.Status == store.StatusQueued || sc.Status == store.StatusRunning) && busy == nil {
 			busy = sc
 		}
@@ -888,6 +916,7 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, code int, p
 	}
 	d["Upgrade"], d["OldPlan"] = s.upgradeOf(ctx, p), missesPageViews(p)
 	d["Project"], d["Scans"], d["Latest"], d["Busy"], d["Gate"] = p, scans, latest, busy, gate
+	d["Waiting"], d["Coming"] = waiting, comingRuns(p, 3)
 	d["Deadband"] = buildDeadband(scans, 30, 960)
 	d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
 	d["PlanEvents"], d["JourneyCount"] = planEvents(p.Plan), len(journeyNames(p.Journeys))

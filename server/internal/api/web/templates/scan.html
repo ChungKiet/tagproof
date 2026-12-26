@@ -23,13 +23,23 @@
 <div class="content">
 <div class="cols-2">
   <div class="stack">
-  {{if .Running}}
+  {{if .Waits}}
+    <section class="panel">
+      <div class="panel-h"><h2>Starts {{ago $s.NotBefore}}</h2><span class="meta">{{clockin $p.Timezone $s.NotBefore}} · {{zone $p.Timezone}}</span></div>
+      <div class="panel-b"><p>This project waits {{$p.DeployDelay}} {{plural $p.DeployDelay "minute" "minutes"}} after a deploy. One more deploy before that starts the wait again.</p>
+        <div class="actions" style="margin-top:14px"><form method="post" action="/scans/{{$s.ID}}/now"><button class="btn btn-ink" type="submit">Start now</button></form><form method="post" action="/scans/{{$s.ID}}/cancel"><button class="btn" type="submit">Cancel</button></form></div></div>
+    </section>
+  {{else if .Running}}
     <section class="panel" data-live>
       <div class="panel-h"><h2>{{if eq $s.Status "queued"}}Waiting for a worker{{else}}Scanning{{end}}</h2><span class="meta">this page updates by itself</span></div>
       <div class="progress"><i></i></div>
       {{with $s.Parts}}<div class="panel-b" style="padding-bottom:0">{{template "parts" (parts . true)}}</div>{{end}}
       <div class="panel-b muted">Real browsers are clicking through the project's journeys on each device and recording every tracking request. Results appear here when the scan finishes. You can close this page and come back.</div>
+      <div class="panel-b" style="padding-top:0"><form method="post" action="/scans/{{$s.ID}}/cancel"><button class="btn" type="submit">{{if eq $s.Status "queued"}}Cancel{{else}}Stop this scan{{end}}</button></form>{{if and $s.AllowOrders (eq $s.Status "running")}}<p class="help">Stopping does not undo a test order that was placed already.</p>{{end}}</div>
     </section>
+  {{else if eq $s.Status "cancelled"}}
+    <div class="banner banner-amber"><p><b>This scan was cancelled.</b> {{$s.Message}} It says nothing about the tracking, and the next scan is compared with the one before it.</p></div>
+    {{with $s.Parts}}<section class="panel"><div class="panel-h"><h2>How far it got</h2></div><div class="panel-b">{{template "parts" (parts . false)}}</div></section>{{end}}
   {{else if eq $s.Status "error"}}
     <div class="banner banner-amber"><p><b>The scan could not run.</b> {{$s.Message}}{{if not (hasPrefix $s.Message "invalid configuration")}} Press "Run again" to repeat it from the start.{{else}} <a href="/projects/{{$p.ID}}/settings"><u>Edit the project</u></a>, then run it again.{{end}}</p>{{if .Files}}<a class="btn btn-sm" href="/scans/{{$s.ID}}/files/scan.log" target="_blank" rel="noopener">scan.log</a>{{end}}</div>
     {{with $s.Parts}}<section class="panel"><div class="panel-h"><h2>How far it got</h2></div><div class="panel-b">{{template "parts" (parts . false)}}</div></section>{{end}}
@@ -163,7 +173,7 @@
       <dl class="kv">
         <div><dt>Site</dt><dd>{{if $p.BaseURL}}{{host $p.BaseURL}}{{else}}from journeys.yaml{{end}}</dd></div>
         <div><dt>Devices</dt><dd>{{if $p.Devices}}{{join $p.Devices ", "}}{{else}}from journeys.yaml{{end}}</dd></div>
-        {{with $s.PlanVersion}}<div><dt>Compared with</dt><dd>{{if $.VersionURL}}<a href="{{$.VersionURL}}">version {{.}}</a>{{if $.VersionApproved}}, approved{{else}}, not approved{{end}}{{else}}version {{.}}, no longer kept{{end}}</dd></div>{{end}}
+        {{with $s.PlanVersion}}<div><dt>Compared with</dt><dd>{{if $.VersionURL}}<a href="{{$.VersionURL}}"><u>version {{.}}</u></a>{{if $.VersionApproved}}, approved{{else}}, not approved{{end}}{{else}}version {{.}}, no longer kept{{end}}</dd></div>{{end}}
         {{if .HitsByVendor}}<div><dt>Hits</dt><dd>{{.HitsByVendor}}</dd></div>{{end}}
         {{if .Files}}<div><dt>Files</dt><dd>{{range $i, $f := .Files}}{{if $i}}, {{end}}<a href="/scans/{{$s.ID}}/files/{{$f}}" target="_blank" rel="noopener">{{$f}}</a>{{end}}</dd></div>{{end}}
       </dl>

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"tagproof/server/internal/store"
@@ -60,7 +61,7 @@ events:
 
 func formFrom(p *store.Project) projectInput {
 	on := p.IngestToken != ""
-	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL, ServerEvents: &on, WatchChanges: &p.WatchChanges, AlertEmail: &p.AlertEmail}
+	return projectInput{Name: p.Name, BaseURL: p.BaseURL, Devices: p.Devices, Journeys: p.Journeys, Plan: p.Plan, Schedule: p.Schedule, WebhookURL: p.WebhookURL, ServerEvents: &on, WatchChanges: &p.WatchChanges, AlertEmail: &p.AlertEmail, Timezone: &p.Timezone, DeployDelay: &p.DeployDelay}
 }
 
 type formCheck struct {
@@ -78,16 +79,6 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 	devs := slices.Clone(deviceOptions)
 	for i := range devs {
 		devs[i].Checked = slices.Contains(in.Devices, devs[i].Value)
-	}
-	presets := slices.Clone(schedulePresets)
-	custom := true
-	for i := range presets {
-		if presets[i].Value == in.Schedule && presets[i].Value != "custom" {
-			presets[i].Selected, custom = true, false
-		}
-	}
-	if custom {
-		presets[len(presets)-1].Selected = true
 	}
 
 	// The checks column: what the server knows about each section.
@@ -114,6 +105,8 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 	}
 	if formErr != nil {
 		switch {
+		case status == 400 && errIn("schedule", "time zone", "deploy delay"):
+			checks[3].Class = "bad"
 		case !errIn("alert email") && errIn("name", "url", "devices", "utf-8") && status != http.StatusUnprocessableEntity:
 			checks[0].Class = "bad"
 		case journeyErr || errIn("journeys and plan"):
@@ -133,7 +126,7 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 	}
 
 	d["Form"], d["Editing"], d["Action"], d["Cancel"] = in, editing, action, cancel
-	d["DeviceOptions"], d["SchedulePresets"], d["CustomSchedule"] = devs, presets, custom
+	d["DeviceOptions"], d["When"], d["Zones"], d["ServerZone"] = devs, scheduleOf(r, in.Schedule), zones, zoneName("")
 	d["StarterJourneys"], d["StarterPlan"], d["Checks"] = starterJourneys, starterPlan, checks
 	d["JourneyNames"], d["PlanEvents"] = journeyNames(in.Journeys), planEvents(in.Plan)
 	if editing {
@@ -147,6 +140,13 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 	}
 	if in.AlertEmail != nil {
 		d["AlertEmail"] = *in.AlertEmail
+	}
+	if in.Timezone != nil {
+		d["Timezone"] = *in.Timezone
+	}
+	d["DeployDelay"] = 0
+	if in.DeployDelay != nil {
+		d["DeployDelay"] = *in.DeployDelay
 	}
 	d["WatchChanges"] = in.WatchChanges != nil && *in.WatchChanges
 	d["ServerEvents"] = in.ServerEvents != nil && *in.ServerEvents
@@ -176,7 +176,7 @@ func readForm(r *http.Request) (projectInput, error) {
 	in := projectInput{
 		Name: r.PostFormValue("name"), BaseURL: strings.TrimSpace(r.PostFormValue("base_url")),
 		Journeys: r.PostFormValue("journeys"), Plan: r.PostFormValue("plan"),
-		Schedule: strings.TrimSpace(r.PostFormValue("schedule")), WebhookURL: strings.TrimSpace(r.PostFormValue("webhook_url")),
+		WebhookURL: strings.TrimSpace(r.PostFormValue("webhook_url")),
 	}
 	if v, ok := r.PostForm["alert_email"]; ok && len(v) > 0 {
 		in.AlertEmail = &v[0]
@@ -185,19 +185,25 @@ func readForm(r *http.Request) (projectInput, error) {
 	in.ServerEvents = &on
 	watch := r.PostFormValue("watch_changes") != ""
 	in.WatchChanges = &watch
-	// The schedule is a set of presets plus a cron field; without JavaScript the preset decides.
-	if preset, ok := r.PostForm["preset"]; ok && len(preset) > 0 && preset[0] != "custom" {
-		in.Schedule = preset[0]
-	}
 	for _, d := range r.PostForm["devices"] {
 		if slices.ContainsFunc(deviceOptions, func(o option) bool { return o.Value == d }) {
 			in.Devices = append(in.Devices, d)
 		}
 	}
-	if in.Schedule == "custom" {
-		in.Schedule = ""
+	if v, ok := r.PostForm["timezone"]; ok && len(v) > 0 {
+		zone := strings.TrimSpace(v[0])
+		in.Timezone = &zone
 	}
-	return in, nil
+	if v := strings.TrimSpace(r.PostFormValue("deploy_delay")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return in, fmt.Errorf("deploy delay: write a number of minutes, not %q", clip(v, 20))
+		}
+		in.DeployDelay = &n
+	}
+	var err error
+	in.Schedule, err = readSchedule(r)
+	return in, err
 }
 
 func (s *Server) uiNewProject(w http.ResponseWriter, r *http.Request) {
@@ -262,7 +268,7 @@ func (s *Server) uiSaveSettings(w http.ResponseWriter, r *http.Request) {
 		s.renderForm(w, r, code, in, p, err)
 		return
 	}
-	if err := s.Store.UpdateProject(r.Context(), &updated); err != nil {
+	if err := s.saveProject(r.Context(), p, &updated); err != nil {
 		if isUniqueErr(err) {
 			s.renderForm(w, r, 409, in, p, fmt.Errorf("a project named %q already exists", in.Name))
 			return

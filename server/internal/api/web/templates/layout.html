@@ -82,3 +82,12 @@
 {{else if eq . "eye"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
 {{else if eq . "upload"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v4h14v-4"/></svg>
 {{end}}{{end}}
+
+{{define "when"}}<div class="when">
+  <div class="segmented" role="radiogroup" aria-label="Schedule">{{range .Kinds}}<label><input type="radio" name="preset" value="{{.Value}}"{{if .Selected}} checked{{end}}>{{.Label}}</label>{{end}}</div>
+  <div class="when-more">
+    <div class="when-day"><label class="label" for="when-day">Day</label><select id="when-day" name="weekday">{{range .Weekdays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+    <div class="when-at"><label class="label" for="when-at">Time</label><input id="when-at" name="at" type="time" value="{{.At}}"></div>
+    <div class="when-cron"><label class="label" for="when-cron">Cron expression</label><input id="when-cron" name="schedule" type="text" class="mono-in" value="{{.Cron}}" placeholder="0 6 * * 1-5  or  @every 2h" autocomplete="off" spellcheck="false"></div>
+  </div>
+</div>{{end}}

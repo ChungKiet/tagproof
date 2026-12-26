@@ -6,7 +6,7 @@
     <h1>Real data vs tracking</h1>
     <div class="sub">
       <span>orders joined with what each tool recorded · unusual days in event volumes</span>
-      <span>{{if $c.NextRunAt}}next run {{clock $c.NextRunAt}}{{else}}runs on demand{{end}}</span>
+      <span>{{if and $c.Schedule .Project.PausedAt}}schedule paused{{else if $c.NextRunAt}}next run {{clockin .Project.Timezone $c.NextRunAt}}{{else}}runs on demand{{end}}</span>
       <span>alerts {{with alertsto $p}}→ {{.}}{{else}}off{{end}}</span>
     </div>
   </div>
@@ -76,11 +76,8 @@
         <div><label class="label" for="ratios">Funnel ratios to watch</label><input id="ratios" name="ratios" class="mono-in" value="{{$c.Ratios}}"></div>
         <div>
           <span class="label">Run automatically</span>
-          <div class="segmented" role="radiogroup" aria-label="Schedule">{{range .SchedulePresets}}<label><input type="radio" name="preset" value="{{.Value}}" data-preset{{if .Selected}} checked{{end}}>{{.Label}}</label>{{end}}</div>
-          <div id="schedule-custom" style="margin-top:12px"{{if not .CustomSchedule}} hidden{{end}}>
-            <input id="schedule-cron" name="schedule" type="text" class="mono-in" value="{{if .CustomSchedule}}{{$c.Schedule}}{{end}}" placeholder="0 7 * * *" aria-label="Cron expression">
-          </div>
-          <p class="help">daily is enough: exports usually update once a day</p>
+          {{template "when" .When}}
+          <p class="help">daily is enough: exports usually update once a day · time zone: {{.ZoneName}}</p>
         </div>
         <div class="form-actions"><button class="btn" type="submit">Save</button><button class="btn btn-ink" type="submit" name="and_run" value="1">Save and run</button></div>
       </form>

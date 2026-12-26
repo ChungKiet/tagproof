@@ -129,7 +129,7 @@
   </div>
 </header>
 <div class="content">
-<form class="plan" method="post" action="/audits/{{$a.ID}}/plan">
+<form class="plan" method="post" action="/audits/{{$a.ID}}/plan"><input type="hidden" name="tz" data-zone>
   <input type="hidden" name="measurement_id" value="{{$f.MeasurementID}}">{{range $f.Actions}}<input type="hidden" name="action" value="{{.}}">{{end}}{{range $f.Devices}}<input type="hidden" name="device" value="{{.}}">{{end}}
   <input type="hidden" name="value" value="{{if $f.Value}}1{{end}}"><input type="hidden" name="items" value="{{if $f.Items}}1{{end}}"><input type="hidden" name="once" value="{{if $f.Once}}1{{end}}">
   <input type="hidden" name="currency" value="{{$f.Currency}}"><input type="hidden" name="consent" value="{{$f.Consent}}">
