@@ -72,7 +72,7 @@ func TestAuditFromAddress(t *testing.T) {
 	}
 	j, _ := os.ReadFile(filepath.Join(a.ReportDir, "journeys.yaml"))
 	p, _ := os.ReadFile(filepath.Join(a.ReportDir, "tracking-plan.yaml"))
-	rep, err := sc.Run(ctx, scanner.Job{Journeys: string(j), Plan: string(p), OutDir: t.TempDir()})
+	rep, err := sc.Run(ctx, scanner.Job{Journeys: string(j), Plan: string(p), OutDir: t.TempDir(), AllowPrivate: true})
 	if err != nil || rep.Summary.Errors == 0 {
 		t.Fatalf("the daily check should find the same broken tracking: %+v %v", rep, err)
 	}

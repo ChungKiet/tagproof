@@ -97,7 +97,14 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run build
       - run: cd server && go build -o ../dist/tagproof-server ./cmd/tagproof-server
-      - run: ${{ matrix.run }}
+      - run: (${{ matrix.run }}) 2>&1 | tee "$RUNNER_TEMP/check.log"
+        shell: bash # stops at the first command that fails, also in front of a pipe
+      # The log can only be read by who is signed in. What failed is for everybody.
+      - name: Name what failed
+        if: failure()
+        run: |
+          text=$(grep -E -A8 -e '--- FAIL|^panic:|^(FAIL|not ok|✗)' "$RUNNER_TEMP/check.log" | head -c 3000 || true)
+          text=${text//'%'/%25}; echo "::error title=Failed::${text//$'\n'/%0A}"
 
   wordpress:
     name: WordPress plugin (PHP ${{ matrix.php }}, WordPress ${{ matrix.wp }})

@@ -219,8 +219,8 @@ export class Session {
   private counter = 0;
   /** HTTP status of the bot check or refusal shown instead of the page, or 0. */
   private turnedAway = 0;
-  /** Private address the last page change led to. */
-  private ledTo?: string;
+  /** Host of the last page that the visit was on its way to. */
+  private headedTo = '';
   private watching?: Watch;
   private context!: BrowserContext;
   private clock!: ReturnType<typeof tagClock>;
@@ -325,11 +325,8 @@ export class Session {
     if (o.watch) this.watching = watchPage(context, this.page, o.watch === true ? {} : o.watch);
     onNewDocument(this.page, () => { this.doc++; });
     this.page.on('request', (r) => { try { if (r.isNavigationRequest() && r.frame() === this.page.mainFrame()) this.answersForm = r.method() !== 'GET'; } catch { /* no frame yet */ } });
-    if (o.refused) {
-      const at = (r: Request) => { try { if (r.isNavigationRequest() && r.frame() === this.page.mainFrame()) { const { hostname } = new URL(r.url()); this.ledTo = o.refused!.has(hostname) ? hostname : undefined; } } catch { /* a page that is already gone */ } };
-      this.page.on('requestfailed', at);
-      this.page.on('requestfinished', at);
-    }
+    // Noted when it starts: WebKit on Linux takes a refused tunnel for a download, and never says how that request ended.
+    if (o.refused) this.page.on('request', (r) => { try { if (r.isNavigationRequest() && r.frame() === this.page.mainFrame()) this.headedTo = new URL(r.url()).hostname; } catch { /* a page that is already gone */ } });
     // On a stranger's site a refusal is an answer to the audit, not to a visitor.
     onDocument(this.page, (r) => { this.turnedAway = isBotCheck(r) || (o.stranger && [403, 429, 503].includes(r.status())) ? r.status() : 0; });
     if (o.recordTrackers) {
@@ -434,7 +431,7 @@ export class Session {
       const unread = new Set<Destination>();
       for (const r of await this.leaving.collect()) this.takeClosing(r, leftFrom, unread);
       if (unread.size) (this.steps[leftFrom] ?? result).unread = [...unread];
-      if (this.ledTo) throw new Error(`PRIVATE ${this.ledTo}`);
+      if (o.refused?.has(this.headedTo)) throw new Error(`PRIVATE ${this.headedTo}`);
       if (this.turnedAway) throw new Error(`BOTCHECK ${this.turnedAway}`);
       if (awaited) await this.awaitEvents(i, awaited);
       for (const { selector } of valueChecks(step)) {
@@ -443,7 +440,7 @@ export class Session {
       }
     } catch (err) {
       result.ok = false;
-      result.error = this.watching?.reason ? `RUNAWAY ${this.watching.reason}` : this.ledTo ? `PRIVATE ${this.ledTo}` : (err instanceof Error ? err.message : String(err)).split('\n')[0];
+      result.error = this.watching?.reason ? `RUNAWAY ${this.watching.reason}` : o.refused?.has(this.headedTo) ? `PRIVATE ${this.headedTo}` : (err instanceof Error ? err.message : String(err)).split('\n')[0];
     }
     result.url = page.url();
     const cookies = await this.context.cookies().catch(() => []);
