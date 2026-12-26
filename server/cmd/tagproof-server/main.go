@@ -137,10 +137,10 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	if err := st.CloseRunLog(ctx); err != nil {
 		return err
 	}
-	if n, err := st.RecoverInterrupted(ctx); err != nil {
+	if again, failed, err := st.RecoverInterrupted(ctx); err != nil {
 		return err
-	} else if n > 0 {
-		log.Warn("marked interrupted scans as error", "count", n)
+	} else if again+failed > 0 {
+		log.Warn("scans interrupted by the last stop", "run_again", again, "ended", failed)
 	}
 	if n, err := st.RecoverInterruptedRecon(ctx); err != nil {
 		return err

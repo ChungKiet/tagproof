@@ -33,6 +33,7 @@
     <section class="panel" data-live>
       <div class="panel-h"><h2>{{if eq $s.Status "queued"}}Waiting for a worker{{else}}Scanning{{end}}</h2><span class="meta">this page updates by itself</span></div>
       <div class="progress"><i></i></div>
+      {{if $s.Restarts}}<p class="panel-b muted" style="padding-bottom:0">The server restarted, so this scan began again. You do not have to do anything.</p>{{end}}
       {{with $s.Parts}}<div class="panel-b" style="padding-bottom:0">{{template "parts" (parts . true)}}</div>{{end}}
       <div class="panel-b muted">Real browsers are clicking through the project's journeys on each device and recording every tracking request. Results appear here when the scan finishes. You can close this page and come back.</div>
       <div class="panel-b" style="padding-top:0"><form method="post" action="/scans/{{$s.ID}}/cancel"><button class="btn" type="submit">{{if eq $s.Status "queued"}}Cancel{{else}}Stop this scan{{end}}</button></form>{{if and $s.AllowOrders (eq $s.Status "running")}}<p class="help">Stopping does not undo a test order that was placed already.</p>{{end}}</div>

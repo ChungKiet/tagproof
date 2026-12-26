@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,12 +76,70 @@ func TestQueue(t *testing.T) {
 	if _, err := st.Claim(ctx, "w1"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("queue should be empty, got %v", err)
 	}
-	n, err := st.RecoverInterrupted(ctx)
-	if err != nil || n != 3 {
-		t.Fatalf("recover: %d %v", n, err)
+	// The server stops: each project gets one of its scans again.
+	again, failed, err := st.RecoverInterrupted(ctx)
+	if err != nil || again+failed != 3 || again < 2 {
+		t.Fatalf("recover: %d again, %d ended, %v", again, failed, err)
 	}
-	if sc, _ := st.GetScan(ctx, s1.ID); sc.Status != store.StatusError {
-		t.Fatalf("interrupted scan status %s", sc.Status)
+}
+
+func TestInterruptedScans(t *testing.T) {
+	ctx := context.Background()
+	st := testutil.OpenStore(t)
+	plain, order, next := project(t, st, "plain"), project(t, st, "order"), project(t, st, "next")
+	s1, _, _ := st.Enqueue(ctx, plain.ID, "schedule", "")
+	s2, _, err := st.EnqueueOrder(ctx, order.ID, "manual", "", "a-key-for-this")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s3, _, _ := st.Enqueue(ctx, next.ID, "deploy", "one")
+	for range 3 {
+		if _, err := st.Claim(ctx, "w"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s4, created, _ := st.Enqueue(ctx, next.ID, "deploy", "two")
+	if !created {
+		t.Fatal("no successor")
+	}
+	if again, failed, err := st.RecoverInterrupted(ctx); err != nil || again != 1 || failed != 2 {
+		t.Fatalf("%d again, %d ended, %v", again, failed, err)
+	}
+	get := func(id int64) *store.Scan {
+		t.Helper()
+		sc, err := st.GetScan(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sc
+	}
+	if sc := get(s1.ID); sc.Status != store.StatusQueued || sc.StartedAt != nil || sc.Restarts != 1 {
+		t.Errorf("the plain scan does not wait again: %+v", sc)
+	}
+	if sc := get(s2.ID); sc.Status != store.StatusError || !strings.Contains(sc.Message, "may have been placed already") {
+		t.Errorf("the scan with an order: %+v", sc)
+	}
+	if open, _ := st.Incidents(ctx, order.ID, true, 9); len(open) != 1 || open[0].Kind != store.KindScanner {
+		t.Errorf("nobody hears that the scan with an order has no result: %+v", open)
+	}
+	if sc := get(s3.ID); sc.Status != store.StatusError || get(s4.ID).Status != store.StatusQueued {
+		t.Errorf("the scan with a successor: %+v", sc)
+	}
+	if open, _ := st.Incidents(ctx, next.ID, true, 9); len(open) != 0 {
+		t.Errorf("a problem is told although the next scan is waiting: %+v", open)
+	}
+
+	// The same scan stops the server again: that is enough.
+	for {
+		if _, err := st.Claim(ctx, "w"); err != nil {
+			break
+		}
+	}
+	if again, _, err := st.RecoverInterrupted(ctx); err != nil || again != 1 { // the successor of the third, for the first time
+		t.Fatalf("%d again, %v", again, err)
+	}
+	if sc := get(s1.ID); sc.Status != store.StatusError || !strings.Contains(sc.Message, "for the second time") || sc.FinishedAt == nil {
+		t.Errorf("after two stops: %+v", sc)
 	}
 }
 

@@ -30,7 +30,7 @@ const post = net.createServer((c) => {
 const FAKE = `http://127.0.0.1:${SHOP + 2}`;
 const env = { ...process.env, TAGPROOF_TEST_SHOPIFY: FAKE, TAGPROOF_TEST_GOOGLE: FAKE, TAGPROOF_SMTP_HOST: '127.0.0.1', TAGPROOF_SMTP_PORT: String(SHOP + 1), TAGPROOF_SMTP_FROM: 'alerts@example.com' }; delete env.TAGPROOF_API_TOKEN;
 const up = async (url) => { for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) return; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 200)); } throw new Error(`${url} did not start`); };
-const gone = (p) => new Promise((r) => { if (p.exitCode !== null) r(); else { p.on('exit', r); p.kill(); } });
+const gone = (p) => new Promise((r) => { if (p.exitCode !== null || p.signalCode !== null) r(); else { p.on('exit', r); p.kill(); } });
 const api = async (at, body, method = 'POST') => { const r = await fetch(B + at, body === undefined ? {} : { method, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`${at}: ${r.status} ${await r.text()}`); return r.json(); };
 const problems = [];
 const check = (ok, what) => { if (ok) console.log(`✓ ${what}`); else { problems.push(what); console.log(`✗ ${what}`); } };

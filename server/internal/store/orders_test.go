@@ -46,7 +46,7 @@ func TestOneConfirmationIsOneOrder(t *testing.T) {
 	}
 	// The server stops: the scan is not tried again, and no old key opens a new one.
 	_, _ = st.Claim(ctx, "w")
-	if _, err := st.RecoverInterrupted(ctx); err != nil {
+	if _, _, err := st.RecoverInterrupted(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 4 {

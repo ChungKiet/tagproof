@@ -15,7 +15,7 @@ const data = await mkdtemp(path.join(os.tmpdir(), 'tp-progress-'));
 const env = { ...process.env }; delete env.TAGPROOF_API_TOKEN;
 const up = async (url) => { for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) return; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 200)); } throw new Error(`${url} did not start`); };
 const serve = async () => { const p = spawn(path.resolve(bin), ['-addr', `127.0.0.1:${PORT}`, '-cli', 'dist/cli.js', '-data', data, '-public-audit', '-audit-allow-private'], { env, stdio: 'ignore' }); await up(`${B}/healthz`); return p; };
-const gone = (p) => new Promise((r) => { if (p.exitCode !== null) r(); else { p.on('exit', r); p.kill(); } });
+const gone = (p) => new Promise((r) => { if (p.exitCode !== null || p.signalCode !== null) r(); else { p.on('exit', r); p.kill(); } });
 const check = (ok, what) => { if (!ok) throw new Error(what); console.log(`✓ ${what}`); };
 
 const shop = spawn(process.execPath, ['demo-shop/server.mjs', '--port', String(SHOP)], { stdio: 'ignore' });
@@ -29,7 +29,8 @@ try {
   const look = async (name) => {
     for (const [width, colorScheme] of [[1280, 'light'], [360, 'dark'], [320, 'light']]) {
       await page.setViewportSize({ width, height: 900 }); await page.emulateMedia({ colorScheme });
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      // Right after a change of size the browser can still answer with the width from before, less a scroll bar. Only what stays is wrong.
+      const wide = await page.evaluate(async (width) => { const now = () => document.documentElement.scrollWidth; for (let i = 0; i < 20 && (innerWidth !== width || now() > width); i++) await new Promise((r) => setTimeout(r, 50)); return now(); }, width);
       if (wide > width) throw new Error(`${name}: ${wide} px wide on a screen of ${width}`);
       if (shots) await page.screenshot({ path: path.join(shots, `progress-${name}-${width}.png`), fullPage: true });
     }

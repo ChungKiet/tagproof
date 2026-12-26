@@ -125,6 +125,7 @@ type Scan struct {
 	PlanVersion int `json:"plan_version,omitempty"`
 	// NotBefore holds a waiting scan back until then: some time after a deploy.
 	NotBefore *time.Time `json:"not_before,omitempty"`
+	Restarts  int        `json:"restarts,omitempty"` // the server stopped during it and it began again
 }
 
 // Setup names the settings of a project that decide what a scan looks at.
@@ -279,6 +280,7 @@ func addColumns(db *sql.DB) error {
 		{"projects", "paused_at", "INTEGER"},
 		{"projects", "alert_stopped", "TEXT NOT NULL DEFAULT ''"},
 		{"scans", "not_before", "INTEGER"},
+		{"scans", "restarts", "INTEGER NOT NULL DEFAULT 0"},
 		{"projects", "version", "INTEGER NOT NULL DEFAULT 0"},
 		{"projects", "approved_at", "INTEGER"},
 		{"projects", "approved_by", "TEXT NOT NULL DEFAULT ''"},
@@ -500,14 +502,14 @@ func (s *Store) DueProjects(ctx context.Context, now time.Time) ([]Project, erro
 
 // ---- scans ----
 
-const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders, parts, setup, plan_version, not_before`
+const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders, parts, setup, plan_version, not_before, restarts`
 
 func scanScan(row interface{ Scan(...any) error }) (*Scan, error) {
 	var sc Scan
 	var queued int64
 	var started, finished, notBefore sql.NullInt64
 	var parts string
-	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders, &parts, &sc.Setup, &sc.PlanVersion, &notBefore)
+	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders, &parts, &sc.Setup, &sc.PlanVersion, &notBefore, &sc.Restarts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -666,14 +668,48 @@ func (s *Store) Claim(ctx context.Context, worker string) (*Scan, error) {
 // MaybeOrdered goes with a scan that was allowed to place an order and did not end properly.
 const MaybeOrdered = "The test order may have been placed already: look in the shop before you allow another one"
 
-// RecoverInterrupted fails scans left running by a crashed or restarted server.
-func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE scans SET status=?, finished_at=?, message='interrupted: the server stopped while this scan was running' || CASE WHEN allow_orders=1 THEN '. `+MaybeOrdered+`' ELSE '' END WHERE status=?`,
-		StatusError, unix(time.Now()), StatusRunning)
+// RecoverInterrupted takes care of the scans that ran when the server stopped. They wait again, once, so that a server that
+// is stopped by a site is not stopped by it again and again. A scan that was allowed to place an order is not repeated: it
+// ends with an error, and that is told. One with a successor in the queue ends without a word.
+func (s *Store) RecoverInterrupted(ctx context.Context) (again, failed int64, err error) {
+	const next = `EXISTS (SELECT 1 FROM scans n WHERE n.project_id=scans.project_id AND n.status=?2)`
+	res, err := s.db.ExecContext(ctx, `UPDATE scans SET status=?2, started_at=NULL, parts='[]', restarts=restarts+1 WHERE status=?1 AND restarts=0 AND allow_orders=0 AND NOT `+next, StatusRunning, StatusQueued)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return res.RowsAffected()
+	again, _ = res.RowsAffected()
+	const stopped = "The server stopped while this scan was running"
+	res, err = s.db.ExecContext(ctx, `UPDATE scans SET status=?3, finished_at=?4, message=?5 WHERE status=?1 AND allow_orders=0 AND `+next, StatusRunning, StatusQueued, StatusError, unix(time.Now()), stopped+". The next one is in the queue.")
+	if err != nil {
+		return again, 0, err
+	}
+	failed, _ = res.RowsAffected()
+	rows, err := s.db.QueryContext(ctx, `SELECT id, allow_orders FROM scans WHERE status=? ORDER BY id`, StatusRunning)
+	if err != nil {
+		return again, failed, err
+	}
+	why := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var orders bool
+		if err := rows.Scan(&id, &orders); err != nil {
+			rows.Close()
+			return again, failed, err
+		}
+		if why[id] = stopped + ", for the second time. Start it again when the server is not busy."; orders {
+			why[id] = stopped + ". " + MaybeOrdered + "."
+		}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return again, failed, err
+	}
+	for id, msg := range why {
+		if err := s.FailScan(ctx, id, msg, ""); err != nil {
+			return again, failed, err
+		}
+		failed++
+	}
+	return again, failed, nil
 }
 
 // ScanSetup records the settings a scan runs with.
