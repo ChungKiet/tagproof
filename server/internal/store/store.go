@@ -46,9 +46,14 @@ type Project struct {
 	// WatchChanges starts a scan when a new GTM version or another Shopify theme goes live.
 	WatchChanges bool `json:"watch_changes"`
 	// BaseAudit is the audit whose checks the plan was last brought up to; 0 when it was never upgraded.
-	BaseAudit int64     `json:"base_audit,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	BaseAudit int64 `json:"base_audit,omitempty"`
+	// Version counts what the project checks: the site, the devices and both files. Any change of them is a new version,
+	// and nobody has approved that one yet.
+	Version    int        `json:"version"`
+	ApprovedAt *time.Time `json:"approved_at,omitempty"`
+	ApprovedBy string     `json:"approved_by,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 // AlertTargets lists where alerts go, in the form alert.Sender takes.
@@ -95,6 +100,8 @@ type Scan struct {
 	Parts []Part `json:"parts,omitempty"`
 	// Setup is a hash of the settings it ran with. Empty for scans of older versions.
 	Setup string `json:"-"`
+	// PlanVersion is the version of the project it ran with, 0 for scans of older versions.
+	PlanVersion int `json:"plan_version,omitempty"`
 }
 
 // Setup names the settings of a project that decide what a scan looks at.
@@ -273,6 +280,16 @@ func addColumns(db *sql.DB) error {
 		{"audits", "recheck_of", "INTEGER NOT NULL DEFAULT 0"}, // the audit it is compared with; that one may be deleted
 		{"audits", "share_until", "INTEGER"},                   // the link of an audit of the owner always ends
 		{"audits", "owner_key", "TEXT NOT NULL DEFAULT ''"},    // held by the browser that started a public audit
+		{"projects", "version", "INTEGER NOT NULL DEFAULT 0"},
+		{"projects", "approved_at", "INTEGER"},
+		{"projects", "approved_by", "TEXT NOT NULL DEFAULT ''"},
+		{"plan_versions", "version", "INTEGER NOT NULL DEFAULT 0"},
+		{"plan_versions", "base_url", "TEXT"}, // NULL: replaced by an older TagProof, which did not note it
+		{"plan_versions", "devices", "TEXT"},
+		{"plan_versions", "server_events", "INTEGER"},
+		{"plan_versions", "approved_at", "INTEGER"},
+		{"plan_versions", "approved_by", "TEXT NOT NULL DEFAULT ''"},
+		{"scans", "plan_version", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		var n int
 		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.name).Scan(&n); err != nil {
@@ -286,6 +303,9 @@ func addColumns(db *sql.DB) error {
 	}
 	// Links made before they had an end get one now.
 	if _, err := db.Exec(`UPDATE audits SET share_until=? WHERE share_until IS NULL AND public=0 AND share_token != ''`, unix(time.Now().Add(ShareFor))); err != nil {
+		return err
+	}
+	if err := numberVersions(db); err != nil {
 		return err
 	}
 	_, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != '';
@@ -322,14 +342,14 @@ func NewToken() string {
 
 // ---- projects ----
 
-const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, base_audit`
+const projectCols = `id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, base_audit, version, approved_at, approved_by`
 
 func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var p Project
 	var devices string
-	var next sql.NullInt64
+	var next, approved sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated, &p.BaseAudit)
+	err := row.Scan(&p.ID, &p.Name, &p.BaseURL, &devices, &p.Journeys, &p.Plan, &p.Schedule, &next, &p.WebhookURL, &p.DeployToken, &p.IngestToken, &p.WatchChanges, &p.AlertEmail, &created, &updated, &p.BaseAudit, &p.Version, &approved, &p.ApprovedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -339,7 +359,7 @@ func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	if devices != "" {
 		p.Devices = strings.Split(devices, ",")
 	}
-	p.NextRunAt = fromUnix(next)
+	p.NextRunAt, p.ApprovedAt = fromUnix(next), fromUnix(approved)
 	p.CreatedAt = time.UnixMilli(created).UTC()
 	p.UpdatedAt = time.UnixMilli(updated).UTC()
 	return &p, nil
@@ -351,13 +371,14 @@ func (s *Store) CreateProject(ctx context.Context, p *Project) error {
 		p.DeployToken = NewToken()
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO projects (id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at)
-		 VALUES (`+newID("projects")+`,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(now), unix(now))
+		`INSERT INTO projects (id, name, base_url, devices, journeys, plan, schedule, next_run_at, webhook_url, deploy_token, ingest_token, watch_changes, alert_email, created_at, updated_at, version, approved_at, approved_by)
+		 VALUES (`+newID("projects")+`,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.DeployToken, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(now), unix(now), nullTime(p.ApprovedAt), p.ApprovedBy)
 	if err != nil {
 		return err
 	}
 	p.ID, _ = res.LastInsertId()
+	p.Version = 1
 	p.CreatedAt, p.UpdatedAt = now.UTC(), now.UTC()
 	return nil
 }
@@ -370,19 +391,36 @@ func (p Project) PlacesOrder() bool { return rePlacesOrder.MatchString(p.Journey
 // dropPermission takes back the permission for an order from a waiting scan: it was given for other steps.
 const dropPermission = `UPDATE scans SET allow_orders=0 WHERE status='queued' AND project_id IN (SELECT id FROM projects WHERE id=? AND (journeys<>? OR base_url<>?))`
 
+// UpdateProject saves the settings. When they change what is checked, the version there was is kept.
 func (s *Store) UpdateProject(ctx context.Context, p *Project) error {
 	p.UpdatedAt = time.Now().UTC()
-	if _, err := s.db.ExecContext(ctx, dropPermission, p.ID, p.Journeys, p.BaseURL); err != nil {
-		return err
-	}
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, ingest_token=?, watch_changes=?, alert_email=?, updated_at=? WHERE id=?`,
-		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(p.UpdatedAt), p.ID)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
+	defer tx.Rollback()
+	was, err := scanProject(tx.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE id=?`, p.ID))
+	if err != nil {
+		return err
+	}
+	p.Version, p.ApprovedAt, p.ApprovedBy = was.Version, was.ApprovedAt, was.ApprovedBy
+	if !was.SameChecks(p) {
+		if err := keepVersion(ctx, tx, was, "edit", p.UpdatedAt); err != nil {
+			return err
+		}
+		p.Version, p.ApprovedAt, p.ApprovedBy = was.Version+1, nil, ""
+	}
+	if _, err := tx.ExecContext(ctx, dropPermission, p.ID, p.Journeys, p.BaseURL); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx,
+		`UPDATE projects SET name=?, base_url=?, devices=?, journeys=?, plan=?, schedule=?, next_run_at=?, webhook_url=?, ingest_token=?, watch_changes=?, alert_email=?, updated_at=?, version=?, approved_at=?, approved_by=? WHERE id=?`,
+		p.Name, p.BaseURL, strings.Join(p.Devices, ","), p.Journeys, p.Plan, p.Schedule, nullTime(p.NextRunAt), p.WebhookURL, p.IngestToken, p.WatchChanges, p.AlertEmail, unix(p.UpdatedAt), p.Version, nullTime(p.ApprovedAt), p.ApprovedBy, p.ID)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
 	}
 	return s.forgetWatch(ctx, p.ID, p.WatchChanges)
 }
@@ -451,14 +489,14 @@ func (s *Store) SetNextRun(ctx context.Context, projectID int64, next *time.Time
 
 // ---- scans ----
 
-const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders, parts, setup`
+const scanCols = `id, project_id, status, trigger, trigger_ref, queued_at, started_at, finished_at, runs, hits, errors, warnings, message, report_dir, allow_orders, parts, setup, plan_version`
 
 func scanScan(row interface{ Scan(...any) error }) (*Scan, error) {
 	var sc Scan
 	var queued int64
 	var started, finished sql.NullInt64
 	var parts string
-	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders, &parts, &sc.Setup)
+	err := row.Scan(&sc.ID, &sc.ProjectID, &sc.Status, &sc.Trigger, &sc.TriggerRef, &queued, &started, &finished, &sc.Runs, &sc.Hits, &sc.Errors, &sc.Warnings, &sc.Message, &sc.ReportDir, &sc.AllowOrders, &parts, &sc.Setup, &sc.PlanVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -626,8 +664,8 @@ func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
 }
 
 // ScanSetup records the settings a scan runs with.
-func (s *Store) ScanSetup(ctx context.Context, id int64, setup string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE scans SET setup=? WHERE id=?`, setup, id)
+func (s *Store) ScanSetup(ctx context.Context, id int64, setup string, version int) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE scans SET setup=?, plan_version=? WHERE id=?`, setup, version, id)
 	return err
 }
 

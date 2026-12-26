@@ -11,6 +11,7 @@ import { writeAudit } from './audit/write.js';
 import { loadJourneys, loadPlan } from './config.js';
 import { auditCrawl, CRAWL_RULE_LABELS, pathOf } from './crawl/audit.js';
 import { crawl } from './crawl/crawler.js';
+import { describe, describeText } from './describe.js';
 import { hide, hider, hideUrl, privateIn } from './hide.js';
 import { crawlToJson, renderCrawlHtml, renderCrawlMarkdown } from './crawl/report.js';
 import { loadContainer } from './gtm/container.js';
@@ -236,6 +237,21 @@ program
       const j = await loadJourneys(o.journeys, plan);
       console.log(green(`✓ journeys: ${j.journeys.length} journeys, ${j.journeys.reduce((n, x) => n + x.steps.length, 0)} steps`));
     }
+  });
+
+program
+  .command('describe')
+  .description('Say in words what a tracking plan and journeys require: events, devices, cookies and who receives what. Runs no browser.')
+  .requiredOption('-p, --plan <file>', 'tracking plan YAML file')
+  .requiredOption('-j, --journeys <file>', 'journeys YAML file')
+  .option('-b, --base-url <url>', 'the address the scan will use instead of base_url')
+  .option('-d, --devices <list>', 'the devices the scan will use, comma-separated')
+  .option('--server-events', 'the scan will also receive what the backend sends')
+  .option('--json', 'print JSON (used by tagproof-server)')
+  .action(async (o) => {
+    const plan = await loadPlan(o.plan);
+    const d = describe(plan, await loadJourneys(o.journeys, plan), { baseUrl: o.baseUrl, devices: o.devices?.split(',').map((x: string) => x.trim()).filter(Boolean), serverEvents: o.serverEvents });
+    console.log(o.json ? JSON.stringify(d) : describeText(d));
   });
 
 program

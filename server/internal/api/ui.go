@@ -446,7 +446,7 @@ func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data m
 }
 
 var flashes = map[string]string{"created": "Project created", "saved": "Settings saved", "deleted": "Project deleted", "queued": "Scan queued", "signedin": "Signed in", "watch-on": "Changes on the site now start a scan", "watch-off": "Changes on the site no longer start a scan", "recon-saved": "Data sources saved", "recon-queued": "Reconciliation queued",
-	"branding": "Report branding saved", "shared": "Share link created", "share-longer": "The link has a new end date", "deleted-later": "Project deleted. Some of its files were in use; they are removed within the hour", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "alert-sent": "Test message sent", "upgraded": "Plan upgraded. A scan with the new checks is waiting", "restored": "Earlier plan restored. A scan with it is waiting", "upgrade-dropped": "Proposal removed. Your plan is unchanged", "request-dropped": "Request removed"}
+	"branding": "Report branding saved", "shared": "Share link created", "share-longer": "The link has a new end date", "deleted-later": "Project deleted. Some of its files were in use; they are removed within the hour", "unshared": "Share link turned off", "audit-deleted": "Audit deleted", "alert-sent": "Test message sent", "upgraded": "Plan upgraded. A scan with the new checks is waiting", "restored": "Earlier plan restored. A scan with it is waiting", "upgrade-dropped": "Proposal removed. Your plan is unchanged", "request-dropped": "Request removed", "approved": "Approved. Every scan is compared with this version"}
 
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("done")] }
 
@@ -887,14 +887,11 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, code int, p
 		d["Vendors"] = vendorSeriesFor(vols)
 	}
 	d["Upgrade"], d["OldPlan"] = s.upgradeOf(ctx, p), missesPageViews(p)
-	if vs, err := s.Store.PlanVersions(ctx, p.ID, 5); err == nil {
-		d["Versions"] = vs
-	}
 	d["Project"], d["Scans"], d["Latest"], d["Busy"], d["Gate"] = p, scans, latest, busy, gate
 	d["Deadband"] = buildDeadband(scans, 30, 960)
 	d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
 	d["PlanEvents"], d["JourneyCount"] = planEvents(p.Plan), len(journeyNames(p.Journeys))
-	d["AlertTo"], d["AlertError"] = alertTo, actErr
+	d["AlertTo"], d["AlertError"], d["Tab"] = alertTo, actErr, ""
 	if busy != nil && actErr == nil && len(p.AlertTargets()) > 0 { // no refresh while there is a form to fill in
 		d["Refresh"] = 5
 	}

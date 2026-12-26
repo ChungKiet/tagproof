@@ -17,12 +17,7 @@
     </div>
   </div>
 </header>
-<nav class="tabsbar">
-  <a class="on" href="/projects/{{$p.ID}}">Overview</a>
-  <a href="#history">Scans<span class="c">{{len .Scans}}</span></a>
-  <a href="/projects/{{$p.ID}}/recon">Real data</a>
-  <a href="/projects/{{$p.ID}}/settings">Settings</a>
-</nav>
+{{template "ptabs" .}}
 
 <div class="content">
 <div class="cols-2">
@@ -154,12 +149,12 @@
       </dl>
     </section>
     <section class="panel" id="plan">
-      <div class="panel-h"><h2>Tracking plan</h2><span class="meta">{{.PlanEvents}} {{plural .PlanEvents "event" "events"}}</span></div>
+      <div class="panel-h"><h2>What is checked</h2>{{template "approvedtag" $p}}</div>
       <div class="panel-b">
-        <p>Audit the site again to find checks this plan does not have yet. You see every change before it is made.</p>
+        <p>{{.PlanEvents}} {{plural .PlanEvents "event" "events"}}, version {{$p.Version}}. {{if $p.ApprovedAt}}Approved on {{day $p.ApprovedAt}}{{with $p.ApprovedBy}} by {{.}}{{end}}.{{else}}Nobody has said yet that the list is right.{{end}}</p>
+        <p style="margin-top:12px"><a class="btn" href="/projects/{{$p.ID}}/baseline">{{if $p.ApprovedAt}}See the list{{else}}Read and approve{{end}}</a></p>
+        <p style="margin-top:18px">Audit the site again to find checks this plan does not have yet. You see every change before it is made.</p>
         <form method="post" action="/projects/{{$p.ID}}/upgrade" style="margin-top:14px"><button class="btn" type="submit"{{if eq .Upgrade.Status "checking"}} disabled{{end}}>Look for new checks</button></form>
-        {{with .Versions}}<p style="margin-top:16px"><b>Earlier plans</b></p>
-        <ul class="plain">{{range .}}<li><a href="/projects/{{$p.ID}}/versions/{{.ID}}"><u>until {{clock (ptr .ReplacedAt)}}</u></a> <span class="muted">{{if eq .Reason "restore"}}before a restore{{else}}before an upgrade{{end}}</span></li>{{end}}</ul>{{end}}
       </div>
     </section>
     <section class="panel">

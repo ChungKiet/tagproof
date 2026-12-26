@@ -33,23 +33,25 @@
   {{if or .Added .Removed}}<div class="ydiff" tabindex="0" role="region" aria-label="Changes in {{.Name}}"><div class="ydiff-in">{{range .Lines}}<div class="yl {{.Class}}">{{if ne .Class "fold"}}<span class="ym">{{.Mark}}</span>{{end}}<code>{{.Text}}</code></div>{{end}}</div></div>{{end}}
 </section>{{end}}{{end}}
 
-{{define "upgrade"}}{{template "top" .}}
+{{define "upgrade"}}{{template "top" .}}<link rel="stylesheet" href="/static/plan.css">
 {{$p := .Project}}{{$v := .Earlier}}{{$u := .Upgrade}}
 <header class="head">
   <div>
     <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a></div>
-    <h1>{{if $v}}Restore an earlier plan{{else}}Plan upgrade{{end}}</h1>
-    {{if $v}}<div class="sub"><span>in use until {{clock (ptr $v.ReplacedAt)}}</span></div>
+    <h1>{{if $v}}Version {{$v.Version}}{{else}}Plan upgrade{{end}}</h1>
+    {{if $v}}<div class="sub"><span>in use until {{clock (ptr $v.ReplacedAt)}}</span>{{if $v.ApprovedAt}}<span>approved {{day $v.ApprovedAt}}{{with $v.ApprovedBy}} by {{.}}{{end}}</span>{{end}}</div>
     {{else if $u.AuditID}}<div class="sub"><span>proposed by <a href="/audits/{{$u.AuditID}}"><u>audit #{{$u.AuditID}}</u></a></span></div>{{end}}
   </div>
 </header>
+{{if $v}}{{template "ptabs" .}}{{end}}
 <div class="content">
 {{with .Error}}<div class="banner banner-amber" role="alert"><p>{{.}}</p></div>{{end}}
 <div class="cols-2">
   <div class="stack">
   {{if $v}}
-    {{if .Same}}<section class="panel"><div class="empty"><h3>This is the plan in use</h3><p>There is nothing to restore.</p></div></section>
-    {{else}}{{template "diffs" .Diffs}}{{end}}
+    {{if .Same}}<section class="panel"><div class="empty"><h3>This is what is checked now</h3><p>There is nothing to restore.</p></div></section>
+    {{else}}{{if .Compared}}<section class="panel"><div class="panel-h"><h2>What restoring it changes</h2><span class="meta">from version {{$p.Version}}</span></div>{{template "changelist" .Changes}}</section>{{end}}{{template "diffs" .Diffs}}{{end}}
+    {{with .B}}<h2 class="bl-h">Everything version {{$v.Version}} checks</h2>{{template "baselinelist" .}}{{else}}<section class="panel"><div class="panel-b muted">{{.Why}}</div></section>{{end}}
   {{else if eq $u.Status "ready"}}
     <section class="panel upg">
       <div class="panel-h"><h2>What will be checked in addition</h2></div>
@@ -77,13 +79,14 @@
   <aside class="stack">
   {{if and .Reviewed (not .Same)}}
     <section class="panel" id="apply">
-      <div class="panel-h"><h2>{{if $v}}Restore this plan?{{else}}Upgrade the plan?{{end}}</h2></div>
+      <div class="panel-h"><h2>{{if $v}}Restore version {{$v.Version}}?{{else}}Upgrade the plan?{{end}}</h2></div>
       <div class="panel-b">
-        <p>{{if $v}}Both files go back to what is shown here.{{else}}The green lines are added to your files.{{end}} A scan starts right after.</p>
+        <p>{{if $v}}The site, the devices and both files go back to what they were, as a new version.{{else}}The green lines are added to your files.{{end}} A scan starts right after.</p>
         <p class="muted" style="margin-top:8px">The scan history, the schedule{{with alertsto $p}}, the alerts to {{.}}{{end}} and the deploy hook stay. The files in use now are kept, so you can go back.</p>
+        {{if $v}}<p class="muted" style="margin-top:8px">{{if .Then.ApprovedAt}}Its approval comes back with it.{{else}}It needs an approval{{if .ServerSwitch}}: server events were {{if $v.ServerEvents}}on{{else}}off{{end}} then, and that switch stays as it is now{{end}}.{{end}}{{if not $v.Complete}} An older TagProof did not note its site and devices, so these stay as they are.{{end}}</p>{{end}}
         <form method="post" action="/projects/{{$p.ID}}/{{if $v}}versions/{{$v.ID}}/restore{{else}}upgrade/apply{{end}}" style="margin-top:14px">
           <input type="hidden" name="reviewed" value="{{.Reviewed}}">
-          <div class="upg-act"><button class="btn btn-go" type="submit">{{if $v}}Restore this plan{{else}}Upgrade plan{{end}}</button><a class="btn" href="/projects/{{$p.ID}}">Cancel</a></div>
+          <div class="upg-act"><button class="btn btn-go" type="submit">{{if $v}}Restore version {{$v.Version}}{{else}}Upgrade plan{{end}}</button><a class="btn" href="/projects/{{$p.ID}}">Cancel</a></div>
         </form>
         {{if not $v}}<form method="post" action="/projects/{{$p.ID}}/upgrade/drop" style="margin-top:14px"><button class="btn-text" type="submit">Remove this proposal</button></form>{{end}}
       </div>

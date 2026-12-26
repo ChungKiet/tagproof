@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -62,6 +63,24 @@ type Scanner struct {
 }
 
 func (s *Scanner) Validate(ctx context.Context, journeys, plan string) error { return s.ValidateErr }
+
+// Describe names one requirement for each line of the plan that has an id, and what the project says itself.
+func (s *Scanner) Describe(ctx context.Context, job scanner.DescribeJob) (*scanner.Baseline, error) {
+	if strings.Contains(job.Plan, "undescribable") {
+		return nil, &scanner.ConfigError{Msg: "tracking-plan.yaml: the test says no"}
+	}
+	b := &scanner.Baseline{Site: job.BaseURL, Devices: job.Devices, Cookies: []string{"Consent is not checked."}, Visits: []scanner.BaselineVisit{{Name: "Customer", Devices: job.Devices}}}
+	for _, m := range regexp.MustCompile(`(?m)id: *([\w.]+)`).FindAllStringSubmatch(job.Plan, -1) {
+		tool, event, _ := strings.Cut(m[1], ".")
+		r := scanner.Requirement{ID: m[1], Tool: strings.ToUpper(tool), Event: event, On: job.Devices, Must: []string{"sent once, not twice"}}
+		r.Label = r.Name()
+		b.Requirements = append(b.Requirements, r)
+	}
+	if job.ServerEvents {
+		b.Other = append(b.Other, "Server events are checked.")
+	}
+	return b, nil
+}
 
 // UpgradePlan adds one line to each file, once, like a new check.
 func (s *Scanner) UpgradePlan(ctx context.Context, job scanner.UpgradeJob) (*scanner.PlanUpgrade, error) {

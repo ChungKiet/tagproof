@@ -17,12 +17,7 @@
     </div>
   </div>
 </header>
-<nav class="tabsbar">
-  <a href="/projects/{{$p.ID}}">Overview</a>
-  <a href="/projects/{{$p.ID}}#history">Scans</a>
-  <a class="on" href="/projects/{{$p.ID}}/recon">Real data</a>
-  <a href="/projects/{{$p.ID}}/settings">Settings</a>
-</nav>
+{{template "ptabs" .}}
 
 <div class="content">
 <div class="cols-2">

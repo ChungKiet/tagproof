@@ -67,6 +67,9 @@ func TestAuditFromAddress(t *testing.T) {
 	if err := sc.Validate(ctx, d.Result.Journeys, d.Result.Plan); err != nil {
 		t.Fatal(err)
 	}
+	if b, err := sc.Describe(ctx, scanner.DescribeJob{Journeys: d.Result.Journeys, Plan: d.Result.Plan, Devices: []string{"iphone"}}); err != nil || len(b.Requirements) != 2 || len(b.Visits) != 3 || b.Devices[0] != "iPhone" || len(b.Requirements[0].Gaps) == 0 {
+		t.Fatalf("in words: %+v %v", b, err)
+	}
 	if d, err := sc.DraftPlan(ctx, filepath.Join(a.ReportDir, "audit.json"), scanner.PlanChoices{}); err != nil || d.Result != nil || len(d.Errors) != 2 {
 		t.Fatalf("nothing chosen: %+v %v", d, err)
 	}

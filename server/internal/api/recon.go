@@ -572,6 +572,7 @@ func (s *Server) renderRecon(w http.ResponseWriter, r *http.Request, p *store.Pr
 		d["Dests"] = dests
 		break
 	}
+	d["Tab"] = "recon"
 	s.renderCode(w, status, "recon", d)
 }
 

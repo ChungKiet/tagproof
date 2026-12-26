@@ -163,6 +163,7 @@
       <dl class="kv">
         <div><dt>Site</dt><dd>{{if $p.BaseURL}}{{host $p.BaseURL}}{{else}}from journeys.yaml{{end}}</dd></div>
         <div><dt>Devices</dt><dd>{{if $p.Devices}}{{join $p.Devices ", "}}{{else}}from journeys.yaml{{end}}</dd></div>
+        {{with $s.PlanVersion}}<div><dt>Compared with</dt><dd>{{if $.VersionURL}}<a href="{{$.VersionURL}}">version {{.}}</a>{{if $.VersionApproved}}, approved{{else}}, not approved{{end}}{{else}}version {{.}}, no longer kept{{end}}</dd></div>{{end}}
         {{if .HitsByVendor}}<div><dt>Hits</dt><dd>{{.HitsByVendor}}</dd></div>{{end}}
         {{if .Files}}<div><dt>Files</dt><dd>{{range $i, $f := .Files}}{{if $i}}, {{end}}<a href="/scans/{{$s.ID}}/files/{{$f}}" target="_blank" rel="noopener">{{$f}}</a>{{end}}</dd></div>{{end}}
       </dl>

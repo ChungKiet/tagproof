@@ -1,0 +1,78 @@
+{{define "ptabs"}}{{$p := .Project}}{{$t := .Tab}}<nav class="tabsbar">
+  <a{{if not $t}} class="on"{{end}} href="/projects/{{$p.ID}}">Overview</a>
+  <a href="{{if $t}}/projects/{{$p.ID}}{{end}}#history">Scans{{if not $t}}<span class="c">{{len .Scans}}</span>{{end}}</a>
+  <a{{if eq $t "baseline"}} class="on"{{end}} href="/projects/{{$p.ID}}/baseline">What is checked</a>
+  <a{{if eq $t "recon"}} class="on"{{end}} href="/projects/{{$p.ID}}/recon">Real data</a>
+  <a href="/projects/{{$p.ID}}/settings">Settings</a>
+</nav>{{end}}
+
+{{define "approvedtag"}}{{if .ApprovedAt}}<span class="tag tag-green">approved</span>{{else}}<span class="tag tag-amber">not approved</span>{{end}}{{end}}
+
+{{define "changelist"}}{{range .}}<div class="bl-change {{.Class}}">
+  <p><b>{{.Title}}</b> <span class="tag{{if eq .Class "add"}} tag-green{{else if eq .Class "del"}} tag-red{{end}}">{{if eq .Class "add"}}added{{else if eq .Class "del"}}removed{{else}}changed{{end}}</span></p>
+  <ul>{{range .Gone}}<li class="del"><span aria-hidden="true">−</span><span class="sr-only">Before: </span>{{.}}</li>{{end}}{{range .Added}}<li class="add"><span aria-hidden="true">+</span><span class="sr-only">Now: </span>{{.}}</li>{{end}}</ul>
+</div>{{else}}<p class="panel-b muted">Nothing in the list below is different. Details of the steps may be, such as a selector, a wait or a comment.</p>{{end}}{{end}}
+
+{{define "baselinelist"}}{{$b := .}}
+<section class="panel">
+  <div class="panel-h"><h2>What the site must send</h2><span class="meta">{{len $b.Requirements}} {{plural (len $b.Requirements) "event" "events"}} · {{host $b.Site}}</span></div>
+  <table class="t plan-req"><thead><tr><th>Event</th><th>With</th><th>Checked on</th></tr></thead><tbody>
+    {{range $b.Requirements}}<tr><td><b>{{.Name}}</b>{{if ne .Label .Name}}<br>{{.Label}}{{end}}<br><span class="muted small">to {{if .To}}<code>{{.To}}</code>{{else}}any {{.Tool}} id{{end}}</span></td>
+      <td>{{if .Must}}<ul>{{range .Must}}<li>{{.}}</li>{{end}}</ul>{{else}}<span class="muted">nothing more is asked</span>{{end}}</td>
+      <td>{{with .On}}{{join . ", "}}{{end}}{{range .When}}<p class="muted small">{{.}}</p>{{end}}{{range .Gaps}}<p class="gap">{{.}}</p>{{end}}{{if .Optional}}<p class="gap">No visit expects it: when it is missing, nothing is reported</p>{{end}}</td></tr>{{end}}
+  </tbody></table>
+</section>
+<section class="panel"><div class="panel-h"><h2>Cookies</h2></div><div class="panel-b stack-s">{{range $b.Cookies}}<p>{{.}}</p>{{end}}</div></section>
+{{with $b.Other}}<section class="panel"><div class="panel-h"><h2>Other rules</h2></div><div class="panel-b stack-s">{{range .}}<p>{{.}}</p>{{end}}</div></section>{{end}}
+<details class="panel more"><summary class="panel-h"><h2>The visits, step by step</h2><span class="meta">{{len $b.Visits}} {{plural (len $b.Visits) "visit" "visits"}}</span></summary><div class="panel-b stack">{{range $b.Visits}}<div><p class="label">{{.Name}} <span class="muted">· {{join .Devices ", "}}{{if .Order}} · places one order when a person asks for it{{end}}</span></p><ol class="plan-visit">{{range .Steps}}<li>{{.Name}}{{range .Expects}} <code>{{.}}</code>{{end}}</li>{{end}}</ol></div>{{end}}</div></details>{{end}}
+
+{{define "baseline"}}{{template "top" .}}<link rel="stylesheet" href="/static/plan.css">
+{{$p := .Project}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / what is checked</div>
+    <h1>What is checked</h1>
+    <div class="sub"><span>version {{$p.Version}}, in use since {{clock (ptr .Since)}}</span><span>every scan is compared with this list</span></div>
+  </div>
+</header>
+{{template "ptabs" .}}
+<div class="content">
+{{with .Error}}<div class="banner banner-amber" role="alert"><p>{{.}}</p></div>{{end}}
+<div class="cols-2">
+  <div class="stack">
+  {{if .Compared}}<section class="panel">
+    <div class="panel-h"><h2>Changed since version {{.Approved.Version}}</h2><span class="meta">approved {{day .Approved.ApprovedAt}}{{with .Approved.ApprovedBy}} by {{.}}{{end}}</span></div>
+    {{template "changelist" .Changes}}
+    <p class="panel-b bl-more"><a href="/projects/{{$p.ID}}/versions/{{.Approved.ID}}"><u>Compare line by line, or go back to version {{.Approved.Version}}</u></a></p>
+  </section>{{end}}
+  {{if .B}}{{template "baselinelist" .B}}{{else}}<section class="panel"><div class="empty"><h3>This list cannot be shown</h3><p>{{.Why}}</p><a class="btn" href="/projects/{{$p.ID}}/settings#journeys">Open the files</a></div></section>{{end}}
+  </div>
+  <aside class="stack">
+    <section class="panel" id="approve">
+      <div class="panel-h"><h2>Approval</h2>{{template "approvedtag" $p}}</div>
+      <div class="panel-b">
+      {{if $p.ApprovedAt}}<p>Version {{$p.Version}} was approved on {{day $p.ApprovedAt}}{{with $p.ApprovedBy}} by <b>{{.}}</b>{{end}}.</p>
+        <p class="muted" style="margin-top:8px">When anything in the list changes, it becomes a new version that needs a new approval.</p>
+      {{else if .B}}<p>Nobody has said yet that this list is right. Scans use it already.</p>
+        <form method="post" action="/projects/{{$p.ID}}/baseline/approve" style="margin-top:14px">
+          <input type="hidden" name="reviewed" value="{{.Reviewed}}">
+          <label class="label" for="by">Approved by <span class="opt">(optional)</span></label>
+          <input id="by" type="text" name="by" maxlength="80" value="{{.By}}" autocomplete="off" placeholder="Name or role">
+          <label class="check" style="margin-top:14px;align-items:flex-start"><input type="checkbox" name="approved" value="1"><span>I have read this list. It says what this site has to send.</span></label>
+          <button class="btn btn-go" type="submit" style="margin-top:14px">Approve version {{$p.Version}}</button>
+        </form>
+      {{else}}<p>There is nothing to approve until the list can be shown.</p>{{end}}
+        <p class="help"><a href="/projects/{{$p.ID}}/settings#journeys"><u>Change what is checked</u></a></p>
+      </div>
+    </section>
+    <section class="panel" id="versions">
+      <div class="panel-h"><h2>Versions</h2></div>
+      <ul class="list bl-versions">
+        <li class="item"><span class="t"><b>Version {{$p.Version}}</b><small>in use since {{clock (ptr .Since)}}</small></span>{{template "approvedtag" $p}}</li>
+        {{range .Versions}}<li class="item"><span class="t"><a href="/projects/{{$p.ID}}/versions/{{.ID}}"><u>Version {{.Version}}</u></a><small>until {{clock (ptr .ReplacedAt)}}, then {{if eq .Reason "restore"}}an earlier version came back{{else if eq .Reason "upgrade"}}new checks were added{{else}}the settings were changed{{end}}</small></span>{{if .ApprovedAt}}{{template "approvedtag" .}}{{end}}</li>{{end}}
+      </ul>
+    </section>
+  </aside>
+</div>
+</div>
+{{template "bottom" .}}{{end}}

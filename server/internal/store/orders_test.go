@@ -103,7 +103,9 @@ func TestOldOrderProjectsAreMarked(t *testing.T) {
 		t.Fatal("changed a file nobody but its owner knows") // the scanner leaves its order out
 	}
 	// An old version that comes back is marked too.
-	if err := st.ReplacePlan(ctx, got, journeys, plan, 0, "restore"); err != nil {
+	to := *got
+	to.Journeys, to.Plan = journeys, plan
+	if err := st.ReplacePlan(ctx, got, &to, "restore"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ = st.GetProject(ctx, old.ID); got.Journeys != want {

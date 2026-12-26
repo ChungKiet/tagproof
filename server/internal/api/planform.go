@@ -224,7 +224,8 @@ func (s *Server) createPlanned(r *http.Request, f planForm, draft *scanner.PlanD
 		in.Schedule = auditDaily
 	}
 	in.WatchChanges = &watch
-	p := &store.Project{}
+	now := time.Now().UTC()
+	p := &store.Project{ApprovedAt: &now} // the form says in words what these files require, and that was just approved
 	if code, err := s.apply(r.Context(), in, p); err != nil {
 		return nil, code, err
 	}

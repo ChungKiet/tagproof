@@ -38,3 +38,17 @@
   .plan-req td { padding: 0; border: 0; }
   .plan-req td + td { margin-top: 6px; }
 }
+
+/* What is checked: the list, its changes in words, its versions. */
+.stack-s { display: grid; gap: 8px; }
+.bl-h { font-size: 17px; margin: 14px 0 0; }
+.bl-change { padding: 12px 18px; border-top: 1px dashed var(--dash); }
+.bl-change:first-of-type { border-top: 0; }
+.bl-change ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
+.bl-change li { position: relative; padding-left: 18px; color: var(--ink-2); overflow-wrap: anywhere; }
+.bl-change li > [aria-hidden] { position: absolute; left: 0; font-family: var(--mono); }
+.bl-change li.add > [aria-hidden] { color: var(--green); }
+.bl-change li.del > [aria-hidden] { color: var(--red); }
+.bl-more { border-top: 1px dashed var(--dash); }
+.bl-versions small { display: block; color: var(--ink-2); font-size: 13px; line-height: 19px; }
+.bl-versions .item { align-items: flex-start; }

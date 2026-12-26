@@ -452,6 +452,11 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 	if !seen {
 		runs = append(runs, runFor(*sc, id, base))
 	}
+	if sc.PlanVersion == p.Version {
+		d["VersionURL"], d["VersionApproved"] = fmt.Sprintf("/projects/%d/baseline", p.ID), p.ApprovedAt != nil
+	} else if v, err := s.Store.VersionNumber(ctx, p.ID, sc.PlanVersion); err == nil {
+		d["VersionURL"], d["VersionApproved"] = fmt.Sprintf("/projects/%d/versions/%d", p.ID, v.ID), v.ApprovedAt != nil
+	}
 	d["Runs"], d["Log"] = runs, changeLog(scans, p.Name, p.ID, 6)
 	d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
 

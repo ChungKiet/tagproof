@@ -55,6 +55,7 @@ func sameSetup(t *testing.T, when string, a, b *store.Project) {
 	x, y := *a, *b
 	for _, p := range []*store.Project{&x, &y} {
 		p.Journeys, p.Plan, p.BaseAudit, p.UpdatedAt = "", "", 0, p.CreatedAt
+		p.Version, p.ApprovedAt, p.ApprovedBy = 0, nil, ""
 	}
 	if fmt.Sprintf("%+v", x.NextRunAt) != fmt.Sprintf("%+v", y.NextRunAt) {
 		t.Fatalf("%s: next run moved", when)
@@ -130,15 +131,17 @@ func TestPlanUpgrade(t *testing.T) {
 	if strings.Contains(body, "A newer tracking plan is available") {
 		t.Fatal("still offered after it was applied")
 	}
-	mustContain(t, body, "Earlier plans", "/projects/1/versions/1")
+	mustContain(t, body, "/projects/1/baseline", "version 4")
+	_, body = e.page("/projects/1/baseline") // the monitor's plan, two edits, the upgrade
+	mustContain(t, body, "Version 4", "/projects/1/versions/3", "new checks were added", "the settings were changed")
 
 	// Back again: exactly the files there were, and the upgraded ones are kept too.
-	_, body = e.page("/projects/1/versions/1")
-	mustContain(t, body, "Restore this plan", "# new check")
-	if resp, _ := e.form("/projects/1/versions/1/restore", nil, "same-origin"); resp.StatusCode != 409 {
+	_, body = e.page("/projects/1/versions/3")
+	mustContain(t, body, "Restore version 3", "# new check")
+	if resp, _ := e.form("/projects/1/versions/3/restore", nil, "same-origin"); resp.StatusCode != 409 {
 		t.Fatal("restored without a review:", resp.StatusCode)
 	}
-	if resp, _ := e.form("/projects/1/versions/1/restore", reviewed(t, body), "same-origin"); resp.StatusCode != 303 {
+	if resp, _ := e.form("/projects/1/versions/3/restore", reviewed(t, body), "same-origin"); resp.StatusCode != 303 {
 		t.Fatal(resp.StatusCode)
 	}
 	back := get()
@@ -149,7 +152,7 @@ func TestPlanUpgrade(t *testing.T) {
 	if _, body = e.page("/projects/1"); strings.Contains(body, "A newer tracking plan is available") {
 		t.Fatal("the upgrade that was undone is offered again")
 	}
-	if vs, _ := e.st.PlanVersions(ctx, 1, 10); len(vs) != 2 || vs[0].Plan != up.Plan || vs[0].Reason != "restore" {
+	if vs, _ := e.st.PlanVersions(ctx, 1, 10); len(vs) != 4 || vs[0].Plan != up.Plan || vs[0].Reason != "restore" {
 		t.Fatalf("versions: %+v", vs)
 	}
 	if resp, _ := e.page("/projects/1/versions/99"); resp.StatusCode != 404 {
@@ -242,7 +245,7 @@ func TestPlanUpgradeAPI(t *testing.T) {
 	if m == nil {
 		t.Fatal(e.raw)
 	}
-	if resp, _ := e.do("POST", "/api/projects/1/plan-versions/1/restore", fmt.Sprintf(`{"reviewed":%q}`, m[1]), true); resp.StatusCode != 200 {
+	if resp, _ := e.do("POST", "/api/projects/1/plan-versions/2/restore", fmt.Sprintf(`{"reviewed":%q}`, m[1]), true); resp.StatusCode != 200 {
 		t.Fatal(resp.StatusCode)
 	}
 	if after := get(); after.Plan != before.Plan || after.Journeys != before.Journeys {

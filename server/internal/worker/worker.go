@@ -66,7 +66,7 @@ func (w *Worker) process(ctx context.Context, sc *store.Scan) error {
 	started := time.Now()
 
 	sc.Setup = p.Setup()
-	if err := w.Store.ScanSetup(ctx, sc.ID, sc.Setup); err != nil {
+	if err := w.Store.ScanSetup(ctx, sc.ID, sc.Setup, p.Version); err != nil {
 		return err
 	}
 	job := scanner.Job{Journeys: p.Journeys, Plan: p.Plan, BaseURL: p.BaseURL, Devices: p.Devices, OutDir: dir, AllowOrders: sc.AllowOrders, AllowPrivate: w.AllowPrivate}

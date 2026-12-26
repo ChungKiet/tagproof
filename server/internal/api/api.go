@@ -56,11 +56,12 @@ type Server struct {
 	// NotifyTo is told when a visitor asks for daily checks (a target for Notifier). Empty: only the web pages show it.
 	NotifyTo string
 
-	upgrades upgradeCache
-	sources  sync.Mutex // held while the order sources of a project are read, changed and written
-	attempts limiter    // failed UI sign-ins per client address
-	visitors visitRate  // public audits per client address
-	askers   visitRate  // requests for daily checks per client address
+	upgrades  upgradeCache
+	baselines baselineCache
+	sources   sync.Mutex // held while the order sources of a project are read, changed and written
+	attempts  limiter    // failed UI sign-ins per client address
+	visitors  visitRate  // public audits per client address
+	askers    visitRate  // requests for daily checks per client address
 }
 
 func (s *Server) Handler() http.Handler {
@@ -95,6 +96,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/projects/{id}/plan-upgrade", s.apiStartUpgrade)
 	api.HandleFunc("DELETE /api/projects/{id}/plan-upgrade", s.apiDropUpgrade)
 	api.HandleFunc("POST /api/projects/{id}/plan-upgrade/apply", s.apiApplyUpgrade)
+	api.HandleFunc("GET /api/projects/{id}/baseline", s.apiBaseline)
+	api.HandleFunc("POST /api/projects/{id}/baseline/approve", s.apiApproveBaseline)
 	api.HandleFunc("GET /api/projects/{id}/plan-versions", s.apiPlanVersions)
 	api.HandleFunc("POST /api/projects/{id}/plan-versions/{version}/restore", s.apiRestorePlan)
 	mux.Handle("/api/", s.bearer(api))
@@ -157,6 +160,8 @@ func (s *Server) Handler() http.Handler {
 	ui.HandleFunc("POST /projects/{id}/upgrade", s.uiStartUpgrade)
 	ui.HandleFunc("POST /projects/{id}/upgrade/apply", s.uiApplyUpgrade)
 	ui.HandleFunc("POST /projects/{id}/upgrade/drop", s.uiDropUpgrade)
+	ui.HandleFunc("GET /projects/{id}/baseline", s.uiBaseline)
+	ui.HandleFunc("POST /projects/{id}/baseline/approve", s.uiApproveBaseline)
 	ui.HandleFunc("GET /projects/{id}/versions/{version}", s.uiPlanVersion)
 	ui.HandleFunc("POST /projects/{id}/versions/{version}/restore", s.uiRestorePlan)
 	ui.HandleFunc("POST /projects/{id}/alerts", s.uiSetAlerts)
@@ -326,7 +331,7 @@ func (s *Server) apply(ctx context.Context, in projectInput, p *store.Project) (
 		return 500, err
 	}
 	p.Name, p.BaseURL, p.Devices = in.Name, in.BaseURL, in.Devices
-	p.Journeys, p.Plan = in.Journeys, in.Plan
+	p.Journeys, p.Plan = strings.ReplaceAll(in.Journeys, "\r\n", "\n"), strings.ReplaceAll(in.Plan, "\r\n", "\n") // forms send CRLF
 	p.Schedule, p.NextRunAt, p.WebhookURL = strings.TrimSpace(in.Schedule), next, in.WebhookURL
 	p.AlertEmail = email
 	if in.WatchChanges != nil {

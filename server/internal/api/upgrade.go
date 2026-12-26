@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/store"
@@ -157,21 +158,23 @@ func (s *Server) startUpgrade(ctx context.Context, p *store.Project) (*store.Aud
 	return a, created, 202, nil
 }
 
-// replacePlan writes files that somebody has looked at, and scans with them.
-func (s *Server) replacePlan(ctx context.Context, p *store.Project, journeys, plan string, base int64, reason, ref string) (int, error) {
-	if err := s.Scanner.Validate(ctx, journeys, plan); err != nil {
+// replacePlan puts a version that somebody has looked at in place, and scans with it.
+func (s *Server) replacePlan(ctx context.Context, p, to *store.Project, reason, ref string) (int, error) {
+	if err := s.Scanner.Validate(ctx, to.Journeys, to.Plan); err != nil {
 		var cfg *scanner.ConfigError
 		if errors.As(err, &cfg) {
 			return 422, fmt.Errorf("invalid plan or journeys: %s", cfg.Msg)
 		}
 		return 500, err
 	}
-	if err := s.Store.ReplacePlan(ctx, p, journeys, plan, base, reason); errors.Is(err, store.ErrChanged) {
+	if err := s.Store.ReplacePlan(ctx, p, to, reason); errors.Is(err, store.ErrChanged) {
 		return 409, errReview
 	} else if err != nil {
 		return 500, err
 	}
-	p.Journeys, p.Plan, p.BaseAudit = journeys, plan, base
+	if fresh, err := s.Store.GetProject(ctx, p.ID); err == nil {
+		*p = *fresh
+	}
 	if _, _, err := s.Store.Enqueue(ctx, p.ID, "manual", ref); err != nil {
 		s.Log.Error("scan after a plan change", "project", p.ID, "err", err)
 	}
@@ -188,14 +191,24 @@ func (s *Server) applyUpgrade(ctx context.Context, p *store.Project, reviewed st
 	if reviewed != u.Reviewed {
 		return 409, errReview
 	}
-	return s.replacePlan(ctx, p, u.Journeys, u.Plan, u.AuditID, "upgrade", "plan upgrade")
+	to := *p
+	to.Journeys, to.Plan, to.BaseAudit = u.Journeys, u.Plan, u.AuditID
+	if p.ApprovedAt != nil { // approved, and so was every change to it, just now. By whom is not known.
+		now := time.Now().UTC()
+		to.ApprovedAt, to.ApprovedBy = &now, ""
+	}
+	return s.replacePlan(ctx, p, &to, "upgrade", "plan upgrade")
+}
+
+func restoreDigest(p *store.Project, v *store.PlanVersion) string {
+	return digest(checksDigest(p), checksDigest(v.At(p)))
 }
 
 func (s *Server) restorePlan(ctx context.Context, p *store.Project, v *store.PlanVersion, reviewed string) (int, error) {
-	if reviewed != digest(p.Journeys, p.Plan, v.Journeys, v.Plan) {
+	if reviewed != restoreDigest(p, v) {
 		return 409, errReview
 	}
-	code, err := s.replacePlan(ctx, p, v.Journeys, v.Plan, v.BaseAudit, "restore", "earlier plan restored")
+	code, err := s.replacePlan(ctx, p, v.At(p), "restore", fmt.Sprintf("version %d restored", v.Version))
 	if err == nil {
 		// Otherwise the upgrade that was just undone would be offered again at once.
 		if err := s.Store.DropUpgrade(ctx, p.ID); err != nil {
@@ -425,10 +438,17 @@ func (s *Server) uiPlanVersion(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) versionPage(w http.ResponseWriter, r *http.Request, code int, p *store.Project, v *store.PlanVersion, actErr error) {
-	d := s.page(r, "Earlier plan · "+p.Name, "projects")
-	d["Project"], d["Earlier"], d["Error"] = p, v, actErr
-	d["Same"] = p.Journeys == v.Journeys && p.Plan == v.Plan
-	d["Diffs"], d["Reviewed"] = diffFiles(p, v.Journeys, v.Plan), digest(p.Journeys, p.Plan, v.Journeys, v.Plan)
+	d := s.page(r, fmt.Sprintf("Version %d · %s", v.Version, p.Name), "projects")
+	then := v.At(p)
+	d["Project"], d["Earlier"], d["Error"], d["Then"], d["Tab"] = p, v, actErr, then, "baseline"
+	d["Same"] = p.SameChecks(then)
+	d["Diffs"], d["Reviewed"] = diffFiles(p, v.Journeys, v.Plan), restoreDigest(p, v)
+	d["ServerSwitch"] = v.Complete && v.ServerEvents != (p.IngestToken != "")
+	was, why := s.explained(r.Context(), then)
+	d["B"], d["Why"] = was, why
+	if now, _ := s.explained(r.Context(), p); now != nil && was != nil {
+		d["Changes"], d["Compared"] = baselineChanges(now, was), true
+	}
 	s.renderCode(w, code, "upgrade", d)
 }
 
@@ -546,7 +566,7 @@ func (s *Server) apiPlanVersions(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]versionView, len(vs))
 	for i, v := range vs {
-		out[i] = versionView{v, digest(p.Journeys, p.Plan, v.Journeys, v.Plan)}
+		out[i] = versionView{v, restoreDigest(p, &v)}
 	}
 	writeJSON(w, 200, out)
 }

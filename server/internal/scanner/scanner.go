@@ -39,6 +39,8 @@ type Job struct {
 type Scanner interface {
 	// Validate checks a plan and journeys without opening a browser.
 	Validate(ctx context.Context, journeys, plan string) error
+	// Describe says in words what a plan and journeys require.
+	Describe(ctx context.Context, job DescribeJob) (*Baseline, error)
 	// UpgradePlan brings the checks of a newer audit into a plan and journeys in use.
 	UpgradePlan(ctx context.Context, job UpgradeJob) (*PlanUpgrade, error)
 	// DraftPlan writes a plan and journeys from requirements a person chose. auditFile lends the steps.
