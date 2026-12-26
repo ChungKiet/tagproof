@@ -202,6 +202,7 @@ node scripts/control-set.mjs        # the control set above
 npm test                            # unit and integration tests
 (cd server && go test ./...)        # Go: service, ten orders by hand
 (cd server && TAGPROOF_E2E=1 go test ./internal/e2e/ -count=1)   # Go: with real browsers
+node scripts/drill.mjs dist/tagproof-server   # Go: kill, restore, delete (docs/operations.md)
 node scripts/demo-data.mjs          # Go: the data of /demo and /audit/example
 node scripts/docs-images.mjs        # Go: the pictures in the README
 ```

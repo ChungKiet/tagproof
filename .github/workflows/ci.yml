@@ -88,6 +88,8 @@ jobs:
           # Every end-to-end test but the one above, so a new test runs without being named here.
           - { name: audits and the rest, run: cd server && TAGPROOF_E2E=1 go test ./internal/e2e/ -v -count=1 -timeout 25m -skip TestBrokenThenFixed }
           - { name: progress and recovery in a browser, run: node scripts/test-progress-ui.mjs dist/tagproof-server }
+          # Two clients, a killed server, a restore elsewhere, deletion.
+          - { name: operations drill, run: node scripts/drill.mjs dist/tagproof-server }
           - { name: keyboard focus zoom small screen contrast, run: npm install --no-save axe-core@4 && node scripts/test-access-ui.mjs dist/tagproof-server }
     steps:
       - uses: actions/checkout@v5
