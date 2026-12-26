@@ -20,10 +20,13 @@
     </section>
     <section class="panel" id="runs">
       <div class="panel-h"><h2>Runs</h2><nav class="tabs" aria-label="Period">{{range .AllDays}}<a href="?days={{.}}" class="{{if eq . $.Days}}on{{end}}"{{if eq . $.Days}} aria-current="true"{{end}}>{{if eq . 1}}24 hours{{else}}{{.}} days{{end}}</a>{{end}}</nav></div>
-      <div class="table-wrap"><table class="t">
-        <thead><tr><th>Kind</th><th>With a result</th><th>Without</th><th>Waited</th><th>Took</th><th>Processor time</th><th>Most memory</th></tr></thead>
-        <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td>{{.Done}}</td><td>{{if .Other}}{{.Other}}{{else}}0{{end}}</td><td>{{template "spread" .Wait}}</td><td>{{template "spread" .Took}}</td><td>{{template "spread" .CPU}}</td><td>{{if .Memory}}{{megabytes .Memory}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}</tbody>
-      </table></div>
+      {{range .Rows}}<div class="measure"><h3>{{.Name}} <span class="muted">{{if .Done}}{{.Done}} with a result{{else}}none with a result{{end}}{{with .Other}} · without: {{.}}{{end}}</span></h3>
+        {{if .Took.N}}<dl>
+          <div><dt>Waited</dt><dd>{{template "spread" .Wait}}</dd></div>
+          <div><dt>Took</dt><dd>{{template "spread" .Took}}</dd></div>
+          <div><dt>Processor time</dt><dd>{{template "spread" .CPU}}</dd></div>
+          <div><dt>Most memory</dt><dd>{{if .Memory}}{{megabytes .Memory}}{{else}}<span class="muted">–</span>{{end}}</dd></div>
+        </dl>{{end}}</div>{{end}}
       <p class="help panel-b">The upper number is the middle one of all runs. Waited is the time in the queue, without the wait a project asks for after a deploy. p95 means that 95 of 100 were faster; it is shown from 20 runs on. Processor time and memory include the browsers.</p>
     </section>
     {{if .Failed}}<section class="panel" id="failed">

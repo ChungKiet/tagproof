@@ -63,7 +63,7 @@ async function walk(page) {
   const seen = new Set(), faint = new Set(), hidden = new Set();
   for (let i = 0; i < total.length * 2 + 5; i++) {
     await page.keyboard.press('Tab');
-    const f = await page.evaluate(() => {
+    const look = () => page.evaluate(() => {
       const e = document.activeElement;
       if (!e || e === document.body || e === document.documentElement) return null;
       if (!e.dataset.stop) return { stop: '' }; // the browser makes boxes that scroll a stop of their own
@@ -74,6 +74,9 @@ async function walk(page) {
       const box = r.width > 1 && r.height > 1 ? r : (e.closest('label') ?? e).getBoundingClientRect();
       return { stop: e.dataset.stop, radio: e.type === 'radio' ? e.name : '', shown, inView: box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth };
     });
+    let f = await look();
+    // The browser scrolls to the focus with its next frames: only what stays outside is hidden.
+    for (let n = 0; n < 5 && f?.stop && !f.inView; n++) { await page.waitForTimeout(100); f = await look(); }
     if (!f) { if (seen.size) break; continue; }
     if (!f.stop) continue;
     seen.add(f.stop); if (f.radio) total.forEach((t, k) => { if (t.radio === f.radio) seen.add(String(k)); });
@@ -144,7 +147,13 @@ try {
       const c = await browser.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });
       const p = await c.newPage();
       await p.goto(new URL(at, B).href);
-      await p.evaluate(() => { document.fonts.ready; for (const d of document.querySelectorAll('details')) d.open = true; });
+      // Fonts, pictures and what was folded move the page: nothing is measured before it is still.
+      await p.evaluate(async () => {
+        for (const d of document.querySelectorAll('details')) d.open = true;
+        await document.fonts.ready;
+        await Promise.all([...document.images].map((i) => { i.loading = 'eager'; return i.decode().catch(() => {}); }));
+        await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      });
       if (shots) await p.screenshot({ path: path.join(shots, `${at.replace(/^.*\/r\/\w+/, 'shared').replace(/^.*\/stop\/\w+/, 'stop').replace(/^http.*\//, '').replace(/\W+/g, '-') || 'home'}-${width}-${colorScheme}.png`), fullPage: true });
       // How bad a problem is must be a word, not only a colour.
       for (const x of await p.evaluate(() => [...document.querySelectorAll('.fcard > summary')].filter((s) => !/\b(Error|Warning|Fix|Improve|Check)\b/.test(s.innerText)).map((s) => s.innerText))) add(`only a colour says how bad it is: ${x}`, view);
