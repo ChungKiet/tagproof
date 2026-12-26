@@ -75,6 +75,7 @@ type Server struct {
 	askers    visitRate  // requests for daily checks per client address
 	resets    visitRate  // links for a new password per client address
 	invited   visitRate  // invitations per workspace
+	given     visitRate  // messages about tasks per person
 }
 
 func (s *Server) Handler() http.Handler {

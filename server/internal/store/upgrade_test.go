@@ -206,3 +206,36 @@ func TestNewerDatabaseIsRefused(t *testing.T) {
 		t.Errorf("a new database was copied: %v", left)
 	}
 }
+
+// The step from the version before this one: nothing is lost, and what is new works at once.
+func TestUpgradeFromVersion2(t *testing.T) {
+	ctx := context.Background()
+	file := oldDatabase(t)
+	st, err := store.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	db := raw(t, file)
+	for _, q := range []string{`DROP TABLE tasks`, `DROP TABLE notes`, `ALTER TABLE audits DROP COLUMN approved_by`, `ALTER TABLE audits DROP COLUMN approved_at`, `PRAGMA user_version=2`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	was := dump(t, file, nil)
+	st, u, err := store.OpenUpgraded(file)
+	if err != nil || u == nil || u.From != 2 || u.To != store.Version || u.Backup == "" {
+		t.Fatalf("%+v %v", u, err)
+	}
+	sub := store.Subject{Project: 1, Topic: "x"}
+	if _, err := st.AddNote(ctx, store.FirstWorkspace, sub, 0, "me", "works"); err != nil {
+		t.Error(err)
+	}
+	if a, err := st.GetAudit(ctx, 1); err != nil || a.ApprovedBy != "" || a.ApprovedAt != nil {
+		t.Errorf("an old audit counts as approved: %+v %v", a, err)
+	}
+	st.Close()
+	same(t, "upgrade", was, dump(t, file, was))
+	same(t, "backup", was, dump(t, u.Backup, was))
+}

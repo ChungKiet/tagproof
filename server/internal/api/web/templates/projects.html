@@ -7,7 +7,7 @@
   </div>
   <div class="head-side">
     {{if .Blocked}}<span class="gate-pill gate-blocked">{{.Blocked}} {{if gt .Blocked 1}}projects{{else}}project{{end}} blocked</span>{{else if .Unchecked}}<span class="gate-pill gate-running">{{.Unchecked}} awaiting a result</span>{{else if .Rows}}<span class="gate-pill gate-passing">All projects passing</span>{{end}}
-    {{if .Rows}}<a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a>{{end}}
+    {{if .Rows}}<a class="btn" href="/problems">Open problems</a><a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a>{{end}}
   </div>
 </header>
 

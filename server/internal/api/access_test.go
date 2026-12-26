@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -38,9 +39,10 @@ type two struct {
 	project *store.Project
 	share   string
 	log     *bytes.Buffer
+	mail    *testutil.Notifier
 }
 
-func newTwo(t *testing.T) *two {
+func newTwo(t *testing.T, more ...func(*api.Server)) *two {
 	t.Helper()
 	data, ctx := t.TempDir(), t.Context()
 	st, err := store.Open(filepath.Join(data, "tagproof.db"))
@@ -57,12 +59,17 @@ func newTwo(t *testing.T) *two {
 	}
 	s := &api.Server{Store: st, Scanner: sc, Token: token, PublicURL: "https://tp.example.com", Log: slog.New(slog.NewTextHandler(&out, nil)), Ingest: ingest.NewHub(), DataDir: data, PublicAudit: true, Vault: keys,
 		Dial: pull.Dialer{Shopify: "http://127.0.0.1:1", Google: "http://127.0.0.1:1"}.Dial}
+	mail := &testutil.Notifier{}
+	s.Notifier = mail
+	for _, change := range more {
+		change(s)
+	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	aud := &testutil.Auditor{}
 	w := &worker.Worker{Name: "w", Store: st, Scanner: sc, DataDir: data, Log: log, PublicURL: "https://tp.example.com"}
 	e := &two{auditEnv: &auditEnv{&env{t: t, srv: srv, st: st, sc: sc, w: w, data: data}, aud, &auditsvc.Runner{Store: st, Auditor: aud, DataDir: data, Log: log}},
-		people: map[string]string{}, users: map[string]*store.User{}, tokens: map[string]string{}, log: &out}
+		people: map[string]string{}, users: map[string]*store.User{}, tokens: map[string]string{}, log: &out, mail: mail}
 
 	ws, err := st.CreateWorkspace(ctx, "SOUTH agency")
 	if err != nil {
@@ -116,6 +123,11 @@ func newTwo(t *testing.T) *two {
 	if ok, err := e.runner().RunNext(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
+	for _, of := range []string{"/api/projects/1/incidents/1", "/api/audits/1"} {
+		must(200, "PUT", of+"/assignee", `{"email":"analyst@south.example"}`)
+		must(200, "POST", of+"/notes", `{"text":"SOUTH private remark"}`)
+	}
+	must(200, "PUT", "/api/audits/1/approval", `{"approved":true}`)
 	if _, err := st.NewInvite(ctx, ws.ID, "waiting@south.example", store.Viewer, "SOUTH", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -274,12 +286,23 @@ func (e *two) snapshot() string {
 	tokens, err7 := e.st.AccessTokens(in, e.south)
 	history, err8 := e.st.History(in, e.south, 0, 0, 100)
 	ws, err9 := e.st.GetWorkspace(in, e.south)
-	for _, err := range []error{err1, err2, err3, err4, err5, err6, err7, err8, err9} {
+	work, err10 := e.st.WorkOf(in, 0, 0)
+	for _, err := range []error{err1, err2, err3, err4, err5, err6, err7, err8, err9, err10} {
 		if err != nil {
 			e.t.Fatal(err)
 		}
 	}
-	return fmt.Sprintf("%+v\n%s %s %v\n%d %d %d %d %d %d %+v", *p, a.URL, a.ShareToken, a.ShareUntil, len(scans), len(runs), len(members), len(invites), len(tokens), len(history), *ws)
+	kept, _ := json.Marshal([]any{work[store.Subject{Audit: 1}], work[store.Subject{Project: 1, Topic: e.topic()}], len(work)})
+	return fmt.Sprintf("%+v\n%s %s %v\n%d %d %d %d %d %d %+v\n%s %s", *p, a.URL, a.ShareToken, a.ShareUntil, len(scans), len(runs), len(members), len(invites), len(tokens), len(history), *ws, a.ApprovedBy, kept)
+}
+
+// topic is what South's problem is known by.
+func (e *two) topic() string {
+	x, err := e.st.GetIncident(context.Background(), 1, 1)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return x.Fingerprint
 }
 
 // A thing that belongs to somebody else and a thing that does not exist look the same.
@@ -345,7 +368,7 @@ func TestPagesOfferOnlyWhatIsAllowed(t *testing.T) {
 	links := regexp.MustCompile(`<a [^>]*href="(/[^"#]*)`)
 	forms := regexp.MustCompile(`<form\b([^>]*)>`)
 	action := regexp.MustCompile(`action="([^"]*)"`)
-	pages := []string{"/", "/audits", "/about", "/audits/1", "/projects/1", "/projects/1/baseline", "/projects/1/problems", "/scans/1", "/projects/1/recon", "/recon-runs/1", "/account"}
+	pages := []string{"/", "/audits", "/about", "/audits/1", "/projects/1", "/projects/1/baseline", "/projects/1/problems", "/problems", "/scans/1", "/projects/1/recon", "/recon-runs/1", "/account"}
 	for _, role := range []store.Role{store.Viewer, store.Analyst} {
 		who := "south " + string(role)
 		for _, page := range pages {
@@ -371,7 +394,7 @@ func TestPagesOfferOnlyWhatIsAllowed(t *testing.T) {
 			if hollow := regexp.MustCompile(`<section[^>]*>\s*</section>`).FindString(body); hollow != "" {
 				t.Errorf("%s shows a %s an empty box: %s", page, role, hollow)
 			}
-			for _, secret := range []string{"/hooks/deploy/", "/ingest/", "south.example/a", e.share} {
+			for _, secret := range []string{"/hooks/deploy/", "/ingest/", "south.example/a", e.share, "private", "Approved by"} {
 				if role == store.Viewer && strings.Contains(body, secret) {
 					t.Errorf("%s shows a viewer %q", page, secret)
 				}
@@ -379,9 +402,9 @@ func TestPagesOfferOnlyWhatIsAllowed(t *testing.T) {
 		}
 	}
 	// The API keeps the same things back.
-	for _, path := range []string{"/api/projects", "/api/projects/1", "/api/audits", "/api/audits/1"} {
+	for _, path := range []string{"/api/projects", "/api/projects/1", "/api/audits", "/api/audits/1", "/api/incidents", "/api/projects/1/incidents"} {
 		_, body := e.as(e.tokens["south viewer"], "GET", path, "")
-		for _, secret := range []string{e.project.DeployToken, "hooks/deploy", "south.example/a", e.share} {
+		for _, secret := range []string{e.project.DeployToken, "hooks/deploy", "south.example/a", e.share, "private remark", "assignee", "approved_by"} {
 			if strings.Contains(body, secret) {
 				t.Errorf("%s shows a viewer %q", path, secret)
 			}

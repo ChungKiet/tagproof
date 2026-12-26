@@ -449,6 +449,9 @@ What the service does:
 | `POST /api/projects/{id}/scans` | queue a scan now; `{"ref": "GTM version 42"}` names the change it follows, `{"allow_orders": true}` lets this one scan place one test order. It needs an `Idempotency-Key` header with a new value for each order you allow; the same value sent again returns the same scan |
 | `GET /api/projects/{id}/scans`, `GET /api/scans/{id}[?against={id}]` | history, findings and diff; `where` names the step, the cookie choice, the page and the time of a finding |
 | `GET /api/health?days=7` | how the server is doing (1, 7 or 30 days): `ok`, numbers for each kind of run, what is `running` and `waiting`, and `advice` |
+| `GET /api/incidents` | the open problems of all projects |
+| `PUT …/incidents/{incident}/assignee`, `POST …/incidents/{incident}/notes`, `DELETE …/notes/{note}`, the same under `/api/audits/{id}` | who looks after it: `{"email":"…"}`, or `{}` for nobody. A private note: `{"text":"…"}`. [Only the team sees them](docs/workspaces.md#share-the-work) |
+| `PUT /api/audits/{id}/approval` | `{"approved":true}`: somebody read the report and it can go out |
 | `GET /api/projects/{id}/incidents` | the problems that are `open` and the last 100 that `ended` (`fixed` or `closed`), with the scan that saw each first and last |
 | `POST /api/projects/{id}/alerts/test` | queue a test message to each recipient (202); its outcome is in `messages` (409 when nobody is told) |
 | `GET /api/projects/{id}/messages` | the last 200 alerts: to whom, `state` (`queued`, `sending`, `sent`, `failed`, `dropped`), `attempts`, the last `error`. `sent` means that the mail server or webhook accepted it |

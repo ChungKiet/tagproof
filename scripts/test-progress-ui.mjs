@@ -69,6 +69,10 @@ try {
   await page.waitForURL((u) => /\/audits\/\d+$/.test(u.pathname) && u.href !== failed);
   check(true, 'try again starts a new audit, with the keyboard too');
   check(!wrong.length, `no script errors ${wrong.join(' ')}`);
+} catch (e) {
+  const open = browser.contexts().flatMap((c) => c.pages());
+  for (const p of open) console.log(`✗ ${e.message.split('\n')[0]}\n  on ${p.url()}: ${(await p.innerText('main').catch(() => '')).replace(/\s+/g, ' ').slice(0, 700)}`);
+  throw e;
 } finally {
   await browser.close();
   await gone(server); shop.kill();

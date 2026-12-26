@@ -87,7 +87,10 @@ type Audit struct {
 	RecheckOf int64  `json:"recheck_of,omitempty"` // the earlier audit this one is compared with
 	// WorkspaceID is whose it is. What visitors ask for belongs to the first one.
 	WorkspaceID int64 `json:"workspace_id"`
-	Restarts    int   `json:"-"` // the server stopped during it and it began again
+	// ApprovedBy read the report and said that it can go out. It is for the team: the report itself does not say it.
+	ApprovedBy string     `json:"approved_by,omitempty"`
+	ApprovedAt *time.Time `json:"approved_at,omitempty"`
+	Restarts   int        `json:"-"` // the server stopped during it and it began again
 }
 
 // Active says the audit is still waiting or running.
@@ -108,15 +111,15 @@ func (a Audit) ShareEnded(now time.Time) bool {
 // Asked says a visitor waits for an answer about daily checks.
 func (a Audit) Asked() bool { return a.RequestedAt != nil }
 
-const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at, for_project, product, parts, restarts, recheck_of, share_until, owner_key, workspace_id`
+const auditCols = `id, url, status, public, progress, stage, message, errors, warnings, areas, share_token, project_id, report_dir, queued_at, started_at, finished_at, test_lead, seen, request_email, request_note, requested_at, for_project, product, parts, restarts, recheck_of, share_until, owner_key, workspace_id, approved_by, approved_at`
 
 func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	var a Audit
 	var areas, seen, parts string
 	var queued int64
-	var project, started, finished, requested, forProject, shareUntil sql.NullInt64
+	var project, started, finished, requested, forProject, shareUntil, approved sql.NullInt64
 	err := row.Scan(&a.ID, &a.URL, &a.Status, &a.Public, &a.Progress, &a.Stage, &a.Message, &a.Errors, &a.Warnings, &areas,
-		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested, &forProject, &a.Product, &parts, &a.Restarts, &a.RecheckOf, &shareUntil, &a.OwnerKey, &a.WorkspaceID)
+		&a.ShareToken, &project, &a.ReportDir, &queued, &started, &finished, &a.TestLead, &seen, &a.RequestEmail, &a.RequestNote, &requested, &forProject, &a.Product, &parts, &a.Restarts, &a.RecheckOf, &shareUntil, &a.OwnerKey, &a.WorkspaceID, &a.ApprovedBy, &approved)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -132,7 +135,7 @@ func scanAudit(row interface{ Scan(...any) error }) (*Audit, error) {
 	if err := json.Unmarshal([]byte(parts), &a.Parts); err != nil {
 		return nil, err
 	}
-	a.ProjectID, a.ForProject, a.RequestedAt, a.ShareUntil = project.Int64, forProject.Int64, fromUnix(requested), fromUnix(shareUntil)
+	a.ProjectID, a.ForProject, a.RequestedAt, a.ShareUntil, a.ApprovedAt = project.Int64, forProject.Int64, fromUnix(requested), fromUnix(shareUntil), fromUnix(approved)
 	a.QueuedAt, a.StartedAt, a.FinishedAt = time.UnixMilli(queued).UTC(), fromUnix(started), fromUnix(finished)
 	return &a, nil
 }

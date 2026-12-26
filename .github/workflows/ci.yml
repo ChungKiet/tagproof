@@ -113,7 +113,7 @@ jobs:
       - name: Name what failed
         if: failure()
         run: |
-          text=$(grep -E -A8 -e '--- FAIL|^panic:|^(FAIL|not ok|✗)' "$RUNNER_TEMP/check.log" | head -c 3000 || true)
+          text=$(grep -E -A8 -e '--- FAIL|^panic:|^(FAIL|not ok|✗)|^[A-Za-z]*Error:' "$RUNNER_TEMP/check.log" | head -c 3000 || true)
           text=${text//'%'/%25}; echo "::error title=Failed::${text//$'\n'/%0A}"
 
   wordpress:

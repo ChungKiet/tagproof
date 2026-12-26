@@ -150,16 +150,17 @@ func clip(s string, n int) string {
 
 type auditView struct {
 	*store.Audit
-	PageURL   string                 `json:"page_url"`
-	ShareURL  string                 `json:"share_url,omitempty"`
-	Files     []string               `json:"files,omitempty"`
-	Platform  string                 `json:"platform,omitempty"`
-	Findings  []scanner.AuditFinding `json:"findings,omitempty"`
-	Limits    []string               `json:"limits,omitempty"`
-	Leads     []scanner.AuditLead    `json:"leads,omitempty"`
-	Compared  *scanner.Compared      `json:"compared,omitempty"`
-	report    *scanner.AuditReport
-	CanFollow bool `json:"can_monitor"`
+	*store.Work                        // for the team, in the answer about one audit
+	PageURL     string                 `json:"page_url"`
+	ShareURL    string                 `json:"share_url,omitempty"`
+	Files       []string               `json:"files,omitempty"`
+	Platform    string                 `json:"platform,omitempty"`
+	Findings    []scanner.AuditFinding `json:"findings,omitempty"`
+	Limits      []string               `json:"limits,omitempty"`
+	Leads       []scanner.AuditLead    `json:"leads,omitempty"`
+	Compared    *scanner.Compared      `json:"compared,omitempty"`
+	report      *scanner.AuditReport
+	CanFollow   bool `json:"can_monitor"`
 }
 
 var auditFiles = []string{"audit.html", "summary.pdf", "audit.pdf", "audit.json", "audit.md", "journeys.yaml", "tracking-plan.yaml", "audit.log"}
@@ -276,6 +277,7 @@ func (s *Server) deleteAudit(ctx context.Context, id int64) error {
 func readOnly(ctx context.Context, a *store.Audit) {
 	if !can(ctx, analyst) {
 		a.ShareToken, a.ShareUntil, a.RequestEmail, a.RequestNote, a.RequestedAt = "", nil, "", "", nil
+		a.ApprovedBy, a.ApprovedAt = "", nil
 	}
 }
 
@@ -406,11 +408,18 @@ func (s *Server) apiRecheckAudit(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.retested(r, a, next)
 	code := http.StatusAccepted
 	if !created {
 		code = http.StatusOK
 	}
 	writeJSON(w, code, s.auditView(next))
+}
+
+// retested tells the history of both audits.
+func (s *Server) retested(r *http.Request, was, next *store.Audit) {
+	did(r, fmt.Sprintf("audited the site again (#%d)", next.ID))
+	s.note(r, 0, next.ID, fmt.Sprintf("started it to check audit #%d again", was.ID))
 }
 
 func (s *Server) uiRecheckAudit(w http.ResponseWriter, r *http.Request) {
@@ -432,14 +441,25 @@ func (s *Server) uiRecheckAudit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", 500)
 		return
 	}
-	did(r, fmt.Sprintf("audited the site again (#%d)", next.ID))
+	s.retested(r, a, next)
 	http.Redirect(w, r, fmt.Sprintf("/audits/%d", next.ID), http.StatusSeeOther)
 }
 
 func (s *Server) apiGetAudit(w http.ResponseWriter, r *http.Request) {
-	if a := s.auditFor(w, r); a != nil {
-		writeJSON(w, 200, s.auditView(a))
+	a := s.auditFor(w, r)
+	if a == nil {
+		return
 	}
+	v := s.auditView(a)
+	if can(r.Context(), analyst) {
+		all, err := s.Store.WorkOf(r.Context(), 0, a.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		v.Work = cmp.Or(all[store.Subject{Audit: a.ID}], &store.Work{Notes: []store.Remark{}})
+	}
+	writeJSON(w, 200, v)
 }
 
 func (s *Server) apiDeleteAudit(w http.ResponseWriter, r *http.Request) {
@@ -726,6 +746,12 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 			d["Project"] = p
 		}
 	}
+	box, err := s.boxes(r, 0, a.ID, "")
+	if err != nil {
+		s.broken(w, "audit", err)
+		return
+	}
+	d["Work"], d["Past"] = box(store.Subject{Audit: a.ID}, fmt.Sprintf("/audits/%d", a.ID), "audit", "this audit"), s.past(r, 0, a.ID)
 	s.renderCode(w, code, "audit", d)
 }
 

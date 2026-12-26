@@ -16,6 +16,7 @@ type problemRow struct {
 	store.Incident
 	Steps []int
 	Label string
+	Work  *workBox // nil: the reader is not to know about it
 }
 
 func (p problemRow) StepText() string {
@@ -43,19 +44,24 @@ func problemRows(list []store.Incident) (out []problemRow) {
 			out[i].Steps = append(out[i].Steps, x.Step)
 			continue
 		}
-		label := ruleLabel(x.Rule)
-		if x.Kind == store.KindScanner {
-			label = "No result"
-		}
 		at[key] = len(out)
-		out = append(out, problemRow{Incident: x, Steps: []int{x.Step}, Label: label})
+		out = append(out, problemRow{Incident: x, Steps: []int{x.Step}, Label: problemLabel(x)})
 	}
 	return out
 }
 
+func problemLabel(x store.Incident) string {
+	if x.Kind == store.KindScanner {
+		return "No result"
+	}
+	return ruleLabel(x.Rule)
+}
+
 const maxIncidents = 500
 
-func (s *Server) uiProblems(w http.ResponseWriter, r *http.Request) {
+func (s *Server) uiProblems(w http.ResponseWriter, r *http.Request) { s.problemsPage(w, r, 200, nil) }
+
+func (s *Server) problemsPage(w http.ResponseWriter, r *http.Request, code int, actErr error) {
 	p := s.projectFor(w, r)
 	if p == nil {
 		return
@@ -70,9 +76,14 @@ func (s *Server) uiProblems(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", 500)
 		return
 	}
+	box, err := s.boxes(r, p.ID, 0, "")
+	if err != nil {
+		s.broken(w, "problems", err)
+		return
+	}
 	d := s.page(r, "Problems · "+p.Name, "projects")
 	var wrong, unchecked []problemRow
-	for _, x := range problemRows(open) {
+	for _, x := range onProject(box, problemRows(open)) {
 		if x.Rule == diff.NotChecked {
 			unchecked = append(unchecked, x)
 		} else {
@@ -82,8 +93,9 @@ func (s *Server) uiProblems(w http.ResponseWriter, r *http.Request) {
 	if sc, err := s.Store.LatestScan(r.Context(), p.ID); err == nil {
 		d["Latest"] = sc
 	}
-	d["Project"], d["Tab"], d["Wrong"], d["Unchecked"], d["Ended"] = p, "problems", wrong, unchecked, problemRows(ended)
-	s.render(w, "problems", d)
+	d["Project"], d["Tab"], d["Wrong"], d["Unchecked"], d["Ended"] = p, "problems", wrong, unchecked, onProject(box, problemRows(ended))
+	d["Error"], d["Past"] = actErr, s.past(r, p.ID, 0)
+	s.renderCode(w, code, "problems", d)
 }
 
 func (s *Server) apiIncidents(w http.ResponseWriter, r *http.Request) {
@@ -91,15 +103,20 @@ func (s *Server) apiIncidents(w http.ResponseWriter, r *http.Request) {
 	if p == nil {
 		return
 	}
-	open, err := s.Store.Incidents(r.Context(), p.ID, true, maxIncidents)
-	if err != nil {
-		s.fail(w, err)
-		return
+	out := map[string]any{}
+	for name, open := range map[string]bool{"open": true, "ended": false} {
+		limit := maxIncidents
+		if !open {
+			limit = 100
+		}
+		list, err := s.Store.Incidents(r.Context(), p.ID, open, limit)
+		if err == nil {
+			out[name], err = s.incidentViews(r, p.ID, list)
+		}
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
-	ended, err := s.Store.Incidents(r.Context(), p.ID, false, 100)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	writeJSON(w, 200, map[string]any{"open": open, "ended": ended})
+	writeJSON(w, 200, out)
 }

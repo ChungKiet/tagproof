@@ -13,7 +13,7 @@ import (
 )
 
 // Version is the shape of the database. A newer TagProof upgrades an older one; the other way round it refuses.
-const Version = 2
+const Version = 3
 
 // BackupDir is where the database is copied to before an upgrade, next to it.
 const BackupDir = "backups"
@@ -243,7 +243,7 @@ func migrate(db *sql.DB) (err error) {
 			err = e
 		}
 	}()
-	for _, ddl := range []string{schema, reconSchema, auditSchema, watchSchema, versionSchema, orderSchema, goneSchema, deliverySchema, runLogSchema, sourceSchema, workspaceSchema} {
+	for _, ddl := range []string{schema, reconSchema, auditSchema, watchSchema, versionSchema, orderSchema, goneSchema, deliverySchema, runLogSchema, sourceSchema, workspaceSchema, workSchema} {
 		if _, err := db.Exec(ddl); err != nil {
 			return err
 		}

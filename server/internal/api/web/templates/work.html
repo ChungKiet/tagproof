@@ -1,0 +1,34 @@
+{{define "work"}}{{$b := .}}<details class="team-work"><summary>{{.Says}}<span class="sr-only">: {{.What}}</span></summary>
+  {{if .Members}}<form class="copyrow" method="post" action="{{.At}}/assign">{{with .Back}}<input type="hidden" name="back" value="{{.}}">{{end}}<select name="user" aria-label="Who looks after it: {{.What}}"><option value="0">nobody</option>{{range .Members}}<option value="{{.ID}}"{{if eq .ID $b.To}} selected{{end}}>{{.Called}}{{if eq .ID $b.Me}} (you){{end}}</option>{{end}}</select><button class="btn btn-sm" type="submit">Save<span class="sr-only"> who looks after {{.What}}</span></button></form>
+  {{with .Task}}<p class="help">given by {{.GivenBy}}, {{day (ptr .At)}}</p>{{end}}{{end}}
+  {{if .Notes}}<ul class="notes">{{range .Notes}}<li><p class="help"><b>{{.Who}}</b> · {{clock (ptr .At)}}</p><p class="note-text">{{.Text}}</p>{{if or $b.Any (and $b.Me (eq .UserID $b.Me))}}<form method="post" action="{{$b.At}}/notes/drop">{{with $b.Back}}<input type="hidden" name="back" value="{{.}}">{{end}}<input type="hidden" name="note" value="{{.ID}}"><button class="btn-text" type="submit">Delete<span class="sr-only"> the note of {{.Who}}</span></button></form>{{end}}</li>{{end}}</ul>{{end}}
+  <form method="post" action="{{.At}}/notes">{{with .Back}}<input type="hidden" name="back" value="{{.}}">{{end}}<label class="label" for="note-{{.ID}}">Private note</label><textarea id="note-{{.ID}}" name="text" rows="3" maxlength="2000" required></textarea>
+    <div class="note-send"><button class="btn btn-sm" type="submit">Add the note</button><span class="help">For your team. No report, link or viewer shows it.</span></div></form>
+</details>{{end}}
+
+{{define "past"}}{{if .Past}}<section class="panel" id="past"><div class="panel-h"><h2>What was done</h2></div><ul class="list whodid">{{range .Past}}<li><span class="w">{{clock (ptr .At)}}</span> · <b>{{.Who}}</b> {{.What}}</li>{{end}}</ul></section>{{end}}{{end}}
+
+{{define "approval"}}{{$a := .Audit}}{{if $a.ApprovedBy}}<p style="margin-bottom:12px">Approved by <b>{{$a.ApprovedBy}}</b>, {{day $a.ApprovedAt}}.</p>
+  <form method="post" action="/audits/{{$a.ID}}/approve" style="margin-bottom:14px"><input type="hidden" name="on" value="0"><button class="btn-text" type="submit">Take the approval back</button></form>
+  {{else}}<form method="post" action="/audits/{{$a.ID}}/approve" style="margin-bottom:14px"><input type="hidden" name="on" value="1"><p style="margin-bottom:10px">Nobody has approved this report yet.</p><button class="btn" type="submit">I read it, it can go out</button></form>{{end}}{{end}}
+
+{{define "allproblems"}}{{template "top" .}}
+<header class="head">
+  <div>
+    <div class="eyebrow"><a href="/">Projects</a> / open problems</div>
+    <h1>Open problems</h1>
+    <div class="sub"><span>in all projects, open longest first</span></div>
+  </div>
+</header>
+{{if .Team}}<nav class="tabsbar" aria-label="Whose problems">
+  <a href="/problems"{{if not .Who}} class="on" aria-current="page"{{end}}>All <span class="c">{{index .Count ""}}</span></a>
+  {{if .Me}}<a href="/problems?who=me"{{if eq .Who "me"}} class="on" aria-current="page"{{end}}>Mine <span class="c">{{index .Count "me"}}</span></a>{{end}}
+  <a href="/problems?who=nobody"{{if eq .Who "nobody"}} class="on" aria-current="page"{{end}}>Nobody's <span class="c">{{index .Count "nobody"}}</span></a>
+</nav>{{end}}
+<div class="content"><div class="stack">
+  {{if .Full}}<div class="banner banner-amber"><p>There are more. This page shows the 500 that are open longest.</p></div>{{end}}
+  {{range .Shops}}<section class="panel"><div class="panel-h"><h2><a href="/projects/{{.Project.ID}}/problems">{{.Project.Name}}</a></h2><span class="meta">{{len .Rows}}</span></div>
+    <ul class="list">{{range .Rows}}{{template "problemrow" .}}{{end}}</ul></section>
+  {{else}}<section class="panel"><div class="panel-b muted">{{if eq .Who "me"}}Nothing is waiting for you.{{else if eq .Who "nobody"}}Somebody looks after every open problem.{{else}}No problem is open. A project that was never checked says so in the list of projects.{{end}}</div></section>{{end}}
+</div></div>
+{{template "bottom" .}}{{end}}

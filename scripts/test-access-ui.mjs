@@ -174,12 +174,21 @@ try {
   const join = async (email, role) => { const r = await send(await invite(email, role), { name: `The ${role}`, password: 'made up for this test' }); if (r.status !== 303) throw new Error(`joining: ${r.status}`); return /tagproof_session=[^;]+/.exec(r.headers.getSetCookie().join('\n'))[0]; };
   const owner = await join('owner@example.com', 'owner'), viewer = await join('viewer@example.com', 'viewer');
   await send('/team/tokens', { name: 'GitHub Actions', role: 'analyst' }, owner);
+  // Somebody looks after a problem and an audit, and wrote down what they found.
+  const [first] = (await api('/api/projects/1/incidents')).open;
+  for (const at of [`/projects/1/problems/${first.id}`, '/audits/1']) {
+    for (const [what, fields] of [['assign', { user: '1' }], ['notes', { text: 'The theme was updated on Monday.\nAsk the shop which app writes to the cart.' }]]) {
+      const r = await send(`${at}/${what}`, fields, owner);
+      if (r.status !== 303) throw new Error(`${at}/${what}: ${r.status}`);
+    }
+  }
+  await send('/audits/1/approve', { on: '1' }, owner);
   const invited = await invite('later@example.com', 'analyst'), again = await invite('viewer@example.com', 'viewer').catch(() => '/invite/used');
   const reset = await linkIn(await send('/server/workspaces/reset', { id: '2' }), 'reset');
   const cookies = {}; // of the pages that somebody with an account opens
   const as = (cookie, name, ...at) => at.map((x) => { const u = `${x}${x.includes('?') ? '&' : '?'}as=${name}`; cookies[u] = cookie; return u; });
-  const pages = ['/', '/start', '/about', '/server', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/2/recon', '/projects/2/recon/import/orders', '/projects/2/recon/connect/orders', '/projects/2/recon/connect/tracked-ga4', '/projects/1/recon/connect/orders', '/projects/3/recon', '/projects/3/recon/connect/orders', '/projects/3/recon/connect/tracked-ga4', '/projects/1/recon/import/tracked-ga4', imported, refused, '/projects/1/recon/import', '/recon-runs/1', '/recon-runs/1?group=ga4-missing', '/recon-runs/2', '/recon-runs/1/files/report.html', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html',
-    '/projects/like', `/projects/like?like=1&site=http://127.0.0.1:${SHOP}`, '/projects/new?like=1&site=second.example', '/audits/1/plan?like=1', '/login', '/forgot', invited, again, reset, '/reset/used', '/team', '/account', '/server/workspaces', ...as(owner, 'owner', '/', '/team', '/account', '/projects/1'), ...as(viewer, 'viewer', '/', '/audits', '/audits/1', '/projects/1', '/scans/1', '/projects/1/recon', '/projects/1/settings')];
+  const pages = ['/', '/start', '/about', '/server', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/2/recon', '/projects/2/recon/import/orders', '/projects/2/recon/connect/orders', '/projects/2/recon/connect/tracked-ga4', '/projects/1/recon/connect/orders', '/projects/3/recon', '/projects/3/recon/connect/orders', '/projects/3/recon/connect/tracked-ga4', '/projects/1/recon/import/tracked-ga4', imported, refused, '/projects/1/recon/import', '/recon-runs/1', '/recon-runs/1?group=ga4-missing', '/recon-runs/2', '/recon-runs/1/files/report.html', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html',
+    '/projects/like', `/projects/like?like=1&site=http://127.0.0.1:${SHOP}`, '/projects/new?like=1&site=second.example', '/audits/1/plan?like=1', '/login', '/forgot', invited, again, reset, '/reset/used', '/team', '/account', '/server/workspaces', ...as(owner, 'owner', '/projects/1/problems', '/problems?who=me', '/audits/1', '/', '/team', '/account', '/projects/1'), ...as(viewer, 'viewer', '/', '/audits', '/audits/1', '/projects/1', '/scans/1', '/projects/1/recon', '/projects/1/settings')];
   // 640 × 450 is what a window of 1280 × 900 becomes at 200% zoom.
   const views = [[1280, 900, 'light'], [1280, 900, 'dark'], [640, 450, 'light'], [360, 740, 'dark']];
   const only = process.env.ONLY && new RegExp(process.env.ONLY); // some pages only, while working on them

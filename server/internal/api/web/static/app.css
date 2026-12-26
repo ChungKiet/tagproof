@@ -1075,3 +1075,10 @@ input[type=file]::file-selector-button { font: 500 14px var(--sans); height: 36p
 .need { margin-top: 6px; font-size: 12px; line-height: 18px; max-width: 220px; white-space: normal; } .need a { text-decoration: underline; color: var(--ink-2); }
 .need-new a { color: var(--red); font-weight: 600; } .need-broken a { color: var(--amber); font-weight: 600; }
 .plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+
+/* ---- who looks after a problem, and the private notes ---- */
+.team-work { margin-top: 8px; } .team-work > summary { cursor: pointer; width: max-content; max-width: 100%; padding: 4px 0; color: var(--ink-2); }
+.team-work > summary:hover { color: var(--ink); } .team-work > form { margin: 8px 0 0; } .team-work .copyrow select { width: auto; min-width: 0; max-width: 260px; }
+.notes { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px dashed var(--dash); } .notes > li { padding: 10px 0; border-bottom: 1px dashed var(--dash); }
+.notes form { margin: 4px 0 0; } .notes .btn-text { min-height: 24px; } .note-text { white-space: pre-line; overflow-wrap: anywhere; margin-top: 2px; }
+.note-send { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }

@@ -304,6 +304,11 @@ func (s *Store) SetRole(ctx context.Context, workspace, user int64, role Role) e
 	if err != nil {
 		return err
 	}
+	if !role.Can(Analyst) { // somebody else has to look after it now
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tasks WHERE workspace_id=? AND user_id=?`, workspace, user); err != nil {
+			return err
+		}
+	}
 	var owners, left int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE role=?), count(*) FROM memberships WHERE workspace_id=?`, Owner, workspace).Scan(&owners, &left); err != nil {
 		return err

@@ -38,6 +38,7 @@ erDiagram
 | read projects, audits, reports and problems | ✓ | ✓ | ✓ | ✓ |
 | start audits and scans, change what is checked, approve it, compare orders | | ✓ | ✓ | ✓ |
 | choose who gets alerts, share a report, see the deploy address and the share link | | ✓ | ✓ | ✓ |
+| give a problem to somebody, read and write private notes, approve a report | | ✓ | ✓ | ✓ |
 | connect a shop or GA4, delete projects and audits, set name and logo | | | ✓ | ✓ |
 | invite and remove people, make API tokens, read the history | | | ✓ | ✓ |
 | make, limit and delete workspaces, see the work of the whole server | | | | ✓ |
@@ -72,6 +73,25 @@ A program gets an **API token** on the *Team* page, with a role. It works for th
 server, a program names the workspace in the header `X-TagProof-Workspace: 2`; without it, it works in the first one.
 
 What visitors start on the public page (`-public-audit`) belongs to the first workspace.
+
+## Share the work
+
+*Projects → Open problems* lists what is open in every shop, what is yours, and what nobody looks after. Under each
+problem, and on the page of an audit, you
+
+- give it to a member who may work on it. With a mail server set up they get an email. Whoever leaves, or may only read
+  from now on, loses it, and it is nobody's again
+- write notes for your team. A viewer does not see them, nor who looks after what, and neither does a report, a share
+  link or an alert. Whoever wrote a note can delete it, and so can an owner
+
+A problem that is repaired and comes back is the same problem: the notes from last time are there.
+
+A report goes out like this, and *What was done* on the audit says who did each step and when:
+
+1. somebody reads it and presses *I read it, it can go out*. TagProof does not insist on it: a link can be made without
+2. *Create a share link*, for 7, 30 or 90 days. The report carries your name and logo
+3. after the repair, *Check again* makes a new report next to the old one
+4. *Turn the link off* stops it at once
 
 ## Limits
 

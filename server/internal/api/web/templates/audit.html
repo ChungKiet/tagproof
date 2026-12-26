@@ -130,7 +130,8 @@
     {{template "plancard" .}}
     <section class="panel">
       <div class="panel-h"><h2>Send the report</h2></div>
-      <div class="panel-b">
+      <div class="panel-b" id="send">
+      {{if .Can.analyst}}{{template "approval" .}}{{end}}
       {{if $a.ShareURL}}<p>Anyone with this link can read the report, and nothing else{{with $a.ShareUntil}}, until <b>{{day .}}</b>{{end}}:</p>
         <div class="copyrow"><input id="share-url" class="mono-in" type="text" readonly value="{{$a.ShareURL}}" aria-label="Share link"><button class="btn" type="button" data-copy="#share-url">Copy</button></div>
         <div style="display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px">{{if $a.ShareUntil}}<form method="post" action="/audits/{{$a.ID}}/share"><input type="hidden" name="on" value="1"><input type="hidden" name="days" value="30"><button class="btn-text" type="submit">End in 30 days</button></form>{{end}}
@@ -145,6 +146,8 @@
       <dl class="kv">{{range .Tools}}<div><dt>{{.Name}}</dt><dd>{{if .IDs}}{{join .IDs ", "}}{{else}}–{{end}}</dd></div>{{end}}</dl>
     </section>{{end}}{{end}}
     {{end}}
+    {{with .Work}}<section class="panel" id="team-work"><div class="panel-h"><h2>Your team</h2></div><div class="panel-b">{{template "work" .}}</div></section>{{end}}
+    {{template "past" .}}
     {{if not $a.Active}}<div class="aud-foot">
       {{if $a.Done}}<form method="post" action="/audits/{{$a.ID}}/recheck"><button class="btn" type="submit">{{template "icon" "play"}}Check again</button><p class="help">Fixed something? The same product and pages are checked, and you see what is fixed, still there or new.{{if $a.TestLead}} No test enquiry is sent.{{end}}</p></form>{{end}}
       <details class="del"><summary>Delete</summary><form method="post" action="/audits/{{$a.ID}}/delete"><p class="muted">Deletes the report and its share link for good.</p><button class="btn" type="submit">Delete this audit</button></form></details>

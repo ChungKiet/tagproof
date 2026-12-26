@@ -293,6 +293,8 @@ func addColumns(db *sql.DB) error {
 		{"recon_runs", "told", "INTEGER NOT NULL DEFAULT 1"},
 		{"projects", "workspace_id", "INTEGER NOT NULL DEFAULT 1 REFERENCES workspaces(id)"},
 		{"audits", "workspace_id", "INTEGER NOT NULL DEFAULT 1 REFERENCES workspaces(id)"},
+		{"audits", "approved_by", "TEXT NOT NULL DEFAULT ''"},
+		{"audits", "approved_at", "INTEGER"},
 	} {
 		var n int
 		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.name).Scan(&n); err != nil {
