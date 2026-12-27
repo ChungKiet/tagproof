@@ -49,6 +49,30 @@
   </form>{{end}}{{end}}
 {{template "pubbottom" .}}{{end}}
 
+{{define "signup"}}{{template "pubtop" .}}
+  {{if .Sent}}<h1>Look into your inbox</h1>
+  <p class="lede" style="overflow-wrap:anywhere">A link is on its way to {{.Email}}. It works for a day. Behind it you choose a password, and the first check of your site starts.</p>
+  <p class="muted">Nothing there after a few minutes? Look into the spam folder, or <a href="/signup"><u>check the address</u></a>.</p>
+  {{else if .Over}}<h1>This link no longer works</h1>
+  <p class="lede">It was used, or a day has passed. If you chose a password already, sign in.</p>
+  <p style="margin-top:18px"><a class="btn btn-go" href="/login">Sign in</a> <a class="btn" href="/signup">Start again</a></p>
+  {{else}}<h1>{{if .Confirmed}}Choose a password{{else}}Create an account{{end}}</h1>
+  <p class="lede" style="overflow-wrap:anywhere">{{if .Confirmed}}For {{.Email}}. The first check of {{host .Site}} starts right after.{{else}}You get a workspace of your own, and the first check of your site starts at once.{{end}}</p>
+  <form class="panel auditbox signup" method="post">
+    {{if .Confirmed}}<input type="hidden" name="username" autocomplete="username" value="{{.Email}}">
+    {{else}}<label class="ab-t" for="email">Your email</label>
+    <input id="email" name="email" type="email" autocomplete="username" required maxlength="254" autofocus value="{{.Email}}"{{if .EmailError}} aria-invalid="true" aria-describedby="email-err"{{end}}>
+    {{with .EmailError}}<p class="help t-red" id="email-err" role="alert">{{.}}{{if $.Known}} <a href="/login"><u>Sign in</u></a>{{end}}</p>{{end}}
+    <label class="ab-t" for="site">Your website</label>
+    <input id="site" name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" required maxlength="2000" placeholder="shop.example.com" value="{{.Site}}"{{if .SiteError}} aria-invalid="true" aria-describedby="site-err"{{end}}>
+    {{with .SiteError}}<p class="help t-red" id="site-err" role="alert">{{.}}</p>{{end}}{{end}}
+    {{if .AskPassword}}{{template "choosepassword" .}}{{end}}
+    <button class="btn btn-go" type="submit">{{if .AskPassword}}Create the account and check my site{{else}}Send me the link{{end}}</button>
+  </form>
+  <p class="muted">The check looks at your site like a visitor. No order is placed and no form is sent. <a href="/privacy"><u>What is stored</u></a></p>
+  {{if not .Confirmed}}<p class="muted">You have an account? <a href="/login"><u>Sign in</u></a></p>{{end}}{{end}}
+{{template "pubbottom" .}}{{end}}
+
 {{define "account"}}{{template "top" .}}
 <header class="head"><div>
   <h1>Your account</h1>
@@ -75,7 +99,10 @@
   <aside class="stack">
     <section class="panel"><div class="panel-h"><h2>Workspaces</h2></div>
       <ul class="list">{{range .Places}}<li class="pb"><b>{{.Name}}</b> <span class="tag">{{.Role}}</span>{{if ne .ID $.Workspace.ID}}<form method="post" action="/workspace" style="margin-top:8px"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-sm" type="submit">Go there<span class="sr-only">: {{.Name}}</span></button></form>{{else}}<p class="help">You are here</p>{{end}}</li>{{end}}</ul></section>
-    {{if .User}}<section class="panel"><div class="panel-h"><h2>Other devices</h2></div><div class="panel-b"><p>Lost a phone, or used a computer that is not yours?</p><form method="post" action="/account/sessions" style="margin-top:12px"><button class="btn" type="submit">Sign out everywhere else</button></form></div></section>{{end}}
+    {{if .User}}<section class="panel"><div class="panel-h"><h2>Other devices</h2></div><div class="panel-b"><p>Lost a phone, or used a computer that is not yours?</p><form method="post" action="/account/sessions" style="margin-top:12px"><button class="btn" type="submit">Sign out everywhere else</button></form></div></section>
+    <details class="panel"><summary class="panel-h"><h2>Delete the account</h2></summary><div class="panel-b">
+      <p>Workspaces that only you are in go with it: shops, reports, keys and history. This cannot be undone.</p>
+      <form method="post" action="/account/delete" style="margin-top:12px"><input type="hidden" name="username" autocomplete="username" value="{{.User.Email}}"><label class="label" for="bye">Your password</label><input id="bye" name="password" type="password" autocomplete="current-password" required><button class="btn" type="submit" style="margin-top:12px">Delete my account</button></form></div></details>{{end}}
   </aside>
 </div></div>
 {{template "bottom" .}}{{end}}

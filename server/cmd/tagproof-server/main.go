@@ -81,6 +81,7 @@ func main() {
 	var ao auditOptions
 	flag.IntVar(&ao.workers, "audit-workers", 1, "site audits to run in parallel (each opens real browsers)")
 	flag.BoolVar(&ao.public, "public-audit", os.Getenv("TAGPROOF_PUBLIC_AUDIT") == "1", "let anyone audit a public site at /audit without signing in (5 per visitor and hour)")
+	flag.BoolVar(&ao.signup, "signup", os.Getenv("TAGPROOF_SIGNUP") == "1", "let anyone make an account with a workspace of their own at /signup")
 	flag.BoolVar(&ao.allowPrivate, "audit-allow-private", false, "let signed-in users audit, scan and watch sites on localhost and private networks (your own staging site)")
 	flag.BoolVar(&ao.trustProxy, "trust-proxy", os.Getenv("TAGPROOF_TRUST_PROXY") == "1", "take visitor addresses from X-Forwarded-For; only behind your own reverse proxy")
 	flag.Parse()
@@ -95,6 +96,29 @@ func main() {
 type auditOptions struct {
 	workers                          int
 	public, allowPrivate, trustProxy bool
+	signup                           bool
+}
+
+// openTo says why strangers may not make accounts on a server with these settings.
+func openTo(signup bool, token, publicURL string, mail, private bool) error {
+	if !signup {
+		return nil
+	}
+	const cannot = "-signup (TAGPROOF_SIGNUP) lets strangers in, so it "
+	if token == "" {
+		return errors.New(cannot + "needs TAGPROOF_API_TOKEN: without it everybody is the operator")
+	}
+	if private {
+		return errors.New(cannot + "does not go with -audit-allow-private or -recon-allow-private: they could reach your own network")
+	}
+	u, err := url.Parse(publicURL)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(u.Hostname()); !mail && u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return errors.New(cannot + "needs a mail server (TAGPROOF_SMTP_HOST) to check addresses, except on this machine alone")
+	}
+	return nil
 }
 
 func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout time.Duration, publicURL string, reconPrivate bool, keepDays int, ao auditOptions) error {
@@ -166,7 +190,13 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	if err != nil {
 		return err
 	}
+	if err := openTo(ao.signup, token, publicURL, mailer != nil, ao.allowPrivate || reconPrivate); err != nil {
+		return err
+	}
 	sender := alert.Sender{Mail: mailer}
+	if ao.signup { // whoever makes an account chooses where its alerts go
+		sender.Client = reconsvc.SafeClient(false, 10*time.Second)
+	}
 	notifyTo := ""
 	if raw := os.Getenv("TAGPROOF_NOTIFY"); raw != "" {
 		webhook, email, err := api.ParseAlertTo(raw)
@@ -246,7 +276,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	srv := &http.Server{
 		Addr: addr,
 		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
-			PublicAudit: ao.public, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy,
+			PublicAudit: ao.public, SignUp: ao.signup, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy,
 			Vault: secrets, Dial: dialer.Dial, GoogleApp: google, Shops: shops, Contact: contact, KeepDays: keepDays, Limits: limits, Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute, // order exports can be large

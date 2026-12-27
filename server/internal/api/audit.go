@@ -378,6 +378,10 @@ func (s *Server) apiStartAudit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
+	if in.TestLead && s.held(r) {
+		writeErr(w, http.StatusForbidden, errHeld.Error())
+		return
+	}
 	a, created, err := s.Store.EnqueueOwnAudit(r.Context(), u, product, in.TestLead)
 	if err != nil {
 		s.fail(w, err)
@@ -664,6 +668,7 @@ func (s *Server) auditsPage(w http.ResponseWriter, r *http.Request, code int, ty
 		return
 	}
 	d["BrandName"], d["BrandLogo"], d["PublicAudit"], d["PublicURL"] = name, logo, s.PublicAudit, s.PublicURL
+	d["Held"] = s.held(r)
 	s.renderCode(w, code, "audits", d)
 }
 
@@ -686,7 +691,12 @@ func (s *Server) uiStartAudit(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	a, _, err := s.Store.EnqueueOwnAudit(r.Context(), u, product, r.PostFormValue("test_lead") == "1")
+	lead := r.PostFormValue("test_lead") == "1"
+	if lead && s.held(r) {
+		s.refused(w, r, http.StatusForbidden, errHeld.Error())
+		return
+	}
+	a, _, err := s.Store.EnqueueOwnAudit(r.Context(), u, product, lead)
 	if errors.Is(err, store.ErrWorkspaceFull) {
 		in.Err = errFull
 		s.auditsPage(w, r, http.StatusTooManyRequests, in)

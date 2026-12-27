@@ -91,6 +91,7 @@ func (s *Server) uiRoutes() []route {
 		{viewer, "POST /account", s.uiSaveAccount, ""},
 		{viewer, "POST /account/password", s.uiSavePassword, ""},
 		{viewer, "POST /account/sessions", s.uiEndSessions, ""},
+		{viewer, "POST /account/delete", s.uiDeleteAccount, ""},
 		{owner, "GET /team", s.uiTeam, ""},
 		{owner, "POST /team/name", s.uiRenameWorkspace, "renamed the workspace"},
 		{owner, "POST /team/invite", s.uiInvite, ""},

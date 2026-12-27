@@ -160,10 +160,8 @@ details.fold[open] > summary::after, .pg[open] > summary::after { rotate: 225deg
 .howto, .audit-issues .howto { border: 0; background: var(--sunken); padding: 14px 16px; margin-top: 14px; border-radius: 0; } .howto b, .howto p { font-size: 15px; line-height: 23px; } .howto p { color: var(--ink); }
 .ev summary { font-size: 15px; font-weight: 600; } .seen-t { font-size: 15px; }
 .meter { height: 8px; border: 0; background: var(--sunken); } .meter i { background: var(--route); }
-.parts li { position: relative; grid-template-columns: 22px minmax(0, 1fr) auto; border: 0; padding: 10px 0; }
-.parts i { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--edge); background: var(--canvas); z-index: 1; align-self: start; } .parts li:not(:first-child)::before { content: ""; position: absolute; left: 7px; bottom: calc(100% - 14px); height: 100%; width: 8px; background: var(--sunken); }
-.parts :is(.p-ok, .p-now, .p-stop) i { border-width: 5px; } .parts .p-ok i { background: var(--canvas); border-color: var(--route); } .parts .p-now i { background: var(--route); border-color: var(--route); } .parts .p-stop i { background: var(--canvas); border-color: var(--amber); }
-.parts :is(.p-ok, .p-now, .p-stop):not(:first-child)::before { background: var(--route); } .parts b { font-weight: 600; } .parts small, .parts span { font-size: 15px; }
+.parts li { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 14px; align-items: center; border: 0; padding: 8px 0; } .parts .pt { --s: 28px; --l: 2px; }
+.parts li .pt i { width: auto; height: auto; border: 0; background: var(--k); } .parts b { font-weight: 600; } .parts small, .parts span { font-size: 15px; }
 
 /* ---------- what to do, in order: a list on the left, the chosen thing on the right ---------- */
 .issues { margin-top: 10px; } .issues h3 { font: 700 15px/1.45 var(--sans); padding: 18px 0 8px; margin: 0; }
@@ -228,7 +226,7 @@ details.fold[open] > summary::after, .pg[open] > summary::after { rotate: 225deg
 /* waiting: the sheet fills in while the visit goes on */
 .wait .table-h { margin-bottom: 40px; } .wait .doing { font: 800 clamp(25px, 2.3vw, 33px)/1.15 var(--sans); letter-spacing: -.017em; } .wait .track-n { font: 700 17px/1.45 var(--sans); }
 .track { height: 12px; border: 2px solid var(--ink); background: var(--paper); margin: 0 0 30px; } .track i { display: block; height: 100%; width: calc(var(--p, 0) * 1%); background: var(--ink); }
-.wait .parts { margin: 0; } .lost { margin: 10px 0; } .lost .pt { --s: 120px; --l: 4px; }
+.wait { margin-bottom: 48px; } .wait .parts { margin: 0; } .lost { margin: 10px 0; } .lost .pt { --s: 120px; --l: 4px; }
 
 .login { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100vh; } .login-r { position: relative; padding: clamp(28px, 5vw, 72px) var(--side); display: grid; gap: 26px; align-content: center; min-width: 0; } .login-theme { position: absolute; top: 14px; right: 20px; } .login-form { display: grid; gap: 18px; max-width: 420px; } .login .note { border: 0; padding: 0; font-size: 15px; line-height: 1.45; color: var(--t2); max-width: 32em; margin: 0; } .login .foot { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 15px; color: var(--t2); } .pw button { top: 3px; right: 4px; width: 44px; height: 44px; } .pw svg { width: 20px; height: 20px; } .pw input { padding-right: 52px; font-family: var(--sans); }
 .press { position: relative; isolation: isolate; border-left: 2px solid var(--ink); overflow: hidden; min-height: 260px; } .press i { position: absolute; left: 50%; top: 50%; width: min(48%, 340px); aspect-ratio: 1; mix-blend-mode: var(--blend); transition: transform .8s cubic-bezier(.2,.9,.2,1); translate: -50% -50%; background: var(--k); }
@@ -263,3 +261,5 @@ details.fold[open] > summary::after, .pg[open] > summary::after { rotate: 225deg
 .pub main > .wide { max-width: none; } .lost .pt.none::after { box-shadow: inset 0 0 0 4px var(--ink); }
 @media (max-width: 392px) { .stage { zoom: .44; } .stage p b { font-size: 31px; } .btn { white-space: normal; } }
 @media (max-width: 356px) { .stage { zoom: .385; } .stage p b { font-size: 36px; line-height: 1.05; } }
+.signup { max-width: 560px; display: grid; justify-items: start; } .signup > input:not([type=hidden]), .signup > .pw { width: 100%; max-width: none; margin: 6px 0 0; } .signup > input:not([type=hidden]) { height: 50px; } .signup > .ab-t { margin-top: 20px; } .signup > .ab-t:first-child, .signup > [type=hidden] + .ab-t { margin-top: 0; } .signup > .btn { margin-top: 24px; } .signup .help { margin-top: 6px; }
+@media (max-width: 480px) { .pub-h { gap: 0 8px; } .pub-h .pub-r { gap: 0 14px; flex-wrap: nowrap; } }

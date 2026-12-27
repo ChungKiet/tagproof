@@ -182,9 +182,12 @@ func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int,
 	d := s.page(r, "Sign in", "")
 	d["PublicAudit"] = s.PublicAudit
 	d["Next"], d["Error"], d["Host"] = safeNext(r.FormValue("next")), msg, host(s.PublicURL)
-	d["People"], d["ByToken"], d["Email"] = s.hasUsers(r), r.PostFormValue("token") != "", r.PostFormValue("email")
-	if r.URL.Query().Get("done") == "signedout" {
+	d["People"], d["ByToken"], d["Email"] = s.SignUp || s.hasUsers(r), r.PostFormValue("token") != "", r.PostFormValue("email")
+	switch r.URL.Query().Get("done") {
+	case "signedout":
 		d["Notice"] = "Signed out."
+	case "deleted":
+		d["Notice"] = "Your account is deleted, with everything that was only yours."
 	}
 	s.renderCode(w, status, "login", d)
 }

@@ -32,6 +32,8 @@ try {
       // Right after a change of size the browser can still answer with the width from before, less a scroll bar. Only what stays is wrong.
       const wide = await page.evaluate(async (width) => { const now = () => document.documentElement.scrollWidth; for (let i = 0; i < 20 && (innerWidth !== width || now() > width); i++) await new Promise((r) => setTimeout(r, 50)); return now(); }, width);
       if (wide > width) throw new Error(`${name}: ${wide} px wide on a screen of ${width}`);
+      const covered = await page.locator('.parts li').evaluateAll((all) => all.filter((li) => { const a = li.querySelector('.pt').getBoundingClientRect(), b = li.querySelector('b').getBoundingClientRect(); return a.width < 12 || a.right > b.left; }).map((li) => li.innerText));
+      if (covered.length) throw new Error(`${name} at ${width} px: a square covers "${covered[0]}"`);
       if (shots) await page.screenshot({ path: path.join(shots, `progress-${name}-${width}.png`), fullPage: true });
     }
     await page.setViewportSize({ width: 1280, height: 900 }); await page.emulateMedia({ colorScheme: 'light' });

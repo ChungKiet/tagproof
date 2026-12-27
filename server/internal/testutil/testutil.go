@@ -176,6 +176,19 @@ type Notifier struct {
 	Err    error
 }
 
+// Count and Last read what was sent while others may still send.
+func (n *Notifier) Count() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.Events)
+}
+
+func (n *Notifier) Last() (to, text string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.To[len(n.To)-1], n.Events[len(n.Events)-1].Text
+}
+
 func (n *Notifier) Send(ctx context.Context, target string, ev *alert.Event) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()

@@ -76,8 +76,8 @@ func (s *Server) uiInvite(w http.ResponseWriter, r *http.Request) {
 	case !role.Member():
 		s.teamPage(w, r, 400, nil, "Choose what this person may do.")
 		return
-	case !s.invited.allow(strconv.FormatInt(a.Workspace.ID, 10), time.Now(), 30):
-		s.teamPage(w, r, http.StatusTooManyRequests, nil, "That is 30 invitations within an hour. Go on later.")
+	case !s.invited.allow(strconv.FormatInt(a.Workspace.ID, 10), time.Now(), s.invitesPerHour(r)):
+		s.teamPage(w, r, http.StatusTooManyRequests, nil, "Too many invitations within an hour. Go on later.")
 		return
 	}
 	token, err := s.Store.NewInvite(r.Context(), a.Workspace.ID, email, role, a.who(), time.Now().Add(inviteFor))

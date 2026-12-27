@@ -415,7 +415,7 @@ const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 's
 // page fills what every page needs.
 func (s *Server) page(r *http.Request, title, stop string) map[string]any {
 	theme := themeOf(r)
-	d := map[string]any{"MailReady": s.MailReady, "Title": title, "Stop": stop, "Auth": s.Token != "", "Flash": flash(r), "Version": s.version(),
+	d := map[string]any{"MailReady": s.MailReady, "Title": title, "Stop": stop, "Auth": s.Token != "", "SignUp": s.SignUp && s.Token != "", "Flash": flash(r), "Version": s.version(),
 		"Theme": theme, "NextTheme": nextTheme(theme), "Path": r.URL.RequestURI(), "Requests": 0}
 	a := accessOf(r)
 	if stop == "" || a == nil {
@@ -1059,9 +1059,13 @@ func (s *Server) uiStartScan(w http.ResponseWriter, r *http.Request) {
 	var sc *store.Scan
 	var err error
 	if r.PostFormValue("order") == "1" { // the button that says so; the page it was on names the confirmation
-		sc, _, err = s.Store.EnqueueOrder(r.Context(), id, "manual", "", r.PostFormValue("order_key"))
+		sc, _, err = s.enqueueOrder(r, id, "manual", "", r.PostFormValue("order_key"))
 	} else {
 		sc, _, err = s.Store.EnqueueManual(r.Context(), id)
+	}
+	if errors.Is(err, errHeld) {
+		s.refused(w, r, http.StatusForbidden, err.Error())
+		return
 	}
 	if errors.Is(err, store.ErrOrderKey) || errors.Is(err, store.ErrOrderUsed) {
 		http.Error(w, "No order was placed: this page is out of date. Go back, reload it and press the button again.", http.StatusConflict)

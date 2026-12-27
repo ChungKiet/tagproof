@@ -59,6 +59,26 @@ it to analysts and owners; the link changes nothing and gives nobody more rights
    yourself. It works once, for seven days.
 3. They choose a password and are in. From then on they invite the others.
 
+### Let people sign up by themselves
+
+Off unless you start the server with `-signup` (or `TAGPROOF_SIGNUP=1`). Then */signup* asks for an email address and a website,
+and whoever makes an account gets a workspace of their own and the first check of that site.
+
+- With a mail server the address is proved first: the link works for a day, and the password is chosen behind it. The page answers
+  the same whether the address has an account or not. Without a mail server the password is asked for at once, and the server
+  starts like that only when its address is this machine.
+- It needs `TAGPROOF_API_TOKEN`, and refuses `-audit-allow-private` and `-recon-allow-private`: strangers could reach your network.
+  Webhooks for alerts can then only be public addresses, also the one in `TAGPROOF_NOTIFY`.
+- Such a workspace runs one check at a time and has three waiting; change that on the page *Workspaces*. It sends 5 invitations an
+  hour. **Test orders and test enquiries stay with the operator**, because they arrive at a real shop.
+- 5 tries an hour from one place, 3 mails an hour to one address, 100 an hour in all.
+
+What this does not do: there is no captcha and no payment, and nobody proves that the website is theirs. An account can write its
+own steps, so it can make a browser of your server click and type on any public site. Look at the page *Workspaces* now and
+then, delete what does not belong there, and read [when not to share a server](#when-not-to-share-a-server) first.
+
+*Your account → Delete the account* takes everything along that only this person was in.
+
 A person can be in several workspaces with the same account and a different role in each. They switch at the top of the
 page.
 
@@ -69,6 +89,7 @@ page.
 | Forgotten | *Forgotten your password?* sends a link for one hour. Without a mail server the operator makes that link on the page *Workspaces*. An owner cannot: they could take over an account that is in another client's workspace too |
 | Wrong tries | five from one address on the network, or for one account, stop the sign-in for a minute |
 | Taken away | a changed role, a removed person, a deleted API token and a share link that was turned off count from the next request on |
+| Deleted by its owner | the workspaces nobody else is in go with the account. Whoever is the only owner of one with others in it makes somebody else an owner first |
 | History | who did what on the *Team* page: the last 5,000 lines, or as long as `-keep-days`. What was deleted appears with its number only |
 
 A program gets an **API token** on the *Team* page, with a role. It works for that workspace only. With the token of the

@@ -724,7 +724,7 @@ input[type=file]::file-selector-button { font: 500 15px var(--sans); height: 36p
   .btn { min-height: 40px; }
 }
 @media (max-width: 365px) {
-  .panel form > .btn { height: auto; min-height: 36px; padding-block: 7px; white-space: normal; }
+  .panel form > .btn { height: auto; min-height: 44px; padding-block: 7px; white-space: normal; }
   .panel .form-actions .btn { min-height: 40px; }
 }
 

@@ -45,6 +45,8 @@ type Server struct {
 
 	// PublicAudit lets anyone with the address of this server audit a site at /audit, without signing in.
 	PublicAudit bool
+	// SignUp lets anyone make an account with a workspace of its own. It needs Token.
+	SignUp bool
 	// AuditWorkers is how many audits run at once, to tell people how long they will wait.
 	AuditWorkers int
 	// AuditAllowPrivate accepts localhost and private addresses in audits asked for by the owner.
@@ -82,6 +84,7 @@ type Server struct {
 	visitors  visitRate  // public audits per client address
 	askers    visitRate  // requests for daily checks per client address
 	resets    visitRate  // links for a new password per client address
+	signups   visitRate  // new accounts per client address, and the mails for them
 	invited   visitRate  // invitations per workspace
 	given     visitRate  // messages about tasks per person
 }
@@ -129,6 +132,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /forgot", s.uiForgotPost)
 	mux.HandleFunc("GET /reset/{token}", s.uiReset)
 	mux.HandleFunc("POST /reset/{token}", s.uiResetPost)
+	mux.HandleFunc("GET /signup", s.uiSignup)
+	mux.HandleFunc("POST /signup", s.uiSignupPost)
+	mux.HandleFunc("GET /signup/{token}", s.uiSignupConfirm)
+	mux.HandleFunc("POST /signup/{token}", s.uiSignupConfirmPost)
 	mux.HandleFunc("GET /invite/{token}", s.uiInvited)
 	mux.HandleFunc("POST /invite/{token}", s.uiAccept)
 	mux.HandleFunc("POST /theme", s.uiTheme)
@@ -476,12 +483,16 @@ func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, projectID int64
 	var created bool
 	var err error
 	if order {
-		sc, created, err = s.Store.EnqueueOrder(r.Context(), projectID, trigger, ref, key)
+		sc, created, err = s.enqueueOrder(r, projectID, trigger, ref, key)
 	} else {
 		sc, created, err = s.Store.Enqueue(r.Context(), projectID, trigger, ref)
 	}
 	if errors.Is(err, store.ErrOrderKey) {
 		writeErr(w, 400, `"allow_orders" needs an "Idempotency-Key" header with a new value for each order you allow (8 to 200 characters). Send the same value when you repeat a request`)
+		return
+	}
+	if errors.Is(err, errHeld) {
+		writeErr(w, http.StatusForbidden, err.Error())
 		return
 	}
 	if errors.Is(err, store.ErrOrderUsed) {

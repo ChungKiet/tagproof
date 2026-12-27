@@ -32,6 +32,7 @@
       <label class="check"><input type="checkbox" name="keep" value="1">Keep me signed in on this device for 30 days</label>
       <div><button class="btn btn-ink" type="submit">Sign in</button></div>
     </form>
+    {{if .SignUp}}<p class="note">New here? <a href="/signup"><u>Create an account</u></a></p>{{end}}
     <p class="note">You were sent a link to a report? It opens without signing in.<br><a href="/demo"><u>See the demo</u></a>{{if .PublicAudit}} or <a href="/audit"><u>check a shop</u></a>{{end}} without an account.</p>
     {{if not .People}}<p class="note">The API and CI use the same token as a Bearer header. Deploy hooks have their own secret per project.</p>{{end}}
     <div class="foot"><span>Version {{.Version}}</span><a href="https://github.com/ChungKiet/tagproof" rel="noopener"><u>Source and guide</u></a><a href="/privacy"><u>What is stored</u></a></div>
