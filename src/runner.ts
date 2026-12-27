@@ -404,8 +404,10 @@ export class Session {
       // The click on a consent banner *is* the user's choice, so hits it triggers carry the new state.
       if (step.consent) this.consent = step.consent;
       if (step.goto !== undefined) {
-        const url = new URL(step.goto.replace(/^\//, ''), base).toString();
-        await this.navigate((w) => page.goto(url, w));
+        const url = new URL(step.goto.replace(/^\//, ''), base);
+        // Whoever writes the steps need not be who owns this computer: a file of it would end up in the pictures.
+        if (!/^https?:$/.test(url.protocol)) throw new Error(`Only http and https addresses can be opened, not "${url.protocol}"`);
+        await this.navigate((w) => page.goto(url.toString(), w));
       } else if (step.click !== undefined) {
         if (o.placesOrder && this.hits.some((h) => isOrderEvent(h.event))) throw new Error('The order was already sent. Another click could place a second one');
         await this.click(step.click);

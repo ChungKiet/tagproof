@@ -3,9 +3,12 @@
  * addresses only. The public site here is a made-up name; the guard is told that it is at 127.0.0.2, and that this one
  * address is public. The rule about addresses itself is tested in audit.test.ts.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { firefox, webkit } from 'playwright';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -91,6 +94,22 @@ it('refuses a private site before any browser starts', async () => {
   await expect(visit('      - goto: /\n', 'desktop-chrome', 'file:///etc/')).rejects.toThrow(/only http and https/);
   expect(reached).toEqual([]);
 });
+
+it('opens no file of this computer, however the address is written', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'tp-file-')), file = path.join(dir, 'key.html');
+  writeFileSync(file, '<title>SECRET KEY</title>');
+  const url = pathToFileURL(file).href;
+  try {
+    for (const to of [url, `/${url}`, ` ${url}`, url.replace('file', 'FILE'), `view-source:${url}`, 'data:text/html,x']) {
+      for (const publicOnly of [true, false]) {
+        const yaml = `base_url: ${publicOnly ? `http://shop.example:${port}` : `http://127.0.0.1:${port}`}\nsettle_ms: 0\ndevices: [desktop-chrome]\njourneys:\n  - name: J\n    steps:\n      - goto: ${JSON.stringify(to)}\n`;
+        const r = await scan(plan, parseJourneys(yaml, plan), { publicOnly });
+        expect(r.runs[0].steps[0], to).toMatchObject({ ok: false, error: expect.stringContaining('Only http and https addresses can be opened') });
+        expect(JSON.stringify(r)).not.toContain('SECRET KEY');
+      }
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}, 60_000);
 
 it.each([['/loop', 'keeps opening new windows'], ['/flood', 'sends tracking data without stopping']])('ends a visit whose page runs away, in words: %s', async (page, why) => {
   const r = await visit(`      - goto: ${page}\n      - wait: 20000\n`, 'desktop-chrome');
