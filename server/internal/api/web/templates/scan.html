@@ -21,8 +21,8 @@
   </div>
 </header>
 
+{{with .Sheet}}{{template "proof" (proof . "What is required, on each device" "tint" "")}}{{end}}
 <div class="content">
-{{with .Lines}}<section class="panel lines-p"><div class="panel-h"><h2>What is required, on each device</h2></div>{{template "linemap" .}}</section>{{end}}
 <div class="cols-2">
   <div class="stack">
   {{if .Waits}}
@@ -34,7 +34,6 @@
   {{else if .Running}}
     <section class="panel" data-live>
       <div class="panel-h"><h2>{{if eq $s.Status "queued"}}Waiting for a worker{{else}}Scanning{{end}}</h2><span class="meta">this page updates by itself</span></div>
-      <div class="board board-run" aria-hidden="true"><div class="track"><i class="train"></i></div></div>
       {{if .Ahead}}<p class="panel-b" style="padding-bottom:0"><b>The server is busy.</b> At most {{.Ahead}} {{plural .Ahead "scan comes" "scans come"}} before this one, about {{.WaitMinutes}} {{plural .WaitMinutes "minute" "minutes"}}. It starts by itself.</p>{{end}}
       {{if $s.Restarts}}<p class="panel-b muted" style="padding-bottom:0">The server restarted, so this scan began again. You do not have to do anything.</p>{{end}}
       {{with $s.Parts}}<div class="panel-b" style="padding-bottom:0">{{template "parts" (parts . true)}}</div>{{end}}
@@ -96,7 +95,7 @@
         <details class="fcard {{.Severity}}" id="rule-{{.Rule}}" data-rule="{{.Rule}}">
           <summary>
             <span class="dot" aria-hidden="true"></span>
-            <span class="pt">{{.Label}}<small>{{if eq .Severity "error"}}Error{{else}}Warning{{end}}{{if $.Can.analyst}}, {{.Rule}}{{end}}</small></span>
+            <span class="prob-t">{{.Label}}<small>{{if eq .Severity "error"}}Error{{else}}Warning{{end}}{{if $.Can.analyst}}, {{.Rule}}{{end}}</small></span>
             <span class="pv">{{.Vendors}}</span>
             <span class="pn" data-n>{{len .Findings}}</span>
             <span class="chev" aria-hidden="true"></span>

@@ -143,7 +143,7 @@ func (s *Server) demoPage(w http.ResponseWriter, r *http.Request, step int, titl
 	}
 	p := s.page(r, title, "")
 	p["Step"], p["PublicAudit"], p["Shop"] = step, s.PublicAudit, demoShop
-	p["Audit"], p["Orders"], p["Recon"], p["Lines"] = &d.audit, d.orders, d.recon, auditLines(&d.audit)
+	p["Audit"], p["Orders"], p["Recon"], p["Sheet"] = &d.audit, d.orders, d.recon, auditSheet(&d.audit)
 	if fill != nil {
 		fill(d, p)
 	}
@@ -162,6 +162,9 @@ func (s *Server) demoReport(w http.ResponseWriter, r *http.Request) {
 		for _, a := range d.audit.Areas {
 			areas = append(areas, store.AuditArea(a))
 		}
+		m := auditSheet(&d.audit)
+		m.Linked = true
+		p["Sheet"] = m
 		p["Report"], p["Areas"], p["Improve"] = &d.audit, auditAreaRows(areas), sum.Warnings-sum.Checks
 	})
 }
@@ -192,7 +195,7 @@ func (s *Server) demoOrders(w http.ResponseWriter, r *http.Request) {
 // demoFile serves one of the two full reports behind the demo.
 func (s *Server) demoFile(name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		http.ServeFileFS(w, r, demoFS, "web/demo/"+name)
 	}
 }

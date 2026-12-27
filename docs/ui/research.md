@@ -74,3 +74,16 @@ The fourth pass was calm and clear, but little of it stayed in the mind. The pix
 Tried and dropped: gaps between the dots on small letters, which made them hard to read. Left out on purpose: turning the letters on every visit, and boards over the sections of a page, because then none of them is the answer.
 
 In the same pass every page was read once in the place of each role. What a client saw was still a technician's page, so viewers got their own, and analysts a link to see it.
+
+## Sixth pass: ink and paper (2026-12-27)
+
+The station had a picture for one question, "which stop was left out", and none for the others: told too early, told twice, told by one tool and not by the other. Those needed words beside the line. The product owner brought a new design whose picture answers all of them at once: a colour print. It replaces the signs, the board and the train everywhere.
+
+| From the print shop | Taken from it |
+|---|---|
+| Inks laid over each other | every tool is an ink; all of them together are black |
+| A plate that slipped, is missing or printed twice | what went wrong can be seen before a word is read |
+| Trim marks on the sheet | corner marks where a square has to stay empty |
+| The red pen of the proof reader | a ring round what is proven wrong, and nothing else |
+
+Kept from before: the answer as the largest text, rules instead of boxes, a dashed shape for what nobody looked at, a first page for each role. Changed from the drafts: shops, figures and dates that were made up are gone, and where a page has no data for a part, the part is left out.

@@ -1,11 +1,11 @@
 {{define "projects"}}{{template "top" .}}
 <header class="head">
   <div>
-    <h1>{{if not .Rows}}Check your first shop{{else if .Urgent}}{{.Urgent}} {{plural .Urgent "project" "projects"}} {{if .Can.analyst}}{{plural .Urgent "needs" "need"}} you{{else}}{{plural .Urgent "needs" "need"}} a look{{end}}{{else if .Gaps}}Nothing new found, but not everything was checked{{else if .Blocked}}Nothing new broke{{else}}All projects passing{{end}}</h1>
+    <h1>{{if not .Rows}}Check your first shop{{else if .Urgent}}{{if .Can.analyst}}{{len .Todos}} {{plural (len .Todos) "thing needs" "things need"}} you today{{else if eq (len .Rows) 1}}Your shop needs a look{{else}}{{.Urgent}} of your {{len .Rows}} shops {{plural .Urgent "needs" "need"}} a look{{end}}{{else if .Gaps}}Nothing new found, but not everything was checked{{else if .Blocked}}Nothing new broke{{else}}{{if eq (len .Rows) 1}}Your shop{{else}}Every shop{{end}} passed its last check{{end}}</h1>
     <div class="sub">{{if .LastScan}}<span>Last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>Next one {{clock .NextRun}}</span>{{else if .Rows}}<span>No scan is planned</span>{{end}}{{if not .Rows}}<span>Type its address. You get a list of what to fix, with proof.</span>{{end}}</div>
   </div>
   <div class="head-side">
-    {{if .Rows}}{{if .Can.analyst}}<form class="quick" method="post" action="/audits"><input type="hidden" name="from" value="start"><label class="sr-only" for="quick-url">Website address</label><input id="quick-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required><button class="btn btn-ink" type="submit">Check a website</button></form>{{end}}{{end}}
+    {{if .Rows}}{{if .Can.analyst}}<form class="quick" method="post" action="/audits"><input type="hidden" name="from" value="start"><label for="quick-url">Check any website</label><div><input id="quick-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required><button class="btn btn-ink" type="submit">Check it</button></div></form>{{end}}{{end}}
   </div>
 </header>
 
@@ -22,46 +22,45 @@
     <a href="/projects/new"><b>Set up a project yourself</b><span>Your own visits and events, from a template or YAML.</span></a>
   </div>
 {{else}}
-{{if .Can.analyst}}{{with .Todos}}<section class="panel todo" aria-labelledby="todo-h">
-  <div class="panel-h"><h2 id="todo-h">Needs you</h2></div>
-  <ol class="todos">{{range .}}<li class="todo-{{.Level}}"><p><b>{{.Title}}</b><span>{{.Why}}</span></p><span class="todo-k">{{.Kind}}</span><a href="{{.Href}}"><u>{{.Do}}</u><span class="sr-only">: {{.Title}}</span></a></li>{{end}}</ol>
-  {{with $.MoreTodos}}<p class="muted"><a href="#project-list"><u>{{.}} more in the list below</u></a></p>{{end}}
+{{if .Can.analyst}}{{with .Todos}}<section aria-labelledby="todo-h" style="margin-bottom:56px">
+  <h2 class="sr-h" id="todo-h">Needs you</h2>
+  <ol class="todos">{{range .}}<li class="todo-{{.Level}}">{{if .N}}<b class="todo-n" aria-hidden="true">{{.N}}</b>{{else}}<span class="ptw">{{template "patch" .Patch}}{{if .Patch.Bad}}{{template "ring"}}{{end}}</span>{{end}}<div><h3>{{.Title}}</h3><p><b class="todo-k">{{.Kind}}.</b> {{.Why}}.</p></div><a class="btn" href="{{.Href}}">{{.Do}}<span class="sr-only">: {{.Title}}</span></a></li>{{end}}</ol>
+  {{with $.MoreTodos}}<p class="muted" style="margin-top:14px"><a href="#project-list"><u>{{.}} more in the list below</u></a></p>{{end}}
 </section>{{end}}{{end}}
-{{if not .Can.analyst}}<section class="panel" id="project-list"><div class="panel-h"><h2>Your shops</h2></div><ul class="shops">
-  {{range .Rows}}<li class="shop"><div><h3><a href="/projects/{{.ID}}">{{.Name}}</a></h3>{{if .BaseURL}}<p class="shop-u">{{host .BaseURL}}</p>{{end}}</div>
-    <div>{{with .Need}}{{if .Why}}<p class="need need-{{.Level}}"><a href="{{.Href}}">{{.Why}}</a></p>{{else}}<p>Nothing needs you here.</p>{{end}}{{end}}
-      <p class="muted small">{{with .Latest}}Checked {{ago (ptr .QueuedAt)}}{{else}}No scans yet{{end}}{{if .PausedAt}}, <span class="tag tag-amber">paused</span>{{end}}</p></div>
-    {{template "strip" .Strip}}{{template "gatepill" .Gate}}</li>
-  {{end}}</ul></section>
-{{else}}<section class="panel project-list" id="project-list">
-      <div class="panel-h"><h2>All projects</h2><a class="meta" href="/projects/new"><u>New project</u></a></div>
+{{if not .Can.analyst}}<section id="project-list" aria-label="Your shops"><ul class="shops">
+  {{range .Rows}}<li class="shop"><div>
+      <p class="host">{{.Name}}{{if .BaseURL}} <span class="shop-u">{{host .BaseURL}}</span>{{end}}</p>
+      <h2>{{if not .Sheet}}No result yet{{else if .Wrong}}{{$w := index .Wrong 0}}{{index $w.Plainly 0}}{{else if eq .Gate.Class "passing"}}Everything we check works{{else}}Nothing wrong was seen, but not everything was checked{{end}}</h2>
+      {{if .Wrong}}{{$w := index .Wrong 0}}<p>{{index $w.Plainly 1}}{{if gt (len .Wrong) 1}} {{len (slice .Wrong 1)}} more {{plural (len (slice .Wrong 1)) "thing is" "things are"}} wrong.{{end}}</p>{{end}}
+      {{with .Need}}{{if .Why}}<p class="need need-{{.Level}}"><a href="{{.Href}}"><u>{{.Why}}</u></a></p>{{end}}{{end}}
+      <p class="muted">{{with .Latest}}Checked {{ago (ptr .QueuedAt)}}{{else}}No scans yet{{end}}{{if .PausedAt}}, <span class="tag tag-amber">paused</span>{{end}}</p>
+      <a class="btn{{if .Wrong}} btn-ink{{end}}" href="/projects/{{.ID}}">{{if .Wrong}}See what is wrong{{else}}Open the shop{{end}}<span class="sr-only">: {{.Name}}</span></a></div>
+    {{with .Sheet}}{{template "mini" .}}{{end}}</li>
+  {{end}}</ul>{{template "guide"}}</section>
+{{else}}</div>
+<section class="table tint project-list" id="project-list">
+      <div class="table-h"><h2 class="h2">All shops</h2><div>
       <div class="project-filters" hidden>
-        <label class="issue-search">{{template "icon" "search"}}<input type="search" aria-label="Search projects" placeholder="Project or website"></label>
-        <select aria-label="Filter by status">
-          <option value="">All statuses</option>
-          <option value="blocked">Release blocked</option>
-          <option value="passing">Passed</option>
-          <option value="running">Queued or scanning</option>
-          <option value="error">Incomplete or failed to run</option>
-          <option value="none">No scans yet</option>
-        </select>
-        <output aria-live="polite"></output>
-        <button class="clear-issues" type="button" hidden>Reset filters</button>
-      </div>
-      <div class="table-wrap" role="region" aria-label="Projects and their latest scans" tabindex="0"><table class="t">
-        <thead><tr><th>Project</th><th>Latest scans</th><th>Last scan</th><th class="r">Errors</th><th>Runs</th><th class="r">Result</th></tr></thead>
+        <label class="issue-search">{{template "icon" "search"}}<input type="search" aria-label="Search shops" placeholder="Shop or website"></label>
+        <div class="seg" role="group" aria-label="Which shops"><button type="button" aria-pressed="true" data-need="">All</button><button type="button" aria-pressed="false" data-need="yes">Needs you</button></div>
+        <output class="sr-only" aria-live="polite"></output>
+      </div><a class="btn btn-sm" href="/projects/new">New project</a></div></div>
+      <div class="wall-box table-wrap" role="region" aria-label="All shops and what their last check showed" tabindex="0"><table class="wall">
+        <thead><tr><th scope="col">Shop</th>{{range .WallSteps}}<th scope="col">{{.}}</th>{{end}}<th scope="col">Last check</th><th scope="col">Result</th></tr></thead>
         <tbody>
-        {{range .Rows}}<tr data-status="{{.Gate.Class}}">
-          <td class="pcell"><div class="name"><a href="/projects/{{.ID}}">{{.Name}}</a></div><div class="s">{{if .BaseURL}}{{host .BaseURL}}{{else}}{{.Journeys}} {{plural .Journeys "journey" "journeys"}}{{end}}</div></td>
-          <td>{{template "strip" .Strip}}</td>
-          <td class="when-c">{{with .Latest}}<a href="/scans/{{.ID}}">#{{.ID}}</a> <span class="muted">{{ago (ptr .QueuedAt)}}</span>{{else}}<span class="muted">never</span>{{end}}</td>
-          <td class="r num">{{with .Latest}}{{if .Done}}{{.Errors}}{{else}}–{{end}}{{else}}–{{end}}{{if and .HasDelta .Delta}}<small class="{{if gt .Delta 0}}t-red{{else}}t-green{{end}}"> {{signed .Delta}}</small>{{end}}</td>
-          <td class="muted">{{if .PausedAt}}<span class="tag tag-amber">paused</span>{{else}}{{scheduleFor .Schedule}}{{end}}</td>
-          <td class="r">{{template "gatepill" .Gate}}{{with .Need}}{{if .Why}}<div class="need need-{{.Level}}"><a href="{{.Href}}">{{.Why}}</a></div>{{end}}{{end}}</td>
+        {{range .Rows}}<tr data-status="{{.Gate.Class}}"{{if .Need.Level}} data-needs="yes"{{end}}>
+          <th scope="row"><span class="name"><a href="/projects/{{.ID}}">{{.Name}}</a></span><small>{{if .BaseURL}}{{host .BaseURL}}{{else}}{{.Journeys}} {{plural .Journeys "journey" "journeys"}}{{end}}</small></th>
+          {{range .Wall}}<td><span class="pair">{{range .Cells}}<span class="pt {{.Class}}{{if .Bad}} bad{{end}}" title="{{.Word}}">{{range .Inks}}<i class="{{.Key}}{{with .State}} {{.}}{{end}}"></i>{{end}}</span><span class="sr-only">{{.Word}}. </span>{{end}}</span></td>{{end}}
+          <td>{{with .Latest}}<a href="/scans/{{.ID}}">{{ago (ptr .QueuedAt)}}</a>{{else}}never{{end}}<small>{{if .PausedAt}}<span class="tag tag-amber">paused</span>{{else}}{{scheduleFor .Schedule}}{{end}}</small></td>
+          <td>{{template "gatepill" .Gate}}{{with .Need}}{{if .Why}}<div class="need need-{{.Level}}"><a href="{{.Href}}">{{.Why}}</a></div>{{end}}{{end}}</td>
         </tr>{{end}}
         </tbody>
       </table></div>
-    </section>
+      <p class="s none-left" hidden>No shop matches. <button class="btn-text clear-issues" type="button">Show all</button></p>
+      <p class="s" style="margin-top:22px">In each pair the first square is the first device of the shop, the second the other one. A dash: the plan does not ask for it, or no case was found.</p>
+      {{template "guide"}}
+</section>
+<div class="content">
 {{end}}
 <p class="tally">{{.Passing}} of {{len .Rows}} {{plural (len .Rows) "project" "projects"}} passed the last scan{{if .OpenErrors}}, {{.OpenErrors}} {{plural .OpenErrors "error is" "errors are"}} open{{end}}. {{.Week.Scans}} {{plural .Week.Scans "scan" "scans"}} in 7 days{{with .Week.Deploys}}, {{.}} after a deploy{{end}}.{{with .TopRule}} Seen most: {{.Label}}, in {{.Projects}} {{plural .Projects "project" "projects"}}.{{end}}</p>
 {{if .Can.analyst}}{{if .Activity}}<section class="panel"><div class="panel-h"><h2>What changed</h2></div>

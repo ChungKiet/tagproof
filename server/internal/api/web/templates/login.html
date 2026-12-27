@@ -1,23 +1,10 @@
 {{define "login"}}{{template "head" .}}<body>
 <div class="login">
-  <section class="login-l">
-    <div class="brand"><span class="logo">{{template "icon" "logo"}}</span>TagProof</div>
-    <div class="copy-l">
-      <h1>See what your shop tells Google and Meta</h1>
-      <p class="lede">TagProof walks through a shop in a real browser and records what GA4, Meta, TikTok and Google Ads are sent at every step.</p>
-      {{with .Lines}}<figure class="plate">{{template "linemap" .}}<figcaption>Our demo shop. <a href="/demo/report"><u>Read its report</u></a></figcaption></figure>{{end}}
-    </div>
-    <div class="foot"><span>Version {{.Version}}</span><a href="https://github.com/ChungKiet/tagproof" rel="noopener"><u>Source and guide</u></a><a href="/privacy"><u>What is stored</u></a></div>
-  </section>
-
-  <section class="login-r">
+  <main class="login-r">
     <div class="login-theme">{{template "themetoggle" .}}</div>
+    <a class="brand" href="/"><span class="logo">{{template "icon" "logo"}}</span>TagProof</a>
+    <div><h1>Sign in</h1>{{with .Host}}<p class="muted" style="margin-top:10px">{{.}}</p>{{end}}</div>
     <form class="login-form" method="post" action="/login">
-      <div>
-        
-        <h2>Sign in</h2>
-        {{with .Host}}<div class="mono faint" style="margin-top:6px">{{.}}</div>{{end}}
-      </div>
       {{with .Notice}}<div class="banner banner-green" role="status"><p><b>{{.}}</b></p></div>{{end}}
       <input type="hidden" name="next" value="{{.Next}}">
       {{if .People}}
@@ -30,7 +17,7 @@
         <div class="pw"><input id="password" name="password" type="password" autocomplete="current-password"{{if and .Error (not .ByToken)}} aria-invalid="true" aria-describedby="login-err"{{end}}>
           <button type="button" data-reveal="#password" aria-label="Show password">{{template "icon" "eye"}}</button></div>
         {{if not .ByToken}}{{with .Error}}<p class="help t-red" id="login-err" role="alert">{{.}}</p>{{end}}{{end}}
-        <p class="help"><a href="/forgot"><u>Forgotten your password?</u></a></p>
+        <p class="help"><a href="/forgot"><u>I forgot my password</u></a></p>
       </div>
       {{end}}
       {{if .Auth}}{{if .People}}<details class="by-token"{{if .ByToken}} open{{end}}><summary>Use the token of the server instead</summary>{{end}}
@@ -43,11 +30,12 @@
       </div>
       {{if .People}}</details>{{end}}{{end}}
       <label class="check"><input type="checkbox" name="keep" value="1">Keep me signed in on this device for 30 days</label>
-      <button class="btn btn-ink btn-block" type="submit">Sign in</button>
-      <p class="note"><a href="/demo"><u>See the demo without signing in</u></a></p>
-      {{if .PublicAudit}}<p class="note"><a href="/audit"><u>Audit a site without signing in</u></a></p>{{end}}
-      {{if not .People}}<p class="note">The API and CI use the same token as a Bearer header. Deploy hooks have their own secret per project.</p>{{end}}
+      <div><button class="btn btn-ink" type="submit">Sign in</button></div>
     </form>
-  </section>
+    <p class="note">You were sent a link to a report? It opens without signing in.<br><a href="/demo"><u>See the demo</u></a>{{if .PublicAudit}} or <a href="/audit"><u>check a shop</u></a>{{end}} without an account.</p>
+    {{if not .People}}<p class="note">The API and CI use the same token as a Bearer header. Deploy hooks have their own secret per project.</p>{{end}}
+    <div class="foot"><span>Version {{.Version}}</span><a href="https://github.com/ChungKiet/tagproof" rel="noopener"><u>Source and guide</u></a><a href="/privacy"><u>What is stored</u></a></div>
+  </main>
+  <div class="press" data-at="0" aria-hidden="true"><i class="y"></i><i class="c"></i><i class="m"></i></div>
 </div>
 </body></html>{{end}}

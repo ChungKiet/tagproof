@@ -9,6 +9,7 @@
   </div>
 </header>
 {{if not .Preview}}{{template "ptabs" .}}{{end}}
+{{template "shopproof" .}}
 <div class="content">
 {{if .Preview}}<div class="banner"><p><b>This is what somebody sees who may only look.</b> Your notes, keys, alerts and settings are not on it.</p><a class="btn btn-sm" href="/projects/{{$p.ID}}">Back to your page</a></div>{{end}}
 <div class="cols-2">
@@ -19,7 +20,6 @@
       {{else if eq $l.Status "incomplete"}}<p class="panel-b">Nothing wrong was seen in the part that could be checked. {{with .Undone}}{{.}}{{end}}</p>
       {{else}}<p class="panel-b">Nothing. Every step below was sent as agreed.</p>{{end}}
     </section>
-    {{with .Lines}}<section class="panel"><div class="panel-h"><h2>What each tool was told</h2><span class="meta">last check</span></div>{{template "linemap" .}}</section>{{end}}
   </div>
   <aside class="stack">
     {{if .ReconDests}}<section class="panel"><div class="panel-h"><h2>Real orders</h2></div>
@@ -37,8 +37,8 @@
 {{template "bottom" .}}{{end}}
 
 {{define "notfound"}}{{template "pubtop" .}}
-  <h1 class="led">No such page</h1>
-  <div class="lost" aria-hidden="true"><i class="train"></i></div>
+  <div class="lost">{{template "patch" (patchof "none")}}</div>
+  <h1>No such page</h1>
   <p class="lede">The address is wrong, the page was deleted, or it belongs to a workspace you are not in.</p>
   <p><a class="btn btn-go" href="/">To the first page</a></p>
 {{template "pubbottom" .}}{{end}}

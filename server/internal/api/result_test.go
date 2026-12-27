@@ -44,5 +44,5 @@ func jsonOf(v any) string { b, _ := json.Marshal(v); return string(b) }
 func TestAuditAnswer(t *testing.T) {
 	e := newAuditEnv(t, nil)
 	_, page := e.anon("GET", "/demo/report", nil)
-	mustContain(t, page, "Fix first", "Do next", "Not checked", "Purchases, what your tools counted", `id="limits"`, "Not answered yet", " UTC</td>", "Rule: <code>consent-before")
+	mustContain(t, page, "What to do, in order", "<figcaption>Now</figcaption>", "Not checked", "No order was placed", `id="limits"`, "Not answered yet", " UTC</td>", "Rule: <code>consent-before")
 }

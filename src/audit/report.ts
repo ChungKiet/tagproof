@@ -3,7 +3,9 @@ import { EVENTS, STAGES } from './events.js';
 import { trackerName } from './trackers.js';
 import { AREAS, type AreaResult, type AuditFinding, type AuditReport, type Compared, type ComparedFinding } from './types.js';
 import { VENDOR_NAME } from '../vendors.js';
-import { linesHtml, LINES, LOGO, MONO, SANS, SIGN, TOKENS, type Mark } from '../look.js';
+import { LOGO, MONO, SANS, SIGN, TOKENS } from '../look.js';
+import { auditSheet, GUIDE, keyHtml, repairHtml, sheetHtml, type Sheet } from '../sheet.js';
+import { SHEET_CSS } from '../sheet-css.js';
 
 export interface Branding {
   /** Shown instead of TagProof at the top. */
@@ -43,7 +45,7 @@ function seen(f: AuditFinding): string {
   return `<div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table class="seen"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead><tbody>${f.seen.map((s) => `<tr><td>${s.n ? `${s.n}. ` : ''}${esc(s.step)}<div class="muted">${esc(s.visit)}</div></td><td>${esc(s.device)}</td><td>${esc(s.consent)}</td><td class="mono">${esc(pageOf(s.url))}</td><td class="mono">${s.at ? esc(clock(s.at)) : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
-function finding(f: AuditFinding, n: number): string {
+function finding(f: AuditFinding, n: number, sheet: Sheet | null): string {
   const check = f.certainty === 'check';
   const [tone, word] = f.severity === 'error' ? ['bad', 'Fix'] : check ? ['none', 'Check'] : ['warn', 'Improve'];
   return `<article id="finding-${n}" class="finding ${check ? 'check' : f.severity}">
@@ -53,6 +55,7 @@ function finding(f: AuditFinding, n: number): string {
       <div class="kind"><span class="tag ${tone}">${word}</span> ${esc(AREAS[f.area].name)}</div>
       <p>${esc(f.what)}</p>
       <dl><dt>Why it matters</dt><dd>${esc(f.impact)}</dd>${check ? `<dt>Check first</dt><dd><strong>${esc(f.verify)}</strong></dd><dt>If it is true</dt>` : '<dt>How to fix it</dt>'}<dd>${esc(f.fix)}</dd></dl>
+      ${repairHtml(sheet, f.id)}
       ${f.evidence.length ? `<details><summary>Evidence (${f.evidence.length})${check ? '' : ' and how to see it yourself'}</summary><ul>${f.evidence.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>${seen(f)}${check ? '' : `<p class="see">${esc(f.verify)}</p>`}<p class="see muted">Rule: <span class="mono">${esc(f.id)}</span></p></details>` : ''}
       ${f.ticket ? `<details class="ticket"><summary>Text for a ticket</summary><pre>${esc(f.ticket)}</pre></details>` : ''}
     </div>
@@ -68,20 +71,10 @@ function leads(r: AuditReport): string {
 
 const STOP: Record<(typeof STAGES)[number]['stage'], string> = { page: 'Any page', product: 'Product page', add_to_cart: 'Add to cart', checkout: 'Checkout' };
 
-/** The visits as a line diagram. Only shops have the stops; the purchase is never reached. */
-export function auditLines(r: AuditReport): string {
-  const vendors = [...new Set(r.matrix.map((c) => c.vendor))];
-  if (!r.isShop || !vendors.length || !r.matrix.some((c) => c.stage !== 'page' && c.count !== null)) return '';
-  const mark = (v: string, s: string, d: string): Mark => {
-    const c = r.matrix.find((x) => x.vendor === v && x.stage === s && x.device === d);
-    return !c || c.count === null ? 'off' : c.count ? 'sent' : 'gap';
-  };
-  return linesHtml([...STAGES.map((s) => STOP[s.stage]), 'Purchase'], vendors.flatMap((v) => r.devices.map((d) => ({ name: VENDOR_NAME[v], device: d, marks: [...STAGES.map((s) => mark(v, s.stage, d)), 'off' as const] }))), esc);
-}
-
 /** The names a developer looks for. */
 function eventNames(r: AuditReport): string {
   const vendors = [...new Set(r.matrix.map((c) => c.vendor))];
+  if (!r.isShop || !vendors.length) return '';
   return `<details><summary>Names of these events</summary><div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table><thead><tr><th>Step</th>${vendors.map((v) => `<th>${esc(VENDOR_NAME[v])}</th>`).join('')}</tr></thead><tbody>${STAGES.map((s) => `<tr><td>${STOP[s.stage]}</td>${vendors.map((v) => `<td class="mono">${esc(EVENTS[v][s.stage])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 }
 
@@ -114,9 +107,10 @@ function compared(c?: Compared): string {
 }
 
 export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
-  const v = verdict(r), lines = auditLines(r);
+  const v = verdict(r), sheet = auditSheet(r);
   const proven = r.findings.filter((f) => f.certainty === 'confirmed'), open = r.findings.filter((f) => f.certainty === 'check');
   const first = proven[0] ?? open[0];
+  const at = (id: string) => { const n = [...proven, ...open].findIndex((f) => f.id === id); return n < 0 ? undefined : `#finding-${n + 1}`; };
   const priority = first?.certainty === 'check' ? 'Verify first' : first?.severity === 'error' ? 'Fix first' : 'Improve first';
   const date = new Date(r.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   return `<!DOCTYPE html>
@@ -124,52 +118,55 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
 <title>Tracking audit of ${esc(hostOf(r))}</title>
 <style>
   ${TOKENS}
-  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 ${SANS}; overflow-wrap:break-word; } h1,h2,h3,p,dl,dd,ul,ol { margin:0; }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 ${SANS}; overflow-wrap:break-word; } h1,h2,h3,p,dl,dd,ul,ol { margin:0; }
   ${SIGN}
-  main, header .in, .sample { max-width:1000px; margin:0 auto; padding:0 24px; } main { padding-bottom:56px; } header .in { padding-block:18px 32px; }
-  .muted { color:var(--muted); } .mono { font:13px/1.5 ${MONO}; } a { color:var(--route); text-underline-offset:3px; }
+  main, .in, .sample { max-width:1128px; margin:0 auto; padding:0 24px; } main { padding-bottom:56px; } header .in { padding-block:44px 40px; }
+  .muted { color:var(--muted); } .mono { font:15px/1.5 ${MONO}; } a { color:var(--route); text-underline-offset:3px; }
   .pdf { margin-left:auto; font-weight:600; font-size:15px; display:flex; flex-wrap:wrap; gap:4px 20px; }
-  h1 { font-size:19px; line-height:26px; font-weight:600; margin:30px 0 2px; overflow-wrap:anywhere; } .say { font-size:34px; line-height:42px; font-weight:700; } .verdict p { max-width:46em; margin-top:6px; }
-  section { margin-top:44px; border-top:2px solid var(--ink); padding-top:12px; } h2 { font-size:20px; line-height:27px; margin:0 0 8px; } h3 { font-size:17px; line-height:24px; overflow-wrap:anywhere; }
+  h1 { font-size:19px; line-height:26px; font-weight:600; margin:0 0 14px; overflow-wrap:anywhere; } .say { display:block; font-size:clamp(38px,5vw,66px); line-height:.98; font-weight:900; letter-spacing:-.028em; text-wrap:balance; } .verdict p { max-width:36em; margin-top:20px; font-size:19px; line-height:1.42; color:var(--muted); }
+  section { margin-top:44px; border-top:2px solid var(--ink); padding-top:12px; } h2 { font-size:clamp(25px,2.3vw,31px); line-height:1.1; font-weight:800; letter-spacing:-.017em; margin:4px 0 14px; } h3 { font-size:17px; line-height:24px; overflow-wrap:anywhere; } .finding h3 { font-size:22px; line-height:1.2; font-weight:800; letter-spacing:-.01em; }
   .first { margin-top:36px; } .priority { display:block; color:inherit; text-decoration:none; } .priority b { display:block; font-size:19px; line-height:27px; } .priority em { font-style:normal; color:var(--route); text-decoration:underline; }
   .scope { margin-top:12px; padding-top:11px; border-top:1px solid var(--line); display:grid; grid-template-columns:120px minmax(0,1fr); gap:0 16px; }
   .areas > div { display:grid; grid-template-columns:180px minmax(0,1fr) auto; gap:0 20px; padding:10px 0; border-top:1px solid var(--line); } .areas > div:last-child { border-bottom:1px solid var(--line); } .areas h3 { font-size:15px; }
   .tag { font-weight:700; } .tag.bad,td.bad { color:var(--bad); } .tag.warn,td.warn { color:var(--warn); } .tag.good,td.good { color:var(--good); } .tag.none,td.none { color:var(--muted); } td:is(.bad,.warn,.good) { font-weight:700; }
   .finding { display:grid; grid-template-columns:34px minmax(0,1fr); gap:0 10px; border-top:1px solid var(--line); padding:18px 0 20px; break-inside:avoid; scroll-margin-top:16px; } .finding:target h3 { text-decoration:underline; text-underline-offset:4px; }
-  .finding .n { font-size:17px; line-height:24px; font-weight:700; } .finding p { max-width:76ch; margin-top:8px; } .finding .see { font-size:14px; } .kind { color:var(--muted); font-size:14px; }
+  .finding .n { font-size:22px; line-height:1.2; font-weight:900; } .finding p { max-width:76ch; margin-top:8px; } .finding .see { font-size:15px; } .kind { color:var(--muted); font-size:15px; }
   dl { display:grid; grid-template-columns:120px minmax(0,1fr); gap:6px 16px; margin:12px 0 10px; } dt { font-weight:600; }
-  details summary { cursor:pointer; font-weight:600; font-size:14px; padding:3px 0; } .finding ul { padding-left:18px; margin-top:6px; color:var(--muted); font-size:14px; overflow-wrap:anywhere; }
-  .scroll { overflow-x:auto; margin-top:8px; } table { width:100%; border-collapse:collapse; } th,td { text-align:left; padding:9px 16px 9px 0; border-bottom:1px solid var(--line); vertical-align:top; } th { font-size:14px; font-weight:600; color:var(--muted); }
+  details summary { cursor:pointer; font-weight:600; font-size:15px; padding:3px 0; } .finding ul { padding-left:18px; margin-top:6px; color:var(--muted); font-size:15px; overflow-wrap:anywhere; }
+  .scroll { overflow-x:auto; margin-top:8px; } table { width:100%; border-collapse:collapse; } th,td { text-align:left; padding:9px 16px 9px 0; border-bottom:1px solid var(--line); vertical-align:top; } th { font-size:15px; font-weight:600; color:var(--muted); }
   .limits { padding-left:20px; } .limits li { margin-bottom:6px; }
   .visit { border-top:1px solid var(--line); padding:8px 0; } .visit:last-child { border-bottom:1px solid var(--line); } .visit summary { font-size:15px; font-weight:400; } .visit ol { list-style:none; padding:0; margin-top:8px; } .visit li { padding:10px 0; border-top:1px solid var(--line); break-inside:avoid; }
   .step { display:flex; gap:14px; } .step > div { min-width:0; } .step img { width:120px; max-height:150px; object-fit:cover; object-position:top; border:1px solid var(--line); flex:none; } .url { overflow-wrap:anywhere; }
   .step .sent { margin-top:4px; } .step .sent span:not(:last-child)::after { content:", "; } .step .sent em { color:var(--muted); }
-  footer { margin-top:48px; padding-top:14px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); }
-  table.seen { font-size:14px; } table.seen td, table.seen th { padding-block:6px; } table.seen .mono { overflow-wrap:anywhere; }
-  .ticket pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:6px 0 0; padding:12px 14px; background:var(--soft); font:13px/1.6 ${MONO}; }
+  footer { margin-top:48px; padding-top:14px; border-top:1px solid var(--line); font-size:15px; color:var(--muted); }
+  table.seen { font-size:15px; } table.seen td, table.seen th { padding-block:6px; } table.seen .mono { overflow-wrap:anywhere; }
+  .ticket pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:6px 0 0; padding:12px 14px; background:var(--soft); font:15px/1.5 ${MONO}; }
   .cmp { border-top:1px solid var(--line); padding:10px 0; } .cmp ul { margin-top:4px; padding-left:18px; }
   .sample { display:flex; flex-wrap:wrap; gap:4px 20px; padding-block:11px; } .sample strong { margin-right:auto; }
-  ${LINES}
-  @media (max-width:640px) { main, header .in, .sample { padding-inline:18px; } header .in { padding-block:12px 18px; } .brand { flex-wrap:wrap; } .pdf { width:100%; margin:4px 0 0; } h1 { margin-top:12px; font-size:17px; line-height:23px; } .say { font-size:26px; line-height:32px; } .verdict p { line-height:21px; } .sample strong { width:100%; }
-    section { margin-top:36px; } .first { margin-top:18px; padding-top:9px; } .first h2 { margin-bottom:2px; } .priority b { font-size:17px; line-height:23px; } .scope { margin-top:8px; padding-top:8px; line-height:21px; } dl, .scope { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } .finding { grid-template-columns:24px minmax(0,1fr); } .areas > div { grid-template-columns:minmax(0,1fr) auto; } .areas .tag { grid-column:2; grid-row:1; } .areas p { grid-column:1 / -1; } }
-  @media print { .pdf, section > details:not([open],.visit) { display:none; } main, header .in { max-width:none; } header .in { padding:16px 20px 20px; } main { padding:0; } h2 { break-after:avoid; } .lines { break-inside:avoid; } .finding { break-inside:auto; } .finding :is(h3,dl,tr,li), .kind { break-inside:avoid; } .finding h3, .kind { break-after:avoid; } }
+  ${SHEET_CSS}
+  .table { background:var(--table); padding:34px 0 56px; -webkit-print-color-adjust:exact; print-color-adjust:exact; } .table-h { display:flex; flex-wrap:wrap; gap:14px 26px; align-items:center; justify-content:space-between; margin-bottom:44px; } .table h2 { margin:0; } .table details { margin-top:44px; } .table + main > .first { margin-top:44px; }
+  .then { display:grid; grid-template-columns:auto auto minmax(0,1fr); gap:20px 40px; align-items:center; margin:20px 0; padding:26px 28px; background:var(--soft); break-inside:avoid; } .then figure { margin:0; } .then figcaption { font-weight:700; margin-top:18px; } .finding .then p { margin:0; max-width:27em; } .then .pt { --s:64px; }
+  @media (max-width:640px) { main, .in, .sample { padding-inline:18px; } header .in { padding-block:28px 26px; } .brand { flex-wrap:wrap; } .pdf { width:100%; margin:0 0 14px; } .then { grid-template-columns:auto auto; justify-content:start; } .then p { grid-column:1 / -1; } .table { padding-block:26px 32px; } .table-h { margin-bottom:24px; } .sample strong { width:100%; }
+    section { margin-top:36px; } .first h2 { margin-bottom:2px; } .priority b { font-size:17px; line-height:23px; } .scope { margin-top:8px; padding-top:8px; line-height:21px; } dl, .scope { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } .finding { grid-template-columns:24px minmax(0,1fr); } .areas > div { grid-template-columns:minmax(0,1fr) auto; } .areas .tag { grid-column:2; grid-row:1; } .areas p { grid-column:1 / -1; } }
+  @media print { .pdf, section > details:not([open],.visit) { display:none; } main, .in { max-width:none; padding-inline:0; } header .in { padding-block:22px 20px; } main { padding:0; } .bar { margin-top:-6px; } .say { font-size:44px; } .table { padding:18px 22px 24px; margin:0 0 30px; break-inside:avoid; } .table-h { margin-bottom:34px; } .pr.wide { display:table; } .pr.tall { display:none; } .pr { --s:50px; } .pr th { font-size:12px; overflow-wrap:normal; padding-right:6px; } .pr tbody th { font-size:11.5px; } .pr :is(small,.wd) { font-size:11.5px; } .pr :is(.cut,.out) { padding-left:12px; } .pr td { padding-right:8px; } .sheet { margin:0 22px; padding:18px 14px; } .sheet::before { content:""; } .guide { grid-template-columns:1fr 1fr; margin-top:22px; padding-top:16px; } .guide li { font-size:12.5px; } .guide .pt { --s:28px; } h2 { break-after:avoid; } .finding { break-inside:auto; } .finding :is(h3,dl,tr,li), .kind { break-inside:avoid; } .finding h3, .kind { break-after:avoid; } }
   @page { size:A4; margin:14mm; }
 </style></head><body>
+<div class="bar"><div class="in"><div class="brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name ?? '')}">` : ''}${!b.logo && !b.name ? LOGO : ''}${!b.logo || b.name ? `<span>${esc(b.name ?? 'TagProof')}</span>` : ''}${b.pdf ? '<span class="pdf"><a href="summary.pdf">One page (PDF)</a><a href="audit.pdf">Everything (PDF)</a></span>' : ''}</div></div></div>
 <header><div class="in">
-  <div class="brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name ?? '')}">` : ''}${!b.logo && !b.name ? LOGO : ''}${!b.logo || b.name ? `<span>${esc(b.name ?? 'TagProof')}</span>` : ''}${b.pdf ? '<span class="pdf"><a href="summary.pdf">One page (PDF)</a><a href="audit.pdf">Everything (PDF)</a></span>' : ''}</div>
   <h1>Tracking audit of ${esc(hostOf(r))}</h1>
   <div class="verdict ${v.tone}"><strong class="say">${esc(v.title)}</strong><p>${esc(v.text)}</p></div>
   <p class="muted" style="margin-top:10px">${esc(date)}, ${plural(r.pages.visited, 'page')} checked${r.platform ? ` on ${esc(r.platform)}` : ''}, seen on a ${r.devices.map(esc).join(' and a ')}</p>
-</div></header><main>
+</div></header>
+${sheet ? `<div class="table"><div class="in"><div class="table-h"><h2>What each tool was told</h2>${keyHtml(sheet, esc)}</div><div class="sheet">${sheetHtml(sheet, esc, at)}${GUIDE}</div>${eventNames(r)}</div></div>` : ''}
+<main>
 <section class="first">${first ? `<h2>${priority}</h2><a class="priority" href="#finding-1"><b>${esc(first.title)}</b><em>See the proof and the repair</em></a>` : '<h2>What comes next</h2>'}
   ${r.summary.next ? `<p class="scope"><b>Do next</b><span>${esc(r.summary.next)}</span></p>` : ''}
   <p class="scope"><b>Not checked</b><span>${esc(list(r.summary.notChecked ?? ['purchases', 'what your tools counted']).replace(/^./, (x) => x.toUpperCase()))}. This audit sees browser activity only. <a href="#limits">See limits</a></span></p>
 </section>
-${lines ? `<section><h2>What each tool was sent</h2>${lines}${eventNames(r)}</section>` : ''}
 ${compared(r.compared)}
 <section><h2>Every part of the check</h2><div class="areas">${r.areas.map((a) => `<div><h3>${esc(AREAS[a.area].name)}</h3><p class="muted">${esc(a.note)}</p><span class="tag ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span></div>`).join('')}</div></section>
-${proven.length ? `<section><h2>What to do, in order</h2><p class="muted" style="margin-bottom:12px">Proven: the audit recorded each of these.</p>${proven.map((f, i) => finding(f, i + 1)).join('')}</section>` : ''}
-${open.length ? `<section><h2>Worth a look</h2><p class="muted" style="margin-bottom:12px">Signs, not proof: something the audit cannot see from a browser could explain them. Each says how to find out.</p>${open.map((f, i) => finding(f, proven.length + i + 1)).join('')}</section>` : ''}
+${proven.length ? `<section><h2>What to do, in order</h2><p class="muted" style="margin-bottom:12px">Proven: the audit recorded each of these.</p>${proven.map((f, i) => finding(f, i + 1, sheet)).join('')}</section>` : ''}
+${open.length ? `<section><h2>Worth a look</h2><p class="muted" style="margin-bottom:12px">Signs, not proof: something the audit cannot see from a browser could explain them. Each says how to find out.</p>${open.map((f, i) => finding(f, proven.length + i + 1, sheet)).join('')}</section>` : ''}
 ${leads(r)}
 <section><h2>Tools on this site</h2>${r.tools.length ? `<div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table><thead><tr><th>Tool</th><th>Account</th></tr></thead><tbody>${r.tools.map((t) => `<tr><td>${esc(t.name)}</td><td class="mono">${t.ids.length ? esc(t.ids.join(', ')) : '<span class="muted">not shown in its requests</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No analytics or advertising tool was seen.</p>'}
 <p class="muted" style="margin-top:10px">${r.banner.found ? `Cookie banner: ${esc(r.banner.cmp ?? 'found, tool not recognised')}${r.banner.reject ? '' : ', without a reject button'}.` : 'Cookie banner: none seen.'}</p></section>

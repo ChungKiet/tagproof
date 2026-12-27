@@ -18,6 +18,10 @@
   <div class="head-side"><div class="actions"><a class="btn" href="/recon-runs/{{$r.ID}}/files/report.html">{{template "icon" "external"}}Report with charts</a></div></div>
 </header>
 {{template "ptabs" .}}
+{{if and .Tools (not .Only)}}<section class="table tint" id="squares"><div class="table-h"><div><h2 class="h2">Every order is one square</h2></div><div class="seg" role="group" aria-label="How the picture is shown" data-lift-switch hidden><button type="button" aria-pressed="true" data-to="no">Tool laid over the shop</button><button type="button" aria-pressed="false" data-to="yes">Lifted off</button></div></div>
+<div class="sheet"><div class="od-t">{{range .Tools}}{{$t := .}}{{with .Squares}}<div><h3>{{vendor $t.Name}} has {{$t.Matched}} of {{$t.Orders}} orders</h3>{{if gt .Each 1}}<p class="s">One square stands for {{.Each}} orders.</p>{{end}}
+<div class="hundred" aria-hidden="true">{{$k := .Ink}}{{range .Kinds}}{{$c := .Class}}{{range .Squares}}<span class="od {{$c}} {{$k}}"><i class="s"></i><i class="g"></i></span>{{end}}{{end}}</div>
+<ul class="od-key">{{$k := .Ink}}{{range .Kinds}}<li><span class="od {{.Class}} {{$k}}" aria-hidden="true"><i class="s"></i><i class="g"></i></span><span><b>{{.N}}</b> {{if .Href}}<a href="{{.Href}}"><u>{{.Name}}</u></a>{{else}}{{.Name}}{{end}}</span></li>{{end}}</ul></div>{{end}}{{end}}</div></div></section>{{end}}
 <div class="content"><div class="stack">
 {{if .Only}}<section class="panel"><div class="panel-b">{{template "group" .Only}}</div></section>
 {{else if not .Result}}<section class="panel"><div class="panel-b muted">This run is from an earlier version and has no list of its orders. Run the comparison again to get one.</div></section>

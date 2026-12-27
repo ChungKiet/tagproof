@@ -74,7 +74,7 @@ async function walk(page) {
       if (!e || e === document.body || e === document.documentElement) return null;
       if (!e.dataset.stop) return { stop: '' }; // the browser makes boxes that scroll a stop of their own
       const r = e.getBoundingClientRect();
-      const lit = (x) => { const s = getComputedStyle(x); return s.outlineStyle === 'auto' || s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2 && !/, 0\)$/.test(s.outlineColor); };
+      const lit = (x) => { const s = getComputedStyle(x); return s.outlineStyle === 'auto' || s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2 && !/^rgba.*, 0\)$/.test(s.outlineColor); };
       let shown = false;
       for (let x = e, n = 0; x && n < 3; x = x.parentElement, n++) shown ||= lit(x);
       const box = r.width > 1 && r.height > 1 ? r : (e.closest('label') ?? e).getBoundingClientRect();
@@ -112,9 +112,9 @@ try {
   await page.waitForURL(/\/audits\/\d+$/);
   check(await page.locator('[role=progressbar]').getAttribute('aria-label') !== null, 'the progress has a name');
   await page.locator('#findings').waitFor({ timeout: 240_000 });
-  await tabTo(page, /^(Fix|Check|Improve) first/);
+  await tabTo(page, /^Fix: /);
   await page.keyboard.press('Enter');
-  await tabTo(page, /^Copy issue/);
+  await tabTo(page, /^Copy it for my developer/);
   await page.keyboard.press('Enter');
   await page.getByText('Issue copied.').waitFor();
   check((await page.evaluate(() => navigator.clipboard.readText())).includes('Expected:'), 'from the address to a copied ticket with the keyboard alone');
@@ -238,7 +238,7 @@ try {
       });
       if (shots) await p.screenshot({ path: path.join(shots, `${at.replace(/^.*\/r\/\w+/, 'shared').replace(/^.*\/(stop|invite|reset)\/[\w-]+/, '$1').replace(/^http.*\//, '').replace(/file=\w+/, 'file').replace(/\W+/g, '-') || 'home'}-${width}-${colorScheme}.png`), fullPage: true });
       // How bad a problem is must be a word, not only a colour.
-      for (const x of await p.evaluate(() => [...document.querySelectorAll('.fcard > summary')].filter((s) => !/\b(Error|Warning|Fix|Improve|Check)\b/.test(s.innerText)).map((s) => s.innerText))) add(`only a colour says how bad it is: ${x}`, view);
+      for (const x of await p.evaluate(() => [...document.querySelectorAll('.fcard > summary')].filter((s) => !/\b(Error|Warning|Fix|Improve|Look)\b/.test(s.innerText)).map((s) => s.innerText))) add(`only a colour says how bad it is: ${x}`, view);
       const w = await p.evaluate(() => document.documentElement.scrollWidth);
       if (w > width) add(`${w - width} px too wide`, view);
       const now = await actions(p);

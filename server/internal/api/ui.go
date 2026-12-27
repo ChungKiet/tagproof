@@ -283,6 +283,11 @@ func host(raw string) string {
 func capital(s string) string { return strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):] }
 
 var funcs = template.FuncMap{
+	"cell":      cellOf,
+	"proof":     func(m *sheet, title, tone, note string) proofView { return proofView{m, title, tone, note} },
+	"issues":    issueGroups,
+	"patchof":   examplePatch,
+	"partpatch": partPatch,
 	"hasPrefix": strings.HasPrefix,
 	"orderkey":  store.NewToken,
 	"parts":     partRows,
@@ -614,6 +619,9 @@ type projectRow struct {
 	HasDelta bool
 	Journeys int
 	Need     attention
+	Sheet    *sheet         // of the latest finished scan
+	Wall     []wallPair     // the same in the columns all shops share
+	Wrong    []problemGroup // for who may only look
 }
 
 func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
@@ -686,6 +694,14 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		if latestDone != nil {
 			openErrors += latestDone.Errors
 		}
+		row.Sheet = sheetOfScan(latestDone)
+		row.Wall = row.Sheet.wall()
+		if !can(ctx, analyst) {
+			if row.Wrong, err = s.wrongAt(ctx, p.ID); err != nil {
+				s.broken(w, "projects", err)
+				return
+			}
+		}
 		if latestDone != nil && latestDone.Status == store.StatusFailed {
 			if fs, err := s.Store.Findings(ctx, latestDone.ID); err == nil {
 				for _, f := range fs {
@@ -744,6 +760,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	d["Trouble"] = s.serverTrouble(r)
 	requests, _ := d["Requests"].(int)
 	d["Todos"], d["MoreTodos"] = s.todos(r, rows, silent, requests)
+	d["WallSteps"] = wallSteps
 	d["Passing"], d["Urgent"], d["Gaps"] = len(rows)-blocked-unchecked, urgent, gaps(rows)
 	s.render(w, "projects", d)
 }
@@ -873,7 +890,7 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 		return
 	}
 	d := s.page(r, p.Name, "projects")
-	d["Preview"] = client && preview
+	d["Preview"], d["Client"] = client && preview, client
 	var latest, busy, waiting *store.Scan
 	var done []*store.Scan
 	for i := range scans {
@@ -968,7 +985,8 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 		d["OpenProblems"] = len(slices.DeleteFunc(problemRows(open), func(x problemRow) bool { return x.Rule == diff.NotChecked }))
 	}
 	if last, ok := d["LastDone"].(*store.Scan); ok {
-		d["Lines"] = lastLines(last)
+		d["Sheet"] = sheetOfScan(last)
+		d["Runs"] = sheetRuns(done)
 	}
 	d["Recipients"] = s.recipients(r, p)
 	d["Deadband"] = buildDeadband(scans, 30, 960)
@@ -985,6 +1003,33 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 		return
 	}
 	s.render(w, "project", d)
+}
+
+// sheetRun is one of the last checks of a shop, which can be laid on the table in place of the latest.
+type sheetRun struct {
+	store.Scan
+	Sheet *sheet
+	Last  bool
+}
+
+const maxRuns = 11
+
+// sheetRuns takes the finished scans, newest first, and gives the last ones in the order they happened.
+func sheetRuns(done []*store.Scan) (out []sheetRun) {
+	for _, sc := range done {
+		if len(out) == maxRuns {
+			break
+		}
+		if m := sheetOfScan(sc); m != nil {
+			out = append(out, sheetRun{*sc, m, false})
+		}
+	}
+	if len(out) < 2 {
+		return nil // one check has no history
+	}
+	slices.Reverse(out)
+	out[len(out)-1].Last = true
+	return out
 }
 
 func (s *Server) projectFor(w http.ResponseWriter, r *http.Request) *store.Project {

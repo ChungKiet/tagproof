@@ -3,11 +3,12 @@
 {{if .Refresh}}<meta name="live-refresh" content="{{.Refresh}}"><noscript><meta http-equiv="refresh" content="{{.Refresh}}"></noscript>{{end}}
 {{if .SoftRefresh}}<meta name="soft-refresh" content="{{.SoftRefresh}}">{{end}}
 <title>{{.Title}} · TagProof</title>
-<link rel="preload" href="/static/fonts/overpass.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/libre-franklin-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/sheet.css">
 <link rel="stylesheet" href="/static/workspace.css">
 <link rel="stylesheet" href="/static/motion.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230B3A82'/%3E%3Cpath d='M4 16h24' stroke='white' stroke-width='5'/%3E%3Ccircle cx='16' cy='16' r='7.5' fill='%230B3A82' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Crect width='30' height='30' fill='white'/%3E%3Cg style='mix-blend-mode:multiply'%3E%3Crect x='1' y='1' width='19' height='19' fill='%23FFD400'/%3E%3Crect x='10' y='5' width='19' height='19' fill='%2300AEEF' style='mix-blend-mode:multiply'/%3E%3Crect x='5' y='10' width='19' height='19' fill='%23EC1380' style='mix-blend-mode:multiply'/%3E%3C/g%3E%3C/svg%3E">
 <script src="/static/app.js" defer></script>
 </head>{{end}}
 
@@ -17,17 +18,19 @@
   <header class="rail">
     <a class="workspace-brand" href="/" aria-label="TagProof home"><span class="logo">{{template "icon" "logo"}}</span><span>TagProof</span></a>
     <nav class="stops" id="workspace-links" aria-label="Workspace">
-      <a class="stop{{if eq .Stop "projects"}} on{{end}}" href="/"{{if eq .Stop "projects"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "folder"}}</span><span>Projects</span></a>
-      <a class="stop{{if eq .Stop "audits"}} on{{end}}" href="/audits"{{if eq .Stop "audits"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "search"}}{{with .Requests}}<b class="stop-n">{{.}}</b>{{end}}</span>{{with .Requests}}<span class="sr-only">{{.}} {{plural . "request" "requests"}} for daily checks in</span>{{end}}<span>Audits</span></a>
-      <a class="stop stop-go{{if eq .Stop "new"}} on{{end}}" href="/start"{{if eq .Stop "new"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "plus"}}</span><span>New check</span></a>
-      <a class="stop{{if eq .Stop "problems"}} on{{end}}" href="/problems"{{if eq .Stop "problems"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "flag"}}</span><span>Problems</span></a>
-      <a class="stop{{if eq .Stop "team"}} on{{end}}" href="/team"{{if eq .Stop "team"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "people"}}</span><span>Team</span></a>
+      <a class="stop{{if eq .Stop "projects"}} on{{end}}" href="/"{{if eq .Stop "projects"}} aria-current="page"{{end}}>{{if .Can.analyst}}Today{{else}}Your shops{{end}}</a>
+      <a class="stop{{if eq .Stop "audits"}} on{{end}}" href="/audits"{{if eq .Stop "audits"}} aria-current="page"{{end}}>Reports{{with .Requests}}<b class="stop-n">{{.}}</b><span class="sr-only">{{plural . "request" "requests"}} for daily checks</span>{{end}}</a>
+      <a class="stop{{if eq .Stop "problems"}} on{{end}}" href="/problems"{{if eq .Stop "problems"}} aria-current="page"{{end}}>Problems</a>
+      <a class="stop{{if eq .Stop "team"}} on{{end}}" href="/team"{{if eq .Stop "team"}} aria-current="page"{{end}}>Team</a>
+      <a class="stop stop-go{{if eq .Stop "new"}} on{{end}}" href="/start"{{if eq .Stop "new"}} aria-current="page"{{end}}>New check</a>
+      <a class="stop small-only{{if eq .Stop "about"}} on{{end}}" href="/about"{{if eq .Stop "about"}} aria-current="page"{{end}}>About</a>
     </nav>
     <div class="rail-foot">
-      {{with .User}}<a class="theme-btn" {{if eq $.Stop "account"}}aria-current="page" {{end}}href="/account" title="Your account: {{.Called}}">{{template "icon" "person"}}<span>Account</span></a>{{end}}
-      <a class="theme-btn" {{if eq .Stop "about"}}aria-current="page" {{end}}href="/about" title="About TagProof">{{template "icon" "info"}}<span>About</span></a>
+      {{with .Workspace}}<span class="rail-ws">{{.Name}}</span>{{end}}
+      {{with .User}}<a {{if eq $.Stop "account"}}aria-current="page" {{end}}href="/account" title="Your account: {{.Called}}">Account</a>{{end}}
+      <a {{if eq .Stop "about"}}aria-current="page" {{end}}href="/about">About</a>
       {{template "themetoggle" .}}
-      {{if or .Auth .User}}<form method="post" action="/logout"><button class="signout" type="submit" title="Sign out">{{template "icon" "logout"}}<span>Sign out</span></button></form>{{end}}
+      {{if or .Auth .User}}<form method="post" action="/logout"><button class="signout" type="submit">Sign out</button></form>{{end}}
     </div>
   </header>
   <main class="main" id="main" tabindex="-1">
@@ -47,11 +50,37 @@
 
 {{define "gatepill"}}<span class="gate-pill gate-{{.Class}}">{{.Label}}</span>{{end}}
 
-{{define "linemap"}}<div class="lines{{if .Down}} down{{end}}{{if .Fresh}} draw{{end}}" role="table" aria-label="What each tool was sent at each step" style="--n:{{len .Stops}};--m:{{len .Lines}}">
-  <div role="row"><span role="columnheader" class="ln-0" style="--l:1;--s:1"><span class="sr-only">Tool</span></span>{{range $i, $x := .Stops}}<span role="columnheader" class="ln-s" style="--l:1;--s:{{add $i 2}}">{{$x}}</span>{{end}}</div>
-  {{range $i, $l := .Lines}}<div role="row"><span role="rowheader" class="ln-t" style="--l:{{add $i 2}};--s:1"><b>{{$l.Name}}</b>{{with $l.Sub}} <small>{{.}}</small>{{end}}</span>{{range $j, $k := $l.Marks}}<span role="cell" class="mk {{$k.Class}}" style="--l:{{add $i 2}};--s:{{add $j 2}};--i:{{$j}}"><i aria-hidden="true"></i><em>{{$k.Word}}</em></span>{{end}}{{if and $.Fresh (gt $l.Reached 0)}}<span class="ride" aria-hidden="true" style="--l:{{add $i 2}};--to:{{$l.Reached}}"><i class="train"></i></span>{{end}}</div>
-  {{end}}</div>
-<p class="ln-key"><span class="k-sent">sent</span>{{if .Gap}}<span class="k-gap">not sent</span>{{end}}{{if .Off}}<span class="k-off">not checked</span>{{end}}{{if .None}}<span class="k-none">not required here</span>{{end}}</p>{{end}}
+{{define "patch"}}<span class="pt {{.Class}}" aria-hidden="true">{{range .Inks}}<i class="{{.Key}}{{with .State}} {{.}}{{end}}" style="--at:{{.At}}"></i>{{end}}</span>{{end}}
+
+{{define "ring"}}<svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><path pathLength="1" d="M34 14 C64 1 110 13 114 55 C117 97 81 117 49 113 C16 108 3 80 7 50 C10 27 31 11 71 9"/></svg>{{end}}
+
+{{define "cell"}}{{if .Linked}}<a href="#f-{{.Find}}" data-find="f-{{.Find}}">{{end}}<span class="ptw" style="--i:{{.I}}">{{template "patch" .}}{{if .Bad}}{{template "ring"}}{{end}}</span><em class="wd{{if not .Bad}} q{{end}}{{if .Plain}} said{{end}}" style="--i:{{.I}}">{{.Word}}</em>{{if .Linked}}</a>{{end}}{{end}}
+
+{{define "sheet"}}{{$m := .}}<div class="sheet-in{{if .Down}} down{{end}}{{if .Fresh}} print{{end}}" data-sheet style="--of:{{len .Tools}}">
+  <table class="pr wide"><thead><tr><td></td>{{range .Cols}}<th scope="col"{{with .Class}} class="{{.}}"{{end}}>{{.Name}}{{with .Note}}<small>{{.}}</small>{{end}}</th>{{end}}</tr></thead>
+    <tbody>{{range $i, $r := .Rows}}<tr><th scope="row"><span class="rn">{{$r.Name}}</span><span class="lanes" aria-hidden="true">{{range $m.Tools}}<span><i class="{{.Key}}"></i>{{.Name}}</span>{{end}}</span></th>{{range $j, $p := $r.Cells}}<td{{with (index $m.Cols $j).Class}} class="{{.}}"{{end}}>{{template "cell" (cell $m $p $i $j)}}</td>{{end}}</tr>{{end}}</tbody></table>
+  <table class="pr tall"><thead><tr><td></td>{{range .Rows}}<th scope="col">{{.Name}}</th>{{end}}</tr></thead>
+    <tbody>{{range $j, $c := .Cols}}<tr><th scope="row">{{$c.Name}}{{with $c.Note}}<small>{{.}}</small>{{end}}</th>{{range $i, $r := $m.Rows}}<td>{{template "cell" (cell $m (index $r.Cells $j) $i $j)}}</td>{{end}}</tr>{{end}}</tbody></table>
+</div>{{end}}
+
+{{define "guide"}}<ul class="guide">
+  <li>{{template "patch" (patchof "ok")}}<span>Solid. Every tool was told, once.</span></li>
+  <li>{{template "patch" (patchof "early")}}<span>Colour. Something was told too early, twice, or not to every tool.</span></li>
+  <li>{{template "patch" (patchof "none")}}<span>Empty frame. It happened, and nobody was told.</span></li>
+  <li>{{template "patch" (patchof "off")}}<span>Dashed. We did not look there, so we don't know.</span></li></ul>{{end}}
+
+{{define "sheettools"}}<div><div class="key">{{range .Tools}}<span><i class="{{.Key}}"></i>{{.Name}}</span>{{end}}</div>{{if gt (len .Tools) 1}}<div class="seg" role="group" aria-label="How the picture is shown" data-apart-switch hidden><button type="button" aria-pressed="true" data-to="no">All together</button><button type="button" aria-pressed="false" data-to="yes">One by one</button></div>{{end}}</div>{{end}}
+
+{{define "proof"}}<section class="table {{.Tone}}"><div class="table-h"><h2 class="h2">{{.Title}}</h2>{{template "sheettools" .Sheet}}{{with .Note}}<p class="s">{{.}}</p>{{end}}</div><div class="sheet">{{template "sheet" .Sheet}}{{template "guide"}}</div></section>{{end}}
+
+{{define "sheetruns"}}{{if .Runs}}<div class="runs-h"><h2>The last {{len .Runs}} checks</h2><button class="btn btn-sm" type="button" data-play hidden>Play them in order</button></div>
+<div class="runs" role="region" aria-label="The last checks, oldest first" tabindex="0">{{range .Runs}}<a class="run" href="/scans/{{.ID}}" data-run="run-{{.ID}}"{{if .Last}} aria-current="true"{{end}}>{{$w := .Sheet.Worst}}<span class="dep">{{if eq .Trigger "deploy"}}{{or .TriggerRef "deploy"}}{{end}}</span><span class="pt {{$w.Class}}{{if $w.Bad}} bad{{end}}" aria-hidden="true">{{range $w.Inks}}<i class="{{.Key}}{{with .State}} {{.}}{{end}}"></i>{{end}}</span><b>{{clock .FinishedAt}}</b><span>{{if .Errors}}{{.Errors}} wrong{{else if eq .Status "incomplete"}}partly checked{{else}}passed{{end}}</span></a>{{end}}</div>
+{{range .Runs}}<template id="run-{{.ID}}">{{template "sheet" .Sheet}}</template>{{end}}{{end}}{{end}}
+
+{{define "shopproof"}}{{with .Sheet}}<section class="table {{if $.Client}}{{else}}tint{{end}}" id="sheet"><div class="table-h"><h2 class="h2">What each tool was told</h2>{{template "sheettools" .}}<p class="s" data-run-name role="status">{{with $.LastDone}}The check of {{clock .FinishedAt}}.{{end}}</p></div>
+<div class="sheet"><div data-sheet-at>{{template "sheet" .}}</div>{{template "guide"}}</div>{{template "sheetruns" $}}</section>{{end}}{{end}}
+
+{{define "mini"}}{{$m := .}}<div class="mini-t{{if not .Bad}} fine{{end}}"><div><table class="mini"><thead><tr><td></td>{{range .Cols}}<th scope="col">{{.Name}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr><th scope="row">{{.Name}}</th>{{range .Cells}}<td><span class="ptw">{{template "patch" .}}{{if .Bad}}{{template "ring"}}{{end}}</span><span class="sr-only">{{.Word}}</span></td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
 
 {{define "strip"}}{{if .}}<span class="strip" role="img" aria-label="Latest scans, oldest first: {{range $i, $x := .}}{{if $i}}, {{end}}{{$x.Title}}{{end}}">{{range .}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</span>{{end}}{{end}}
 
@@ -78,7 +107,7 @@
   </button>
 </form>{{end}}
 
-{{define "icon"}}{{if eq . "logo"}}<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M0 12h24" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="12" r="6" fill="var(--sign)" stroke="currentColor" stroke-width="3.5"/></svg>
+{{define "icon"}}{{if eq . "logo"}}<svg viewBox="0 0 30 30" aria-hidden="true"><rect class="r1" x="1" y="1" width="19" height="19" fill="var(--y)"/><rect class="r2" x="10" y="5" width="19" height="19" fill="var(--c)"/><rect class="r3" x="5" y="10" width="19" height="19" fill="var(--m)"/></svg>
 {{else if eq . "folder"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5a1 1 0 0 1 1-1h4.6l2 2.2h8.4a1 1 0 0 1 1 1v9.8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>
 {{else if eq . "flag"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 21V4.2c4-2.2 8 2.2 13 0v9.6c-5 2.2-9-2.2-13 0"/></svg>
 {{else if eq . "plus"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>

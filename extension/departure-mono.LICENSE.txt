@@ -1,4 +1,0 @@
-departure-mono.woff2: Departure Mono 1.500, the unmodified release file.
-Copyright 2022-2024 Helena Zhang (https://departuremono.com).
-Licensed under the SIL Open Font License, Version 1.1:
-https://openfontlicense.org/open-font-license-official-text/

@@ -10,13 +10,13 @@
 
 {{define "demoown"}}<section class="panel demo-own"><div class="panel-b">
   {{if .PublicAudit}}<div><b>Now your own site</b><p class="muted">Type the address and get the report of part 1. Free, no account. No order is placed and no form is sent.</p></div>
-  <a class="btn btn-go" href="/audit">Check my site</a>
+  <a class="btn btn-go" href="/audit">Check my shop</a>
   {{else}}<div><b>Run it for your own site</b><p class="muted">TagProof is open source. The guide shows how to start it.</p></div>
   <a class="btn btn-go" href="https://github.com/ChungKiet/tagproof" rel="noopener">Open the guide</a>{{end}}
 </div></section>{{end}}
 
 {{define "demo"}}{{template "demotop" .}}
-  <h1 class="led">See TagProof at work on a sample shop</h1>
+  <h1>See TagProof at work on a sample shop</h1>
   <p class="lede">No account and nothing to install. The shop is ours, so you can look at everything. You cannot change or break anything here.</p>
   <ol class="demo-cards">
     <li><a class="panel" href="/demo/report"><b>1. The report</b><span>What is wrong with the shop's tracking today, why it matters and how to fix it.</span><i>{{.Audit.Summary.Errors}} proven problems found</i></a></li>
@@ -39,14 +39,12 @@
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-report"}}{{template "demotop" .}}{{$s := .Audit.Summary}}
-  <h1 class="led">Tracking audit</h1>
+  <h1>Tracking audit</h1>
   <p class="lede">Sample report of <span class="demo-site">{{.Shop}}</span>, on a computer and a phone</p>
   <p class="say">{{$s.Errors}} proven {{plural $s.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{if $s.Checks}} {{$s.Checks}} {{plural $s.Checks "point needs" "points need"}} a look from you.{{end}}</p>
-  {{with .Lines}}<section class="panel lines-p"><div class="panel-h"><h2>What each tool was sent</h2></div>{{template "linemap" .}}</section>{{end}}
-  <section class="panel verdict-card">{{template "auditnext" .}}</section>
-  <section class="panel" id="findings">
-    <div class="panel-h"><h2>What to do, in order</h2></div>
-    {{template "auditfindings" .Audit.Findings}}
+  {{with .Sheet}}{{template "proof" (proof . "What each tool was told" "" "")}}{{end}}
+  <section id="findings" class="wide"><h2 class="h2">What to do, in order</h2>
+    {{template "auditfindings" (issues .Audit.Findings .Sheet)}}
   </section>
   <details class="panel coverage more" open><summary class="panel-h"><h2>Every part of the check</h2></summary>{{template "auditareas" .Areas}}</details>
   {{with .Audit.Limits}}<details class="panel more" id="limits"><summary class="panel-h"><h2>What was not checked</h2></summary><div class="panel-b"><ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul></div></details>{{end}}
@@ -55,7 +53,7 @@
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-monitoring"}}{{template "demotop" .}}
-  <h1 class="led">Caught the day it broke</h1>
+  <h1>Caught the day it broke</h1>
   <p class="lede">The shop fixed its mistakes. Since then TagProof visits it every morning, and once more as soon as a new tag manager version or another Shopify theme goes live.</p>
   <div class="banner"><p><b>This part does more than part 1.</b> Part 1 stops at the checkout. Here a journey also places a test order on the sample shop, which is how the purchase mistakes below are found. For your shop, somebody writes that journey once, best on a test copy. Daily checks made from a report alone stop at the checkout.</p></div>
 
@@ -75,7 +73,7 @@
     <div class="panel-h"><h2>What broke in scan #{{.Broke.Scan.ID}}</h2><span class="meta">open a line for the fix</span></div>
     <div class="probs-list">{{range .Groups}}
       <details class="fcard {{.Severity}}">
-        <summary><span class="dot" aria-hidden="true"></span><span class="pt">{{.Label}}<small>{{if eq .Severity "error"}}Error{{else}}Warning{{end}}</small></span><span class="pv">{{.Vendors}}</span><span class="pn">{{len .Findings}}</span><span class="chev" aria-hidden="true"></span></summary>
+        <summary><span class="dot" aria-hidden="true"></span><span class="prob-t">{{.Label}}<small>{{if eq .Severity "error"}}Error{{else}}Warning{{end}}</small></span><span class="pv">{{.Vendors}}</span><span class="pn">{{len .Findings}}</span><span class="chev" aria-hidden="true"></span></summary>
         <div class="pbody"><ul>{{range .Findings}}<li><span>{{.Message}}</span>{{template "where" .}}</li>{{end}}</ul>
           {{with .Hint}}<div class="howto"><b>How to fix</b><p>{{.}}</p></div>{{end}}</div>
       </details>{{end}}
@@ -101,7 +99,7 @@
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-orders"}}{{template "demotop" .}}
-  <h1 class="led">Which orders are missing from analytics?</h1>
+  <h1>Which orders are missing from analytics?</h1>
   <p class="lede"><b>Simulated data.</b> These generated orders show how to compare store records with GA4 and Meta. An unmatched order is a reporting gap, not a lost sale.</p>
   <section class="panel">
     <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">{{.Orders}} sample orders, {{index .Recon.Period 0}} to {{index .Recon.Period 1}}</span></div>

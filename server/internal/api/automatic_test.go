@@ -218,7 +218,7 @@ func TestCancelScan(t *testing.T) {
 	}
 	// The state of the project is the one of the last scan that ran.
 	_, page = e.page("/")
-	mustContain(t, page, `<tr data-status="blocked">`, `href="/scans/1">#1`)
+	mustContain(t, page, `<tr data-status="blocked"`, `<td><a href="/scans/1">`)
 	if resp, _ := e.do("POST", "/api/scans/2/cancel", "", true); resp.StatusCode != http.StatusConflict {
 		t.Fatal(resp.StatusCode)
 	}

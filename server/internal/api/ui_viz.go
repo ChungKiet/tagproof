@@ -57,8 +57,8 @@ const (
 	dbChipRow = 20
 )
 
-// chipWidth estimates the width of a chip's pixel-font text.
-func chipWidth(text string) int { return len([]rune(text))*7 + 14 }
+// chipWidth estimates the width of a chip's text.
+func chipWidth(text string) int { return len([]rune(text))*9 + 14 }
 
 func ceilDiv(a, b int) int {
 	if b <= 0 {

@@ -86,14 +86,14 @@ func TestAuditFromTheUI(t *testing.T) {
 		t.Fatal(resp.StatusCode, resp.Header.Get("Location"))
 	}
 	_, body := e.page("/audits/1")
-	mustContain(t, body, `http-equiv="refresh"`, "Waiting to start")
+	mustContain(t, body, `http-equiv="refresh"`, "Starting in a moment")
 	if a, _ := e.st.GetAudit(context.Background(), 1); a.URL != "https://mine.example" {
 		t.Fatalf("address: %q", a.URL)
 	}
 
 	e.work()
 	_, body = e.page("/audits/1")
-	mustContain(t, body, "1 to fix", "Google Analytics runs before consent", "Cookie consent", "Check daily", "Create a share link", "Payment was not tested.", "1 proven problem to fix", "1 point needs a look", "Look in GA4 first", "From visitor to enquiry", "No tool was told", "&lt;b&gt;fix&lt;/b&gt;", "Shopify")
+	mustContain(t, body, "1 to fix", "Google Analytics runs before consent", "Cookie consent", "Check daily", "Create a share link", "Payment was not tested.", "1 problem to fix", "1 point needs a look", "Look in GA4 first", "From visitor to enquiry", "No tool was told", "&lt;b&gt;fix&lt;/b&gt;", "Shopify")
 	if strings.Contains(body, `http-equiv="refresh"`) {
 		t.Error("a finished audit must not refresh")
 	}
@@ -288,7 +288,7 @@ func TestPublicAudit(t *testing.T) {
 	if resp.StatusCode != 303 || !strings.HasPrefix(link, "/r/") {
 		t.Fatal(resp.StatusCode, link)
 	}
-	if _, body := e.anon("GET", link, nil); !strings.Contains(body, "Waiting to start") || !strings.Contains(body, `http-equiv="refresh"`) {
+	if _, body := e.anon("GET", link, nil); !strings.Contains(body, "Starting in a moment") || !strings.Contains(body, `http-equiv="refresh"`) {
 		t.Fatal("no progress page")
 	}
 	e.work()
@@ -337,7 +337,7 @@ func TestPublicAuditIsReused(t *testing.T) {
 	if second == first || !strings.HasPrefix(second, "/r/") {
 		t.Fatal("a link of one's own:", first, second)
 	}
-	if _, body := e.anon("GET", second, nil); !strings.Contains(body, "audit report") || strings.Contains(body, "Waiting to start") {
+	if _, body := e.anon("GET", second, nil); !strings.Contains(body, "audit report") || strings.Contains(body, "Starting in a moment") {
 		t.Fatal(body)
 	}
 	if n := len(e.aud.Jobs); n != 1 {
@@ -350,7 +350,7 @@ func TestPublicAuditIsReused(t *testing.T) {
 	if resp, _ := e.anon("GET", second+"audit.pdf", nil); resp.StatusCode != 200 {
 		t.Fatal(resp.StatusCode)
 	}
-	if _, body := e.anon("GET", ask(url.Values{"url": {"a.example"}, "fresh": {"1"}}), nil); !strings.Contains(body, "Waiting to start") || !strings.Contains(body, "in about 1 minute.") && !strings.Contains(body, "in about 2 minutes.") {
+	if _, body := e.anon("GET", ask(url.Values{"url": {"a.example"}, "fresh": {"1"}}), nil); !strings.Contains(body, "Starting in a moment") || !strings.Contains(body, "in about 1 minute.") && !strings.Contains(body, "in about 2 minutes.") {
 		t.Fatal("a fresh audit, with its waiting time:", body)
 	}
 }

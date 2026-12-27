@@ -1,39 +1,24 @@
-/* What moves says something. The board turns its letters over when it says something else than last time (app.js). A line is
-   drawn from stop to stop when a result has just come in, and a train rides ahead of it to the last stop that was
-   checked. While a check runs, the train stands where the check is. A part that opens unfolds from where it was pressed. */
+/* What moves says something. A result that has just arrived is printed: the inks come from three sides and fall into
+   register, once. The other movements stand with their parts: one by one, from check to check, the pressed button. With
+   reduced motion everything stands at its end from the start. */
 
 @media (prefers-reduced-motion: no-preference) {
   :root { interpolate-size: allow-keywords; }
 
-  @keyframes run { from { scale: 0 1; } }
-  @keyframes run-down { from { scale: 1 0; } }
-  @keyframes arrive { from { opacity: 0; } }
-  .draw .mk { --at: calc(var(--i) * .5s); }
-  .draw .mk::before { transform-origin: left; animation: run .5s calc(var(--at) - .5s) linear backwards; }
-  .draw.down .mk::before { transform-origin: top; animation-name: run-down; }
-  .draw .mk :is(i, em) { animation: arrive .12s var(--at) linear backwards; }
-  @media (max-width: 720px) { .draw .mk::before { transform-origin: top; animation-name: run-down; } }
+  .print .pt i { animation: from-below .7s calc(var(--i, 0) * 85ms + 160ms) cubic-bezier(.2,.9,.2,1) backwards; }
+  .print .pt .y { animation-name: from-left; animation-delay: calc(var(--i, 0) * 85ms); } .print .pt .c { animation-name: from-right; animation-delay: calc(var(--i, 0) * 85ms + 90ms); } .print .pt .miss { animation: none; }
+  .print .pt:is(.ok, .twice)::before { animation: fade .25s calc(var(--i, 0) * 85ms + 620ms) backwards; }
+  .print .ring { animation: pen .45s calc(var(--i, 0) * 85ms + 1000ms) ease-out backwards; } .print .wd:not(.said) { animation: fade .3s calc(var(--i, 0) * 85ms + 1250ms) backwards; }
+  .print.hold :is(.pt i, .pt::before, .ring, .wd) { animation-play-state: paused; }
+  @keyframes from-left { from { transform: translate(-42%,-26%); opacity: 0; } } @keyframes from-right { from { transform: translate(42%,-16%); opacity: 0; } } @keyframes from-below { from { transform: translate(0,46%); opacity: 0; } }
+  @keyframes fade { from { opacity: 0; } } @keyframes pen { from { stroke-dashoffset: 1.02; } }
+  .turned .ring { animation: pen .45s .35s ease-out backwards; } .pr .hit .ring { animation: pen .5s ease-out; }
 
-  /* from the first stop to the last one that was checked, then it is gone */
-  @keyframes ride { 0% { left: calc(.5 / var(--n) * 100% - 48px); } }
-  @keyframes ride-down { 0% { top: calc(.5 / var(--n) * 100% - 10px); } }
-  @keyframes there { 0%, 90% { opacity: 1; } }
-  .draw .ride .train { --t: calc(var(--to) * .5s); animation: ride var(--t) linear, there calc(var(--t) + .9s) linear; }
-  .draw.down .ride .train { animation-name: ride-down, there; }
-  @media (max-width: 720px) { .draw .ride .train { animation-name: ride-down, there; } }
+  /* the square that is being looked at now */
+  .pt.now i { animation: search 1.6s ease-in-out infinite alternate; } .pt.now .c { animation-delay: -.5s; } .pt.now .m { animation-delay: -1s; }
+  @keyframes search { from { transform: translate(-16%,-10%); } to { transform: translate(16%,12%); } }
+  .track i { transition: width 1.2s linear; }
 
-  .draw.hold .mk::before, .draw.hold :is(.mk i, .mk em, .train) { animation-play-state: paused; }
-
-  /* two steps up and down, as the display of a toy would do it */
-  @keyframes rattle { 50% { translate: 0 -2px; } }
-  @keyframes shuttle { 50% { left: calc(100% - 96px); scale: 1 1; } 50.01% { scale: -1 1; } to { left: 0; scale: -1 1; } }
-  .track .train { animation: rattle .5s steps(1) infinite; transition: left 1.2s linear; }
-  .board-run .train { animation: rattle .5s steps(1) infinite, shuttle 9s linear infinite; }
-
-  @keyframes blink { 50% { background: var(--canvas); } }
-  .parts .p-now i, .gate-running::before { animation: blink 1.4s steps(1) infinite; }
-  .meter i { transition: width .5s linear; }
-
-  details:is(.fold, .pg, .fcard, .more, .ev, .coverage, .goal-scope)::details-content { height: 0; overflow: clip; transition: height .2s ease-out, content-visibility .2s allow-discrete; }
-  details:is(.fold, .pg, .fcard, .more, .ev, .coverage, .goal-scope)[open]::details-content { height: auto; }
+  details:is(.fold, .pg, .more, .ev, .coverage, .goal-scope)::details-content { height: 0; overflow: clip; transition: height .2s ease-out, content-visibility .2s allow-discrete; }
+  details:is(.fold, .pg, .more, .ev, .coverage, .goal-scope)[open]::details-content { height: auto; }
 }

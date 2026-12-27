@@ -36,6 +36,73 @@ type toolRow struct {
 	recon.Destination
 	Classes []classRow
 	Changed []groupRow // since the comparison before
+	Squares *orderSquares
+}
+
+// orderSquares draws every compared order as one square, and above maxSquares several orders as one.
+type orderSquares struct {
+	Ink   string
+	Each  int // orders in one square
+	Kinds []orderKind
+}
+
+type orderKind struct {
+	Class, Name string // miss twice other same
+	N           int
+	Href        string
+	Squares     []struct{}
+}
+
+const maxSquares = 400
+
+// otherAmount counts the orders that carry another amount, currency or none and were not already counted as received twice.
+func otherAmount(d recon.Destination) int {
+	twice, other := map[string]bool{}, map[string]bool{}
+	for _, key := range []string{"repeat", "value", "currency", "no_value"} {
+		for _, g := range d.Groups {
+			if g.Key != key {
+				continue
+			}
+			if len(g.Items) < g.Count { // the list is cut, so the overlap is not known
+				return min(d.Mismatched, d.Matched-min(d.Duplicated, d.Matched))
+			}
+			for _, x := range g.Items {
+				if id := x.ID + " " + fmt.Sprint(x.Line, x.Day); key == "repeat" {
+					twice[id] = true
+				} else if !twice[id] {
+					other[id] = true
+				}
+			}
+		}
+	}
+	return min(len(other), d.Matched-min(d.Duplicated, d.Matched))
+}
+
+// newOrderSquares counts no order twice, so that the kinds add up to the orders that were compared.
+func newOrderSquares(d recon.Destination) *orderSquares {
+	if d.Locked != "" || d.Orders == 0 {
+		return nil
+	}
+	twice := min(d.Duplicated, d.Matched)
+	other := otherAmount(d)
+	o := &orderSquares{Ink: inkOf(d.Name, 0), Each: (d.Orders + maxSquares - 1) / maxSquares}
+	name := vendorLabel(d.Name)
+	for _, k := range []orderKind{
+		{Class: "miss", Name: "not in " + name, N: d.Missing, Href: "missing"},
+		{Class: "twice", Name: "told more than once", N: twice, Href: "repeat"},
+		{Class: "other", Name: "with another amount or none", N: other},
+		{Class: "same", Name: "the shop and " + name + " agree", N: d.Matched - twice - other},
+	} {
+		if k.N <= 0 {
+			continue
+		}
+		if k.Href != "" {
+			k.Href = "#" + d.Name + "-" + k.Href
+		}
+		k.Squares = make([]struct{}, (k.N+o.Each-1)/o.Each) // a kind that is there is seen
+		o.Kinds = append(o.Kinds, k)
+	}
+	return o
 }
 
 var classAbout = map[string][2]string{
@@ -64,7 +131,7 @@ func newGroupRow(runID int64, tool string, g recon.Group, max int) groupRow {
 func toolRows(runID int64, res *recon.Result) []toolRow {
 	var out []toolRow
 	for _, d := range res.Destinations {
-		row := toolRow{Destination: d}
+		row := toolRow{Destination: d, Squares: newOrderSquares(d)}
 		for _, c := range reconreport.Classes {
 			cr := classRow{Title: classAbout[c.Key][0], About: classAbout[c.Key][1]}
 			for _, g := range d.Groups {

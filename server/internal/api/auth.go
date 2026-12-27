@@ -183,9 +183,6 @@ func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int,
 	d["PublicAudit"] = s.PublicAudit
 	d["Next"], d["Error"], d["Host"] = safeNext(r.FormValue("next")), msg, host(s.PublicURL)
 	d["People"], d["ByToken"], d["Email"] = s.hasUsers(r), r.PostFormValue("token") != "", r.PostFormValue("email")
-	if demo, err := loadDemo(); err == nil {
-		d["Lines"] = auditLines(&demo.audit)
-	}
 	if r.URL.Query().Get("done") == "signedout" {
 		d["Notice"] = "Signed out."
 	}

@@ -17,7 +17,7 @@
 {{define "audits"}}{{template "top" .}}
 <header class="head">
   <div>
-    <h1>Audits</h1>
+    <h1>Reports</h1>
     <div class="sub"><span>One-time checks of any site, yours or a client's</span></div>
   </div>
 </header>
@@ -63,20 +63,16 @@
 </div>
 {{template "bottom" .}}{{end}}
 
-{{define "parts"}}<ol class="parts">{{range .}}<li class="p-{{.Class}}"><i aria-hidden="true"></i><div><b>{{.Name}}</b>{{with .Note}}<small>{{.}}</small>{{end}}</div><span>{{.State}}</span></li>{{end}}</ol>{{end}}
+{{define "parts"}}<ol class="parts">{{range .}}<li class="p-{{.Class}}">{{template "patch" (partpatch .Class)}}<div><b>{{.Name}}</b>{{with .Note}}<small>{{.}}</small>{{end}}</div><span>{{.State}}</span></li>{{end}}</ol>{{end}}
 
-{{define "auditwait"}}
-<section class="panel" data-live>
-  <div class="panel-h"><h2>{{if eq .Audit.Status "queued"}}Waiting to start{{else}}Checking the site{{end}}</h2><span class="meta">this page updates by itself</span></div>
-  <div class="panel-b">
-    {{if eq .Audit.Status "queued"}}<p class="led led-s">{{if .Ahead}}{{.Ahead}} {{plural .Ahead "audit" "audits"}} before this one.{{else}}Starting in a moment.{{end}}{{if .WaitMinutes}} Your report should be ready in about {{.WaitMinutes}} {{plural .WaitMinutes "minute" "minutes"}}.{{end}}</p>
-    {{else}}<div class="board"><p class="led led-s" role="status">{{.Audit.Stage}}</p>
-    <div class="track" role="progressbar" aria-label="Audit progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Audit.Progress}}" style="--p:{{.Audit.Progress}}"><i class="train"></i></div>
-    <p class="track-n">{{.Audit.Progress}}%</p></div>{{end}}
-    {{if .Audit.Restarts}}<p class="muted" style="margin-top:10px">The server restarted, so this audit began again. You do not have to do anything.</p>{{end}}
+{{define "auditwait"}}<section class="table wait" data-live>
+  <div class="table-h"><p class="doing" role="status">{{if eq .Audit.Status "queued"}}{{if .Ahead}}{{.Ahead}} {{plural .Ahead "check" "checks"}} before this one.{{else}}Starting in a moment.{{end}}{{if .WaitMinutes}} Your report should be ready in about {{.WaitMinutes}} {{plural .WaitMinutes "minute" "minutes"}}.{{end}}{{else}}{{.Audit.Stage}}{{end}}</p>{{if ne .Audit.Status "queued"}}<span class="track-n">{{.Audit.Progress}}%</span>{{end}}</div>
+  <div class="sheet">
+    <div class="track" role="progressbar" aria-label="Progress of the check" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Audit.Progress}}" style="--p:{{.Audit.Progress}}"><i></i></div>
     {{with .Audit.Parts}}{{template "parts" (parts . true)}}{{end}}
-    {{with .Audit.Seen}}<p style="margin-top:16px"><b>Known so far</b></p><ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
-    <p class="muted" style="margin-top:10px">A real browser refuses and accepts cookies, then walks to the checkout of a shop, or tries the phone number and contact form of other sites. It never orders{{if not .Audit.TestLead}} and sends no form{{end}}. You can close this page and come back.</p>
+    {{with .Audit.Seen}}<p style="margin-top:24px"><b>Known so far</b></p><ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{if .Audit.Restarts}}<p class="muted" style="margin-top:16px">The server restarted, so this check began again. You do not have to do anything.</p>{{end}}
+    <p class="muted" style="margin-top:24px;max-width:60em">A real browser refuses and accepts cookies, then walks to the checkout of a shop, or tries the phone number and contact form of other sites. It never orders{{if not .Audit.TestLead}} and sends no form{{end}}. This page updates by itself. You can close it and come back.</p>
   </div>
 </section>
 {{end}}

@@ -8,25 +8,27 @@
 </body></html>{{end}}
 
 {{define "public"}}{{template "pubtop" .}}
-  <section class="land">
+  <section class="land"><div class="land-t">
     <h1>Is your tracking working?</h1>
-    <p class="lede">We visit your shop like a customer and show what Google, Meta and TikTok are told at each step.</p>
+    <p class="lede">We visit your shop like a customer, then pull apart what Google, Meta and TikTok were told at each step.</p>
   <form class="audit-entry" method="post" action="/audit">
     <input type="hidden" name="once" value="{{orderkey}}">
     {{if .Fresh}}<input type="hidden" name="fresh" value="1">{{end}}{{with .Since}}<input type="hidden" name="since" value="{{.}}">{{end}}
     <label for="audit-url">Website address</label>
     <div class="ab-row">
       <input id="audit-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required autofocus value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="audit-err"{{end}}>
-      <button class="btn btn-go" type="submit">Check my site</button>
+      <button class="btn btn-go" type="submit">Check my shop</button>
     </div>
     {{with .Error}}<p class="help t-red" id="audit-err" role="alert">{{.}}</p>{{end}}
     {{template "productpick" .}}
     <p class="small">Free. No account. Usually 1 to 3 minutes. No order is placed and no form is sent.</p>
-  </form>
+  </form></div>
+  {{template "apart"}}
   </section>
-  {{with .Lines}}<section class="panel"><div class="panel-h"><h2>What you get back</h2><span class="meta">from the report of our demo shop</span></div>
-    {{template "linemap" .}}
-    <p class="after-lines">Here a phone visitor adds a product to the cart, and neither GA4 nor Meta hears of it. The report says so in words, shows the proof and tells your developer how to repair it. <a href="/demo/report"><u>Read the whole sample report</u></a></p>
+  {{with .Sheet}}<section class="table">
+    <div class="picture"><h2>You get one picture of the whole visit</h2><p>This is the report of our demo shop. A phone visitor puts a mug in the cart, and neither GA4 nor Meta hears of it. The report says so in words, shows the proof and tells your developer how to repair it.</p></div>
+    <div class="sheet">{{template "sheet" .}}{{template "guide"}}</div>
+    <p><a class="btn" href="/demo/report">Read the whole sample report</a></p>
   </section>{{end}}
   <div class="two">
   <section class="panel"><div class="panel-h"><h2>What is checked</h2></div>
@@ -84,3 +86,21 @@
   <p class="muted">Keep this address: it is the only way back to your report{{if .Audit.Public}}, which is kept for 30 days{{end}}.</p>
   {{else}}<section class="panel verdict-card"><div class="panel-b"><span class="gate-pill gate-error">Could not run</span><p class="vc-say">{{.Audit.Message}}</p>{{if .PublicAudit}}<p style="margin-top:14px"><a class="btn" href="/audit?url={{.Audit.URL}}{{with .Audit.Product}}&amp;product={{.}}{{end}}">Try again</a></p>{{end}}{{with .Audit.Parts}}<h2 class="parts-h">How far it got</h2>{{template "parts" (parts . false)}}{{end}}</div></section>{{end}}
 {{template "pubbottom" .}}{{end}}
+{{define "apart"}}<div>
+<div class="stage" data-stage data-lit="yes" role="img" aria-label="A shop page pulled apart into what your customer sees and what each tool was told. The Add to cart button is missing from the film of GA4.">
+<div class="film" data-film="3" style="transform:translate(0,189px) scale(1,.46) rotate(-38deg)"><svg viewBox="0 0 300 520" aria-hidden="true"><rect x="1.500" y="1.500" width="297" height="517" style="fill:#fff;stroke:#000;stroke-width:3"></rect><g style="fill:none;stroke:#000;stroke-width:2.500"><path d="M0 42 H300 M0 300 H300"></path><path d="M88 122 H204 L195 262 Q193 278 176 278 H116 Q99 278 97 262 Z"></path><path d="M203 144 C258 132 262 222 197 226" style="stroke-width:19"></path><path d="M203 144 C258 132 262 222 197 226" style="stroke:#fff;stroke-width:14"></path><ellipse cx="146" cy="122" rx="58" ry="12"></ellipse><rect x="20" y="440" width="260" height="58"></rect></g><g style="fill:#000"><text class="late" x="18" y="28" style="font-weight:800;font-size:18px">Demo shop</text><text x="20" y="346" style="font-weight:900;font-size:31px;letter-spacing:-.8px">Ceramic Mug</text><text x="20" y="374" style="font-weight:700;font-size:20px">$24.00</text><text class="late" x="150" y="476" text-anchor="middle" style="font-weight:800;font-size:21px">Add to cart</text></g></svg></div>
+<div class="film" data-film="2" style="transform:translate(0,63px) scale(1,.46) rotate(-38deg)"><svg viewBox="0 0 300 520" aria-hidden="true"><g style="fill:#EC1380"><rect width="300" height="520" class="tint"></rect>
+<rect width="300" height="42"></rect><text x="18" y="28" style="fill:#fff;font-weight:800;font-size:18px">Demo shop</text><path d="M88 122 H204 L195 262 Q193 278 176 278 H116 Q99 278 97 262 Z"></path><path d="M203 144 C258 132 262 222 197 226" style="fill:none;stroke:#EC1380;stroke-width:17"></path><path d="M104 140 L110 250" style="fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round"></path>
+<text x="20" y="346" style="font-weight:900;font-size:31px;letter-spacing:-.8px">Ceramic Mug</text><text x="20" y="374" style="font-weight:700;font-size:20px">$24.00</text><rect x="20" y="394" width="240" height="7"></rect><rect x="20" y="410" width="196" height="7"></rect>
+<rect x="20" y="440" width="260" height="58"></rect><text x="150" y="476" text-anchor="middle" style="fill:#fff;font-weight:800;font-size:21px">Add to cart</text></g></svg></div>
+<div class="film" data-film="1" style="transform:translate(0,-63px) scale(1,.46) rotate(-38deg)"><svg viewBox="0 0 300 520" aria-hidden="true"><g style="fill:#00AEEF"><rect width="300" height="520" class="tint"></rect>
+<rect width="300" height="42"></rect><text x="18" y="28" style="fill:#fff;font-weight:800;font-size:18px">Demo shop</text><defs><pattern id="ht" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="4.500" cy="4.500" r="3.100" style="fill:#00AEEF"></circle></pattern></defs><path d="M116 278 H176 Q193 278 195 262 L198 226 L300 262 V300 H150 Z" style="fill:url(#ht)"></path><path d="M160 122 H204 L195 262 Q193 278 176 278 H152 Q166 200 160 122 Z" style="fill:url(#ht)"></path><ellipse cx="146" cy="122" rx="58" ry="12"></ellipse>
+<text x="20" y="346" style="font-weight:900;font-size:31px;letter-spacing:-.8px">Ceramic Mug</text><text x="20" y="374" style="font-weight:700;font-size:20px">$24.00</text><rect x="20" y="394" width="240" height="7"></rect><rect x="20" y="410" width="196" height="7"></rect>
+<rect x="20" y="440" width="260" height="58"></rect><text x="150" y="476" text-anchor="middle" style="fill:#fff;font-weight:800;font-size:21px">Add to cart</text></g></svg></div>
+<div class="film" data-film="0" style="transform:translate(0,-189px) scale(1,.46) rotate(-38deg)"><svg viewBox="0 0 300 520" aria-hidden="true"><g style="fill:#FFD400"><rect width="300" height="520" class="tint"></rect>
+<rect width="300" height="42"></rect><text x="18" y="28" style="fill:#fff;font-weight:800;font-size:18px">Demo shop</text><circle cx="146" cy="176" r="112"></circle><path d="M120 92 q-12 -12 0 -24 M148 88 q-12 -12 0 -24 M176 92 q-12 -12 0 -24" style="fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round"></path>
+<text x="20" y="346" style="font-weight:900;font-size:31px;letter-spacing:-.8px">Ceramic Mug</text><text x="20" y="374" style="font-weight:700;font-size:20px">$24.00</text><rect x="20" y="394" width="240" height="7"></rect><rect x="20" y="410" width="196" height="7"></rect>
+<rect x="21.5" y="441.500" width="257" height="55" class="late" style="fill:#fff;stroke:#000;stroke-width:2.500;stroke-dasharray:9 7"></rect></g></svg><svg viewBox="0 0 300 520" aria-hidden="true"><path class="pen" pathLength="1" d="M60 424 C150 404 300 416 304 464 C306 512 190 520 110 514 C30 510 -10 494 0 462 C8 432 70 420 170 418"></path></svg></div>
+<p data-tag class="bad" style="top:167px"><b>GA4</b><span>never heard of the button</span></p><p data-tag style="top:293px"><b>Meta Pixel</b><span>was told everything</span></p><p data-tag style="top:419px"><b>TikTok Pixel</b><span>was told everything</span></p><p data-tag style="top:545px"><b>Your customer</b><span>sees a page that works</span></p>
+</div>
+<div class="pull-l" hidden><label for="pull">Drag to pull the page apart. In this example GA4 never heard of the button.</label><input class="pull" id="pull" type="range" min="0" max="100" value="100"></div></div>{{end}}

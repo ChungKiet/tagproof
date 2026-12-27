@@ -81,7 +81,7 @@ func TestPlanUpgrade(t *testing.T) {
 		t.Fatalf("audits: %+v", as)
 	}
 	_, body := e.page("/projects/1/upgrade")
-	mustContain(t, body, "Waiting to start", `http-equiv="refresh"`)
+	mustContain(t, body, "Starting in a moment", `http-equiv="refresh"`)
 	e.work()
 
 	// The proposal: on the project, then line by line. Looking and cancelling write nothing.

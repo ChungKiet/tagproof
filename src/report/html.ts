@@ -76,7 +76,7 @@ function issueRow(i: Issue, runs: RunResult[]): string {
   const cut = causes.length ? i.message.indexOf(' Cause: ') : -1;
   return `<tr class="sev-${i.severity}">
     <td><span class="pill ${i.severity}">${i.severity}</span></td>
-    <td><strong>${esc(RULE_LABELS[i.rule] ?? i.rule)}</strong><div class="muted mono">${esc(i.rule)}</div></td>
+    <td><strong>${esc(RULE_LABELS[i.rule] ?? i.rule)}</strong><div class="muted mono" style="overflow-wrap:normal;white-space:nowrap">${esc(i.rule)}</div></td>
     <td>${esc(cut > 0 ? i.message.slice(0, cut) : i.message)}${count > 1 ? ` <span class="muted">(${count} hits)</span>` : ''}${causes.length
       ? `<div class="cause"><span class="cause-label">GTM root cause</span><ul>${causes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}</td>
     <td>${where}${step ? `<div class="muted">step ${step.index + 1}: ${esc(step.label)}</div>` : ''}</td>
@@ -135,11 +135,11 @@ export function renderHtml(report: ScanReport): string {
   ${REPORT_CSS}
   .cause { margin-top:6px; padding:8px 12px; background:var(--soft); } .cause ul { margin:2px 0 0; padding-left:18px; } .cause-label { font-weight:700; }
   .run { border-top:1px solid var(--line); padding:12px 0; } .run > summary { cursor:pointer; } .status { font-weight:700; margin-right:6px; } .status.good { color:var(--good); } .status.bad { color:var(--bad); }
-  .steps { list-style:none; padding:0 0 0 4px; margin:16px 0 4px; } .step { position:relative; padding:0 0 18px 34px; } .step::before { content:""; position:absolute; left:7px; top:12px; bottom:-12px; width:8px; background:var(--route); } .step:last-child::before { content:none; }
+  .steps { list-style:none; padding:0 0 0 4px; margin:16px 0 4px; } .step { position:relative; padding:0 0 18px 34px; }
   .step-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 14px; }
-  .num { position:absolute; z-index:1; left:0; top:1px; width:22px; height:22px; border-radius:50%; border:5px solid var(--route); background:var(--bg); } .step.failed .num { border-color:var(--bad); }
-  .hits { list-style:none; padding:0; margin:6px 0 0; } .hits li { padding:2px 0; } .hits summary { cursor:pointer; padding:2px 0; } .hits li.flagged summary { background:var(--bad-bg); box-shadow:-6px 0 var(--bad-bg),6px 0 var(--bad-bg); }
-  .ev { font-weight:600; } pre { background:var(--soft); padding:12px; overflow:auto; font:13px/1.5 ${MONO}; max-height:360px; } .err { color:var(--bad); }
+  .num { position:absolute; z-index:1; left:0; top:3px; width:18px; height:18px; background:var(--ink); } .step.failed .num { background:none; border:3px solid var(--bad); }
+  .hits { list-style:none; padding:0; margin:6px 0 0; } .hits li { padding:2px 0; } .hits summary { cursor:pointer; padding:2px 0; } .hits li.flagged summary { background:var(--soft); box-shadow:-6px 0 var(--soft),6px 0 var(--soft); }
+  .ev { font-weight:600; } pre { background:var(--soft); padding:12px; overflow:auto; font:15px/1.5 ${MONO}; max-height:360px; } .err { color:var(--bad); }
   @media (max-width: 720px) { table, tbody, tr, td { display:block; } thead { display:none; } tr { padding:8px 0; border-bottom:1px solid var(--line); } td { padding:3px 0; border:0; } }
 </style></head>
 <body><header><div class="in">

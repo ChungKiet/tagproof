@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strings"
 
-	"tagproof/server/internal/diff"
 	"tagproof/server/internal/store"
 )
 
@@ -29,18 +28,12 @@ func lookAsViewer(r *http.Request) *http.Request {
 }
 
 func (s *Server) clientPage(w http.ResponseWriter, r *http.Request, p *store.Project, d map[string]any) {
-	open, err := s.Store.Incidents(r.Context(), p.ID, true, maxIncidents)
+	groups, err := s.wrongAt(r.Context(), p.ID)
 	if err != nil {
 		s.broken(w, "clientproject", err)
 		return
 	}
-	var wrong []problemRow
-	for _, x := range problemRows(open) {
-		if x.Rule != diff.NotChecked && x.Kind == store.KindTracking {
-			wrong = append(wrong, x)
-		}
-	}
-	d["Groups"] = groupProblems(wrong)
+	d["Groups"] = groups
 	s.render(w, "clientproject", d)
 }
 

@@ -3,6 +3,8 @@
 package reconreport
 
 import (
+	_ "embed"
+	"encoding/base64"
 	"fmt"
 	"html/template"
 	"io"
@@ -14,6 +16,9 @@ import (
 	"tagproof/server/internal/anomaly"
 	"tagproof/server/internal/recon"
 )
+
+//go:embed libre-franklin-latin.woff2
+var fontFile []byte
 
 type Report struct {
 	Title     string          `json:"title"`
@@ -295,4 +300,7 @@ var page = template.Must(template.New("report").Funcs(template.FuncMap{
 	"title":  func(s string) string { return strings.ToUpper(s[:1]) + s[1:] },
 	"has":    func(xs []string, x string) bool { return slices.Contains(xs, x) },
 	"script": func() template.JS { return template.JS(hoverScript) },
+	"font": func() template.CSS { // a report is one file, so it carries its font
+		return template.CSS(`@font-face{font-family:"Libre Franklin";src:url("data:font/woff2;base64,` + base64.StdEncoding.EncodeToString(fontFile) + `") format("woff2");font-weight:100 900}`)
+	},
 }).Parse(pageHTML))

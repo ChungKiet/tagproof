@@ -2,38 +2,142 @@
 (() => {
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-  // The board: when it says something else than it said here last time, its letters turn over, from left to right, until
-  // they stand. The sentence itself stays in the page for whoever has it read out.
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const reel = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  const said = (key, text) => {
-    try { const old = sessionStorage.getItem(key); sessionStorage.setItem(key, text); return old === text; } catch { return true; }
-  };
-  const turn = (el) => {
-    const text = el.textContent.trim();
-    if (!text || el.children.length || said(`board ${location.pathname}`, text) || calm.matches || document.hidden) return;
-    const read = Object.assign(document.createElement('span'), { className: 'sr-only', textContent: text });
-    const show = document.createElement('span');
-    show.setAttribute('aria-hidden', 'true');
-    const step = Math.min(1, 24 / text.length); // a long sentence takes as long as a short one
-    let frame = 0;
-    const draw = () => {
-      show.textContent = [...text].map((c, i) => (c === ' ' || frame >= 5 + i * step ? c : reel[(i * 7 + frame * 11) % reel.length])).join('');
-    };
-    draw();
-    el.replaceChildren(read, show);
-    const timer = setInterval(() => {
-      if (!el.isConnected) { clearInterval(timer); return; }
-      if (++frame > 5 + text.length * step) { clearInterval(timer); el.textContent = text; } else draw();
-    }, 32);
-  };
-  const boards = (root) => $$('.led, .head .say, .head h1, .land h1, .login-l h1', root).filter((el) => getComputedStyle(el).fontFamily.includes('Departure')).slice(0, 1);
-  document.fonts.load('33px "Departure Mono"').finally(() => boards(document).forEach(turn));
 
-  // A line that is drawn once waits until somebody can see it.
+  // A sheet that is printed once waits until somebody can see it.
   if (!calm.matches && 'IntersectionObserver' in window) {
-    const seen = new IntersectionObserver((list) => list.forEach((x) => { if (x.isIntersecting) { x.target.classList.remove('hold'); seen.unobserve(x.target); setTimeout(() => x.target.classList.remove('draw'), 1500 + 500 * x.target.style.getPropertyValue('--n')); } }), { rootMargin: '0px 0px -120px' });
-    $$('.lines.draw').forEach((el) => { el.classList.add('hold'); seen.observe(el); });
+    const seen = new IntersectionObserver((list) => list.forEach((x) => {
+      if (!x.isIntersecting) return;
+      x.target.classList.remove('hold'); seen.unobserve(x.target);
+      setTimeout(() => x.target.classList.remove('print'), 4000); // so that it is not printed again when it changes
+    }), { rootMargin: '0px 0px -120px' });
+    $$('.print').forEach((el) => { el.classList.add('hold'); seen.observe(el); });
+  }
+
+  // Two buttons of which one is pressed.
+  const choose = (box, pick) => {
+    const buttons = $$('button', box);
+    buttons.forEach((b) => b.addEventListener('click', () => {
+      buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      pick(b.dataset);
+    }));
+    box.hidden = false;
+  };
+  // One by one: every tool has a lane of its own.
+  $$('[data-apart-switch]').forEach((box) => choose(box, (d) => { box.closest('.table').dataset.apart = d.to; }));
+  $$('[data-lift-switch]').forEach((box) => choose(box, (d) => { box.closest('.table').classList.toggle('lifted', d.to === 'yes'); }));
+
+  // From check to check: the squares of the table turn into those of another day. Where the plan asked for other steps then,
+  // the whole sheet is laid anew.
+  const board = document.querySelector('[data-sheet-at]');
+  const runs = $$('[data-run]');
+  if (board && runs.length) {
+    const heads = (el) => $$('thead, tbody th', el).map((x) => x.textContent.trim()).join('|');
+    const turn = (next) => {
+      const now = $$('.pr td .ptw', board), then = $$('.pr td .ptw', next);
+      if (heads(board) !== heads(next) || now.length !== then.length) { board.replaceChildren(next); return; }
+      now.forEach((el, i) => {
+        const pt = el.querySelector('.pt'), to = then[i].querySelector('.pt');
+        const inks = [...pt.children];
+        [...to.children].forEach((ink) => {
+          const old = inks.find((x) => x.classList[0] === ink.classList[0]);
+          if (old) { old.className = ink.className; inks.splice(inks.indexOf(old), 1); } else pt.append(ink.cloneNode());
+        });
+        inks.forEach((x) => x.remove());
+        pt.className = to.className;
+        const ring = then[i].querySelector('.ring');
+        el.querySelector('.ring')?.remove();
+        if (ring) el.append(ring);
+        const word = el.parentElement.querySelector('.wd'), said = then[i].parentElement.querySelector('.wd');
+        word.className = said.className; word.textContent = said.textContent;
+      });
+      const sheet = board.querySelector('[data-sheet]');
+      sheet.classList.remove('print');
+      sheet.classList.add('turned');
+    };
+    const name = document.querySelector('[data-run-name]');
+    const show = (run) => {
+      const tpl = document.getElementById(run.dataset.run);
+      if (!tpl) return;
+      turn(tpl.content.firstElementChild.cloneNode(true));
+      runs.forEach((x) => { if (x === run) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+      const words = [run.querySelector('b'), run.querySelector('b + span'), run.querySelector('.dep')].map((x) => x.textContent.trim()).filter(Boolean);
+      name.textContent = 'The check of ' + words.join(', ') + '. ';
+      name.append(Object.assign(document.createElement('a'), { href: run.href, className: 'open-run', textContent: 'Open it' }));
+      const strip = run.parentElement; // moves only the row, never the page
+      if (run.offsetLeft < strip.scrollLeft || run.offsetLeft + run.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = run.offsetLeft - 20;
+    };
+    let timer = 0;
+    const play = document.querySelector('[data-play]');
+    const stop = () => { clearTimeout(timer); timer = 0; if (play) play.textContent = 'Play them in order'; };
+    runs.forEach((run) => run.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab gets the scan itself
+      e.preventDefault(); stop(); show(run);
+    }));
+    if (play) {
+      play.hidden = false;
+      play.addEventListener('click', () => {
+        if (timer) { stop(); return; }
+        play.textContent = 'Stop';
+        const step = (i) => { show(runs[i]); timer = i + 1 < runs.length ? setTimeout(step, 1400, i + 1) : setTimeout(stop, 600); };
+        step(0);
+      });
+    }
+    const strip = runs[0].parentElement;
+    strip.scrollLeft = strip.scrollWidth;
+  }
+
+  // A square leads to its finding, and the open finding is marked on the sheet.
+  const findings = $$('.issues .fcard');
+  if (findings.length) {
+    const mark = () => $$('[data-find]').forEach((a) => { a.classList.toggle('hit', !!document.getElementById(a.dataset.find)?.open); });
+    findings.forEach((f) => {
+      f.addEventListener('toggle', mark);
+      // Side by side there is always one open: a click on the open one does not close it.
+      f.querySelector('summary').addEventListener('click', (e) => { if (f.open && matchMedia('(min-width: 960px)').matches) e.preventDefault(); });
+    });
+    $$('[data-find]').forEach((a) => a.addEventListener('click', () => { const f = document.getElementById(a.dataset.find); if (f) f.open = true; }));
+    mark();
+  }
+
+  // The page of a shop pulled apart into what each tool was told.
+  const stage = document.querySelector('[data-stage]');
+  if (stage) {
+    const pull = document.querySelector('#pull');
+    const ease = (x) => { const v = Math.min(1, Math.max(0, x)); return v < .5 ? 4 * v ** 3 : 1 - (-2 * v + 2) ** 3 / 2; };
+    const put = (v) => {
+      const t = ease(v / .6), e = ease((v - .3) / .7);
+      stage.style.setProperty('--e', e);
+      $$('[data-film]', stage).forEach((f) => { f.style.transform = `translate(0,${(f.dataset.film - 1.5) * 126 * e}px) scale(${1.18 - .18 * t},${1.18 - .72 * t}) rotate(${-38 * t}deg)`; });
+      $$('[data-tag]', stage).forEach((p) => { p.style.opacity = Math.min(1, Math.max(0, (v - .8) * 5)); });
+      stage.dataset.lit = v > .88 ? 'yes' : 'no';
+      pull.value = v * 100;
+    };
+    let wait = 0, frame = 0;
+    const halt = () => { clearTimeout(wait); cancelAnimationFrame(frame); };
+    pull.parentElement.hidden = false;
+    pull.addEventListener('input', () => { halt(); put(pull.value / 100); });
+    if (!calm.matches) {
+      put(0);
+      wait = setTimeout(() => {
+        const from = performance.now();
+        const go = () => { const v = Math.min(1, (performance.now() - from) / 1900); put(v); if (v < 1) frame = requestAnimationFrame(go); };
+        go();
+      }, 1500);
+    }
+    calm.addEventListener('change', () => { if (calm.matches) { halt(); put(1); } });
+  }
+
+  // Signing in brings the inks into register, field by field.
+  const press = document.querySelector('.press');
+  if (press) {
+    const fields = $$('.login-form input:not([type=hidden])');
+    const at = () => { press.dataset.at = String(Math.min(2, fields.filter((f) => f.value || f === document.activeElement).length)); };
+    fields.forEach((f) => ['focus', 'blur', 'input'].forEach((ev) => f.addEventListener(ev, at)));
+    const go = document.querySelector('.login-form [type=submit]');
+    ['pointerenter', 'focus'].forEach((ev) => go?.addEventListener(ev, () => { press.dataset.at = '3'; }));
+    ['pointerleave', 'blur'].forEach((ev) => go?.addEventListener(ev, at));
+    at();
   }
 
   // Pages with forms refresh while work is running, but never while somebody is filling something in.
@@ -72,11 +176,10 @@
           const from = el.querySelector('.track')?.style.getPropertyValue('--p');
           el.innerHTML = then[i].innerHTML;
           const track = el.querySelector('.track');
-          if (track && from) { // the train goes on from where it stood
+          if (track && from) { // the bar goes on from where it stood
             const to = track.style.getPropertyValue('--p');
             track.style.setProperty('--p', from); track.getBoundingClientRect(); track.style.setProperty('--p', to);
           }
-          boards(el).forEach(turn);
         });
         if (!over) again(every);
       } catch {
@@ -176,30 +279,26 @@
 
   const projects = document.querySelector('.project-filters');
   if (projects) {
-    const rows = Array.from(document.querySelectorAll('.project-list tbody tr'));
-    const status = projects.querySelector('select');
+    const rows = $$('.project-list tbody tr');
     const query = projects.querySelector('input');
-    const clear = projects.querySelector('button');
+    const seg = $$('.seg button', projects);
+    const none = document.querySelector('.none-left');
+    let need = '';
     const apply = () => {
-      let count = 0;
       const q = query.value.trim().toLowerCase();
+      let count = 0;
       for (const row of rows) {
-        const text = row.cells[0].textContent;
-        row.hidden = (status.value && status.value !== row.dataset.status) || !text.toLowerCase().includes(q);
+        row.hidden = (need && !row.dataset.needs) || !row.cells[0].textContent.toLowerCase().includes(q);
         if (!row.hidden) count++;
       }
-      projects.querySelector('output').textContent = count ? count + ' of ' + rows.length : 'No matches';
-      clear.hidden = !status.value && !q;
+      projects.querySelector('output').textContent = count + ' of ' + rows.length + ' shops shown';
+      none.hidden = count > 0;
     };
+    const pick = (b) => { need = b.dataset.need; seg.forEach((x) => x.setAttribute('aria-pressed', String(x === b))); apply(); };
+    seg.forEach((b) => b.addEventListener('click', () => pick(b)));
     query.addEventListener('input', apply);
-    status.addEventListener('change', apply);
-    clear.addEventListener('click', () => {
-      status.value = query.value = '';
-      apply();
-      query.focus();
-    });
+    none.querySelector('button').addEventListener('click', () => { query.value = ''; pick(seg[0]); query.focus(); });
     projects.hidden = false;
-    apply();
   }
 
   // A link to a closed part of the page opens it.
@@ -214,67 +313,13 @@
   document.addEventListener('click', (e) => { if (e.target.closest?.('a[href^="#"]')) setTimeout(openTarget); });
   openTarget();
 
-  // The report stays readable without JS. Filter on the evidence as well as the title.
-  const tools = document.querySelector('.audit-tools');
-  if (tools) {
-    const cards = $$('.audit-issues > .fcard');
-    const buttons = $$('[data-kind]', tools);
-    const search = tools.querySelector('input');
-    const reset = tools.querySelector('.clear-issues');
-    const output = tools.querySelector('output');
-    let kind = 'all';
-    const matches = (card, k) => k === 'all' || card.classList.contains(k);
-    const rows = cards.map(card => ({
-      card, text: $$('summary:first-child, .af > p, .howto, .ev', card).map(el => el.textContent).join(' ').toLowerCase(),
-    }));
-    function filterIssues() {
-      const query = search.value.trim().toLowerCase();
-      let count = 0;
-      for (const {card, text} of rows) {
-        card.hidden = !matches(card, kind) || !text.includes(query);
-        if (!card.hidden) count++;
-      }
-      for (const button of buttons) button.setAttribute('aria-pressed', String(kind === button.dataset.kind));
-      output.textContent = count ? count + ' of ' + cards.length + ' shown' : 'No matching issues';
-      reset.hidden = kind === 'all' && !query;
-    }
-    for (const button of buttons) {
-      const n = cards.filter(card => matches(card, button.dataset.kind)).length;
-      button.textContent += ' ' + n;
-      button.disabled = !n;
-      button.addEventListener('click', () => { kind = button.dataset.kind; filterIssues(); });
-    }
-    function clearIssues() {
-      search.value = '';
-      kind = 'all';
-      filterIssues();
-    }
-    reset.addEventListener('click', () => { clearIssues(); search.focus(); });
-    search.addEventListener('input', filterIssues);
-    document.querySelector('.audit-jump')?.addEventListener('click', () => {
-      clearIssues();
-      cards[0].open = true;
-    });
-    tools.hidden = !cards.length;
-    filterIssues();
-  }
-
-  // One finding as a text to hand over. The server wrote it; older reports have none, so it is put together from the page.
+  // One finding as a text to hand over. The server wrote it; older reports have none.
   for (const copy of $$('.ticket-tools')) {
-    // The summary shortcut always copies the original priority finding, even after filtering.
-    const card = copy.closest('.fcard') || document.querySelector('.audit-issues > .fcard');
-    if (!card) continue;
+    const card = copy.closest('.fcard');
     const status = copy.querySelector('[role=status]');
     const manual = copy.querySelector('textarea');
-    const read = selector => card.querySelector(selector)?.textContent.trim();
-    const text = card.querySelector('.ticket-tools textarea').value || [
-      '[' + read('.pn') + '] ' + read('.pt'),
-      'Site: ' + document.querySelector('h1').textContent.trim(),
-      'Category: ' + read('.pv'),
-      'Observed: ' + read('.observed'),
-      ...$$('.howto', card).map(box => box.querySelector('b').textContent + ': ' + box.querySelector('p').textContent),
-      read('.ev .muted') || '',
-    ].filter(Boolean).join('\n');
+    const text = manual.value;
+    if (!text) continue;
     copy.hidden = false;
     copy.querySelector('button').addEventListener('click', async () => {
       try {

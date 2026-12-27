@@ -74,7 +74,7 @@ async function service() {
     await page.fill('input[type=password]', token);
     await page.press('input[type=password]', 'Enter');
     await page.waitForURL((u) => u.pathname !== '/login');
-    await shot('server-overview', await page.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.textContent.trim().toLowerCase().includes('projects'))?.getAttribute('href') ?? '/'));
+    await shot('server-overview', '/');
     await shot('server-project', `/projects/${prod.id}`);
     await shot('server-client', `/projects/${prod.id}?view=client`);
     await shot('server-scan-diff', `/scans/${broken}`);

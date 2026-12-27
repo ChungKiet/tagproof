@@ -747,6 +747,6 @@ func (s *Server) reportFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// os.DirFS + ServeFileFS reject "..", absolute paths and backslashes, so this stays inside the scan folder.
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'unsafe-inline'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; script-src 'unsafe-inline'")
 	http.ServeFileFS(w, r, os.DirFS(sc.ReportDir), name)
 }

@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 
+	"tagproof/server/internal/diff"
 	"tagproof/server/internal/store"
 )
 
@@ -22,6 +24,8 @@ type todo struct {
 	Why   string
 	Href  string
 	Do    string // the words of the link
+	Patch patch  // the square of the shop
+	N     int    // or a number, where it is about several things
 }
 
 // levelKind and levelDo say in words what a level of attention means and what to do about it.
@@ -53,7 +57,11 @@ func (s *Server) todos(r *http.Request, rows []projectRow, silent []todo, reques
 			more++
 			continue
 		}
-		list = append(list, todo{x.Need.Level, levelKind[x.Need.Level], x.Name, x.Need.Why, x.Need.Href, levelDo[x.Need.Level]})
+		square := patch{Class: "off"} // nobody looked, or the checks do not run
+		if x.Need.Level == needNew || x.Need.Level == needKnown {
+			square = x.Sheet.Worst()
+		}
+		list = append(list, todo{Level: x.Need.Level, Kind: levelKind[x.Need.Level], Title: x.Name, Why: x.Need.Why, Href: x.Need.Href, Do: levelDo[x.Need.Level], Patch: square})
 	}
 	for _, x := range silent {
 		if urgent && x.Level == needUnchecked {
@@ -65,10 +73,10 @@ func (s *Server) todos(r *http.Request, rows []projectRow, silent []todo, reques
 	if can(r.Context(), analyst) {
 		var own []todo
 		if n := s.mine(r); n > 0 {
-			own = append(own, todo{needNew, "Given to you", fmt.Sprintf("%d %s", n, plural(n, "problem is", "problems are")+" yours"), "Your team put your name on it", "/problems?who=me", "Open my list"})
+			own = append(own, todo{Level: needNew, Kind: "Given to you", Title: fmt.Sprintf("%d %s", n, plural(n, "problem is", "problems are")+" yours"), Why: "Your team put your name on it", Href: "/problems?who=me", Do: "Open my list", N: n})
 		}
 		if requests > 0 {
-			own = append(own, todo{needUnchecked, "Requests", fmt.Sprintf("%d %s for daily checks", requests, plural(requests, "visitor asks", "visitors ask")), "They wait for your answer", "/audits", "Read and answer"})
+			own = append(own, todo{Level: needUnchecked, Kind: "Requests", Title: fmt.Sprintf("%d %s for daily checks", requests, plural(requests, "visitor asks", "visitors ask")), Why: "They wait for your answer", Href: "/audits", Do: "Read and answer", N: requests})
 		}
 		list = append(own, list...)
 	}
@@ -85,7 +93,7 @@ func (s *Server) silence(r *http.Request, p *store.Project) []todo {
 		return nil
 	}
 	if len(p.AlertTargets()) == 0 {
-		return []todo{{needUnchecked, "No alerts", p.Name, "It is checked, but nobody is told when something breaks", fmt.Sprintf("/projects/%d#alerts", p.ID), "Say who is told"}}
+		return []todo{{Level: needUnchecked, Kind: "No alerts", Title: p.Name, Why: "It is checked, but nobody is told when something breaks", Href: fmt.Sprintf("/projects/%d#alerts", p.ID), Do: "Say who is told", Patch: patch{Class: "off"}}}
 	}
 	var lost []string
 	for _, x := range s.recipients(r, p) {
@@ -96,7 +104,7 @@ func (s *Server) silence(r *http.Request, p *store.Project) []todo {
 	if len(lost) == 0 {
 		return nil
 	}
-	return []todo{{needBroken, "Alerts are lost", p.Name, "Messages do not reach " + strings.Join(lost, " and "), fmt.Sprintf("/projects/%d/messages", p.ID), "See why"}}
+	return []todo{{Level: needBroken, Kind: "Alerts are lost", Title: p.Name, Why: "Messages do not reach " + strings.Join(lost, " and "), Href: fmt.Sprintf("/projects/%d/messages", p.ID), Do: "See why", Patch: patch{Class: "off"}}}
 }
 
 // mine counts the open problems the reader looks after.
@@ -134,6 +142,64 @@ func (s *Server) mine(r *http.Request) (n int) {
 		n += len(problemRows(list)) // as the list of problems counts them
 	}
 	return n
+}
+
+// wallPair is one step of a shop in the table of all shops: a square for each device, in the order of its sheet.
+type wallPair struct {
+	Step  string
+	Cells []patch
+}
+
+// wallSteps are the columns of that table. Every shop has the same, so that a column can be read from top to bottom.
+var wallSteps = func() (out []string) {
+	out = append(out, "Cookies")
+	for _, st := range steps {
+		out = append(out, st.Name)
+	}
+	return out
+}()
+
+// wall lays the sheet of a shop into the columns all shops share. A step the plan does not ask for stays a dash.
+func (m *sheet) wall() (out []wallPair) {
+	for _, step := range wallSteps {
+		w := wallPair{Step: step}
+		if m == nil {
+			w.Cells = []patch{{Class: "off", Word: "not checked"}}
+			out = append(out, w)
+			continue
+		}
+		for i := range m.Rows {
+			p := patch{Class: "na", Word: "not asked for"}
+			if step == "Cookies" {
+				p.Word = "no case found"
+				for _, quiet := range []string{"After a refusal", "Before the cookie answer"} {
+					if c := m.cell(i, quiet); c != nil && c.Bad {
+						p = *c
+					}
+				}
+			} else if c := m.cell(i, step); c != nil {
+				p = *c
+			}
+			w.Cells = append(w.Cells, p)
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// wrongAt lists what is wrong in a shop, in groups, as its owner reads it.
+func (s *Server) wrongAt(ctx context.Context, project int64) ([]problemGroup, error) {
+	open, err := s.Store.Incidents(ctx, project, true, maxIncidents)
+	if err != nil {
+		return nil, err
+	}
+	var wrong []problemRow
+	for _, x := range problemRows(open) {
+		if x.Rule != diff.NotChecked && x.Kind == store.KindTracking {
+			wrong = append(wrong, x)
+		}
+	}
+	return groupProblems(wrong), nil
 }
 
 // problemGroup puts the open problems of one kind together: fourteen trackers that ignore the cookie choice are one thing

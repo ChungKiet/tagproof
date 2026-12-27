@@ -55,7 +55,7 @@ try {
   check(page.url() === at, 'a stopped server is said on the page, which stays open');
   await look('lost');
   server = await serve();
-  await page.getByText('so this audit began again').waitFor({ timeout: 60_000 });
+  await page.getByText('so this check began again').waitFor({ timeout: 60_000 });
   check(await page.getByText('The server does not answer.').count() === 0, 'the page finds the server again, and the audit runs again by itself');
   await page.locator('#findings').waitFor({ timeout: 240_000 });
   check(page.url().split('#')[0] === at, 'the report comes on the same address');

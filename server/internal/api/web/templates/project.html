@@ -19,6 +19,7 @@
   </div>
 </header>
 {{template "ptabs" .}}
+{{template "shopproof" .}}
 
 <div class="content">
 <div class="cols-2">
@@ -30,7 +31,6 @@
     {{template "upgradepanel" .}}
     {{if .LastDone}}{{$l := .LastDone}}{{$bad := eq $l.Status "failed"}}
     <section class="panel status-card"><div class="panel-h"><h2>Scan #{{$l.ID}}</h2>{{template "gatepill" $.Gate}}</div>
-      {{with $.Lines}}{{template "linemap" .}}{{end}}
       <p class="muted">{{ago $l.FinishedAt}}{{with $.Since}}{{if ne .ID $l.ID}}, {{if $bad}}blocked{{else if eq $l.Status "incomplete"}}not fully checked{{else}}passing{{end}} since scan #{{.ID}} ({{$.Streak}} scans){{end}}{{end}}, {{$l.Hits}} hits captured{{with $.HitsDelta}} ({{signed .}}){{end}}{{with $l.Warnings}}, {{.}} {{plural . "warning" "warnings"}}{{end}}</p>
       <div class="actions"><a class="btn{{if $bad}} btn-ink{{end}}" href="/scans/{{$l.ID}}">{{if $bad}}See what to fix{{else}}Open scan #{{$l.ID}}{{end}}</a>{{if $bad}}{{with $.Since}}{{if ne .ID $l.ID}}<a class="btn" href="/scans/{{.ID}}?tab=new">What broke in #{{.ID}}</a>{{end}}{{end}}{{end}}</div>
     </section>

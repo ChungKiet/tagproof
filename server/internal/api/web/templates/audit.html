@@ -1,52 +1,27 @@
 {{define "auditareas"}}<ul class="areas">{{range .}}<li class="{{.Class}}"><b>{{.Label}}</b><span>{{.Name}}</span><small>{{.Note}}</small></li>{{end}}</ul>{{end}}
 
-{{define "auditnext"}}{{$s := .Report.Summary}}
-      {{with .Report.Findings}}{{$f := index . 0}}<a class="audit-jump" href="#findings"><span>{{if $f.NeedsLook}}Check first{{else if eq $f.Severity "error"}}Fix first{{else}}Improve first{{end}}</span><b>{{$f.Title}}</b><u>See how to fix it</u></a>{{end}}
-      {{if .Report.Findings}}
-      <div class="ticket-tools first-copy" hidden>
-        <button type="button" class="btn">Copy first issue</button>
-        <span role="status"></span>
-        <textarea readonly hidden aria-label="First issue text to copy" rows="8"></textarea>
-      </div>{{end}}
-      <dl class="answer">
-        {{with $s.Next}}<div><dt>Do next</dt><dd>{{.}}</dd></div>{{end}}
-        <div><dt>Not checked</dt><dd>{{if $s.NotChecked}}{{capital (join $s.NotChecked ", ")}}{{else}}Purchases, what your tools counted{{end}}. This audit sees browser activity only.{{if .Report.Limits}} <a href="#limits"><u>All limits</u></a>{{end}}</dd></div>
-      </dl>{{end}}
-
 {{define "seen"}}{{if .}}<div class="table-wrap"><table class="t seen-t"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead>
               <tbody>{{range .}}<tr><td>{{with .N}}{{.}}. {{end}}{{.Step}}<small>{{.Visit}}</small></td><td data-k="Device">{{.Device}}</td><td data-k="Cookies">{{.Consent}}</td><td data-k="Page" class="mono">{{pagepath .URL}}</td><td data-k="Time" class="mono">{{at .At}}</td></tr>{{end}}</tbody></table></div>{{end}}{{end}}
 
-{{define "auditfindings"}}
-      <div class="audit-tools" hidden>
-        <div class="audit-filters" role="group" aria-label="Filter findings">
-          <button type="button" data-kind="all" aria-pressed="true">All</button>
-          <button type="button" data-kind="error" aria-pressed="false">Fix</button>
-          <button type="button" data-kind="warning" aria-pressed="false">Improve</button>
-          <button type="button" data-kind="look" aria-pressed="false">Check</button>
-        </div>
-        <label class="issue-search">{{template "icon" "search"}}<input type="search" placeholder="Search issues or evidence" aria-label="Search issues or evidence"></label>
-        <output aria-live="polite"></output>
-        <button type="button" class="clear-issues" hidden>Reset filters</button>
+{{define "auditfindings"}}<div class="issues pick" style="--rows:{{.Rows}}" data-view="plain">
+  {{range $g := .Groups}}<h3>{{.Title}}</h3>
+  {{range $f := .List}}<details class="fcard" name="issue" id="f-{{$f.ID}}"{{if $f.Open}} open{{end}}><summary><span class="sr-only">{{$g.Title}}: </span>{{$f.Title}}</summary>
+    <article class="issue">
+      <p class="where">{{areaname $f.Area}}{{with $f.Pair}}, {{.Where}}{{end}}</p>
+      <h2>{{$f.Title}}</h2>
+      <div class="issue-cols">
+        <div><h4>What happens</h4><p>{{$f.What}}</p></div>
+        <div><h4>Why it matters</h4><p>{{$f.Impact}}</p></div>
+        {{if $f.NeedsLook}}<div><h4>Not proven. Check first</h4><p>{{$f.Verify}}</p></div>{{end}}
+        <div><h4>{{if $f.NeedsLook}}If it is true{{else}}How it is fixed{{end}}</h4><p>{{$f.Fix}}</p></div>
       </div>
-      <div class="probs-list audit-issues">
-        {{range $i, $f := .}}
-        <details class="fcard {{if $f.NeedsLook}}look{{else}}{{$f.Severity}}{{end}}"{{if eq $i 0}} open{{end}}>
-          <summary><span class="dot" aria-hidden="true"></span><span class="pt">{{$f.Title}}</span><span class="pv">{{areaname $f.Area}}</span><span class="pn">{{if eq $f.Severity "error"}}Fix{{else if $f.NeedsLook}}Check{{else}}Improve{{end}}</span><span class="chev" aria-hidden="true"></span></summary>
-          <div class="pbody af">
-            <p class="observed">{{$f.What}}</p>
-            <p><b>Why it matters.</b> {{$f.Impact}}</p>
-            {{if $f.NeedsLook}}<div class="howto"><b>Not proven. Check first</b><p>{{$f.Verify}}</p></div>{{end}}
-            <div class="howto"><b>{{if $f.NeedsLook}}If it is true{{else}}How to fix{{end}}</b><p>{{$f.Fix}}</p></div>
-            <div class="ticket-tools" hidden>
-              <button type="button" class="btn btn-sm">Copy issue</button>
-              <span role="status"></span>
-              <textarea readonly hidden aria-label="Issue text to copy" rows="10">{{$f.Ticket}}</textarea>
-            </div>
-            {{if $f.Evidence}}<details class="ev"><summary>Evidence</summary><ul>{{range $f.Evidence}}<li>{{.}}</li>{{end}}</ul>{{template "seen" $f.Seen}}{{if and $f.Verify (not $f.NeedsLook)}}<p class="muted"><b>See it yourself.</b> {{$f.Verify}}</p>{{end}}<p class="muted rule-id">Rule: <code>{{$f.ID}}</code></p></details>{{end}}
-          </div>
-        </details>
-        {{end}}
-      </div>{{end}}
+      <div class="ticket-tools" hidden><button type="button" class="btn">Copy it for my developer</button><span role="status"></span>
+        <textarea readonly hidden aria-label="Text to copy" rows="10">{{$f.Ticket}}</textarea></div>
+      {{with $f.Pair}}<div class="then"><figure><span class="ptw">{{template "patch" .Now}}{{if .Now.Bad}}{{template "ring"}}{{end}}</span><figcaption>Now</figcaption></figure><figure><span class="ptw">{{template "patch" .Then}}</span><figcaption>After the repair</figcaption></figure>
+        <p>{{if eq .Then.Class "clear"}}The square has to be empty: nothing is sent until the visitor agrees.{{else}}The square has to turn solid: every tool is told, once.{{end}} Check again to see it.</p></div>{{end}}
+      {{if $f.Evidence}}<details class="ev"><summary>For a developer</summary><ul>{{range $f.Evidence}}<li>{{.}}</li>{{end}}</ul>{{template "seen" $f.Seen}}{{if and $f.Verify (not $f.NeedsLook)}}<p><b>See it yourself.</b> {{$f.Verify}}</p>{{end}}<p class="muted rule-id">Rule: <code>{{$f.ID}}</code></p></details>{{end}}
+    </article></details>
+  {{end}}{{end}}</div>{{end}}
 
 {{define "compared"}}{{$a := .Audit}}{{if .Compared}}
     <section class="panel" id="compared">
@@ -58,27 +33,29 @@
 
 {{define "audit"}}{{template "top" .}}
 {{$a := .Audit}}
-<header class="head">
+{{if $a.Active}}<header class="head mid"><div><h1>Visiting {{host $a.URL}}</h1></div></header>
+{{else}}<header class="head">
   <div>
-    <div class="crumbs"><a href="/audits">Audits</a> / #{{$a.ID}}</div>
-    <h1{{if $a.Active}} class="plain"{{end}}>{{host $a.URL}}</h1>
-    {{if $a.Done}}<p class="say">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}</p>{{end}}
-    <div class="sub">{{if $a.Done}}{{with .Look}}<span>{{.}} {{plural . "point needs" "points need"}} a look from you</span>{{end}}{{end}}<span><a href="{{$a.URL}}" target="_blank" rel="noopener noreferrer"><u>open the site</u></a></span>{{if $a.FinishedAt}}<span>Checked {{ago $a.FinishedAt}}</span>{{end}}{{with .Report}}<span>{{.Pages.Visited}} {{plural .Pages.Visited "page" "pages"}}</span>{{end}}{{with $a.Platform}}<span>{{.}}</span>{{end}}</div>
+    <h1>{{host $a.URL}}</h1>
+    {{if $a.Done}}<p class="say">{{if $a.Errors}}{{$a.Errors}} {{plural $a.Errors "problem" "problems"}} to fix{{else if $a.Warnings}}No proven problem to fix{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked{{else}}Everything that was checked works{{end}}</p>{{end}}
   </div>
-  <div class="head-side"><div class="actions">
-    {{if $a.Done}}<button class="btn btn-go" form="audit-recheck" type="submit" title="Compare the same product and pages with this audit">{{template "icon" "play"}}Check again</button>{{end}}
+  <div class="lede-side">
+    {{if $a.Done}}<p class="lede">{{if .Improve}}{{.Improve}} {{plural .Improve "thing" "things"}} could be better{{if .Look}}, and {{.Look}} {{plural .Look "needs" "need"}} a look from you{{end}}. {{else if .Look}}{{.Look}} {{plural .Look "point needs" "points need"}} a look from you. {{end}}{{if and (not $a.Errors) (eq .Gate.Label "Not fully checked")}}The site did not let the check do everything. {{end}}{{if $a.FinishedAt}}Checked {{ago $a.FinishedAt}}{{with .Report}}, {{.Pages.Visited}} {{plural .Pages.Visited "page" "pages"}}{{with .Platform}} on {{.}}{{end}}{{end}}.{{end}} <a href="{{$a.URL}}" target="_blank" rel="noopener noreferrer"><u>Open the site</u></a></p>{{end}}
+    <div class="actions" style="margin-top:18px">
+    {{if $a.Done}}<button class="btn btn-go" form="audit-recheck" type="submit" title="Compare the same product and pages with this audit">Check again</button>{{end}}
     {{if .HasSummary}}<a class="btn" href="/audits/{{$a.ID}}/files/summary.pdf">One page (PDF)</a>{{end}}
     {{if .HasPDF}}<a class="btn" href="/audits/{{$a.ID}}/files/audit.pdf">{{if .HasSummary}}Everything (PDF){{else}}Download PDF{{end}}</a>{{end}}
-    {{if .HasHTML}}<a class="btn" href="/audits/{{$a.ID}}/files/audit.html" target="_blank" rel="noopener">{{template "icon" "external"}}Read-only report</a>{{end}}
-  </div></div>
-</header>
+    {{if .HasHTML}}<a class="btn" href="/audits/{{$a.ID}}/files/audit.html" target="_blank" rel="noopener">Read-only report</a>{{end}}
+    </div></div>
+</header>{{end}}
+{{with .Sheet}}{{template "proof" (proof . "What each tool was told" "" "")}}{{end}}
 <div class="content">
 {{with .Error}}<div class="banner banner-amber" role="alert"><p>{{.}}</p></div>{{end}}
-{{with .Lines}}<section class="panel lines-p"><div class="panel-h"><h2>What each tool was sent</h2></div>{{template "linemap" .}}</section>{{end}}
+{{if and $a.Done $a.Findings}}<section id="findings" style="margin-bottom:56px"><h2 class="h2">What to do, in order</h2>{{template "auditfindings" (issues $a.Findings .Sheet)}}</section>{{end}}
+{{if $a.Active}}{{template "auditwait" .}}{{end}}
 <div class="cols-2">
   <div class="stack">
-  {{if $a.Active}}{{template "auditwait" .}}
-  {{else if eq $a.Status "error"}}
+  {{if $a.Active}}{{else if eq $a.Status "error"}}
     <section class="panel verdict-card"><div class="panel-b">
       {{template "gatepill" .Gate}}
       <p class="vc-say">{{$a.Message}}</p>
@@ -86,16 +63,7 @@
       {{if .HasLog}}<p class="muted" style="margin-top:8px"><a href="/audits/{{$a.ID}}/files/audit.log" target="_blank" rel="noopener"><u>Technical log</u></a></p>{{end}}
     </div></section>
   {{else}}
-    {{if .Report}}<section class="panel verdict-card">{{template "auditnext" .}}</section>{{end}}
-
     {{template "compared" .}}
-    {{if $a.Findings}}
-    <section class="panel" id="findings">
-      <div class="panel-h"><h2>What to do, in order</h2></div>
-      {{template "auditfindings" $a.Findings}}
-    </section>
-    {{end}}
-
     <section class="panel"><div class="panel-h"><h2>Every part of the check</h2>{{template "gatepill" .Gate}}</div>{{template "auditareas" .Areas}}</section>
 
     {{if $a.Leads}}<section class="panel">
@@ -104,7 +72,7 @@
       <tbody>{{range $a.Leads}}<tr><td><b>{{.Name}}</b></td><td>{{if eq .Result "measured"}}Measured{{else if eq .Result "not_measured"}}<span class="t-red">Not measured</span>{{else}}<span class="muted">Not tested</span>{{end}}</td><td>{{.Note}}</td></tr>{{end}}</tbody></table></div>
     </section>{{end}}
 
-    {{if $a.Limits}}<details class="panel more" id="limits"><summary class="panel-h"><h2>What was not checked</h2></summary><div class="panel-b"><ul class="plain">{{range $a.Limits}}<li>{{.}}</li>{{end}}</ul></div></details>{{end}}
+    {{if $a.Limits}}<details class="panel more" id="limits" open><summary class="panel-h"><h2>What was not checked</h2></summary><div class="panel-b"><ul class="plain">{{range $a.Limits}}<li>{{.}}</li>{{end}}</ul></div></details>{{end}}
   {{end}}
   </div>
 

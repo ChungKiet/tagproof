@@ -30,7 +30,7 @@ try {
       await capture(path.slice(1) || 'projects');
     }
     await page.fill('#audit-url', 'bad url');
-    await page.getByRole('button', { name: 'Check my site' }).click();
+    await page.getByRole('button', { name: 'Check my shop' }).click();
     await page.locator('#audit-err').waitFor();
     assert.equal(await page.inputValue('#audit-url'), 'bad url');
     await page.goto('/projects/new');
@@ -46,34 +46,34 @@ try {
     assert.doesNotMatch(await page.locator('body').innerText(), /Missing revenue:|Real orders/);
     await page.goto('/audit/example');
     await capture('example');
-    assert.ok(await page.locator('.scope').last().evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
+    // The answer and the start of the picture, which says itself what was not looked at, are on the first screen.
+    assert.ok(await page.locator('.table-h').first().evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
+    assert.match(await page.locator('.pr:visible').innerText(), /not checked/);
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
-      colorScheme === 'dark' ? 'rgb(17, 21, 27)' : 'rgb(255, 255, 255)');
+      colorScheme === 'dark' ? 'rgb(23, 23, 23)' : 'rgb(255, 255, 255)');
     await page.click('.priority');
     assert.equal(new URL(page.url()).hash, '#finding-1');
     await page.goto('/demo/report');
     await capture('summary');
-    await page.locator('.coverage .areas').waitFor();
-    // Every tool on every device is a line; on a phone the lines run down, and nothing leaves the screen.
-    const marks = await page.locator('.lines .mk').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), right: r.right, top: Math.round(r.top) }; }));
-    assert.ok(marks.length >= 10 && marks.every(m => m.left >= 0 && m.right <= width + 1), 'a stop is off the screen');
-    assert.equal(marks[0].left === marks[1].left, width <= 720, 'the lines run the wrong way');
-    await page.click('.audit-jump');
+    // A square for every step on every device; on a phone the steps run down, and nothing leaves the screen.
+    const marks = await page.locator('.pr:visible .ptw').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), right: r.right, top: Math.round(r.top) }; }));
+    assert.ok(marks.length === 14 && marks.every(m => m.left >= 0 && m.right <= width + 1), 'a square is off the screen');
+    assert.equal(marks[0].left === marks[2].left, width <= 760, 'the steps run the wrong way');
+    // One by one: the tools of a square come apart, and go back together.
+    await page.getByRole('button', { name: 'One by one' }).click();
+    assert.equal(await page.locator('[data-apart=yes]').count(), 1);
+    await capture('apart');
+    await page.getByRole('button', { name: 'All together' }).click();
+    assert.equal(await page.locator('[data-apart=yes]').count(), 0);
+    const cards = page.locator('.issues > details');
+    assert.ok(await cards.count() > 1);
+    // A square leads to its finding, and one finding is open at a time.
+    await page.locator('.pr:visible [data-find]').last().click();
+    await page.locator('#f-shop-missing-ga4-add_to_cart[open]').waitFor();
+    assert.equal(await page.locator('.issues > details[open]').count(), 1);
     await capture('issues');
-    const cards = page.locator('.audit-issues > details:visible');
-    const total = await cards.count();
-    assert.ok(total > 1);
-    await page.click('[data-kind=look]');
-    assert.ok(await cards.count() > 0);
-    assert.equal(await cards.count(), await page.locator('.audit-issues > .look').count());
-    await page.fill('.issue-search input', 'missing-search-term-000');
-    assert.equal(await cards.count(), 0);
-    await page.click('.clear-issues');
-    assert.equal(await cards.count(), total);
-    await page.fill('.issue-search input', 'G-DEMO12345');
-    assert.ok(await cards.count() > 0 && await cards.count() < total);
-    await page.click('.audit-jump');
     const first = cards.first();
+    await first.locator(':scope > summary').click();
     await first.locator('.ev summary').focus();
     await page.keyboard.press('Enter');
     await first.locator('.ev ul').waitFor();

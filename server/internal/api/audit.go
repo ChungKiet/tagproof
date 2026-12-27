@@ -39,7 +39,7 @@ const (
 	publicMaxWaiting = 20               // public audits in the queue
 	publicReuse      = 30 * time.Minute // the same site asked for again gets the report that is there
 	maxLogo          = 1 << 20
-	auditReportCSP   = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	auditReportCSP   = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 var reScheme = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://`)
@@ -720,9 +720,9 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
 	d["HasLog"] = slices.Contains(v.Files, "audit.log")
 	d["Report"] = v.report
-	if m := auditLines(v.report); m != nil {
-		m.Fresh = fresh(a.FinishedAt)
-		d["Lines"] = m
+	if m := auditSheet(v.report); m != nil {
+		m.Fresh, m.Linked = fresh(a.FinishedAt), true
+		d["Sheet"] = m
 	}
 	if a.RecheckOf != 0 {
 		if b, err := s.Store.GetAudit(r.Context(), a.RecheckOf); err == nil {
@@ -996,9 +996,9 @@ func (s *Server) renderPublicAudit(w http.ResponseWriter, r *http.Request, code 
 	typed.into(d)
 	d["Fresh"] = r.FormValue("fresh") == "1"
 	if demo, err := loadDemo(); err == nil {
-		m := auditLines(&demo.audit)
+		m := auditSheet(&demo.audit)
 		m.Fresh = code == http.StatusOK // drawn once for who opens the page, not again after a wrong address
-		d["Lines"] = m
+		d["Sheet"] = m
 	}
 	d["Since"] = clip(r.FormValue("since"), 100)
 	s.renderCode(w, code, "public", d)

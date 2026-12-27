@@ -1,74 +1,93 @@
-# TagProof: design system ("station signs")
+# TagProof: design system ("ink and paper")
 
-TagProof follows a shopper through a shop and says at which step a tool was told nothing. A railway has solved that picture: a line, its stops, and a mark at the stop where the train does not call. The interface takes its look from there and from nowhere else: enamel signs, the board of lit dots over the platform, the line diagram above a train door, the printed timetable.
+A colour print is made of a few inks laid over each other. If one is missing, comes twice or lands beside the others, everybody sees it. TagProof looks for the same thing: every tool of a shop should be told about every step, once. So **every tool is an ink, and every step is a square that is printed with them.** All tools told once: the square is black. Anything else shows colour, and the eye goes there.
 
-Where it comes from: [research.md](research.md). Styles: `server/internal/api/web/static/app.css` (tokens, tables, forms, charts), `workspace.css` (sign, lines and the parts below), `motion.css` (movement). Reports that leave the service (audit, one page, scan, crawl, container) share `src/look.ts`; the reconciliation report has the same colours in `server/internal/reconreport/template.go`.
+Where it comes from: [research.md](research.md). Styles: `server/internal/api/web/static/app.css` (tokens, tables, forms, charts), `sheet.css` (the squares), `workspace.css` (the parts below), `motion.css` (movement). Reports that leave the service (audit, one page, scan, crawl, container) share `src/look.ts` and `src/sheet.ts`; the reconciliation report has the same look in `server/internal/reconreport/template.go`.
+
+The squares are worked out twice, in Go (`internal/api/sheet.go`) for the pages and in TypeScript (`src/sheet.ts`) for the files. `sheet_test.go` and `test/unit/sheet.test.ts` expect the same sheet of the same report, and a test compares the two copies of `sheet.css`. Change both.
 
 ## Principles
 
-1. **The answer is a sentence on the board.** "2 projects need you", "Scan #1 found 18 problems in 3 of 3 journeys". It is the largest text of the page.
-2. **The line diagram is data, never decoration.** Without data there is no diagram.
-3. **Not checked is drawn as not checked.** A broken line to an open stop. It never looks like a pass.
-4. **A state is a mark and a word.** Colour alone says nothing.
+1. **The answer is a sentence.** "2 things need you today", "6 problems to fix". It is the largest text of the page.
+2. **The picture is data, never decoration.** Without data there is no sheet. The one drawing without data is on the page for visitors, and says that it is an example.
+3. **Not checked is drawn as not checked.** A dashed square. It never looks like a pass.
+4. **A state is a shape and a word.** Ink alone says nothing: a square that is not black has its words below it, and every square has them for a screen reader.
 5. **Rules, not boxes.** A 2 px rule opens a section, a 1 px rule parts two rows. Nothing sits in a card.
-6. **Each reader gets their own first page.** See below.
+6. **Red is a pen.** A ring drawn by hand goes round what is proven wrong, and round nothing else. What only needs a look gets no ring.
+7. **Each reader gets their own first page.** See below.
 
 ## Who sees what first
 
 | Reader | First page |
 |---|---|
-| Visitor without an account | One address field on the sign, below it a real example of what comes back |
+| Visitor without an account | One address field, beside it a shop page pulled apart into what each tool saw of it, below it a real example of what comes back |
 | Viewer (a client) | Their shops in plain words. A shop's page says what is wrong, what that means for them and since when, with the way to the report. No rule names, no files, no messages of the machine, no empty panel for something they may not do |
 | Analyst, owner | One field to check a site, then "Needs you": what broke, what stopped, alerts that are lost or go to nobody, what was given to them, each with one link. Then all projects. "See it as your client" on a project shows the page a viewer gets |
 | Whoever runs the server | Trouble with the server stands above everything else |
-| Who gets a report | The verdict, what to fix first, what was not checked, then the lines |
+| Who gets a report | The verdict, what to fix first, what was not checked, with the sheet between them |
 | Who follows a wrong link | A page that says so and leads back. Programs still get a line of text |
-| On a phone | The same, the navigation under the thumb, the lines running down |
+| On a phone | The same, the navigation in a row that scrolls, the steps running down |
+
+## The square
+
+| Square | Means |
+|---|---|
+| Black, a thin edge of each ink | every tool was told, once |
+| Inks apart, inside corner marks | tools were told before the answer or after a refusal; it has to be empty |
+| Empty corner marks | nobody was told, as it should be |
+| Some inks on a frame | some tools were told, others not |
+| Empty frame | it happened, and nobody was told |
+| One ink printed again beside the black | that tool was told twice |
+| Dashed | nobody looked there, so nothing is known |
+| A dash | the plan does not ask for it, or no case was found |
+
+A square leads to its finding. "One by one" pulls the inks of all squares apart into a strip for each tool. The sheet says what the browser **sent**, never what a tool counted.
+
+A report file of a scan has one plain mark for each step and no sheet: the sheet of a scan is on its page.
 
 ## Colour
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| canvas / sunken | `#FFFFFF` / `#F1F3F6` | `#11151B` / `#191F28` | page / quotes, instructions, notices |
-| ink / 2 / 3 | `#14181F` `#4A5260` `#5B6472` | `#EEF1F5` `#B4BCC8` `#9AA3B1` | text |
-| line / edge | `#D5DAE1` / `#7C8695` | `#2B333F` / `#66717F` | rules / borders of fields |
-| sign | `#0B3A82` | `#0D3578` | the head of every page, white text |
-| board / lit | `#0A0D12` / `#FFC533` | the same | the answer of a page, a check under way |
-| go, route, accent | `#0B3A82` | `#9DBDFF` | buttons, lines, links |
-| red, amber, green | `#C4260F` `#8A5200` `#0B6B3A` | `#FF8069` `#F0B34A` `#6CCB91` | missing or wrong, needs a look, passed |
+| paper / tint | `#FFFFFF` / `#EDEDED` | `#171717` / `#262626` | page / the table under a sheet, quotes, notices |
+| ink / 2 | `#000000` / `#4A4A4A` | `#FFFFFF` / `#C9C9C9` | text, buttons, rules |
+| line | `#CFCFCF` | `#414141` | rules between rows |
+| red | `#D3200B` | `#FF7561` | the pen: proven wrong |
+| yellow, cyan, magenta | `#FFD400` `#00AEEF` `#EC1380` | the same | GA4, Meta, TikTok. Other tools are greys |
+| table | yellow | tint | under the sheet of an audit, of the page of a client and of a visitor |
 
-Blue and the yellow of the board are the only colours that are not a state. Yellow letters stand on the board and nowhere else.
+On black paper the inks add up to white instead of black. Charts of orders use darker steps of the same three hues (`#8A6D00` `#0079A8` `#C40E69`, dark `#B89800` `#009AD4` `#F0308F`), because a thin yellow line cannot be seen on white.
 
 ## Type
 
-**Overpass**, drawn after the letters on road signs, for everything. **Overpass Mono** only for what is typed or copied: code, YAML, addresses of the API. **Departure Mono**, a pixel font, only for the letters on the board, at 44, 33 or 22 px: it is drawn on a grid of 11, other sizes blur. The gaps between the dots show at 44 px only; smaller letters would break up. Nothing is smaller than 14 px on a computer (12 px for a device name above a line on a phone). Sentence case, no small capitals above a title. Reports carry no font files and fall back to the system's.
+**Libre Franklin** (SIL Open Font License) for everything, from 400 to 900. The answer is set at 900 and close. Nothing on a page is smaller than 15 px; print goes down to 11.5 px. What is typed or copied, such as code and YAML, is set in the monospaced font of the system. Report files carry the Latin part of the font in themselves, so they look the same without a connection. Sentence case.
 
 ## Shape
 
-4 px corners on what can be pressed or typed into, none elsewhere. No shadows, no gradients, no pills. Icons only where there is no room for a word: the bar on a phone, the theme.
+No round corners, no shadows, no gradients, no pills. Buttons have a 2 px edge; the one that matters most is black. Icons only where there is no room for a word.
 
 ## Parts
 
-- **Sign** (`.rail`, `.head`): navigation, where you are, the answer (`.say`), at most three facts, the actions.
-- **Board** (`.say`, `.led`, `.board`): one per page. It carries the answer, or the title where a page has no answer to give, or the stage of a check under way. Never a label, a button or a long text.
-- **Train** (`.train`, `train.svg`): two cars drawn in pixels. It stands for a check that runs or has just come in, and on the page for a wrong address.
-- **Lines** (`.lines`): a tool on a device is a line, a step is a stop. Two devices with the same result share a line, so a second line always means a difference. A step that is not required is passed without a stop. More than eight stops, or a phone: the lines run down.
-- **To do** (`.todos`): what, why, kind, one link.
-- **Shops** (`.shops`): name, reason in words, last check, state.
-- **State** (`.gate-pill`): the mark of the diagram and its word.
-- **Latest scans** (`.strip`): one bar each, oldest first.
-- **Problem group** (`.pg`), **finding** (`.fcard`): one line each; it unfolds to the proof and the repair.
+- **Bar** (`.rail`): 64 px, where you are is black.
+- **Head** (`.head`): the answer (`h1`, `.say`), at most three facts, the actions.
+- **Sheet** (`.table`, `.sheet`, `.pr`): the squares on a white sheet with trim marks, the key of the inks above and what the squares mean below. Below 760 px the steps run down.
+- **The last checks** (`.runs`): up to eleven, oldest first. Choosing one puts it on the sheet; "Play them in order" goes through them.
+- **Findings** (`.issues.pick`): Fix, Improve, Look at it yourself. On a wide screen the list stays on the left and one finding is open on the right, with the square now and after the repair.
+- **To do** (`.todos`): the square, what, why, one button.
+- **All shops** (`.wall`): a row for each shop, a pair of squares for each step.
+- **Orders** (`.od`): a square for each order, black when the shop and the tool agree. Above 400 orders one square stands for several, and the page says for how many.
+- **State** (`.gate-pill`): a mark and its word.
 - **Folded section** (`details.fold`, `.more`): what is set up once or read rarely.
-- **Progress of an audit** (`.parts`): the same line, running down, with the current stop blinking.
+- **Progress of a check** (`.parts`, `.track`): each part with its square, printed when it is done.
 
 ## Movement
 
-All of it is in `motion.css` and inside `prefers-reduced-motion: no-preference`. Whatever moves says that something has changed or is under way.
+All of it is inside `prefers-reduced-motion: no-preference`; without it the end is there at once. Whatever moves says something.
 
-- **The letters of a board turn** when it says something else than the last time this browser saw it. Screen readers get the finished sentence at once.
-- **The train runs the line** when a result has just come in, once, and the line is drawn behind it as far as the check got. It waits until the diagram is on the screen.
-- **While a check runs** the train stands as far along the track as the check is, and the board names the stage. Where the length is not known it goes to and fro.
-- The current stop blinks. A part that opens unfolds.
+- The page for visitors is pulled apart once, and the slider under it does it again.
+- On the sign-in page an ink is laid down with each field that is filled in.
+- The inks of the squares come apart and together with "One by one" and "All together".
+- A ring is drawn when its square comes on the sheet.
 
 Pages, lists and numbers do not arrive, rise or count up.
 
@@ -82,4 +101,4 @@ A test for every change: would this part look the same in any other product? If 
 
 ## Checks
 
-`node scripts/test-access-ui.mjs` opens every page at 1280, 640 and 360 px, light and dark: width, reach by keyboard, visible focus, and WCAG AA rules of axe-core. `node scripts/test-audit-ui.mjs` walks the public pages and the way the lines run.
+`node scripts/test-access-ui.mjs` opens every page at 1280, 640 and 360 px, light and dark: width, reach by keyboard, visible focus, and WCAG AA rules of axe-core. `node scripts/test-audit-ui.mjs` walks the public pages the squares, the findings and the ticket text.

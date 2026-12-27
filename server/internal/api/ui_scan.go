@@ -512,9 +512,9 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 				d["ServerEvents"] = serverPanel(rep)
 			}
 			d["Reasons"] = reasonsOf(rep)
-			if m := scanLines(rep); m != nil {
+			if m := scanSheet(rep); m != nil {
 				m.Fresh = fresh(sc.FinishedAt)
-				d["Lines"] = m
+				d["Sheet"] = m
 			}
 			if !boughtIn(rep) {
 				d["NotChecked"] = "Purchases: this scan recorded none."
