@@ -64,8 +64,15 @@ jobs:
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
         working-directory: server
-      - run: go test ./...
+      - run: go test ./... 2>&1 | tee "$RUNNER_TEMP/check.log"
+        shell: bash # stops at the first command that fails, also in front of a pipe
         working-directory: server
+      - name: Name what failed
+        if: failure()
+        run: |
+          touch "$RUNNER_TEMP/check.log"
+          text=$(grep -E -A8 -e '--- FAIL|^panic:|^(FAIL|not ok|✗)|^[A-Za-z]*Error:' "$RUNNER_TEMP/check.log" | head -c 3000 || true)
+          text=${text//'%'/%25}; echo "::error title=Failed::${text//$'\n'/%0A}"
       - name: Reconciliation demo report
         working-directory: server
         run: go run ./cmd/tagproof-recon demo --out ../recon-demo
@@ -146,7 +153,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: docker build -t tagproof .
+      - run: docker build --progress plain -t tagproof . 2>&1 | tee "$RUNNER_TEMP/build.log"
+        shell: bash
+      - name: Name what failed
+        if: failure()
+        run: |
+          text=$(tail -n 15 "$RUNNER_TEMP/build.log" | head -c 3000 || true)
+          text=${text//'%'/%25}; echo "::error title=Failed::${text//$'\n'/%0A}"
       - name: Audit the demo shop from inside the container
         run: |
           node demo-shop/server.mjs --port 4173 &
@@ -168,7 +181,7 @@ jobs:
             exit 1
           fi
       - if: failure()
-        run: docker logs tp
+        run: docker logs tp || true
 
   action:
     name: GitHub Action on the fixed demo shop
