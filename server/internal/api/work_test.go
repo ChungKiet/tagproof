@@ -21,9 +21,12 @@ func TestAProblemGoesToSomebody(t *testing.T) {
 	id := func(who string) string { return fmt.Sprint(e.users[who].ID) }
 	const at = "/projects/1/problems/1"
 
-	for who, want := range map[string]int{"south viewer": 400, "north analyst": 400, "south owner": 303, "south analyst": 303} {
-		if resp, _ := e.ask("south owner", "POST", at+"/assign", url.Values{"user": {id(who)}}); resp.StatusCode != want {
-			t.Errorf("given to the %s: %d instead of %d", who, resp.StatusCode, want)
+	for _, x := range []struct { // in this order: the last one keeps it
+		who  string
+		want int
+	}{{"south viewer", 400}, {"north analyst", 400}, {"south owner", 303}, {"south analyst", 303}} {
+		if resp, _ := e.ask("south owner", "POST", at+"/assign", url.Values{"user": {id(x.who)}}); resp.StatusCode != x.want {
+			t.Errorf("given to the %s: %d instead of %d", x.who, resp.StatusCode, x.want)
 		}
 	}
 	if resp, _ := e.ask("south owner", "POST", "/projects/1/problems/99/assign", url.Values{"user": {id("south owner")}}); resp.StatusCode != 404 {
