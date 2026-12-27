@@ -28,7 +28,7 @@
 <div class="content"><div class="stack">
   {{if .Full}}<div class="banner banner-amber"><p>There are more. This page shows the 500 that are open longest.</p></div>{{end}}
   {{range .Shops}}<section class="panel"><div class="panel-h"><h2><a href="/projects/{{.Project.ID}}/problems">{{.Project.Name}}</a></h2><span class="meta">{{len .Rows}}</span></div>
-    <ul class="list">{{range .Rows}}{{template "problemrow" .}}{{end}}</ul></section>
+    {{template "problemgroups" .Groups}}</section>
   {{else}}<section class="panel"><div class="panel-b muted">{{if eq .Who "me"}}Nothing is waiting for you.{{else if eq .Who "nobody"}}Somebody looks after every open problem.{{else}}No problem is open. A project that was never checked says so in the list of projects.{{end}}</div></section>{{end}}
 </div></div>
 {{template "bottom" .}}{{end}}

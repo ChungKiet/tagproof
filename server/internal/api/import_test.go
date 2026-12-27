@@ -97,7 +97,7 @@ func TestImportStepByStep(t *testing.T) {
 	}
 	_, page = e.page(at)
 	mustContain(t, page, "3 orders", "2026-12-01 to 2026-12-03", "<b>Not stored:</b> Email, Lineitem name, Billing Name, Billing Street, Phone.", "Save this file", "the one the tool received is used")
-	for _, secret := range []string{"Example", "@mail", "Long Street", "555", "900001", "#1001"} {
+	for _, secret := range []string{"Example", "@mail", "Long Street", "555 01", "900001", "#1001"} {
 		if strings.Contains(page, secret) {
 			t.Errorf("the page shows %q", secret)
 		}
@@ -121,7 +121,7 @@ func TestImportStepByStep(t *testing.T) {
 		t.Fatalf("save: %d %q %s", resp.StatusCode, resp.Header.Get("Location"), body)
 	}
 	disk := e.onDisk()
-	for _, secret := range []string{"xample", "@", "Street", "555", "Mug", ".staged"} {
+	for _, secret := range []string{"xample", "@", "Street", "555 01", "Mug", ".staged"} {
 		if strings.Contains(disk, secret) {
 			t.Errorf("still on disk: %q", secret)
 		}

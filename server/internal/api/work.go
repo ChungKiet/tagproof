@@ -108,6 +108,8 @@ type shopProblems struct {
 	Rows    []problemRow
 }
 
+func (x shopProblems) Groups() []problemGroup { return groupProblems(x.Rows) }
+
 // uiAllProblems lists what is open in all projects of the workspace: everything, mine, or what nobody looks after.
 func (s *Server) uiAllProblems(w http.ResponseWriter, r *http.Request) {
 	who := r.URL.Query().Get("who")
@@ -155,7 +157,7 @@ func (s *Server) uiAllProblems(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.SortStableFunc(shops, func(a, b shopProblems) int { return a.Rows[0].FirstAt.Compare(b.Rows[0].FirstAt) })
-	d := s.page(r, "Open problems", "projects")
+	d := s.page(r, "Open problems", "problems")
 	d["Shops"], d["Who"], d["Count"], d["Team"], d["Me"], d["Full"] = shops, who, count, team, me, len(open) == maxIncidents
 	s.render(w, "allproblems", d)
 }

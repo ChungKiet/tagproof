@@ -7,9 +7,23 @@
 </div>
 </body></html>{{end}}
 
+{{define "walkthrough"}}<figure class="wt night" id="wt" role="group" aria-labelledby="wt-c">
+    <div class="wt-bar" aria-hidden="true"><i></i><i></i><i></i><span>shop.example.com</span></div>
+    <ol class="wt-steps">
+      <li><span class="wt-s">Cookie banner</span><span class="wt-e"><b class="bad">GA4 sent too early</b></span></li>
+      <li><span class="wt-s">Product page</span><span class="wt-e"><b>GA4 view_item</b><b>Meta ViewContent</b></span></li>
+      <li><span class="wt-s">Add to cart</span><span class="wt-e"><b>GA4 add_to_cart</b><b class="gone">Meta missing</b></span></li>
+      <li><span class="wt-s">Checkout</span><span class="wt-e"><b>GA4 begin_checkout</b><b>Meta InitiateCheckout</b></span></li>
+      <li class="off"><span class="wt-s">Payment</span><span class="wt-e"><em>the audit stops here</em></span></li>
+    </ol>
+    <p class="wt-r"><span>Fix first</span><b>GA4 runs before the visitor agrees</b></p>
+    <figcaption id="wt-c">Example of one visit <button type="button" class="wt-again" hidden>Play again</button></figcaption>
+  </figure>{{end}}
+
 {{define "public"}}{{template "pubtop" .}}
+  <div class="land">
+  <div class="land-l">
   <section class="audit-intro">
-    <div class="audit-label">Website audit</div>
     <h1>Is your tracking working?</h1>
     <p class="lede">See what your website sends to analytics and ad platforms on desktop and mobile. Get a prioritized list of fixes with evidence.</p>
   </section>
@@ -25,6 +39,9 @@
     {{template "productpick" .}}
     <p class="muted" style="margin-top:14px">Free &middot; No account required &middot; Usually 1&ndash;3 minutes</p>
   </form>
+  </div>
+  {{template "walkthrough"}}
+  </div>
   <div class="audit-boundary"><b>Up to checkout only.</b> No order is placed and no form is sent. Purchases and GA4 reporting are not verified.</div>
   <div class="audit-example"><a href="/demo/report">View sample report <span aria-hidden="true">&rarr;</span></a><a href="/demo">Explore all checks</a></div>
   <h2 class="audit-label">What the browser checks</h2>

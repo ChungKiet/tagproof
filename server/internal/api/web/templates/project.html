@@ -28,12 +28,13 @@
     {{with .Waiting}}<div class="banner"><p><b>Scan #{{.ID}} starts {{ago .NotBefore}}</b>, {{$p.DeployDelay}} {{plural $p.DeployDelay "minute" "minutes"}} after the deploy{{with .TriggerRef}} of {{.}}{{end}}.</p><form method="post" action="/scans/{{.ID}}/now"><button class="btn btn-sm" type="submit">Start now</button></form><form method="post" action="/scans/{{.ID}}/cancel"><button class="btn btn-sm" type="submit">Cancel</button></form></div>{{end}}
     {{template "upgradepanel" .}}
     {{if .LastDone}}{{$l := .LastDone}}{{$bad := eq $l.Status "failed"}}
-    <section class="panel status-card">
+    <section class="panel status-card night">
       <div class="sc-top">
         <div>
           {{template "gatepill" $.Gate}}
           <p class="vc-say">{{if eq $l.Status "incomplete"}}Scan #{{$l.ID}} is not a pass. {{with $.Undone}}{{.}}{{else}}Not everything that is required could be checked.{{end}}{{else if $bad}}Scan #{{$l.ID}} found {{$l.Errors}} {{plural $l.Errors "problem" "problems"}}{{if $.Affected}} in {{$.Affected}} of {{len $.JourneyStats}} {{plural (len $.JourneyStats) "journey" "journeys"}}{{end}}.{{else}}Scan #{{$l.ID}} passed{{if $l.Warnings}} with {{$l.Warnings}} {{plural $l.Warnings "warning" "warnings"}}{{end}}.{{end}}</p>
           <p class="muted">{{ago $l.FinishedAt}}{{with $.Since}}{{if ne .ID $l.ID}} · {{if $bad}}blocked{{else if eq $l.Status "incomplete"}}not fully checked{{else}}passing{{end}} since scan #{{.ID}} ({{$.Streak}} scans){{end}}{{end}}</p>
+          {{template "cells" $.Cells}}
         </div>
         <div class="sc-act">
           {{if $bad}}{{with $.Since}}{{if ne .ID $l.ID}}<a class="btn" href="/scans/{{.ID}}?tab=new">What broke in #{{.ID}}</a>{{end}}{{end}}{{end}}
@@ -135,8 +136,17 @@
       {{end}}
       </div>
     </section>
-    <section class="panel" id="changes">
-      <div class="panel-h"><h2>Changes on the site</h2>{{if $p.WatchChanges}}<span class="tag tag-green">on</span>{{else}}<span class="tag">off</span>{{end}}</div>
+    <details class="panel fold" id="plan"{{if not $p.ApprovedAt}} open{{end}}>
+      <summary class="panel-h"><h2>What is checked</h2>{{template "approvedtag" $p}}</summary>
+      <div class="panel-b">
+        <p>{{.PlanEvents}} {{plural .PlanEvents "event" "events"}}, version {{$p.Version}}. {{if $p.ApprovedAt}}Approved on {{day $p.ApprovedAt}}{{with $p.ApprovedBy}} by {{.}}{{end}}.{{else}}Nobody has said yet that the list is right.{{end}}</p>
+        <p style="margin-top:12px"><a class="btn" href="/projects/{{$p.ID}}/baseline">{{if $p.ApprovedAt}}See the list{{else}}Read and approve{{end}}</a></p>
+        <p style="margin-top:18px">Audit the site again to find checks this plan does not have yet. You see every change before it is made.</p>
+        <form method="post" action="/projects/{{$p.ID}}/upgrade" style="margin-top:14px"><button class="btn" type="submit"{{if eq .Upgrade.Status "checking"}} disabled{{end}}>Look for new checks</button></form>
+      </div>
+    </details>
+    <details class="panel fold" id="changes">
+      <summary class="panel-h"><h2>Changes on the site</h2>{{if $p.WatchChanges}}<span class="tag tag-green">on</span>{{else}}<span class="tag">off</span>{{end}}</summary>
       {{if $p.WatchChanges}}
       {{with .Live}}<dl class="kv">{{range .}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
       <div class="panel-b">
@@ -154,32 +164,23 @@
         <form method="post" action="/projects/{{$p.ID}}/watch" style="margin-top:14px"><input type="hidden" name="on" value="1"><button class="btn" type="submit">Scan when GTM or the theme changes</button></form>
       </div>
       {{end}}
-    </section>
-    <section class="panel">
-      <div class="panel-h"><h2>Details</h2></div>
+    </details>
+    <details class="panel fold" id="details">
+      <summary class="panel-h"><h2>Details</h2></summary>
       <dl class="kv">
         <div><dt>Site</dt><dd>{{if $p.BaseURL}}<a href="{{$p.BaseURL}}" rel="noopener noreferrer">{{host $p.BaseURL}}</a>{{else}}from journeys.yaml{{end}}</dd></div>
         <div><dt>Devices</dt><dd>{{if $p.Devices}}{{join $p.Devices ", "}}{{else}}from journeys.yaml{{end}}</dd></div>
         <div><dt>Created</dt><dd>{{clock (ptr $p.CreatedAt)}}</dd></div>
       </dl>
-    </section>
-    <section class="panel" id="plan">
-      <div class="panel-h"><h2>What is checked</h2>{{template "approvedtag" $p}}</div>
-      <div class="panel-b">
-        <p>{{.PlanEvents}} {{plural .PlanEvents "event" "events"}}, version {{$p.Version}}. {{if $p.ApprovedAt}}Approved on {{day $p.ApprovedAt}}{{with $p.ApprovedBy}} by {{.}}{{end}}.{{else}}Nobody has said yet that the list is right.{{end}}</p>
-        <p style="margin-top:12px"><a class="btn" href="/projects/{{$p.ID}}/baseline">{{if $p.ApprovedAt}}See the list{{else}}Read and approve{{end}}</a></p>
-        <p style="margin-top:18px">Audit the site again to find checks this plan does not have yet. You see every change before it is made.</p>
-        <form method="post" action="/projects/{{$p.ID}}/upgrade" style="margin-top:14px"><button class="btn" type="submit"{{if eq .Upgrade.Status "checking"}} disabled{{end}}>Look for new checks</button></form>
-      </div>
-    </section>
-    {{if .DeployURL}}<section class="panel">
-      <div class="panel-h"><h2>Deploy hook</h2></div>
+    </details>
+    {{if .DeployURL}}<details class="panel fold" id="hook">
+      <summary class="panel-h"><h2>Deploy hook</h2></summary>
       <div class="panel-b">
         <div class="copy"><input class="mono-in" id="deploy-url" type="text" readonly value="{{.DeployURL}}" aria-label="Deploy hook URL"><button class="btn btn-sm" type="button" data-copy="#deploy-url">Copy</button></div>
         <p class="help">POST from CI after each deploy, e.g. <code>-d '{"ref":"v1.4.2"}'</code>. Keep it secret.</p>
       </div>
-    </section>{{end}}
-    <section class="panel"><div class="panel-h"><h2>Another shop like this</h2></div><div class="panel-b"><p>Take these rules over for a second shop. Keys, accounts and alert addresses stay here.</p><p style="margin-top:12px"><a class="btn" href="/projects/like?like={{$p.ID}}">Start another shop</a></p></div></section>
+    </details>{{end}}
+    <details class="panel fold" id="another"><summary class="panel-h"><h2>Another shop like this</h2></summary><div class="panel-b"><p>Take these rules over for a second shop. Keys, accounts and alert addresses stay here.</p><p style="margin-top:12px"><a class="btn" href="/projects/like?like={{$p.ID}}">Start another shop</a></p></div></details>
   </aside>
 </div>
 </div>

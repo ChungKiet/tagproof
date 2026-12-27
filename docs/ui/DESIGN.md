@@ -1,67 +1,79 @@
-# TagProof console — design system ("instrument")
+# TagProof console: design system ("signal line")
 
-TagProof is a release gate for marketing tracking. It drives real browsers through shop journeys, captures what GA4, Meta Pixel, TikTok Pixel and Google Ads received, and decides PASS or BLOCKED against a tracking plan. The UI should read like a measuring instrument an engineer trusts before a release: every mark on screen stands for something that was counted.
+TagProof follows what a website sends to its analytics and advertising tools and says what is broken. The page should answer the reader's question before they look for it: does something need me, what is it, and what do I do. Charcoal and lime are the identity. Everything else is quiet.
 
-References that shaped it (style only, nothing copied): a threat-monitoring "deadband" dot chart, monochrome monitoring dashboards with pixel type and bracketed labels, compliance screens that show one square per control, and dark uptime-monitoring landing pages.
+References (style only, nothing copied): [research.md](research.md). Styles: `server/internal/api/web/static/app.css` (tokens, tables, forms, charts), `workspace.css` (shell and the parts below), `motion.css` (movement). Exported reports have their own styles and do not change with the console.
 
 ## Principles
 
-1. **Count, don't decorate.** A dot or a square is one hit, one finding, or a stated number of them (the unit is printed next to the chart). No decorative charts, gradients, glow or illustrations.
-2. **One verdict per screen.** The gate pill and one hero number (`66`, `Δ +68`) are the loudest things on a page. Everything else is quiet and dense.
-3. **Signal colours are reserved.** Red = blocking error, amber = warning, green = pass or fixed. Lime is the action colour and never means status.
-4. **Both themes are first-class.** Dark is the instrument at night, light is the same instrument on paper. The sign-in page's left half is always dark.
+1. **The answer is the largest thing on the page.** "2 projects need you", "Scan #1 found 18 problems", "Is your tracking working?". One dark panel or one lime mark per screen carries it.
+2. **Each role gets its own first page.** See the table below.
+3. **A mark stands for something real.** One capsule is one shop or one visit. A dashed outline was not checked, and is never drawn as a pass.
+4. **Status colours are reserved.** Red is broken, amber needs a look, green passed. Lime is the brand and the action, never a status.
+5. **Movement means something, once.** A result arrives, a line reaches the next step. Only work that is still running keeps moving.
+
+## Who sees what first
+
+| Reader | First page |
+|---|---|
+| Visitor without an account | One address field, and an example of one visit that plays once |
+| Viewer (a client) | Their shops as cards in plain words, then the numbers. No table of codes |
+| Analyst, owner | "Needs you": problems given to them, requests from visitors, what broke today. What can wait is counted under it, not shown beside it. Then the numbers and the table |
+| Whoever runs the server | Trouble with the server stands above everything else |
+| On a phone | The same, with the navigation under the thumb |
 
 ## Colour
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| canvas | `#E8E6DE` paper + 1px dot grid every 16px | `#08080A` + dot grid | page background |
-| panel / sunken | `#FBFAF6` / `#F1EFE8` | `#0F0F11` / `#0B0B0D` | panels, table heads, code |
-| ink / 2 / 3 | `#0C0C0D` / `#4F4F55` / `#85847F` | `#F0F0EB` / `#A2A2A8` / `#66666D` | text, labels |
-| frame | `#17171A` | `#2E2E34` | panel, header and table-head rules: the instrument casing |
-| line / dash | `#D6D3C9` / `#C9C6BB` | `#1E1E22` / `#29292E` | inner rules / inner separators (dashed) |
-| red | `#C92F16` | `#FF5A36` | errors. BLOCKED is white on `#B92D16` in both themes |
-| amber | `#9A5B00` | `#FFB224` | warnings |
-| green | `#0F7441` | `#3DDC84` | pass, fixed |
-| signal (lime) | `#D4FF3A` on `#0C0C0D` text | same | primary button, active nav marker, selection |
-| hit | `#BDBDB6` | `#3A3A41` | captured hits in charts |
-| accent | `#2B4BE0` | `#8FA4FF` | links, deploy markers, focus ring |
+| canvas | `#ECEFE8` | `#0F1113` | page |
+| panel / sunken | `#FFFFFF` / `#F4F6F1` | `#181B1E` / `#131618` | cards / what lies in a card |
+| ink / 2 / 3 | `#121416` / `#484C4A` / `#5A5F5B` | `#F1F3EE` / `#ABB0AC` / `#9EA4A0` | text |
+| line / edge | `#E1E5DB` / `#B9C0B2` | `#2A2F33` / `#4A5157` | rules / borders of fields and buttons |
+| red, amber, green | `#C22C14` `#8F5400` `#0E6E3D` | `#FF6A48` `#FFB938` `#46DD8B` | status, each with a tint for its background |
+| signal (lime) | `#D4FF3A` with `#121416` text | same | main action, where you are, the mark in a title |
+| accent | `#2B4BE0` | `#93A7FF` | focus ring, deploy markers |
+
+`.night` puts the dark tokens on one part of a light page: the rail, the verdict of a project, the example visit, the left of the sign-in page.
 
 ## Type
 
-- **Departure Mono** (pixel, OFL) for everything that is a reading off the instrument: eyebrows, table heads, tags, pills, legends, counters and hero numbers. Sizes are multiples of 11px (11, 22, 33, 44) so the pixels stay crisp.
-- **Inter** for sentences and titles. Page title 30px/600, tracking -0.03em.
-- Panel titles are Inter 15px/600 in sentence case ("All problems", "Real data"); no code-like caps or `///` prefixes, so a marketer reads them as plainly as an engineer.
-- Every page answers its question first (verdict sentence, what to fix first, one primary action); detail is collapsed (`More detail`, `Edit the files`). Rule ids appear only as a small grey code under the plain title.
-- **JetBrains Mono** 12px for data: ids, URLs, event names, timestamps, YAML.
-- Eyebrows can be bracketed: `[ TRACKING QA · SELF-HOSTED ]`.
+- **Familjen Grotesk** for titles and numbers: 46 px on the first page, 34 px on others, 17 px on a card.
+- **Inter** for sentences, labels, buttons and tags, in sentence case.
+- **JetBrains Mono** only for what a machine wrote: ids, event names, addresses, times, YAML.
 
 ## Shape
 
-- Square corners everywhere. Panels sit in a 1px `frame` rule (near-black on paper), inner rules stay light and dashed. No shadows.
-- Corner ticks (10px L-marks on all four corners) frame the panels that carry the verdict: the deadband chart, the problem matrix and the tracking gate.
-- Severity rules on banners and finding cards are dashed (6px on, 3px off), like a strip-chart trace.
+Cards have a 20 px radius and no border on light. Buttons, tabs and tags are pills. Fields have a 12 px radius and a visible border. No shadows, except under the bar on a phone and the toast.
 
-## Signature components
+## Parts
 
-- **Readout** (project page): always-dark panel. A 120px pixel number (errors in the last scan), the gate state with its streak, four small readings (hits with delta, warnings, journeys hit, streak length) and the deadband chart underneath.
-- **Deadband chart** (project page, sign-in page): one column per completed scan. Dots above the dotted baseline are hits captured, dots below are problems (red errors first, then amber warnings). The busiest scan fills its side; the unit (`▪ = 3 hits`, `▪ = 2 findings`) is printed in the left gutter. Event chips are pinned above the columns with a dashed drop line: `DEPLOY v1.4.2` (accent outline), `BROKE #5` (solid red) and `FIXED #11` (solid green) where the gate flips. A chip that would overlap its neighbour drops to a second row. Each column links to its scan.
-- **Gate score + checklist** (scan page): a ring showing how many release checks pass (`0/7`), the verdict pill, then each check with `pass`, `n fail` or `n warn` and a row of 9px squares, one per finding (capped at 30, then `+n`).
-- **Problem matrix** (scan page): journeys × tools. Every cell is a block of 24 squares: red per error, amber per warning, the rest tinted red in a failing cell and green in a clean one. The busiest cell fills its block (`▪ = n findings` when a square stands for more than one). The failing area is outlined with a dashed red border.
-- **Register** (scan page, when there is a baseline): three big counts (new / still open / fixed, each a link to its tab) over a table of checks: baseline count, this scan's count, and the evidence `▲ new`, `▲ worse · +n`, `= unchanged`, `▼ better · −n`, `▼ fixed`.
-- **KPI band** (projects page): four cells with 44px pixel numbers; a cell whose number is bad gets a red top rule.
-- **History strip** (projects table): two pixel rows per scan, result on the bottom, hits on top.
-- **Gate pill**: square marker, pixel caps. BLOCKED is a solid red block with a blinking marker; PASSING is a green outline on a green tint.
+- **Rail:** dark and rounded, beside the page. 232 px wide from 1100 px, 92 px with the words under the icons from 721 px or when folded. On a phone the five stops are a bar at the bottom and the account is at the top. The active stop is a lime pill.
+- **Needs you** (`.todos`): at most four cards, each with what it is, where, why and one link.
+- **Capsules** (`.cells`): a row of results with a text for screen readers.
+- **Tiles** (`.bento`): four numbers, the first one dark and wider.
+- **Shop card** (`.shop`): name, state, the reason in words, when it was checked.
+- **Problem group** (`.pg`): problems of one kind under one line with the tools and the count. The first is open.
+- **Verdict** (`.status-card`): the last scan in one sentence, its visits as capsules, one button.
+- **Folded card** (`details.fold`): what is set up once and read rarely. A link to something inside opens it.
+- **Tick meter** (`.meter`) and **steps** (`.parts`): how far an audit is.
+- **Example visit** (`.wt`): plays for about five seconds; "Play again" repeats it. All its text is on the page from the start.
+- **Deadband chart** (`.db`): one column per scan, hits above the line, problems below. The unit is printed beside it.
 
-- **Audit box** (projects, audits, public page): one address field and one lime button. It is the first thing on the first page, because typing an address needs no knowledge of plans or journeys.
-- **Area strip** (audit result): five cells, one per question the audit answers, each `OK`, `Improve`, `Fix` or `Not checked`. Below it the findings are in order of importance and the first one is open.
+## Movement
 
-## Layout
+All of it is in `motion.css` and inside `prefers-reduced-motion: no-preference`.
 
-- 76px icon rail: logo, stops with pixel captions, a lime bar marks the active stop; theme toggle and sign-out at the bottom.
-- Header: eyebrow breadcrumb, title, mono meta line separated by `/`, and on the right the verdict (gate pill + hero number) and actions, the primary one in lime.
-- Work area: three columns on the scan page (runs and change log | matrix and findings | gate and details), two on the others.
+- Page to page: the lime pill slides to the new stop (`@view-transition`). Browsers without it just open the page.
+- Arriving: cards rise 14 px one after the other within half a second, the mark in the title is drawn, capsules grow.
+- Opening: details unfold where the browser can animate it.
+- Pages that load themselves again carry `data-still` and skip their entrance.
+- Nothing is hidden until a script runs, and no text waits for an animation to be readable for longer than half a second (the example visit excepted, which repeats what the page says).
 
 ## Voice
 
-Short, factual, engineer-to-engineer: "68 new problems since #4", "Meta Pixel sent Purchase twice, no event_id", "blocked by consent · 16 findings". No exclamation marks, no emojis.
+Short and factual: "20 new problems since 27 Dec", "The orders cannot be loaded any more". No exclamation marks, no emojis.
+
+## Checks
+
+`node scripts/test-access-ui.mjs` opens every page at 1280, 640 and 360 px, light and dark: width, reach by keyboard, visible focus, and WCAG AA rules of axe-core.

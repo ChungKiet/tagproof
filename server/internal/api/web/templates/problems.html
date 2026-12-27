@@ -4,6 +4,9 @@
   {{if and (eq .State "open") (gt .Clean 0)}}<p class="help">Not seen in the last {{.Clean}} of {{.Needed}} clean scans it takes, because it came back before.</p>{{end}}
   {{with .Note}}<p class="help">{{capital .}}.</p>{{end}}{{with .Work}}{{template "work" .}}{{end}}</li>{{end}}
 
+{{define "problemgroups"}}{{range $i, $g := .}}{{if eq (len $g.Rows) 1}}<ul class="list pg-one">{{range $g.Rows}}{{template "problemrow" .}}{{end}}</ul>
+  {{else}}<details class="pg"{{if not $i}} open{{end}}><summary><b>{{$g.Label}}</b><span class="pg-t">{{join $g.Tools ", "}}</span><span class="pg-n">{{len $g.Rows}}<span class="sr-only"> problems</span></span></summary><ul class="list">{{range $g.Rows}}{{template "problemrow" .}}{{end}}</ul></details>{{end}}{{end}}{{end}}
+
 {{define "problems"}}{{template "top" .}}
 {{$p := .Project}}
 <header class="head">
@@ -21,7 +24,7 @@
   <div class="stack">
     <section class="panel" id="open">
       <div class="panel-h"><h2>Open</h2><span class="meta">{{len .Wrong}}</span></div>
-      {{if .Wrong}}<ul class="list">{{range .Wrong}}{{template "problemrow" .}}{{end}}</ul>
+      {{if .Wrong}}{{template "problemgroups" .Groups}}
       {{else}}<div class="panel-b muted">{{if .Latest}}No problem is open.{{else}}Run a first scan to see what is wrong.{{end}}</div>{{end}}
     </section>
     {{if .Unchecked}}<section class="panel" id="unchecked">

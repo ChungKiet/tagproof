@@ -622,7 +622,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := make([]projectRow, 0, len(ps))
 	var activity []logEntry
-	var blocked, unchecked, scans7, blocked7, passed7, deploys7, openErrors int
+	var blocked, unchecked, urgent, scans7, blocked7, passed7, deploys7, openErrors int
 	var lastScan, nextRun *time.Time
 	var lastDeploy *store.Scan
 	var lastDeployProject string
@@ -703,6 +703,9 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 			s.broken(w, "projects", err)
 			return
 		}
+		if row.Need.urgent() {
+			urgent++
+		}
 		activity = append(activity, changeLog(scans, p.Name, p.ID, 8)...)
 		rows = append(rows, row)
 	}
@@ -732,6 +735,9 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		d["SoftRefresh"] = 5
 	}
 	d["Trouble"] = s.serverTrouble(r)
+	requests, _ := d["Requests"].(int)
+	d["Todos"], d["MoreTodos"] = s.todos(r, rows, requests)
+	d["Cells"], d["Passing"], d["Urgent"] = shopCells(rows), len(rows)-blocked-unchecked, urgent
 	s.render(w, "projects", d)
 }
 
@@ -944,6 +950,10 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 	d["Waiting"], d["Coming"] = waiting, comingRuns(p, 3)
 	if open, err := s.Store.Incidents(ctx, p.ID, true, maxIncidents); err == nil {
 		d["OpenProblems"] = len(slices.DeleteFunc(problemRows(open), func(x problemRow) bool { return x.Rule == diff.NotChecked }))
+	}
+	if js, ok := d["JourneyStats"].([]journeyStat); ok {
+		last, _ := d["LastDone"].(*store.Scan)
+		d["Cells"] = journeyCells(js, last != nil && last.Status != store.StatusIncomplete)
 	}
 	d["Recipients"] = s.recipients(r, p)
 	d["Deadband"] = buildDeadband(scans, 30, 960)

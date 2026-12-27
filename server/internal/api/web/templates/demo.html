@@ -46,7 +46,7 @@
       <p class="vc-say">{{$s.Errors}} proven {{plural $s.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{if $s.Checks}} {{$s.Checks}} {{plural $s.Checks "point needs" "points need"}} a look from you.{{end}}</p>
       {{template "auditnext" .}}
     </div>
-    <details class="coverage"><summary>Review coverage by category</summary>{{template "auditareas" .Areas}}</details>
+    <details class="coverage" open><summary>Coverage by category</summary>{{template "auditareas" .Areas}}</details>
   </section>
   <section class="panel" id="findings">
     <div class="panel-h"><h2>What to do, in order</h2></div>

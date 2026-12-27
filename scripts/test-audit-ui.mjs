@@ -81,7 +81,7 @@ try {
     const first = cards.first();
     await first.locator('.ev summary').focus();
     await page.keyboard.press('Enter');
-    assert.ok(await first.locator('.ev ul').isVisible());
+    await first.locator('.ev ul').waitFor();
     const copy = first.locator('.ticket-tools button');
     await copy.click();
     const issue = await page.evaluate(() => window.copiedText);

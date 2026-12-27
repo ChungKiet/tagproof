@@ -68,7 +68,7 @@ func TestUIPagesRequireAuth(t *testing.T) {
 		t.Fatalf("POST without auth: %d", resp.StatusCode)
 	}
 	// The sign-in page and the assets it needs are public.
-	for _, path := range []string{"/login", "/static/app.css", "/static/workspace.css", "/static/fonts/inter.woff2"} {
+	for _, path := range []string{"/login", "/static/app.css", "/static/workspace.css", "/static/motion.css", "/static/fonts/inter.woff2", "/static/fonts/familjen-grotesk.woff2"} {
 		req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
 		if resp, _ := e.send(req); resp.StatusCode != 200 {
 			t.Fatalf("GET %s: %d", path, resp.StatusCode)

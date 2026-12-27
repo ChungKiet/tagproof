@@ -1,5 +1,6 @@
 // Takes the pictures in docs/images again, all but the extension's, from real runs on the demo shop:
 //   npm run demo:report && node scripts/docs-images.mjs       (needs Go for the service and the reconciliation)
+//   node scripts/docs-images.mjs service                      only the pages of the service
 import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -68,7 +69,7 @@ async function service() {
     await until(`/api/audits/${audit.id}`, (x) => x.status);
 
     const page = await (await browser.newContext({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 1.5, colorScheme: 'light' })).newPage();
-    const shot = async (name, to) => { await page.goto(url + to); await page.waitForTimeout(400); await page.screenshot({ path: `${out}/${name}.png` }); console.log(`${name}.png`); };
+    const shot = async (name, to) => { await page.goto(url + to); await page.waitForTimeout(1800); await page.screenshot({ path: `${out}/${name}.png` }); console.log(`${name}.png`); };
     await shot('server-login', '/login');
     await page.fill('input[type=password]', token);
     await page.press('input[type=password]', 'Enter');
@@ -85,17 +86,19 @@ async function service() {
 }
 
 try {
-  await report('report-summary', 'reports/broken/report.html', [1280, 900]);
-  await report('report-timeline', 'reports/broken/report.html', [1280, 900], 'text="Start checkout"');
-  await report('gtm-audit', 'reports/gtm-broken/gtm-report.html', [1280, 900]);
-  await report('gtm-findings', 'reports/gtm-broken/gtm-report.html', [1280, 900], 'h2:has-text("Findings")');
-  await report('gtm-root-cause', 'reports/gtm-mode-broken/report.html', [1400, 1000]);
-  await report('crawl-audit', 'reports/crawl-broken/crawl-report.html', [1400, 1150]);
-  await run('go', ['run', './cmd/tagproof-recon', 'demo', '--out', path.join(dir, 'recon')], { cwd: 'server', maxBuffer: 1 << 26 });
-  const recon = path.join(dir, 'recon', 'report.html');
-  await report('recon-summary', recon, [1080, 1090]);
-  await report('recon-segments', recon, [1080, 376], 'h2:has-text("By browser"), h3:has-text("By browser")');
-  await part('recon-incident', recon, 1080, 'figure.chart:has-text("purchase / begin_checkout")');
+  if (process.argv[2] !== 'service') {
+    await report('report-summary', 'reports/broken/report.html', [1280, 900]);
+    await report('report-timeline', 'reports/broken/report.html', [1280, 900], 'text="Start checkout"');
+    await report('gtm-audit', 'reports/gtm-broken/gtm-report.html', [1280, 900]);
+    await report('gtm-findings', 'reports/gtm-broken/gtm-report.html', [1280, 900], 'h2:has-text("Findings")');
+    await report('gtm-root-cause', 'reports/gtm-mode-broken/report.html', [1400, 1000]);
+    await report('crawl-audit', 'reports/crawl-broken/crawl-report.html', [1400, 1150]);
+    await run('go', ['run', './cmd/tagproof-recon', 'demo', '--out', path.join(dir, 'recon')], { cwd: 'server', maxBuffer: 1 << 26 });
+    const recon = path.join(dir, 'recon', 'report.html');
+    await report('recon-summary', recon, [1080, 1090]);
+    await report('recon-segments', recon, [1080, 376], 'h2:has-text("By browser"), h3:has-text("By browser")');
+    await part('recon-incident', recon, 1080, 'figure.chart:has-text("purchase / begin_checkout")');
+  }
   await service();
 } finally {
   await browser.close();

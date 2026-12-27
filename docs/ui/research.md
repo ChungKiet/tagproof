@@ -29,3 +29,20 @@ With a signed-in browser session, Dribbble search works: 38 queries (monitoring,
 | [Prepublish QA: plugin interface design](https://dribbble.com/shots/27942403-Prepublish-QA-plugin-interface-design) | score ring over a pass/warn checklist → gate score |
 | [Obsidian: Agentic Brutalist Dashboard](https://dribbble.com/shots/27083731-Obsidian-Agentic-Brutalist-Dashboard) | framed mono panels |
 | [Signal Room · Andromeda Design System](https://dribbble.com/shots/27601485-Signal-Room-Andromeda-Design-System) | `///` section labels |
+
+## Third pass: the "signal line" update (2026-12-27)
+
+The first design looked like an instrument, and every page looked the same: boxes of equal weight, one home page for every role, almost no movement. This pass looked at 691 shots on 10 public tag pages, kept 427 after dropping logos and illustrations, and opened 12 in full. It replaced the pixel type, the square corners and the dashed frames of the passes above.
+
+| Shot | Taken from it |
+|---|---|
+| [Web App UI Design - Management Dashboard](https://dribbble.com/shots/26825384-Web-App-UI-Design-Management-Dashboard) | dark rounded rail, capsules instead of percentages, pill tabs |
+| [Health Monitoring Dashboard](https://dribbble.com/shots/26985959-Health-Monitoring-Dashboard-UI-Design) | charcoal and lime on grey, tiles of different sizes |
+| [Progress Status](https://dribbble.com/shots/24757409--Progress-Status) | tick meter |
+| [Brain-Health Training Platform](https://dribbble.com/shots/26817947-Mobile-App-Design-for-a-Brain-Health-Training-Platform) | one large number with a meter on a phone |
+| [Taskly](https://dribbble.com/shots/26031962-Taskly-Task-Management-Dashboard) | the work of today first |
+| [Uptime](https://dribbble.com/shots/27614052-Uptime-Infrastructure-Monitoring-Dashboard) | "needs attention" cards with one action each |
+| [EverSync](https://dribbble.com/shots/26300984-EverSync-AI-Productivity-Planner-Mobile-App) | a marked number in the title, bar at the bottom of a phone |
+| [Design Audit Platform](https://dribbble.com/shots/20600325-Design-Audit-Platform) | showing the browser that is checked |
+| [Suggest](https://dribbble.com/shots/26836902-Suggest-SEO-Audit-Dashboard) | one focal point in an audit summary |
+| [Fastive](https://dribbble.com/shots/25913352-Fastive-CRM-Component) | a moving line between steps |

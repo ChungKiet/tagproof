@@ -93,6 +93,7 @@ func (s *Server) problemsPage(w http.ResponseWriter, r *http.Request, code int, 
 	if sc, err := s.Store.LatestScan(r.Context(), p.ID); err == nil {
 		d["Latest"] = sc
 	}
+	d["Groups"] = groupProblems(wrong)
 	d["Project"], d["Tab"], d["Wrong"], d["Unchecked"], d["Ended"] = p, "problems", wrong, unchecked, onProject(box, problemRows(ended))
 	d["Error"], d["Past"] = actErr, s.past(r, p.ID, 0)
 	s.renderCode(w, code, "problems", d)

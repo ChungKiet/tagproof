@@ -1,13 +1,12 @@
 {{define "projects"}}{{template "top" .}}
-<header class="head">
+<header class="head head-big">
   <div>
-    {{if .Rows}}<div class="eyebrow">Workspace / projects · {{len .Rows}} {{plural (len .Rows) "project" "projects"}}{{if .Blocked}} · {{.Blocked}} blocked{{end}}</div>{{else}}<div class="eyebrow">Workspace</div>{{end}}
-    <h1>Projects</h1>
+    <div class="eyebrow">Workspace{{if .Rows}} · {{len .Rows}} {{plural (len .Rows) "project" "projects"}}{{end}}</div>
+    <h1>{{if not .Rows}}Projects{{else if .Urgent}}<span><mark>{{.Urgent}} {{plural .Urgent "project" "projects"}}</mark> {{if .Can.analyst}}{{plural .Urgent "needs" "need"}} you{{else}}{{plural .Urgent "needs" "need"}} a look{{end}}</span>{{else if .Blocked}}Nothing new broke{{else if .Unchecked}}No open problem, but not everything was checked{{else}}All projects passing{{end}}</h1>
     <div class="sub">{{if .LastScan}}<span>last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>next scheduled {{clock .NextRun}}</span>{{end}}{{if not .Rows}}<span>Start with a website audit or configure your own checks.</span>{{end}}</div>
   </div>
   <div class="head-side">
-    {{if .Blocked}}<span class="gate-pill gate-blocked">{{.Blocked}} {{if gt .Blocked 1}}projects{{else}}project{{end}} blocked</span>{{else if .Unchecked}}<span class="gate-pill gate-running">{{.Unchecked}} awaiting a result</span>{{else if .Rows}}<span class="gate-pill gate-passing">All projects passing</span>{{end}}
-    {{if .Rows}}<a class="btn" href="/problems">Open problems</a>{{if .Can.analyst}}<a class="btn" href="#audit">Audit a site</a>{{end}}<a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a>{{end}}
+    {{if .Rows}}<div class="actions">{{if .Can.analyst}}<a class="btn" href="#audit">Audit a site</a>{{end}}<a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a></div>{{end}}
   </div>
 </header>
 
@@ -38,13 +37,25 @@
     <a href="/projects/new">{{template "icon" "folder"}}<b>New project</b><span>Define custom journeys and events with a template or YAML.</span></a>
   </div>
 {{else}}
-<section class="kpis overview-counts" aria-label="Project health">
-  <div class="kpi"><span class="k">Projects</span><span class="n">{{len .Rows}}</span><span class="s">{{if .NextRun}}next scan {{clock .NextRun}}{{else}}no schedule{{end}}</span></div>
-  <div class="kpi{{if .Blocked}} bad{{end}}"><span class="k">Releases blocked</span><span class="n">{{.Blocked}}</span><span class="s">{{if .Blocked}}release at risk{{else if .Unchecked}}no confirmed blocks{{else}}all gates passing{{end}}</span></div>
-  <div class="kpi{{if .OpenErrors}} bad{{end}}"><span class="k">Open errors</span><span class="n">{{.OpenErrors}}</span><span class="s">in the latest scans</span></div>
-  <div class="kpi"><span class="k">Scans · 7 days</span><span class="n">{{.Week.Scans}}</span><span class="s"><span class="t-red">{{.Week.Blocked}} blocked</span> · <span class="t-green">{{.Week.Passed}} passed</span></span></div>
+{{if .Can.analyst}}{{with .Todos}}<section class="todo" aria-labelledby="todo-h">
+  <h2 id="todo-h" class="sr-only">Needs you</h2>
+  <ol class="todos n{{len .}}">{{range .}}<li><a class="todo-c todo-{{.Level}}" href="{{.Href}}"><span class="todo-k">{{.Kind}}</span><b>{{.Title}}</b><span class="todo-w">{{.Why}}</span><u>{{.Do}}</u></a></li>{{end}}</ol>
+  {{with $.MoreTodos}}<p class="muted"><a href="#project-list"><u>{{.}} more in the list below</u></a></p>{{end}}
+</section>{{end}}{{end}}
+{{if not .Can.analyst}}<section id="project-list" aria-label="Your shops"><ul class="shops">
+  {{range .Rows}}<li class="panel shop"><div class="shop-h"><h2><a href="/projects/{{.ID}}">{{.Name}}</a></h2>{{template "gatepill" .Gate}}</div>
+    {{if .BaseURL}}<p class="shop-u">{{host .BaseURL}}</p>{{end}}
+    {{with .Need}}{{if .Why}}<p class="need need-{{.Level}}"><a href="{{.Href}}">{{.Why}}</a></p>{{else}}<p class="shop-s">Nothing needs you here.</p>{{end}}{{end}}
+    <p class="shop-f"><span>{{with .Latest}}Checked {{ago (ptr .QueuedAt)}}{{else}}No scans yet{{end}}{{if .PausedAt}} · <span class="tag tag-amber">paused</span>{{end}}</span>{{if .Strip}}<span class="strip" role="img" aria-label="Latest scans, oldest first: {{range $i, $x := .Strip}}{{if $i}}, {{end}}{{$x.Title}}{{end}}">{{range .Strip}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</span>{{end}}</p></li>
+  {{end}}</ul></section>
+{{end}}
+<section class="bento" aria-label="Project health">
+  <div class="tile tile-night night"><span class="k">Projects passing</span><span class="n">{{.Passing}}<span>/{{len .Rows}}</span></span>{{template "cells" .Cells}}<span class="s">{{if .Blocked}}<i class="c-blocked"></i>{{.Blocked}} blocked{{end}}{{if .Unchecked}}<i class="c-none"></i>{{.Unchecked}} awaiting a result{{end}}{{if and (not .Blocked) (not .Unchecked)}}<i class="c-passing"></i>every latest scan passed{{end}}</span></div>
+  <div class="tile{{if .OpenErrors}} tile-bad{{end}}"><span class="k">Open errors</span><span class="n">{{.OpenErrors}}</span><span class="s">in the latest scans</span></div>
+  <div class="tile"><span class="k">Scans in 7 days</span><span class="n">{{.Week.Scans}}</span><span class="s">{{.Week.Passed}} passed, {{.Week.Blocked}} blocked</span></div>
+  <div class="tile"><span class="k">Next scan</span><span class="n n-s">{{if .NextRun}}{{clock .NextRun}}{{else}}Not planned{{end}}</span><span class="s">{{if .NextRun}}runs by itself{{else}}checks run only when somebody starts them{{end}}</span></div>
 </section>
-<section class="panel project-list" id="project-list">
+{{if .Can.analyst}}<section class="panel project-list" id="project-list">
       <div class="panel-h"><h2>Project status</h2><a href="/start"><u>Choose a check</u></a></div>
       <div class="project-filters" hidden>
         <label class="issue-search">{{template "icon" "search"}}<input type="search" aria-label="Search projects" placeholder="Project or website"></label>
@@ -98,6 +109,6 @@
   </aside>
 </div>
 {{template "auditbox" .}}
-{{end}}
+{{end}}{{end}}
 </div>
 {{template "bottom" .}}{{end}}

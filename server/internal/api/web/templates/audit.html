@@ -95,7 +95,7 @@
       <p class="{{if and $a.Findings (or $a.Errors .Improve .Look)}}sr-only{{else}}vc-say{{end}}">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
       {{if .Report}}{{template "auditnext" .}}{{end}}
     </div>
-    <details class="coverage"><summary>Review coverage by category</summary>{{template "auditareas" .Areas}}</details>
+    <details class="coverage" open><summary>Coverage by category</summary>{{template "auditareas" .Areas}}</details>
     </section>
 
     {{template "compared" .}}

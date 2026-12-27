@@ -183,11 +183,25 @@
   // A link to a closed part of the page opens it.
   const openTarget = () => {
     const el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (el && el.tagName === 'DETAILS') { el.open = true; el.scrollIntoView(); }
+    if (!el) return;
+    const closed = [];
+    for (let d = el.closest('details'); d; d = d.parentElement?.closest('details')) if (!d.open) closed.push(d);
+    if (closed.length || el.tagName === 'DETAILS') { closed.forEach((d) => { d.open = true; }); el.scrollIntoView(); }
   };
   window.addEventListener('hashchange', openTarget);
   document.addEventListener('click', (e) => { if (e.target.closest?.('a[href^="#"]')) setTimeout(openTarget); });
   openTarget();
+
+  // The example visit plays once when the page opens, and again when somebody asks for it.
+  const again = document.querySelector('.wt-again');
+  if (again && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    const example = again.closest('.wt');
+    again.hidden = false;
+    again.addEventListener('click', () => {
+      example.classList.add('replay');
+      requestAnimationFrame(() => requestAnimationFrame(() => example.classList.remove('replay')));
+    });
+  }
 
   // The report stays readable without JS. Filter on the evidence as well as the title.
   const tools = document.querySelector('.audit-tools');
