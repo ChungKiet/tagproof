@@ -31,8 +31,8 @@ const peak = async (pid) => process.platform === 'win32'
 const shops = SHOPS.map(([, ...how], i) => spawn(process.execPath, ['demo-shop/server.mjs', ...how, '--port', String(SHOP + i)], { stdio: 'ignore' }));
 const journeys = await readFile('examples/demo-shop/journeys.yaml', 'utf8'), plan = await readFile('examples/demo-shop/tracking-plan.yaml', 'utf8');
 const result = { at: new Date().toISOString(), machine: `${os.cpus()[0].model.trim()}, ${os.cpus().length} threads, ${Math.round(os.totalmem() / 2 ** 30)} GB, ${os.platform()} ${os.release()}`, rounds, runs: [], found: {} };
-/** What a run found, without what differs each time (ids, times, addresses with a query). */
-const note = (what, found) => { const s = JSON.stringify(found); (result.found[what] ??= {})[s] = (result.found[what][s] ?? 0) + 1; };
+/** What a run found, without what differs each time (numbers of orders, ids, times). */
+const note = (what, found) => { found.findings = found.findings.map((f) => f.replace(/ORD-\d+/g, 'ORD')).sort(); const s = JSON.stringify(found); (result.found[what] ??= {})[s] = (result.found[what][s] ?? 0) + 1; };
 
 try {
   for (let i = 0; i < shops.length; i++) await up(`http://127.0.0.1:${SHOP + i}/`);

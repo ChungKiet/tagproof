@@ -7,7 +7,8 @@ There are two ways to connect. Whoever runs the server can register **an app** a
 who use it sign in and agree, without making a key. Without an app, or if you prefer, **a key of your own** does the same.
 
 **State of this feature.** It was written after the documentation of Shopify and Google and is tested against simulated
-answers. Neither way has been used with a real shop or property yet, and neither app has been
+answers. A key of your own has read the orders of one real development store (27 December
+2026). GA4 and the two apps have not been used with a real property or shop yet, and neither app has been
 reviewed by Google or Shopify: [what a review needs](platform-review.md). If a connection says something that is not true, use the
 file import and report it.
 
@@ -92,6 +93,10 @@ Needs an administrator of the property, on *Real data → Connect GA4*:
 2. *IAM and admin → Service accounts*: create one. It needs no role in the project.
 3. *Keys → Add key → Create new key → JSON*. Some organizations do not allow such keys. Use the file import then.
 4. In Google Analytics, *Admin → Property access management*: add the address of the service account as a **Viewer**.
+   *This email doesn't match a Google Account* comes for some new service accounts although the address is right. Try again
+   after a few hours, or let the administrator add it with Google's own form for
+   [accessBindings.create](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1alpha/properties.accessBindings/create):
+   parent `properties/PROPERTY_ID`, body `{"user": "ADDRESS", "roles": ["predefinedRoles/viewer"]}`.
 5. Give TagProof the property ID (a number, not the `G-` measurement ID) and the key file.
 
 **This is a report, not a list of events.** The Data API gives totals for each transaction id and day: how many

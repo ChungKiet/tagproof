@@ -97,6 +97,8 @@ jobs:
           - { name: progress and recovery in a browser, run: node scripts/test-progress-ui.mjs dist/tagproof-server }
           # Two clients, a killed server, a restore elsewhere, deletion.
           - { name: operations drill, run: node scripts/drill.mjs dist/tagproof-server }
+          # 40 checks at once, sites that never answer, a killed server.
+          - { name: more work than it can do, run: node scripts/overload.mjs dist/tagproof-server }
           - { name: keyboard focus zoom small screen contrast, run: npm install --no-save axe-core@4 && node scripts/test-access-ui.mjs dist/tagproof-server }
     steps:
       - uses: actions/checkout@v5

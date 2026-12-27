@@ -88,7 +88,7 @@
       <li>In <a href="https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com" target="_blank" rel="noopener noreferrer"><u>Google Cloud</u></a> choose or create a project and enable the <b>Google Analytics Data API</b>.</li>
       <li>Under <b>IAM and admin</b>, <b>Service accounts</b> create a service account. It needs no role.</li>
       <li>Open it, then <b>Keys</b>, <b>Add key</b>, <b>Create new key</b>, <b>JSON</b>. A file is downloaded. Some organizations do not allow such keys: then use the <a href="/projects/{{$p.ID}}/recon/import/tracked-ga4"><u>file import</u></a>.</li>
-      <li>In Google Analytics open <b>Admin</b>, <b>Property access management</b> and add the address of the service account as a <b>Viewer</b>.</li>
+      <li>In Google Analytics open <b>Admin</b>, <b>Property access management</b> and add the address of the service account as a <b>Viewer</b>. If it says that the email does not match a Google Account although it is right, try again after a few hours: that happens with new service accounts.</li>
       <li>The <b>property ID</b> is a number under <b>Admin</b>, <b>Property details</b>. It is not the measurement ID that begins with G-.</li>
     </ol>
   </div>

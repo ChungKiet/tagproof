@@ -119,6 +119,7 @@ node dist/cli.js run --journeys journeys.yaml --plan tracking-plan.yaml --out re
 | `--allow-orders` | Allow **one** order: the first journey marked `places_order: true` runs once. Without it such journeys are left out and the scan ends as *incomplete* |
 | `--screenshots` | Save a screenshot after every step |
 | `--headed` | Watch the browser |
+| `--visits-at-once <n>` | How many visits (one journey on one device) look at the site at the same time, 2 when left out. A visit that places an order is always alone, and so are all of them with `--server-sink` or `--headed` |
 | `--passthrough` | Let hits reach Google/Meta. By default they are answered locally, to keep test traffic out of your real data ([limits](docs/verification.md#known-limits)). |
 
 `node dist/cli.js validate --plan tracking-plan.yaml --journeys journeys.yaml` checks both files without opening a browser.
@@ -404,7 +405,7 @@ The response includes a `deploy_url`. Call it from your deploy pipeline (`curl -
 
 What the service does:
 
-- **Queue and workers.** Scans run one at a time per worker (each opens real browsers). Deploy bursts are coalesced: if a scan is already waiting, a second webhook joins it instead of queueing a duplicate.
+- **Queue and workers.** Each worker runs one scan at a time, with real browsers. A scan that has to wait says how many come first and about how long that takes. How many workers a machine can take: [speed and memory](docs/performance.md). Deploy bursts are coalesced: if a scan is already waiting, a second webhook joins it instead of queueing a duplicate.
 - **Schedules in your time zone.** Every hour, every six hours, daily, on weekdays or weekly at a time you choose, or a cron expression, read in the time zone of the project. Six in the morning stays six when summer time begins or ends; a time that the change skips runs right after it, one that comes twice runs once. What fell due while the server was down runs once when it is back. The project page shows the next three runs.
 - **Wait, pause, cancel.** A project can wait some minutes after a deploy, for caches; more deploys in that time give one scan. *Pause* stops everything that starts by itself (schedule, deploys, changes on the site, reconciliation) until you press *Resume*, and what was missed is not made up for. A scan that waits or runs can be cancelled: its browsers are closed, no alert is sent, and the next scan is compared with the last one that finished.
 - **Progress and recovery.** While an audit or a scan runs, its page shows what is done, what runs now and what comes next, and moves on without a reload. Close it, reload it or open it on another device: it is the same check. Pressing the button twice gives one check, not two. When the server restarts, an interrupted check begins again by itself, once; when a check stops, the page says where, why and how to try again. On the command line, `tagproof run --progress-json` prints the same parts as JSON lines.
@@ -569,7 +570,7 @@ docs/          design notes, roadmap, and what is verified (scripts/docs-images.
 
 ## Roadmap
 
-See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, browser vs server (CAPI / Measurement Protocol / Events API) deduplication in the CLI and the service, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Done too: reconciliation and incidents inside the service (uploads or URL sources, schedules, alerts on new problems), audit from an address in the CLI and the service with an optional public page, Chrome extension, WordPress plugin. Next: a Shopify app, the GA4 Data API and shop APIs as native sources, coverage per segment over time, and more vendors (LinkedIn Insight, Pinterest, Snap).
+See [docs/design.md](docs/design.md). Done: scanner (GA4, Meta, TikTok, Google Ads, dataLayer), GTM container audit, GTM trigger simulation with root cause for failed journeys, site-wide crawl audit, browser vs server (CAPI / Measurement Protocol / Events API) deduplication in the CLI and the service, GitHub Action, service with history and alerts, reconciliation and anomaly detection. Done too: reconciliation and incidents inside the service (uploads or URL sources, schedules, alerts on new problems), audit from an address in the CLI and the service with an optional public page, Chrome extension, WordPress plugin. Done as well: orders from Shopify and figures from GA4 through their APIs ([connections](docs/connections.md)). Next: the reviews by Google and Shopify that this needs for the public, coverage per segment over time, and more vendors (LinkedIn Insight, Pinterest, Snap).
 
 ## License
 

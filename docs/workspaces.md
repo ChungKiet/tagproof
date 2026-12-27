@@ -117,16 +117,16 @@ workspaces there.
 ## Why SQLite
 
 One file, nothing to install, and a backup that is one file as well. It stays as long as one server is enough, because
-only one process may write. What it did on a Windows laptop on 26 December 2026,
-with 20 workspaces, 200 shops and 100,000 scans (165 MB):
+only one process may write. What it did on a Windows laptop on 27 December 2026,
+with 20 workspaces, 200 shops and 100,000 scans (168 MB), before → after pages stopped waiting for the scans that write:
 
 | | one person, one scan at a time | 20 people who click as fast as the answers come, 4 scans at a time |
 |---|---|---|
-| list of 10 shops, half of the answers within | 0.10 s | 0.83 s |
-| the same, 95 of 100 within | 0.12 s | 1.1 s |
-| page of a shop, 95 of 100 within | 0.05 s | 0.40 s |
-| pages in a second | 24 | 59 |
-| scans started, evaluated and saved in a second | 28 | 17 |
+| list of 10 shops, half of the answers within | 0.10 → 0.02 s | 0.84 → 0.13 s |
+| the same, 95 of 100 within | 0.12 → 0.03 s | 1.08 → 0.21 s |
+| page of a shop, 95 of 100 within | 0.04 → 0.03 s | 0.39 → 0.13 s |
+| pages in a second | 26 → 94 | 55 → 308 |
+| scans started, evaluated and saved in a second | 29 → 37 | 17 → 15 |
 | failed or refused | 0 | 0 |
 
 The right column is far more than 20 agencies do: people read a page before they open the next. 200 shops that are

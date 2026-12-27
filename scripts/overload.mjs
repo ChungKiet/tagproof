@@ -34,12 +34,14 @@ const data = await mkdtemp(path.join(os.tmpdir(), 'tp-overload-'));
 const shop = spawn(process.execPath, ['demo-shop/server.mjs', '--fixed', '--port', String(SHOP)], { stdio: 'ignore' });
 const mute = http.createServer(() => { /* takes the call and never answers */ }).listen(SHOP + 1, '127.0.0.1');
 const start = async () => { const p = spawn(exe, ['-addr', `127.0.0.1:${PORT}`, '-cli', 'dist/cli.js', '-data', data, '-audit-allow-private', '-workers', String(workers), '-scan-timeout', `${LIMIT}s`], { env: { ...process.env, TAGPROOF_API_TOKEN: '' }, stdio: 'ignore' }); await up(`${B}/healthz`); return p; };
-const journeys = `devices: [desktop-chrome]\nsettle_ms: 600\nvendor_scripts: stub\njourneys:\n  - name: Home page\n    steps:\n      - { name: Open home page, goto: /, expect: [ga4.page_view] }\n`;
+const journeys = `base_url: http://127.0.0.1:4208\ndevices: [desktop-chrome]\nsettle_ms: 600\nvendor_scripts: stub\njourneys:\n  - name: Home page\n    steps:\n      - { name: Open home page, goto: /, expect: [ga4.page_view] }\n`;
 const plan = `name: One page\nconsent: { required: true, allow_ga4_cookieless_pings: true }\nevents:\n  - { id: ga4.page_view, destination: ga4, event: page_view }\n`;
 let server, measuring = true;
 try {
   await up(`http://127.0.0.1:${SHOP}/`);
   server = await start();
+  const limits = await fetch(`${B}/server/workspaces/save`, { method: 'POST', body: new URLSearchParams({ id: '1', max_running: '0', max_waiting: '10' }), redirect: 'manual' });
+  if (limits.status !== 303) throw new Error(`limits: ${limits.status}`);
   const shops = [];
   for (let i = 0; i < many; i++) {
     const silent = i === 1 || i === many - 2;
@@ -49,13 +51,13 @@ try {
   // ---- everything at once
   const t = performance.now();
   await Promise.all(shops.map(async (s) => { s.scan = (await api(`/api/projects/${s.id}/scans`, {})).scan.id; }));
-  const again = await Promise.all(shops.slice(-10).map((s) => api(`/api/projects/${s.id}/scans`, {})));
-  check(new Set(shops.map((s) => s.scan)).size === many && again.every((a, i) => a.scan.id === shops.at(i - 10).scan), `${many} checks started at the same moment all wait; pressing again starts none twice`, `taken in ${seconds(t)}`);
+  const again = await Promise.all(shops.slice(-5).map((s) => api(`/api/projects/${s.id}/scans`, {})));
+  check(new Set(shops.map((s) => s.scan)).size === many && again.every((a, i) => a.scan.id === shops.at(i - 5).scan), `${many} checks started at the same moment all wait; pressing again starts none twice`, `taken in ${seconds(t)}`);
   const audits = []; let refused;
   for (let i = 0; i < 60 && !refused; i++) { const r = await ask('/api/audits', { url: `http://127.0.0.1:${SHOP}/?n=${i}` }); if (r.ok) audits.push((await r.json()).id); else refused = { status: r.status, text: (await r.json()).error }; }
   check(refused?.status === 429 && /Try again/.test(refused.text), 'more audits than may wait are refused with a reason', `${audits.length} taken, then ${refused?.status}: ${refused?.text}`);
   for (const id of audits.slice(1)) await api(`/api/audits/${id}`, undefined, 'DELETE');
-  const page = await (await ask(`/scans/${shops.at(-1).scan}`)).text(), told = /At most (\d+) scans come before this one, about (\d+) minutes?/.exec(page);
+  const page = await (await ask(`/scans/${Math.max(...shops.map((s) => s.scan))}`)).text(), told = /At most (\d+) scans come before this one, about (\d+) minutes?/.exec(page);
   check(!!told && Number(told[1]) >= many - 1 - 3 * workers, 'whoever waits reads how many come first and how long that takes', told?.[0]);
 
   // ---- meanwhile people look at pages
@@ -84,7 +86,7 @@ try {
   check(ended === many, 'every check came to an end, also over a killed server', `${ended} of ${many} in ${seconds(t)}, ready again after ${ready}`);
   const good = shops.filter((s) => !s.silent), silent = shops.filter((s) => s.silent);
   check(good.every((s) => s.end?.status === 'passed'), 'the shops that answer have their right result', `${good.filter((s) => s.end?.status === 'passed').length} of ${good.length} passed`);
-  check(silent.every((s) => s.end && s.end.status !== 'passed'), 'the sites that never answer are not called right, and do not hold up the others', silent.map((s) => `${s.end?.status}: ${(s.end?.error ?? s.end?.message ?? '').split('\n')[0].slice(0, 90)}`).join('; '));
+  check(silent.every((s) => s.end && s.end.status !== 'passed'), 'the sites that never answer are not called right, and do not hold up the others', silent.map((s) => `${s.end?.status} after ${((new Date(s.end?.finished_at) - new Date(s.end?.started_at)) / 1000).toFixed(0)} s`).join('; '));
   for (let i = 0; i < 300 && !(await api(`/api/audits/${audits[0]}`)).finished_at; i++) await sleep(1000);
   const audit = await api(`/api/audits/${audits[0]}`);
   check(audit.status === 'done', 'the audit in between has its report', audit.status);

@@ -123,6 +123,7 @@ applied right, not that every real shop is read right.
 | A product you choose is the one put in the cart; one of another site is refused | `plan-draft.test.ts` and `audit_test.go` (end to end) | |
 | Requirements from a form: nothing is assumed from what the audit saw, and nothing is saved before approval | `plan-draft.test.ts` (unit and integration), `planform_test.go` | our demo shop only. A test order is described by hand; card fields inside a payment provider's frame cannot be filled in. Nobody outside the project has tried the form yet |
 | GTM container audit and root cause | `gtm.test.ts`, `simulate.test.ts`, `gtm-mode.test.ts` | one demo container, broken and repaired; server containers are not read |
+| Two visits at the same time find what one after the other finds; a visit with an order is alone; far too much work at once is refused or said, never lost | `visits.test.ts`; `scripts/measure.mjs`: 96 checks and 24 audits of four shops, the same findings before and after; `scripts/overload.mjs` in every CI run ([numbers](performance.md)) | four demo shops on the same machine; a shop that limits visitors may answer two at once more slowly (`--visits-at-once 1`) |
 | Whole-site crawl | `crawl.test.ts` (unit and integration) | a sample of pages of each kind |
 | Browser against server events | `server.test.ts`, `server-events.test.ts` | needs a test system whose server events can be pointed at TagProof |
 | A known problem is told once, also after a scan that could not look at it; it is called fixed only by a scan that did the same thing to the end; one that comes and goes does not repeat its message | `incident_test.go` (journey stopped early, order left out, event missing, other settings, newer TagProof, two workers, a database from before), `worker_test.go`, *TestAlertsFollowIncidents*: 17 scans of an unsteady shop with the message of each | steps are known by their number: a step put in between changes the settings, and what is gone after that is *closed*. Reconciliation still compares with its last run only |
@@ -172,7 +173,8 @@ the Measurement Protocol always counts as two, and that a shop of 50,000 pages i
 - A tool's file that does not say which days it covers can lack days without anybody knowing. Whole days with at least five
   orders and no purchase are then listed as *not clear*, and a finding names them. Shorter gaps count as missing orders.
   Check that the export is complete before you act on a gap.
-- The connections to Shopify and GA4 have only met simulated answers ([docs/connections.md](connections.md)).
+- The connection to Shopify has read one real development store with two orders. The one to GA4 and both apps have only met
+  simulated answers ([docs/connections.md](connections.md)).
 - With prices that include tax, Shopify's subtotal contains the tax; the comparison of GA4 values then does too.
 
 ## Test runs
@@ -205,6 +207,7 @@ npm test                            # unit and integration tests
 (cd server && go test ./...)        # Go: service, ten orders by hand
 (cd server && TAGPROOF_E2E=1 go test ./internal/e2e/ -count=1)   # Go: with real browsers
 node scripts/drill.mjs dist/tagproof-server   # Go: kill, restore, delete (docs/operations.md)
+node scripts/overload.mjs dist/tagproof-server   # Go: 40 checks at once, sites that never answer (docs/performance.md)
 node scripts/demo-data.mjs          # Go: the data of /demo and /audit/example
 node scripts/docs-images.mjs        # Go: the pictures in the README
 ```
