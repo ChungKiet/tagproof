@@ -737,7 +737,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	d["Trouble"] = s.serverTrouble(r)
 	requests, _ := d["Requests"].(int)
 	d["Todos"], d["MoreTodos"] = s.todos(r, rows, requests)
-	d["Cells"], d["Passing"], d["Urgent"] = shopCells(rows), len(rows)-blocked-unchecked, urgent
+	d["Cells"], d["Passing"], d["Urgent"], d["Gaps"] = shopCells(rows), len(rows)-blocked-unchecked, urgent, gaps(rows)
 	s.render(w, "projects", d)
 }
 

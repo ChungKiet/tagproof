@@ -2,7 +2,7 @@
 <header class="head head-big">
   <div>
     <div class="eyebrow">Workspace{{if .Rows}} · {{len .Rows}} {{plural (len .Rows) "project" "projects"}}{{end}}</div>
-    <h1>{{if not .Rows}}Projects{{else if .Urgent}}<span><mark>{{.Urgent}} {{plural .Urgent "project" "projects"}}</mark> {{if .Can.analyst}}{{plural .Urgent "needs" "need"}} you{{else}}{{plural .Urgent "needs" "need"}} a look{{end}}</span>{{else if .Blocked}}Nothing new broke{{else if .Unchecked}}No open problem, but not everything was checked{{else}}All projects passing{{end}}</h1>
+    <h1>{{if not .Rows}}Projects{{else if .Urgent}}<span><mark>{{.Urgent}} {{plural .Urgent "project" "projects"}}</mark> {{if .Can.analyst}}{{plural .Urgent "needs" "need"}} you{{else}}{{plural .Urgent "needs" "need"}} a look{{end}}</span>{{else if .Gaps}}Nothing new found, but not everything was checked{{else if .Blocked}}Nothing new broke{{else}}All projects passing{{end}}</h1>
     <div class="sub">{{if .LastScan}}<span>last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>next scheduled {{clock .NextRun}}</span>{{end}}{{if not .Rows}}<span>Start with a website audit or configure your own checks.</span>{{end}}</div>
   </div>
   <div class="head-side">

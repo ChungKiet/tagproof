@@ -28,6 +28,13 @@ func TestHomeByRole(t *testing.T) {
 		t.Error("the owner sees the work of the analyst as their own")
 	}
 
+	// Nothing was found where nothing was checked, and the title says so.
+	if err := e.st.CreateProject(store.In(t.Context(), store.FirstWorkspace), &store.Project{Name: "Never seen", Journeys: "j", Plan: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	_, north := e.ask("north analyst", "GET", "/", nil)
+	mustContain(t, north, "Nothing new found, but not everything was checked")
+
 	// Who may only look: the shops in words, no table of codes and nothing to start.
 	_, body = e.ask("south viewer", "GET", "/", nil)
 	mustContain(t, body, "<mark>1 project</mark> needs a look", `class="shops"`, "SOUTH shop", "Quiet shop", "No scans yet")

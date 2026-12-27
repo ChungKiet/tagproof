@@ -36,3 +36,22 @@ func TestAVisitThatWasNotCheckedIsNotAPass(t *testing.T) {
 		t.Error("a known problem can wait, a check that does not run cannot")
 	}
 }
+
+func TestAnOldPassIsNotAllWell(t *testing.T) {
+	row := func(class, need string) (x projectRow) { x.Gate.Class, x.Need.Level = class, need; return x }
+	for _, c := range []struct {
+		name string
+		rows []projectRow
+		want bool
+	}{
+		{"passed today", []projectRow{row("passing", needNothing)}, false},
+		{"passed weeks ago", []projectRow{row("passing", needNothing), row("passing", needUnchecked)}, true},
+		{"known problem, checked", []projectRow{row("blocked", needKnown)}, false},
+		{"known problem beside a shop without a result", []projectRow{row("blocked", needKnown), row("none", needUnchecked)}, true},
+		{"incomplete", []projectRow{row("error", needUnchecked)}, true},
+	} {
+		if got := gaps(c.rows); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}

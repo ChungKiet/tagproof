@@ -32,6 +32,14 @@ var (
 // urgent says whether somebody should look today.
 func (a attention) urgent() bool { return a.Level == needNew || a.Level == needBroken }
 
+// gaps says whether a shop has no complete and recent result. Then the page may not say that all is well, not even when the
+// last result was a pass: it can be weeks old.
+func gaps(rows []projectRow) bool {
+	return slices.ContainsFunc(rows, func(x projectRow) bool {
+		return x.Need.Level == needUnchecked || x.Gate.Class != "passing" && x.Gate.Class != "blocked"
+	})
+}
+
 // todos lists what waits for this reader, the most pressing first. rows are sorted by attention.
 func (s *Server) todos(r *http.Request, rows []projectRow, requests int) (list []todo, more int) {
 	urgent := slices.ContainsFunc(rows, func(x projectRow) bool { return x.Need.urgent() })
