@@ -2,8 +2,7 @@
 <header class="head">
   <div>
     <h1>What do you want to check?</h1>
-    <div class="sub"><span>Choose a goal, then review what the check covers.</span></div>
-  </div>
+      </div>
 </header>
 <div class="content">
 <nav class="check-index" aria-label="Jump to a check">
@@ -14,7 +13,7 @@
 </nav>
 <div class="starts">
   <section class="panel start" id="website">
-    <div class="panel-h"><span class="goal-icon">{{template "icon" "search"}}</span><h2>Audit a website</h2><span class="meta">Website audit</span></div>
+    <div class="panel-h"><h2>Audit a website</h2></div>
     <p class="goal-intro">Test desktop and mobile up to checkout. No order is placed.</p>
     <form class="start-do" method="post" action="/audits">
       <input type="hidden" name="from" value="start">
@@ -34,7 +33,7 @@
   </section>
 
   <section class="panel start" id="release">
-    <div class="panel-h"><span class="goal-icon">{{template "icon" "play"}}</span><h2>Test a release</h2><span class="meta">Test run with a purchase</span></div>
+    <div class="panel-h"><h2>Test a release</h2></div>
     <p class="goal-intro">Verify required events before deployment. A test order needs explicit permission.</p>
     <div class="start-do">{{if .Plans}}<p class="label">Choose an audit to reuse its steps</p>
       <ul class="start-list">{{range .Plans}}<li><a href="/audits/{{.ID}}/plan">{{host .URL}}</a> <span class="muted small">{{ago .FinishedAt}}</span></li>{{end}}</ul>
@@ -50,7 +49,7 @@
   </section>
 
   <section class="panel start" id="orders">
-    <div class="panel-h"><span class="goal-icon">{{template "icon" "folder"}}</span><h2>Compare orders with analytics</h2><span class="meta">Order matching</span></div>
+    <div class="panel-h"><h2>Compare orders with analytics</h2></div>
     <p class="goal-intro">Match store orders to purchases by transaction ID.</p>
     <div class="start-do">{{if .Projects}}<p class="label">Choose a project to import files or manage connections</p>
       <ul class="start-list">{{range .Projects}}<li><a href="/projects/{{.ID}}/recon">{{.Name}}</a></li>{{end}}</ul>{{if .MoreProjects}}<p class="help"><a href="/"><u>All projects</u></a></p>{{end}}
@@ -65,10 +64,10 @@
   </section>
 
   <section class="panel start" id="daily">
-    <div class="panel-h"><span class="goal-icon">{{template "icon" "monitor"}}</span><h2>Schedule daily checks</h2><span class="meta">Daily check</span></div>
+    <div class="panel-h"><h2>Schedule daily checks</h2></div>
     <p class="goal-intro">Repeat an approved audit and get alerts for new issues. Purchases are excluded.</p>
     <div class="start-do">{{if .Audits}}<p class="label">Choose a reviewed audit</p>
-      <ul class="start-list">{{range .Audits}}<li><a href="/audits/{{.ID}}#daily">{{host .URL}}</a> <span class="muted small">{{ago .FinishedAt}} · {{if .Errors}}<span class="t-red">{{.Errors}} to fix first</span>{{else}}nothing proven wrong{{end}}</span></li>{{end}}</ul>
+      <ul class="start-list">{{range .Audits}}<li><a href="/audits/{{.ID}}#daily">{{host .URL}}</a> <span class="muted small">{{ago .FinishedAt}}, {{if .Errors}}<span class="t-red">{{.Errors}} to fix first</span>{{else}}nothing proven wrong{{end}}</span></li>{{end}}</ul>
       {{else}}<p>There is no finished audit without a daily check. <a href="#website"><u>Audit the site first</u></a>.</p>{{end}}</div>
     <details class="goal-scope"><summary>What is included and excluded</summary>
     <dl class="needs">

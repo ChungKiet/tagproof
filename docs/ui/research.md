@@ -46,3 +46,17 @@ The first design looked like an instrument, and every page looked the same: boxe
 | [Design Audit Platform](https://dribbble.com/shots/20600325-Design-Audit-Platform) | showing the browser that is checked |
 | [Suggest](https://dribbble.com/shots/26836902-Suggest-SEO-Audit-Dashboard) | one focal point in an audit summary |
 | [Fastive](https://dribbble.com/shots/25913352-Fastive-CRM-Component) | a moving line between steps |
+
+## Fourth pass: "station signs" (2026-12-27)
+
+The third pass still looked like many generated products: charcoal and lime, a marked word in the title, tiles of numbers, capsules, cards that rise one after the other. Those are on the published lists of such signs ([60 signs of AI slop](https://supercharge.design/blog/60-signs-of-ai-slop-in-ui-design), [LLM UI smells](https://yage.ai/share/llm-ui-smells-two-step-audit-en-20261212.md)). Pictures of invented products were part of the cause, so this pass looked only at products people use.
+
+| Product | Taken from it |
+|---|---|
+| [GOV.UK task list](https://design-system.service.gov.uk/components/task-list/) | a plain list with the state at the right edge |
+| [GitHub Status](https://www.githubstatus.com/), [Better Stack](https://status.betterstack.com/) | one sentence says whether it works; thin bars for the past |
+| [Datawrapper](https://www.datawrapper.de/) | the finding is the title |
+| [Perfetto](https://ui.perfetto.dev/), [Playwright trace viewer](https://trace.playwright.dev/) | parallel lanes on one axis |
+| [Plausible](https://plausible.io/plausible.io) | one page, nothing to learn first |
+
+The idea that holds it together comes from outside software: the diagram above a train door. Drafts of four pages were generated in Google Stitch from a written brief of these findings. Kept: the sign, the order of the parts, rules instead of boxes. Changed: thin lines made as thick as on a real diagram, a broken line only where nothing was checked. Thrown away: figures the draft had made up.

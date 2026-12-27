@@ -1,6 +1,6 @@
 {{define "problemrow"}}<li class="pb"{{if .Work}} id="p{{.ID}}"{{end}}><b>{{.Label}}</b>{{if gt .Times 1}} <span class="tag tag-amber">comes and goes</span>{{end}}{{if eq .State "fixed"}} <span class="tag tag-green">fixed</span>{{else if eq .State "closed"}} <span class="tag">closed</span>{{end}}
   <p>{{.Message}}</p>
-  <p class="help">{{with .Journey}}{{if ne . "(all)"}}{{.}} · {{end}}{{end}}{{with .Device}}{{if ne . "(all)"}}{{.}} · {{end}}{{end}}{{with .StepText}}{{.}} · {{end}}since <a href="/scans/{{.FirstScan}}"><u>scan #{{.FirstScan}}</u></a>, {{clock (ptr .FirstAt)}} · seen in {{.Seen}} {{plural .Seen "scan" "scans"}}{{if eq .State "open"}}{{if ne .LastScan .FirstScan}}, last in <a href="/scans/{{.LastScan}}"><u>#{{.LastScan}}</u></a>{{end}}{{else}} · gone in <a href="/scans/{{.EndScan}}"><u>scan #{{.EndScan}}</u></a>, {{clock .EndAt}}{{end}}</p>
+  <p class="help">{{with .Journey}}{{if ne . "(all)"}}{{.}}, {{end}}{{end}}{{with .Device}}{{if ne . "(all)"}}{{.}}, {{end}}{{end}}{{with .StepText}}{{.}}, {{end}}since <a href="/scans/{{.FirstScan}}"><u>scan #{{.FirstScan}}</u></a>, {{clock (ptr .FirstAt)}}, seen in {{.Seen}} {{plural .Seen "scan" "scans"}}{{if eq .State "open"}}{{if ne .LastScan .FirstScan}}, last in <a href="/scans/{{.LastScan}}"><u>#{{.LastScan}}</u></a>{{end}}{{else}}, gone in <a href="/scans/{{.EndScan}}"><u>scan #{{.EndScan}}</u></a>, {{clock .EndAt}}{{end}}</p>
   {{if and (eq .State "open") (gt .Clean 0)}}<p class="help">Not seen in the last {{.Clean}} of {{.Needed}} clean scans it takes, because it came back before.</p>{{end}}
   {{with .Note}}<p class="help">{{capital .}}.</p>{{end}}{{with .Work}}{{template "work" .}}{{end}}</li>{{end}}
 
@@ -11,9 +11,9 @@
 {{$p := .Project}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / problems</div>
+    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / problems</div>
     <h1>Problems</h1>
-    <div class="sub"><span>{{if .Wrong}}{{len .Wrong}} open{{else}}nothing open{{end}}</span>{{with .Latest}}<span>last scan {{ago (ptr .QueuedAt)}}</span>{{else}}<span>not scanned yet</span>{{end}}</div>
+    <div class="sub"><span>{{if .Wrong}}{{len .Wrong}} open{{else}}nothing open{{end}}</span>{{with .Latest}}<span>Last scan {{ago (ptr .QueuedAt)}}</span>{{else}}<span>Not scanned yet</span>{{end}}</div>
   </div>
   <div class="head-side"><div class="actions"><a class="btn" href="/problems">All projects</a><form method="post" action="/projects/{{$p.ID}}/scan"><button class="btn btn-ink" type="submit">{{template "icon" "play"}}Check again</button></form></div></div>
 </header>

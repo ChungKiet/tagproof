@@ -14,9 +14,9 @@
 {{$p := .Project}}{{$shop := eq .Kind "shopify"}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / <a href="/projects/{{$p.ID}}/recon">reconciliation</a> / connect</div>
+    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / <a href="/projects/{{$p.ID}}/recon">reconciliation</a> / connect</div>
     <h1>{{if .Have}}{{.Who}} connection{{else}}Connect {{.Who}}{{end}}</h1>
-    <div class="sub"><span>{{if $shop}}reads orders, changes nothing in the shop{{else}}reads one report, changes nothing in Google Analytics{{end}}</span></div>
+    <div class="sub"><span>{{if $shop}}Reads orders, changes nothing in the shop{{else}}reads one report, changes nothing in Google Analytics{{end}}</span></div>
   </div>
 </header>
 {{template "ptabs" .}}

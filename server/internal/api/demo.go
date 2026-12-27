@@ -143,7 +143,7 @@ func (s *Server) demoPage(w http.ResponseWriter, r *http.Request, step int, titl
 	}
 	p := s.page(r, title, "")
 	p["Step"], p["PublicAudit"], p["Shop"] = step, s.PublicAudit, demoShop
-	p["Audit"], p["Orders"], p["Recon"] = &d.audit, d.orders, d.recon
+	p["Audit"], p["Orders"], p["Recon"], p["Lines"] = &d.audit, d.orders, d.recon, auditLines(&d.audit)
 	if fill != nil {
 		fill(d, p)
 	}

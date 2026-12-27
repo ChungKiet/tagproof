@@ -344,7 +344,7 @@ func (r *Runner) live(ctx context.Context, p *store.Project, s store.ReconSource
 
 // inputs downloads URL sources into the run folder, points uploaded ones at their files and reads the connected ones.
 func (r *Runner) inputs(ctx context.Context, p *store.Project, cfg *store.ReconConfig, dir string) (_ reconrun.Inputs, late []recon.Finding, _ error) {
-	in := reconrun.Inputs{Exclude: cfg.Exclude, Ratios: cfg.Ratios, WindowDays: cfg.WindowDays, Title: "Orders and tracking · " + p.Name}
+	in := reconrun.Inputs{Exclude: cfg.Exclude, Ratios: cfg.Ratios, WindowDays: cfg.WindowDays, Title: "Orders and tracking, " + p.Name}
 	inDir := filepath.Join(dir, "inputs")
 	if err := os.MkdirAll(inDir, 0o755); err != nil {
 		return in, nil, err

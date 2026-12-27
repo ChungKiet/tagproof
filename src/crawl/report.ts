@@ -1,8 +1,11 @@
-import { esc, REPORT_CSS } from '../gtm/report.js';
+import { esc } from '../gtm/report.js';
+import { REPORT_CSS } from '../look.js';
 import { VENDOR_SHORT } from '../vendors.js';
 import type { Destination } from '../types.js';
 import { CRAWL_RULE_LABELS, pathOf, redactUrl, type CrawlAudit, type CrawlFinding } from './audit.js';
 import type { CrawlResult, PageVisit } from './crawler.js';
+
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
@@ -64,15 +67,16 @@ export function renderCrawlHtml(c: CrawlResult, a: CrawlAudit): string {
     <td class="small mono">${esc(p.template)}</td>
     <td class="small">${p.loaders.map((l) => esc(l.id || l.kind)).join('<br>') || '<span class="muted">none</span>'}</td>
     <td class="small">${hitSummary(p)}</td>
-    <td class="small">${p.pageErrors.length ? `<span class="pill warning">${p.pageErrors.length} JS error(s)</span>` : ''}</td></tr>`).join('');
+    <td class="small">${p.pageErrors.length ? `<span class="pill warning">${plural(p.pageErrors.length, 'JS error')}</span>` : ''}</td></tr>`).join('');
 
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Site tracking audit · ${esc(c.origin)}</title>
-<style>${REPORT_CSS}</style></head><body><main>
+<style>${REPORT_CSS}</style></head><body><header><div class="in">
 <h1>Site tracking audit</h1>
-<div class="muted"><span class="mono">${esc(c.origin)}</span> · ${esc(new Date(c.startedAt).toLocaleString('en-GB'))} · ${(c.durationMs / 1000).toFixed(1)}s · first-visit crawl on ${esc(c.options.device)}${c.options.consentClick ? `, then accepting cookies (${esc(c.options.consentClick)})` : ''}</div>
-<div class="verdict ${s.errors ? 'bad' : 'good'}">${s.errors ? `${s.errors} site-wide tracking error(s)` : 'No errors found'}</div>
+<div class="verdict ${s.errors ? 'bad' : 'good'}">${s.errors ? `${plural(s.errors, 'site-wide tracking error')}` : 'No errors found'}</div>
+<div class="muted"><span class="mono">${esc(c.origin)}</span>, ${esc(new Date(c.startedAt).toLocaleString('en-GB'))}, ${(c.durationMs / 1000).toFixed(1)}s, first-visit crawl on ${esc(c.options.device)}${c.options.consentClick ? `, then accepting cookies (${esc(c.options.consentClick)})` : ''}</div>
+</div></header><main>
 <div class="cards">
   <div class="card err"><div class="n">${s.errors}</div><div class="muted">errors</div></div>
   <div class="card warn"><div class="n">${s.warnings}</div><div class="muted">warnings</div></div>
@@ -80,7 +84,7 @@ export function renderCrawlHtml(c: CrawlResult, a: CrawlAudit): string {
   <div class="card"><div class="n">${s.templates}</div><div class="muted">page templates</div></div>
   <div class="card"><div class="n">${c.sitemapUrls}</div><div class="muted">URLs in sitemap</div></div>
 </div>
-<p class="small" style="margin-top:14px">Site baseline (what most pages load): containers ${esc(a.baseline.containers.join(', ') || 'none')} · gtag.js ${esc(a.baseline.gtag.join(', ') || 'none')} · GA4 ${esc(a.baseline.ga4Ids.join(', ') || 'none')} · Meta ${esc(a.baseline.metaPixels.join(', ') || 'none')} · TikTok ${esc(a.baseline.tiktokPixels.join(', ') || 'none')}</p>
+<p class="small" style="margin-top:14px">Site baseline (what most pages load): containers ${esc(a.baseline.containers.join(', ') || 'none')}; gtag.js ${esc(a.baseline.gtag.join(', ') || 'none')}; GA4 ${esc(a.baseline.ga4Ids.join(', ') || 'none')}; Meta ${esc(a.baseline.metaPixels.join(', ') || 'none')}; TikTok ${esc(a.baseline.tiktokPixels.join(', ') || 'none')}</p>
 ${ruleCards ? `<h2>Problems by type</h2><div class="cards">${ruleCards}</div>` : ''}
 <h2>Findings</h2>
 ${a.findings.length ? `<table><thead><tr><th>Severity</th><th>Check</th><th>What is wrong</th><th>Pages</th></tr></thead><tbody>${a.findings.map(findingRow).join('')}</tbody></table>` : '<p>Nothing to report.</p>'}

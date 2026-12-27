@@ -3,22 +3,19 @@
 {{if .Refresh}}<meta name="live-refresh" content="{{.Refresh}}"><noscript><meta http-equiv="refresh" content="{{.Refresh}}"></noscript>{{end}}
 {{if .SoftRefresh}}<meta name="soft-refresh" content="{{.SoftRefresh}}">{{end}}
 <title>{{.Title}} · TagProof</title>
-<link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/static/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/static/fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/overpass.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/workspace.css">
 <link rel="stylesheet" href="/static/motion.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%230C0C0D'/%3E%3Cpath d='M11 9H8v14h3M21 9h3v14h-3' stroke='white' stroke-width='2' fill='none'/%3E%3Cpath d='M12.5 16.5l2.5 2.5 5-6' stroke='white' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230B3A82'/%3E%3Cpath d='M4 16h24' stroke='white' stroke-width='5'/%3E%3Ccircle cx='16' cy='16' r='7.5' fill='%230B3A82' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
 <script src="/static/app.js" defer></script>
 </head>{{end}}
 
 {{define "top"}}{{template "head" .}}<body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="app">
-  <aside class="rail night" aria-label="Main">
+  <header class="rail">
     <a class="workspace-brand" href="/" aria-label="TagProof home"><span class="logo">{{template "icon" "logo"}}</span><span>TagProof</span></a>
-    <button type="button" class="rail-toggle" aria-label="Collapse navigation" aria-expanded="true" aria-controls="workspace-links" hidden><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg></button>
     <nav class="stops" id="workspace-links" aria-label="Workspace">
       <a class="stop{{if eq .Stop "projects"}} on{{end}}" href="/"{{if eq .Stop "projects"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "folder"}}</span><span>Projects</span></a>
       <a class="stop{{if eq .Stop "audits"}} on{{end}}" href="/audits"{{if eq .Stop "audits"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "search"}}{{with .Requests}}<b class="stop-n">{{.}}</b>{{end}}</span>{{with .Requests}}<span class="sr-only">{{.}} {{plural . "request" "requests"}} for daily checks in</span>{{end}}<span>Audits</span></a>
@@ -27,12 +24,12 @@
       <a class="stop{{if eq .Stop "team"}} on{{end}}" href="/team"{{if eq .Stop "team"}} aria-current="page"{{end}}><span class="dot-i">{{template "icon" "people"}}</span><span>Team</span></a>
     </nav>
     <div class="rail-foot">
-      {{with .User}}<a class="theme-btn" {{if eq $.Stop "account"}}aria-current="page" {{end}}href="/account" title="Your account: {{.Called}}" aria-label="Your account">{{template "icon" "person"}}</a>{{end}}
-      <a class="theme-btn" {{if eq .Stop "about"}}aria-current="page" {{end}}href="/about" title="About TagProof" aria-label="About">{{template "icon" "info"}}</a>
+      {{with .User}}<a class="theme-btn" {{if eq $.Stop "account"}}aria-current="page" {{end}}href="/account" title="Your account: {{.Called}}">{{template "icon" "person"}}<span>Account</span></a>{{end}}
+      <a class="theme-btn" {{if eq .Stop "about"}}aria-current="page" {{end}}href="/about" title="About TagProof">{{template "icon" "info"}}<span>About</span></a>
       {{template "themetoggle" .}}
-      {{if or .Auth .User}}<form method="post" action="/logout"><button class="signout" type="submit" title="Sign out" aria-label="Sign out">{{template "icon" "logout"}}</button></form>{{end}}
+      {{if or .Auth .User}}<form method="post" action="/logout"><button class="signout" type="submit" title="Sign out">{{template "icon" "logout"}}<span>Sign out</span></button></form>{{end}}
     </div>
-  </aside>
+  </header>
   <main class="main" id="main" tabindex="-1">
 {{with .Workspaces}}<form class="wsbar" method="post" action="/workspace"><label for="ws-id">Workspace</label><select id="ws-id" name="id">{{range .}}<option value="{{.ID}}"{{if and $.Workspace (eq .ID $.Workspace.ID)}} selected{{end}}>{{.Name}}</option>{{end}}</select><button class="btn btn-sm" type="submit">Switch</button></form>{{end}}
 {{end}}
@@ -50,7 +47,13 @@
 
 {{define "gatepill"}}<span class="gate-pill gate-{{.Class}}">{{.Label}}</span>{{end}}
 
-{{define "cells"}}{{if .}}<span class="cells" role="img" aria-label="{{range $i, $x := .}}{{if $i}}; {{end}}{{$x.Title}}{{end}}">{{range .}}<i class="c-{{.Class}}" title="{{.Title}}"></i>{{end}}</span>{{end}}{{end}}
+{{define "linemap"}}<div class="lines{{if .Down}} down{{end}}{{if .Fresh}} draw{{end}}" role="table" aria-label="What each tool was sent at each step" style="--n:{{len .Stops}};--m:{{len .Lines}}">
+  <div role="row"><span role="columnheader" class="ln-0" style="--l:1;--s:1"><span class="sr-only">Tool</span></span>{{range $i, $x := .Stops}}<span role="columnheader" class="ln-s" style="--l:1;--s:{{add $i 2}}">{{$x}}</span>{{end}}</div>
+  {{range $i, $l := .Lines}}<div role="row"><span role="rowheader" class="ln-t" style="--l:{{add $i 2}};--s:1"><b>{{$l.Name}}</b>{{with $l.Sub}} <small>{{.}}</small>{{end}}</span>{{range $j, $k := $l.Marks}}<span role="cell" class="mk {{$k.Class}}" style="--l:{{add $i 2}};--s:{{add $j 2}};--i:{{$j}}"><i aria-hidden="true"></i><em>{{$k.Word}}</em></span>{{end}}</div>
+  {{end}}</div>
+<p class="ln-key"><span class="k-sent">sent</span>{{if .Gap}}<span class="k-gap">not sent</span>{{end}}{{if .Off}}<span class="k-off">not checked</span>{{end}}{{if .None}}<span class="k-none">not required here</span>{{end}}</p>{{end}}
+
+{{define "strip"}}{{if .}}<span class="strip" role="img" aria-label="Latest scans, oldest first: {{range $i, $x := .}}{{if $i}}, {{end}}{{$x.Title}}{{end}}">{{range .}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</span>{{end}}{{end}}
 
 {{define "squares"}}<span class="sqs" aria-hidden="true">{{range .Cells}}<i class="{{.}}"></i>{{end}}{{if .More}}<b>+{{.More}}</b>{{end}}</span>{{end}}
 
@@ -70,12 +73,12 @@
 
 {{define "themetoggle"}}<form class="theme-form" method="post" action="/theme">
   <input type="hidden" name="theme" value="{{.NextTheme}}"><input type="hidden" name="next" value="{{.Path}}">
-  <button class="theme-btn" type="submit" title="Theme: {{.Theme}} · switch to {{.NextTheme}}" aria-label="Theme: {{.Theme}}. Switch to {{.NextTheme}}">
+  <button class="theme-btn" type="submit" title="Theme: {{.Theme}}, switch to {{.NextTheme}}" aria-label="Theme: {{.Theme}}. Switch to {{.NextTheme}}">
     <span class="ti ti-system">{{template "icon" "monitor"}}</span><span class="ti ti-light">{{template "icon" "sun"}}</span><span class="ti ti-dark">{{template "icon" "moon"}}</span>
   </button>
 </form>{{end}}
 
-{{define "icon"}}{{if eq . "logo"}}<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M6 4H3.5v12H6M14 4h2.5v12H14" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/><path d="M7 10.2l2 2 4-4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+{{define "icon"}}{{if eq . "logo"}}<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M0 12h24" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="12" r="6" fill="var(--sign)" stroke="currentColor" stroke-width="3.5"/></svg>
 {{else if eq . "folder"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5a1 1 0 0 1 1-1h4.6l2 2.2h8.4a1 1 0 0 1 1 1v9.8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>
 {{else if eq . "flag"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 21V4.2c4-2.2 8 2.2 13 0v9.6c-5 2.2-9-2.2-13 0"/></svg>
 {{else if eq . "plus"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>

@@ -280,6 +280,8 @@ func host(raw string) string {
 	return raw
 }
 
+func capital(s string) string { return strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):] }
+
 var funcs = template.FuncMap{
 	"hasPrefix": strings.HasPrefix,
 	"orderkey":  store.NewToken,
@@ -294,7 +296,8 @@ var funcs = template.FuncMap{
 	},
 	"seconds":   seconds,
 	"megabytes": megabytes,
-	"capital":   func(s string) string { return strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):] },
+	"capital":   capital,
+	"sentence":  func(s string) string { return strings.TrimRight(capital(s), ". ") + "." },
 	"pagepath":  pagePath,
 	"auditgate": gateOfAudit,
 	"alertsto": func(p any) string {
@@ -538,7 +541,7 @@ func strip(scans []store.Scan, n int) []stripBar {
 			continue
 		}
 		c := map[string]string{store.StatusFailed: "f", store.StatusError: "e", store.StatusIncomplete: "e", store.StatusQueued: "n", store.StatusRunning: "n"}[sc.Status]
-		out = append(out, stripBar{c, sc.ID, fmt.Sprintf("#%d · %s · %d errors", sc.ID, gateOf(sc.Status).Short, sc.Errors)})
+		out = append(out, stripBar{c, sc.ID, fmt.Sprintf("#%d, %s, %d errors", sc.ID, gateOf(sc.Status).Short, sc.Errors)})
 	}
 	slices.Reverse(out)
 	return out
@@ -565,11 +568,11 @@ func changeLog(scans []store.Scan, project string, projectID int64, n int) []log
 		e := logEntry{At: scanTime(sc), Project: project, ProjectID: projectID, ScanID: sc.ID}
 		e.Head = fmt.Sprintf("scan #%d", sc.ID)
 		if sc.Trigger == "deploy" {
-			e.Head = strings.TrimSpace("deploy "+sc.TriggerRef) + " → " + e.Head
+			e.Head = strings.TrimSpace("deploy "+sc.TriggerRef) + ", " + e.Head
 		}
 		switch sc.Status {
 		case store.StatusFailed:
-			e.Kind, e.Tail = "hot", fmt.Sprintf("blocked · %d %s", sc.Errors, map[bool]string{true: "error", false: "errors"}[sc.Errors == 1])
+			e.Kind, e.Tail = "hot", fmt.Sprintf("blocked, %d %s", sc.Errors, map[bool]string{true: "error", false: "errors"}[sc.Errors == 1])
 		case store.StatusPassed:
 			e.Kind, e.Tail = "good", "passed"
 		case store.StatusIncomplete:
@@ -632,7 +635,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	for _, p := range ps {
 		row := projectRow{Project: p, Gate: gateOf(""), Journeys: len(journeyNames(p.Journeys))}
 		scans, _ := s.Store.ListScans(ctx, p.ID, 40)
-		row.Strip = strip(scans, 14)
+		row.Strip = strip(scans, 30)
 		if i := slices.IndexFunc(scans, func(sc store.Scan) bool { return tells(&sc) }); i >= 0 {
 			row.Latest = &scans[i]
 			row.Gate = gateOf(scans[i].Status)
@@ -737,7 +740,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	d["Trouble"] = s.serverTrouble(r)
 	requests, _ := d["Requests"].(int)
 	d["Todos"], d["MoreTodos"] = s.todos(r, rows, requests)
-	d["Cells"], d["Passing"], d["Urgent"], d["Gaps"] = shopCells(rows), len(rows)-blocked-unchecked, urgent, gaps(rows)
+	d["Passing"], d["Urgent"], d["Gaps"] = len(rows)-blocked-unchecked, urgent, gaps(rows)
 	s.render(w, "projects", d)
 }
 
@@ -781,7 +784,10 @@ func vendorSeriesFor(vols []store.EventVolume) []vendorSeries {
 		for i, id := range scanIDs {
 			vals[i] = per[k][id]
 		}
-		vs := vendorSeries{Key: k, Label: vendorLabel(k), Latest: vals[len(vals)-1], Points: sparkPoints(vals, 72, 24)}
+		vs := vendorSeries{Key: k, Label: vendorLabel(k), Latest: vals[len(vals)-1]}
+		if len(vals) > 1 { // one scan has no course yet
+			vs.Points = sparkPoints(vals, 72, 24)
+		}
 		if len(vals) > 1 {
 			vs.Delta, vs.HasDelta = vals[len(vals)-1]-vals[len(vals)-2], true
 			vs.Down = vs.Delta < 0
@@ -951,9 +957,8 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 	if open, err := s.Store.Incidents(ctx, p.ID, true, maxIncidents); err == nil {
 		d["OpenProblems"] = len(slices.DeleteFunc(problemRows(open), func(x problemRow) bool { return x.Rule == diff.NotChecked }))
 	}
-	if js, ok := d["JourneyStats"].([]journeyStat); ok {
-		last, _ := d["LastDone"].(*store.Scan)
-		d["Cells"] = journeyCells(js, last != nil && last.Status != store.StatusIncomplete)
+	if last, ok := d["LastDone"].(*store.Scan); ok {
+		d["Lines"] = lastLines(last)
 	}
 	d["Recipients"] = s.recipients(r, p)
 	d["Deadband"] = buildDeadband(scans, 30, 960)

@@ -28,14 +28,6 @@ try {
     for (const path of ['/', '/start', '/audit']) {
       assert.equal((await page.goto(path)).status(), 200);
       await capture(path.slice(1) || 'projects');
-      if (path === '/' && width >= 1100) {
-        const toggle = page.locator('.rail-toggle');
-        await toggle.click();
-        await page.reload();
-        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-        await toggle.click();
-        assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-      }
     }
     await page.fill('#audit-url', 'bad url');
     await page.getByRole('button', { name: 'Check my site' }).click();
@@ -54,15 +46,18 @@ try {
     assert.doesNotMatch(await page.locator('body').innerText(), /Missing revenue:|Real orders/);
     await page.goto('/audit/example');
     await capture('example');
-    assert.ok(await page.locator('.verdict .scope').last().evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
+    assert.ok(await page.locator('.scope').last().evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
-      colorScheme === 'dark' ? 'rgb(11, 11, 14)' : 'rgb(244, 243, 238)');
+      colorScheme === 'dark' ? 'rgb(17, 21, 27)' : 'rgb(255, 255, 255)');
     await page.click('.priority');
     assert.equal(new URL(page.url()).hash, '#finding-1');
     await page.goto('/demo/report');
     await capture('summary');
-    await page.click('.coverage summary');
     await page.locator('.coverage .areas').waitFor();
+    // Every tool on every device is a line; on a phone the lines run down, and nothing leaves the screen.
+    const marks = await page.locator('.lines .mk').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), right: r.right, top: Math.round(r.top) }; }));
+    assert.ok(marks.length >= 10 && marks.every(m => m.left >= 0 && m.right <= width + 1), 'a stop is off the screen');
+    assert.equal(marks[0].left === marks[1].left, width <= 720, 'the lines run the wrong way');
     await page.click('.audit-jump');
     await capture('issues');
     const cards = page.locator('.audit-issues > details:visible');

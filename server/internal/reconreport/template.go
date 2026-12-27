@@ -4,30 +4,30 @@ const pageHTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.R.Title}}</title>
 <style>
-.viz-root{color-scheme:light;--surface-0:#f6f6f4;--surface-1:#ffffff;--text-primary:#191919;--text-secondary:#666666;--line:#e4e4e0;--grid:#ececea;
+.viz-root{color-scheme:light;--surface-0:#ffffff;--surface-1:#ffffff;--text-primary:#14181f;--text-secondary:#4a5260;--line:#d5dae1;--grid:#e6e9ee;
  --series-1:#257de0;--series-2:#f47230;--series-3:#00b894;--band:rgba(102,102,102,.13);--shade:rgba(220,60,61,.07);
  --good:#0aac23;--warning:#fbb315;--serious:#f18a59;--critical:#dc3c3d;--text-critical:#b3261e;--text-serious:#a8461a;--text-warning:#7a5600}
-@media (prefers-color-scheme: dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-0:#111111;--surface-1:#191919;--text-primary:#efefef;--text-secondary:#9c9c9c;--line:#2c2c2c;--grid:#262626;
+@media (prefers-color-scheme: dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-0:#11151b;--surface-1:#11151b;--text-primary:#eef1f5;--text-secondary:#b4bcc8;--line:#2b333f;--grid:#222934;
  --series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--band:rgba(156,156,156,.16);--shade:rgba(220,60,61,.12);--text-critical:#ff8a80;--text-serious:#f6a77f;--text-warning:#fbc54a}}
-:root[data-theme="dark"] .viz-root{color-scheme:dark;--surface-0:#111111;--surface-1:#191919;--text-primary:#efefef;--text-secondary:#9c9c9c;--line:#2c2c2c;--grid:#262626;
+:root[data-theme="dark"] .viz-root{color-scheme:dark;--surface-0:#11151b;--surface-1:#11151b;--text-primary:#eef1f5;--text-secondary:#b4bcc8;--line:#2b333f;--grid:#222934;
  --series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--band:rgba(156,156,156,.16);--shade:rgba(220,60,61,.12);--text-critical:#ff8a80;--text-serious:#f6a77f;--text-warning:#fbc54a}
 *{box-sizing:border-box}body{margin:0}
-.viz-root{background:var(--surface-0);color:var(--text-primary);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
-main{max-width:1080px;margin:0 auto;padding:32px 24px 64px}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:40px 0 4px}h3{font-size:14px;margin:20px 0 8px}
+.viz-root{background:var(--surface-0);color:var(--text-primary);font:15px/1.5 Overpass,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;min-height:100vh}
+main,.sign div{max-width:1200px;margin:0 auto;padding:0 24px}main{padding-bottom:56px}.sign{background:#0b3a82;color:#fff;padding:22px 0 28px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sign h1{margin:0}.sign p.lead{color:#c9d8f2;margin:6px 0 0}
+h1{font-size:30px;line-height:38px}h2{font-size:20px;line-height:27px;margin:44px 0 4px;padding-top:12px;border-top:2px solid var(--text-primary)}h3{font-size:17px;margin:20px 0 8px}
 .mute{color:var(--text-secondary)}p.lead{margin:0 0 8px;color:var(--text-secondary)}
 .dest{margin:20px 0 0}.dest h3{margin:0 0 8px;display:flex;align-items:center;gap:8px}.dest h3 i{width:10px;height:10px;border-radius:2px;display:inline-block}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.tile{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-.tile b{display:block;font-size:24px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}.tile span{color:var(--text-secondary);font-size:13px}
-.tile.hero b{font-size:32px}a.tile{color:inherit;text-decoration:none}a.tile:hover{border-color:var(--text-secondary)}a.tile span{text-decoration:underline;text-underline-offset:2px}
+.tiles{display:flex;flex-wrap:wrap;gap:10px 36px;align-items:baseline}
+.tile{max-width:240px}
+.tile b{display:block;font-size:22px;line-height:30px;font-variant-numeric:tabular-nums}.tile span{color:var(--text-secondary);font-size:13px}
+.tile.hero b{font-size:32px;line-height:40px}a.tile{color:inherit;text-decoration:none}a.tile span{text-decoration:underline;text-underline-offset:2px}
 .steps{color:var(--text-secondary);margin:10px 0 0}.steps b{color:var(--text-primary)}a{color:inherit}
-details.group{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:0 16px}details.group summary{cursor:pointer;padding:12px 0;font-weight:600}details.group summary .mute{font-weight:400}details.group p{margin:0 0 10px}details.group .card{margin:0 0 10px;border-radius:6px}
-ul.findings{list-style:none;padding:0;margin:12px 0 0;background:var(--surface-1);border:1px solid var(--line);border-radius:10px}
-ul.findings li{padding:10px 16px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:110px 60px 1fr;gap:8px;align-items:baseline}ul.findings li:last-child{border:0}
+details.group{border-top:1px solid var(--line)}details.group summary{cursor:pointer;padding:12px 0;font-weight:600}details.group summary .mute{font-weight:400}details.group p{margin:0 0 10px}details.group .card{margin:0 0 10px;border-radius:6px}
+ul.findings{list-style:none;padding:0;margin:8px 0 0}
+ul.findings li{padding:11px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:110px 60px 1fr;gap:8px;align-items:baseline}ul.findings li:last-child{border-bottom:1px solid var(--line)}
 .sev{font-size:12px;font-weight:650;white-space:nowrap}.sev.critical{color:var(--text-critical)}.sev.serious{color:var(--text-serious)}.sev.warning{color:var(--text-warning)}
-.chip{font-size:12px;color:var(--text-secondary)}
-figure.chart{margin:12px 0 0;background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:14px 16px 8px}
+.chip{font-size:14px;color:var(--text-secondary)}
+figure.chart{margin:12px 0 0}
 figure.chart figcaption{font-weight:600;margin-bottom:4px}
 .plot{position:relative}svg{width:100%;height:auto;display:block;overflow:visible}
 svg .grid{stroke:var(--grid);stroke-width:1}svg .tick{fill:var(--text-secondary);font-size:11px}
@@ -36,25 +36,26 @@ svg .band{fill:var(--band)}svg .shade{fill:var(--shade)}
 svg .swatch{stroke-width:2}svg .endlabel{fill:var(--text-primary);font-size:12px}
 svg .flag{fill:var(--critical);stroke:var(--surface-1);stroke-width:2}svg .flaglabel{fill:var(--text-critical);font-size:11px;font-weight:650}
 svg .cross{stroke:var(--text-secondary);stroke-width:1}svg .hit{fill:transparent;cursor:crosshair}
-.tip{position:absolute;pointer-events:none;background:var(--surface-1);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.12);min-width:150px}
+.tip{position:absolute;pointer-events:none;background:var(--surface-1);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;min-width:150px}
 .tip div{display:flex;align-items:center;gap:6px}.tip i{width:8px;height:8px;border-radius:2px}.tip span{margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums}
 details.tableview{margin-top:4px}details summary{cursor:pointer;color:var(--text-secondary);font-size:12px}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:12px;color:var(--text-secondary);font-weight:600}
-.num{text-align:right}.card{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:4px 6px;margin-top:8px;overflow-x:auto}
-.legend{display:flex;gap:16px;font-size:12px;color:var(--text-secondary);margin:6px 0 0}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:14px;color:var(--text-secondary);font-weight:600}
+.num{text-align:right}.card{margin-top:8px;overflow-x:auto}
+.legend{display:flex;gap:16px;font-size:14px;color:var(--text-secondary);margin:6px 0 0}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .rate{display:grid;grid-template-columns:1fr 52px;gap:8px;align-items:center;min-width:180px}
-.track{position:relative;height:8px}.bar{position:absolute;left:0;top:0;height:8px;border-radius:0 4px 4px 0}
+.track{position:relative;height:8px}.bar{position:absolute;left:0;top:0;height:8px;border-radius:0}
 .ref{position:absolute;top:-4px;width:2px;height:16px;background:var(--text-primary);opacity:.55}
-.flagtxt{display:block;font-size:12px;color:var(--text-serious);font-weight:600}.explain{display:block;font-size:12px;color:var(--text-secondary)}
+.flagtxt{display:block;font-size:12px;color:var(--text-serious);font-weight:600}.explain{display:block;font-size:14px;color:var(--text-secondary)}
 .method{font-size:13px;color:var(--text-secondary)}.method li{margin:4px 0}
 code{font-size:12px}
 .sw-actual{background:var(--series-1)}.sw-band{background:var(--band)}.sw-expected{height:0!important;border-top:2px dashed var(--text-secondary);border-radius:0!important;vertical-align:3px!important}.sw-flag{background:var(--critical)}
 </style></head>
-<body><div class="viz-root"><main>
+<body><div class="viz-root"><header class="sign"><div>
 <h1>{{.R.Title}}</h1>
-{{with .R.Recon}}<p class="lead">{{num .Orders}} orders, {{.Value}}, {{index .Period 0}} to {{index .Period 1}} · generated {{$.Generated}}</p>
+{{with .R.Recon}}<p class="lead">{{num .Orders}} orders, {{.Value}}, {{index .Period 0}} to {{index .Period 1}}, generated {{$.Generated}}</p>
 {{else}}<p class="lead">Generated {{$.Generated}}</p>{{end}}
+</div></header><main>
 
 {{with .R.Recon}}
 <h2>What the tools received</h2>

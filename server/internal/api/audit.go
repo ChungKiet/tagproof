@@ -720,6 +720,10 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
 	d["HasLog"] = slices.Contains(v.Files, "audit.log")
 	d["Report"] = v.report
+	if m := auditLines(v.report); m != nil {
+		m.Fresh = fresh(a.FinishedAt)
+		d["Lines"] = m
+	}
 	if a.RecheckOf != 0 {
 		if b, err := s.Store.GetAudit(r.Context(), a.RecheckOf); err == nil {
 			d["Earlier"] = b
@@ -991,6 +995,11 @@ func (s *Server) renderPublicAudit(w http.ResponseWriter, r *http.Request, code 
 	d := s.page(r, "Free tracking and cookie consent audit", "")
 	typed.into(d)
 	d["Fresh"] = r.FormValue("fresh") == "1"
+	if demo, err := loadDemo(); err == nil {
+		m := auditLines(&demo.audit)
+		m.Fresh = code == http.StatusOK // drawn once for who opens the page, not again after a wrong address
+		d["Lines"] = m
+	}
 	d["Since"] = clip(r.FormValue("since"), 100)
 	s.renderCode(w, code, "public", d)
 }

@@ -5,7 +5,7 @@
 .plan .label { color: var(--ink); }
 .plan .narrow { max-width: 320px; }
 .plan-acts { list-style: none; margin: 0; padding: 0; }
-.plan-acts li { padding: 12px 18px; border-top: 1px dashed var(--dash); }
+.plan-acts li { padding: 12px 18px; border-top: 1px solid var(--line); }
 .plan-acts li:first-child { border-top: 0; }
 .plan-acts .check { align-items: flex-start; color: var(--ink); }
 .plan-acts .check input, .plan-radio input { flex: none; margin-top: 3px; }
@@ -27,13 +27,13 @@
 .plan pre { margin: 0; max-height: 320px; overflow: auto; font: 12px/18px var(--mono); padding: 12px 14px; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .plan-end { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 @media (max-width: 720px) {
-  .pay-row { grid-template-columns: 20px minmax(0, 1fr); gap: 6px 8px; padding-bottom: 12px; border-bottom: 1px dashed var(--dash); }
+  .pay-row { grid-template-columns: 20px minmax(0, 1fr); gap: 6px 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
   .pay-row > :nth-child(n+3) { grid-column: 2; }
   .pay-head { display: none; }
   .plan .btn { min-height: 44px; }
   .plan-req thead { display: none; }
   .plan-req tr, .plan-req td { display: block; }
-  .plan-req tr { padding: 12px 18px; border-top: 1px dashed var(--dash); }
+  .plan-req tr { padding: 12px 18px; border-top: 1px solid var(--line); }
   .plan-req tr:first-child { border-top: 0; }
   .plan-req td { padding: 0; border: 0; }
   .plan-req td + td { margin-top: 6px; }
@@ -42,13 +42,13 @@
 /* What is checked: the list, its changes in words, its versions. */
 .stack-s { display: grid; gap: 8px; }
 .bl-h { font-size: 17px; margin: 14px 0 0; }
-.bl-change { padding: 12px 18px; border-top: 1px dashed var(--dash); }
+.bl-change { padding: 12px 18px; border-top: 1px solid var(--line); }
 .bl-change:first-of-type { border-top: 0; }
 .bl-change ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
 .bl-change li { position: relative; padding-left: 18px; color: var(--ink-2); overflow-wrap: anywhere; }
 .bl-change li > [aria-hidden] { position: absolute; left: 0; font-family: var(--mono); }
 .bl-change li.add > [aria-hidden] { color: var(--green); }
 .bl-change li.del > [aria-hidden] { color: var(--red); }
-.bl-more { border-top: 1px dashed var(--dash); }
+.bl-more { border-top: 1px solid var(--line); }
 .bl-versions small { display: block; color: var(--ink-2); font-size: 13px; line-height: 19px; }
 .bl-versions .item { align-items: flex-start; }

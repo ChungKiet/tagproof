@@ -68,7 +68,7 @@ func TestUIPagesRequireAuth(t *testing.T) {
 		t.Fatalf("POST without auth: %d", resp.StatusCode)
 	}
 	// The sign-in page and the assets it needs are public.
-	for _, path := range []string{"/login", "/static/app.css", "/static/workspace.css", "/static/motion.css", "/static/fonts/inter.woff2", "/static/fonts/familjen-grotesk.woff2"} {
+	for _, path := range []string{"/login", "/static/app.css", "/static/workspace.css", "/static/motion.css", "/static/fonts/overpass.woff2", "/static/fonts/overpass-mono.woff2"} {
 		req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
 		if resp, _ := e.send(req); resp.StatusCode != 200 {
 			t.Fatalf("GET %s: %d", path, resp.StatusCode)
@@ -165,7 +165,7 @@ func TestUISignInRejectsOpenRedirect(t *testing.T) {
 
 func TestUICreateProjectViaForm(t *testing.T) {
 	e := newEnv(t)
-	if resp, body := e.page("/"); resp.StatusCode != 200 || !strings.Contains(body, "New project") {
+	if resp, body := e.page("/"); resp.StatusCode != 200 || !strings.Contains(body, `href="/projects/new"`) {
 		t.Fatalf("empty overview: %d", resp.StatusCode)
 	}
 	if resp, body := e.page("/projects/new"); resp.StatusCode != 200 || !strings.Contains(body, `name="journeys"`) {
@@ -177,7 +177,7 @@ func TestUICreateProjectViaForm(t *testing.T) {
 		t.Fatalf("create: %d", resp.StatusCode)
 	}
 	_, overview := e.page("/")
-	if !strings.Contains(overview, "No scans yet") || !strings.Contains(overview, "1 awaiting a result") || strings.Contains(overview, "All projects passing") {
+	if !strings.Contains(overview, "No scans yet") || !strings.Contains(overview, "0 of 1 project passed the last scan") || strings.Contains(overview, `class="gate-pill gate-passing"`) {
 		t.Fatal("an unscanned project must not be shown as passing")
 	}
 	loc := resp.Header.Get("Location")

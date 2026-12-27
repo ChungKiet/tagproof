@@ -198,7 +198,7 @@ func cmdDemo(args []string) error {
 		tracked: multi{"ga4=" + filepath.Join(dataDir, "ga4_export.jsonl"), "meta=" + filepath.Join(dataDir, "meta_purchases.csv")},
 		daily:   filepath.Join(dataDir, "ga4_daily_events.csv"),
 		exclude: "cancelled,canceled,voided,refunded,test",
-		title:   "Orders and tracking · demo shop",
+		title:   "Orders and tracking, demo shop",
 		ratios:  "purchase/begin_checkout,begin_checkout/add_to_cart,add_to_cart/view_item",
 		items:   50,
 	}

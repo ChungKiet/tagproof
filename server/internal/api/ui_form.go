@@ -101,11 +101,11 @@ func (s *Server) renderFormLike(w http.ResponseWriter, r *http.Request, status i
 	planErr := status == http.StatusUnprocessableEntity && errIn("plan")
 	journeyErr := status == http.StatusUnprocessableEntity && !planErr
 	checks := []formCheck{
-		{"site", "site · " + cmpOr(host(in.BaseURL), "url from journeys"), ""},
-		{"journeys", fmt.Sprintf("journeys.yaml · %d %s", len(journeyNames(in.Journeys)), map[bool]string{true: "journey", false: "journeys"}[len(journeyNames(in.Journeys)) == 1]), ""},
-		{"plan", fmt.Sprintf("tracking-plan.yaml · %d events", planEvents(in.Plan)), ""},
-		{"schedule", "schedule · " + scheduleLabel(in.Schedule), ""},
-		{"server", "server events · " + map[bool]string{true: "on", false: "off"}[in.ServerEvents != nil && *in.ServerEvents], ""},
+		{"site", "Site: " + cmpOr(host(in.BaseURL), "url from journeys"), ""},
+		{"journeys", fmt.Sprintf("Journeys: %d %s", len(journeyNames(in.Journeys)), map[bool]string{true: "journey", false: "journeys"}[len(journeyNames(in.Journeys)) == 1]), ""},
+		{"plan", fmt.Sprintf("Tracking plan: %d events", planEvents(in.Plan)), ""},
+		{"schedule", "Schedule: " + scheduleLabel(in.Schedule), ""},
+		{"server", "Server events: " + map[bool]string{true: "on", false: "off"}[in.ServerEvents != nil && *in.ServerEvents], ""},
 	}
 	if formErr != nil {
 		switch {

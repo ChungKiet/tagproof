@@ -168,23 +168,6 @@ func buildDeadband(scans []store.Scan, n, width int) *deadband {
 	return d
 }
 
-// sampleScans is the made-up history drawn on the sign-in page.
-func sampleScans() []store.Scan {
-	type p struct{ hits, errs, warns int }
-	data := []p{{92, 0, 2}, {94, 0, 2}, {93, 0, 1}, {95, 0, 2}, {92, 0, 2}, {70, 41, 6}, {68, 66, 8}, {66, 66, 8}, {67, 52, 6}, {88, 12, 4},
-		{91, 0, 2}, {93, 0, 2}, {94, 0, 1}, {92, 0, 2}, {95, 0, 2}, {93, 3, 2}, {94, 0, 2}, {90, 0, 2}, {93, 0, 1}, {94, 0, 2}}
-	out := make([]store.Scan, 0, len(data))
-	for i := len(data) - 1; i >= 0; i-- { // newest first, like ListScans
-		x := data[i]
-		st := store.StatusPassed
-		if x.errs > 0 {
-			st = store.StatusFailed
-		}
-		out = append(out, store.Scan{ID: int64(i + 1), Status: st, Hits: x.hits, Errors: x.errs, Warnings: x.warns})
-	}
-	return out
-}
-
 // ---------- squares: one small square per problem ----------
 
 type squares struct {

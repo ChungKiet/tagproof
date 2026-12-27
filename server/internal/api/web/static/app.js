@@ -2,28 +2,6 @@
 (() => {
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-  const rail = document.querySelector('.rail-toggle');
-  if (rail) {
-    const desktop = matchMedia('(min-width: 1100px)');
-    let compact = false;
-    try { compact = localStorage.getItem('tagproof.compactNav') === '1'; } catch {}
-    const updateRail = () => {
-      const collapsed = desktop.matches && compact;
-      rail.hidden = !desktop.matches;
-      rail.closest('.app').classList.toggle('compact-nav', collapsed);
-      rail.setAttribute('aria-expanded', String(!collapsed));
-      rail.setAttribute('aria-label', collapsed ? 'Expand navigation' : 'Collapse navigation');
-      rail.title = rail.getAttribute('aria-label');
-    };
-    rail.addEventListener('click', () => {
-      compact = !compact;
-      try { localStorage.setItem('tagproof.compactNav', compact ? '1' : '0'); } catch {}
-      updateRail();
-    });
-    desktop.addEventListener('change', updateRail);
-    updateRail();
-  }
-
   // Pages with forms refresh while work is running, but never while somebody is filling something in.
   const soft = document.querySelector('meta[name=soft-refresh]');
   if (soft) {
@@ -162,7 +140,7 @@
       let count = 0;
       const q = query.value.trim().toLowerCase();
       for (const row of rows) {
-        const text = row.querySelector('.name').textContent + ' ' + row.cells[2].textContent;
+        const text = row.cells[0].textContent;
         row.hidden = (status.value && status.value !== row.dataset.status) || !text.toLowerCase().includes(q);
         if (!row.hidden) count++;
       }
@@ -191,17 +169,6 @@
   window.addEventListener('hashchange', openTarget);
   document.addEventListener('click', (e) => { if (e.target.closest?.('a[href^="#"]')) setTimeout(openTarget); });
   openTarget();
-
-  // The example visit plays once when the page opens, and again when somebody asks for it.
-  const again = document.querySelector('.wt-again');
-  if (again && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-    const example = again.closest('.wt');
-    again.hidden = false;
-    again.addEventListener('click', () => {
-      example.classList.add('replay');
-      requestAnimationFrame(() => requestAnimationFrame(() => example.classList.remove('replay')));
-    });
-  }
 
   // The report stays readable without JS. Filter on the evidence as well as the title.
   const tools = document.querySelector('.audit-tools');

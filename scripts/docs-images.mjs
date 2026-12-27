@@ -56,9 +56,9 @@ async function service() {
     const project = (name, base) => api('POST', '/api/projects', { name, base_url: base, schedule: '0 * * * *', ...files });
     const scan = async (id, ref) => { const { scan: s } = await api('POST', `/api/projects/${id}/scans`, { ref }); await until(`/api/scans/${s.id}`, (x) => x.scan.status); return s.id; };
 
-    const test = await project('Demo shop · staging', staging.url);
+    const test = await project('Demo shop staging', staging.url);
     await scan(test.id);
-    const prod = await project('Demo shop · production', shop.url);
+    const prod = await project('Demo shop production', shop.url);
     await scan(prod.id);
     await scan(prod.id, 'v1.4.1');
     // The release that breaks the tracking.
@@ -88,7 +88,7 @@ async function service() {
 try {
   if (process.argv[2] !== 'service') {
     await report('report-summary', 'reports/broken/report.html', [1280, 900]);
-    await report('report-timeline', 'reports/broken/report.html', [1280, 900], 'text="Start checkout"');
+    await report('report-timeline', 'reports/broken/report.html', [1280, 900], 'text=/Start checkout/');
     await report('gtm-audit', 'reports/gtm-broken/gtm-report.html', [1280, 900]);
     await report('gtm-findings', 'reports/gtm-broken/gtm-report.html', [1280, 900], 'h2:has-text("Findings")');
     await report('gtm-root-cause', 'reports/gtm-mode-broken/report.html', [1400, 1000]);

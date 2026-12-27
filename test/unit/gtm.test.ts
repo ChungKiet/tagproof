@@ -66,7 +66,7 @@ describe('GTM demo containers', () => {
   it('renders HTML, Markdown and JSON', () => {
     const a = demo('gtm-container.json');
     const page = renderGtmHtml(a);
-    expect(page).toContain('14 error(s) to fix');
+    expect(page).toContain('14 errors to fix');
     expect(page).toContain('Tag inventory');
     expect(page).not.toContain('<script');
     expect(renderGtmMarkdown(a, 5)).toMatch(/\*\*14 error\(s\)\*\*[\s\S]*…and 24 more/);

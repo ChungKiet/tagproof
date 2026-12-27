@@ -107,38 +107,6 @@ func (s *Server) mine(r *http.Request) (n int) {
 	return n
 }
 
-// cell is one real thing in a row of capsules: a shop, a visit. The class is its result; one that was not checked is an
-// empty outline, never a pass.
-type cell struct{ Class, Title string }
-
-const maxCells = 40
-
-func shopCells(rows []projectRow) (out []cell) {
-	for _, x := range rows {
-		if len(out) == maxCells {
-			break
-		}
-		out = append(out, cell{x.Gate.Class, x.Name + ": " + x.Gate.Label})
-	}
-	return out
-}
-
-func journeyCells(js []journeyStat, scanned bool) (out []cell) {
-	for _, j := range js {
-		c := cell{"none", j.Name + ": not checked"}
-		switch {
-		case j.Errors > 0:
-			c = cell{"blocked", fmt.Sprintf("%s: %d %s", j.Name, j.Errors, plural(j.Errors, "error", "errors"))}
-		case j.Warnings > 0:
-			c = cell{"error", fmt.Sprintf("%s: %d %s", j.Name, j.Warnings, plural(j.Warnings, "warning", "warnings"))}
-		case scanned:
-			c = cell{"passing", j.Name + ": clean"}
-		}
-		out = append(out, c)
-	}
-	return out
-}
-
 // problemGroup puts the open problems of one kind together: fourteen trackers that ignore the cookie choice are one thing
 // to repair, not fourteen.
 type problemGroup struct {

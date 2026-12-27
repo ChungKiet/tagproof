@@ -2,9 +2,9 @@
 {{$f := .Form}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / {{if .Editing}}<a href="/projects/{{.Project.ID}}">{{.Project.Name}}</a> / settings{{else}}new project{{end}}</div>
+    <div class="crumbs"><a href="/">Projects</a> / {{if .Editing}}<a href="/projects/{{.Project.ID}}">{{.Project.Name}}</a> / settings{{else}}new project{{end}}</div>
     <h1>{{if .Editing}}Project settings{{else}}New project{{end}}</h1>
-    <div class="sub"><span>Set up the site, its checks and alerts</span><span>Use a separate project for staging</span>{{if .Editing}}<span>changes apply to the next scan</span>{{end}}</div>
+    <div class="sub"><span>Set up the site, its checks and alerts</span><span>Use a separate project for staging</span>{{if .Editing}}<span>Changes apply to the next scan</span>{{end}}</div>
   </div>
 </header>
 
@@ -15,10 +15,10 @@
 <div class="form-grid">
     <form id="project-form" class="stack" method="post" action="{{.Action}}">
       <section class="panel section" id="site">
-        <div class="panel-h"><h2>1 · Site</h2><span class="st">what to scan, on which devices</span></div>
+        <div class="panel-h"><h2>1. Site</h2><span class="st">what to scan, on which devices</span></div>
         <div class="fields">
           <div class="fields-2">
-            <div><label class="label" for="name">Project name</label><input id="name" name="name" type="text" required maxlength="120" value="{{$f.Name}}" placeholder="Shop · production" autocomplete="off"></div>
+            <div><label class="label" for="name">Project name</label><input id="name" name="name" type="text" required maxlength="120" value="{{$f.Name}}" placeholder="Shop, production" autocomplete="off"></div>
             <div><label class="label" for="base_url">Site URL <span class="opt">(optional)</span></label><input id="base_url" name="base_url" type="url" class="mono-in" value="{{$f.BaseURL}}" placeholder="https://shop.example.com"><p class="help">Use this address instead of the one in your test steps.</p></div>
           </div>
           <div>
@@ -30,7 +30,7 @@
       </section>
 
       <section class="panel section" id="journeys">
-        <div class="panel-h"><h2>2 · What to test</h2><span class="st {{if or .PlanError .JourneyError}}t-red{{end}}">{{if or .PlanError .JourneyError}}1 error in the files{{else}}{{len .JourneyNames}} {{plural (len .JourneyNames) "journey" "journeys"}} · {{.PlanEvents}} planned events{{end}}</span></div>
+        <div class="panel-h"><h2>2. What to test</h2><span class="st {{if or .PlanError .JourneyError}}t-red{{end}}">{{if or .PlanError .JourneyError}}1 error in the files{{else}}{{len .JourneyNames}} {{plural (len .JourneyNames) "journey" "journeys"}}, {{.PlanEvents}} planned events{{end}}</span></div>
         <div class="fields">
           {{if not .Own}}
           <p class="help" style="margin:0"><a href="/projects/like"><u>Take the rules of a shop you already check</u></a></p>
@@ -41,7 +41,7 @@
           </div>
           {{end}}
           <div class="preview-box">
-            <p><b>Journeys</b> {{with .JourneyNames}}{{join . " · "}}{{else}}<span class="muted">none yet</span>{{end}}</p>
+            <p><b>Journeys</b> {{with .JourneyNames}}{{join . ", "}}{{else}}<span class="muted">none yet</span>{{end}}</p>
             <p><b>Plan</b> {{.PlanEvents}} {{plural .PlanEvents "event" "events"}} the tools must receive</p>
           </div>
           <details class="files" id="files"{{if or .Editing .PlanError .JourneyError}} open{{end}}>
@@ -54,7 +54,7 @@
                 <textarea class="code" id="journeys-yaml" name="journeys" spellcheck="false" rows="14" aria-label="journeys.yaml">{{$f.Journeys}}</textarea>
               </div>
               {{if .JourneyError}}<div class="err-line" role="alert">{{.Error}}</div>{{end}}
-              <p class="help">steps: <code>goto</code>, <code>click</code>, <code>fill</code>, <code>select</code>, <code>reload</code>, with <code>expect</code> / <code>expect_none</code> lists of plan event ids</p>
+              <p class="help">Steps: <code>goto</code>, <code>click</code>, <code>fill</code>, <code>select</code>, <code>reload</code>, with <code>expect</code> / <code>expect_none</code> lists of plan event ids</p>
               <div class="editor" id="plan">
                 <div class="editor-bar"><span class="file">tracking-plan.yaml</span>
                   <button class="btn btn-sm" type="button" data-template="tpl-plan" data-target="#plan-yaml">Insert starter</button>
@@ -62,65 +62,65 @@
                 <textarea class="code" id="plan-yaml" name="plan" spellcheck="false" rows="14" aria-label="tracking-plan.yaml">{{$f.Plan}}</textarea>
               </div>
               {{if .PlanError}}<div class="err-line" role="alert">{{.Error}}</div>{{end}}
-              <p class="help">per event: <code>destination</code> (ga4, meta, tiktok, gads, datalayer), <code>params</code> with type / required / pattern, <code>items</code>, consent rules</p>
+              <p class="help">Per event: <code>destination</code> (ga4, meta, tiktok, gads, datalayer), <code>params</code> with type / required / pattern, <code>items</code>, consent rules</p>
             </div>
           </details>
         </div>
       </section>
 
       <section class="panel section" id="schedule">
-        <div class="panel-h"><h2>3 · Schedule &amp; alerts</h2><span class="st">when to check, where to report</span></div>
+        <div class="panel-h"><h2>3. Schedule &amp; alerts</h2><span class="st">when to check, where to report</span></div>
         <div class="fields">
           <div>
             <span class="label">Run automatically</span>
             {{template "when" .When}}
-            {{if .Project}}{{if .Project.PlacesOrder}}<p class="help">scans that start by themselves place no test order, so they end as "not fully checked"</p>{{end}}{{end}}
+            {{if .Project}}{{if .Project.PlacesOrder}}<p class="help">Scans that start by themselves place no test order, so they end as "not fully checked"</p>{{end}}{{end}}
           </div>
           <div class="fields-2">
             <div><label class="label" for="timezone">Time zone</label><input id="timezone" name="timezone" type="text" list="zones" value="{{.Timezone}}" placeholder="{{.ServerZone}}" autocomplete="off" spellcheck="false"{{if not .Editing}} data-zone{{end}}>
               <datalist id="zones">{{range .Zones}}<option value="{{.}}"></option>{{end}}</datalist>
-              <p class="help">the time stays the same when summer time begins or ends</p></div>
+              <p class="help">The time stays the same when summer time begins or ends</p></div>
             <div><label class="label" for="deploy_delay">Wait after a deploy <span class="opt">(minutes)</span></label><input id="deploy_delay" name="deploy_delay" type="number" min="0" max="1440" step="1" inputmode="numeric" value="{{.DeployDelay}}">
-              <p class="help">for caches that need a while · one more deploy starts the wait again, and there is one scan for both</p></div>
+              <p class="help">For caches that need a while; one more deploy starts the wait again, and there is one scan for both</p></div>
           </div>
           <div>
             <label class="toggle"><input type="checkbox" name="watch_changes" value="on"{{if .WatchChanges}} checked{{end}}>scan when GTM or the theme changes</label>
-            <p class="help">looks at the public page every 15 minutes: a new Google Tag Manager version or another Shopify theme starts a scan, and the alert names it. Edits inside the same theme are not seen</p>
+            <p class="help">Looks at the public page every 15 minutes: a new Google Tag Manager version or another Shopify theme starts a scan, and the alert names it. Edits inside the same theme are not seen</p>
           </div>
           <div class="fields-2">
             <div><label class="label" for="alert_email">Alert email <span class="opt">(optional)</span></label>
-              {{if or .MailReady .AlertEmail}}<input id="alert_email" name="alert_email" type="text" inputmode="email" autocapitalize="off" spellcheck="false" value="{{.AlertEmail}}" placeholder="you@example.com"><p class="help">a message when new errors appear and when they are fixed · several addresses with commas{{if not .MailReady}} · <span class="t-red">email is not set up on this server, so nothing is sent</span>{{end}}</p>
-              {{else}}<input id="alert_email" type="text" disabled placeholder="not set up on this server"><p class="help">needs an outgoing mail server: set <code>TAGPROOF_SMTP_HOST</code> and restart</p>{{end}}</div>
+              {{if or .MailReady .AlertEmail}}<input id="alert_email" name="alert_email" type="text" inputmode="email" autocapitalize="off" spellcheck="false" value="{{.AlertEmail}}" placeholder="you@example.com"><p class="help">A message when new errors appear and when they are fixed, several addresses with commas{{if not .MailReady}}, <span class="t-red">email is not set up on this server, so nothing is sent</span>{{end}}</p>
+              {{else}}<input id="alert_email" type="text" disabled placeholder="not set up on this server"><p class="help">Needs an outgoing mail server: set <code>TAGPROOF_SMTP_HOST</code> and restart</p>{{end}}</div>
             <div><label class="label" for="webhook_url">Alert webhook <span class="opt">(optional)</span></label><input id="webhook_url" name="webhook_url" type="url" class="mono-in" value="{{$f.WebhookURL}}" placeholder="https://hooks.slack.com/services/…"><p class="help">Slack, Teams or your own address, at the same moments</p></div>
           </div>
           <div>
-            <div><span class="label">Deploy hook</span>{{if .Editing}}<div class="copy"><input class="mono-in" id="deploy-url" type="text" readonly value="{{.DeployURL}}" aria-label="Deploy hook URL"><button class="btn btn-sm" type="button" data-copy="#deploy-url">Copy</button></div><p class="help">POST from CI after a deploy · keep it secret</p>{{else}}<input type="text" readonly value="created with the project" class="mono-in" aria-label="Deploy hook"><p class="help">a secret URL per project, shown after creation</p>{{end}}</div>
+            <div><span class="label">Deploy hook</span>{{if .Editing}}<div class="copy"><input class="mono-in" id="deploy-url" type="text" readonly value="{{.DeployURL}}" aria-label="Deploy hook URL"><button class="btn btn-sm" type="button" data-copy="#deploy-url">Copy</button></div><p class="help">POST from CI after a deploy, keep it secret</p>{{else}}<input type="text" readonly value="created with the project" class="mono-in" aria-label="Deploy hook"><p class="help">A secret URL per project, shown after creation</p>{{end}}</div>
           </div>
         </div>
       </section>
 
       <section class="panel section" id="server">
-        <div class="panel-h"><h2>4 · Server-side events <span class="opt">(optional)</span></h2><span class="st">conversions api · measurement protocol · events api</span></div>
+        <div class="panel-h"><h2>4. Server-side events <span class="opt">(optional)</span></h2><span class="st">conversions api, measurement protocol, events api</span></div>
         <div class="fields">
           <div>
             <label class="toggle"><input type="checkbox" name="server_events" value="on"{{if .ServerEvents}} checked{{end}}>check browser vs server deduplication</label>
-            <p class="help">for sites whose backend also sends conversions (Meta CAPI, GA4 Measurement Protocol, TikTok Events API). TagProof pairs every server call with the pixel hit of the same journey step: shared event id, same name and value, forwarded fbp / client_id, hashing, timestamps, consent. Mark the events in the plan with <code>server: required</code>.</p>
+            <p class="help">For sites whose backend also sends conversions (Meta CAPI, GA4 Measurement Protocol, TikTok Events API). TagProof pairs every server call with the pixel hit of the same journey step: shared event id, same name and value, forwarded fbp / client_id, hashing, timestamps, consent. Mark the events in the plan with <code>server: required</code>.</p>
           </div>
           {{if .IngestURL}}
           <div>
             <span class="label">Ingest URL</span>
             <div class="copy"><input class="mono-in" id="ingest-url" type="text" readonly value="{{.IngestURL}}" aria-label="Ingest URL"><button class="btn btn-sm" type="button" data-copy="#ingest-url">Copy</button></div>
-            <p class="help">on staging, use it as the backend's base URL for <code>graph.facebook.com</code>, <code>www.google-analytics.com</code> and <code>business-api.tiktok.com</code>: paths stay the same (<code>/v19.0/&lt;pixel&gt;/events</code>, <code>/mp/collect</code>, <code>/open_api/v1.3/event/track/</code>). Calls are answered like the vendors and kept only while a scan runs · keep it secret</p>
+            <p class="help">On staging, use it as the backend's base URL for <code>graph.facebook.com</code>, <code>www.google-analytics.com</code> and <code>business-api.tiktok.com</code>: paths stay the same (<code>/v19.0/&lt;pixel&gt;/events</code>, <code>/mp/collect</code>, <code>/open_api/v1.3/event/track/</code>). Calls are answered like the vendors and kept only while a scan runs, keep it secret</p>
           </div>
           {{with .IngestStats}}
           <div class="ingest-seen">
             <span class="label">Received</span>
-            {{if .Last}}<p class="mono small"><span class="gate-dot ok"></span> {{.Total}} call{{if ne .Total 1}}s{{end}} · last {{ago .Last}}{{if .Dropped}} · <span class="bad-t">{{.Dropped}} over the limit</span>{{end}}</p>
+            {{if .Last}}<p class="mono small"><span class="gate-dot ok"></span> {{.Total}} call{{if ne .Total 1}}s{{end}}, last {{ago .Last}}{{if .Dropped}}, <span class="bad-t">{{.Dropped}} over the limit</span>{{end}}</p>
             <ul class="seen">{{range .Recent}}<li class="mono small"><span class="muted">{{.Method}}</span> {{.Path}} <span class="{{if .API}}muted{{else}}bad-t{{end}}">· {{or .API "unknown endpoint"}}</span></li>{{end}}</ul>
             {{else}}<p class="mono small muted">no calls yet since the service started</p>{{end}}
           </div>
           {{end}}
-          {{else if .Editing}}<p class="help">save to get the ingest URL</p>{{end}}
+          {{else if .Editing}}<p class="help">Save to get the ingest URL</p>{{end}}
         </div>
       </section>
     </form>
@@ -133,7 +133,7 @@
     {{if .Editing}}<button class="btn btn-ink btn-block" type="submit" form="project-form">Save changes</button>{{else}}<button class="btn btn-ink btn-block" type="submit" form="project-form" name="and_scan" value="1">Create and run first scan</button>
     <button class="btn btn-block" type="submit" form="project-form">Create only</button>{{end}}
     <a class="btn btn-block" href="{{.Cancel}}">Cancel</a>
-    <p class="help" style="text-align:center">the files are checked when you save</p>
+    <p class="help" style="text-align:center">The files are checked when you save</p>
   </aside>
 
     {{if .Editing}}

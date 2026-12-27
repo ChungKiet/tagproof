@@ -40,18 +40,15 @@
 
 {{define "demo-report"}}{{template "demotop" .}}{{$s := .Audit.Summary}}
   <h1>Tracking audit</h1>
-  <p class="lede">Sample report &middot; <span class="demo-site">{{.Shop}}</span> &middot; Desktop and mobile</p>
-  <section class="panel verdict-card">
-    <div class="panel-b">{{template "gatepill" .Gate}}
-      <p class="vc-say">{{$s.Errors}} proven {{plural $s.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{if $s.Checks}} {{$s.Checks}} {{plural $s.Checks "point needs" "points need"}} a look from you.{{end}}</p>
-      {{template "auditnext" .}}
-    </div>
-    <details class="coverage" open><summary>Coverage by category</summary>{{template "auditareas" .Areas}}</details>
-  </section>
+  <p class="lede">Sample report of <span class="demo-site">{{.Shop}}</span>, on a computer and a phone</p>
+  <p class="say">{{$s.Errors}} proven {{plural $s.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{if $s.Checks}} {{$s.Checks}} {{plural $s.Checks "point needs" "points need"}} a look from you.{{end}}</p>
+  {{with .Lines}}<section class="panel lines-p"><div class="panel-h"><h2>What each tool was sent</h2></div>{{template "linemap" .}}</section>{{end}}
+  <section class="panel verdict-card">{{template "auditnext" .}}</section>
   <section class="panel" id="findings">
     <div class="panel-h"><h2>What to do, in order</h2></div>
     {{template "auditfindings" .Audit.Findings}}
   </section>
+  <details class="panel coverage more" open><summary class="panel-h"><h2>Every part of the check</h2></summary>{{template "auditareas" .Areas}}</details>
   {{with .Audit.Limits}}<details class="panel more" id="limits"><summary class="panel-h"><h2>What was not checked</h2></summary><div class="panel-b"><ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul></div></details>{{end}}
   <p class="muted">All this comes from the address alone: the browser belongs to TagProof, so it can read every message the page sends to the tracking tools. No order was placed, so nothing is said here about the purchase.</p>
   <div class="demo-next"><a class="btn" href="/audit/example">{{template "icon" "external"}}Read-only report with screenshots</a><a class="btn btn-ink" href="/demo/monitoring">Next: every day</a></div>
@@ -107,11 +104,11 @@
   <h1>Which orders are missing from analytics?</h1>
   <p class="lede"><b>Simulated data.</b> These generated orders show how to compare store records with GA4 and Meta. An unmatched order is a reporting gap, not a lost sale.</p>
   <section class="panel">
-    <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">{{.Orders}} sample orders · {{index .Recon.Period 0}} to {{index .Recon.Period 1}}</span></div>
+    <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">{{.Orders}} sample orders, {{index .Recon.Period 0}} to {{index .Recon.Period 1}}</span></div>
     <ul class="recv">{{range .Dests}}<li class="{{.Class}}">
       <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{.Pct}}%</span></div>
       <div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received"><span style="width:{{.Width}}%"></span></div>
-      <div class="rv-m muted small">{{.Missing}} orders without a purchase, order value {{.MissingValue}}{{if .Duplicated}} · <span class="t-red">{{.Duplicated}} orders received twice</span>{{end}}{{if .Mismatched}} · <span class="t-amber">{{.Mismatched}} with a wrong value</span>{{end}}</div>
+      <div class="rv-m muted small">{{.Missing}} orders without a purchase, order value {{.MissingValue}}{{if .Duplicated}}, <span class="t-red">{{.Duplicated}} orders received twice</span>{{end}}{{if .Mismatched}}, <span class="t-amber">{{.Mismatched}} with a wrong value</span>{{end}}</div>
     </li>{{end}}</ul>
     <p class="panel-b muted small">Consent choices and tracking blockers can explain some gaps. Check individual orders before drawing conclusions.</p>
   </section>

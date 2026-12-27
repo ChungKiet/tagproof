@@ -55,7 +55,7 @@ func (b workBox) Says() string {
 	case len(out) == 0:
 		out = append(out, "Add a private note")
 	}
-	return strings.Join(out, " · ")
+	return strings.Join(out, ", ")
 }
 
 // workers are the members who can look after something.

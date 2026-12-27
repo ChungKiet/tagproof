@@ -2,13 +2,14 @@
 {{$p := .Project}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / {{$p.Name}}</div>
+    <div class="crumbs"><a href="/">Projects</a> / {{$p.Name}}</div>
     <h1>{{$p.Name}}</h1>
+    {{with .LastDone}}{{$l := .}}{{$bad := eq .Status "failed"}}<p class="say">{{if eq $l.Status "incomplete"}}Scan #{{$l.ID}} is not a pass. {{with $.Undone}}{{.}}{{else}}Not everything that is required could be checked.{{end}}{{else if $bad}}Scan #{{$l.ID}} found {{$l.Errors}} {{plural $l.Errors "problem" "problems"}}{{if $.Affected}} in {{$.Affected}} of {{len $.JourneyStats}} {{plural (len $.JourneyStats) "journey" "journeys"}}{{end}}.{{else}}Scan #{{$l.ID}} passed{{if $l.Warnings}} with {{$l.Warnings}} {{plural $l.Warnings "warning" "warnings"}}{{end}}.{{end}}</p>{{end}}
     <div class="sub">
       <span>{{if $p.BaseURL}}{{host $p.BaseURL}}{{else}}site from journeys.yaml{{end}}</span>
       {{if $p.Devices}}<span>{{join $p.Devices ", "}}</span>{{end}}
-      <span>{{if $p.PausedAt}}automatic checks paused{{else if $p.NextRunAt}}next scan {{clockin $p.Timezone $p.NextRunAt}}{{else}}on demand and on deploy{{end}}</span>
-      <span>alerts {{with alertsto $p}}→ {{.}}{{else}}off{{end}}</span>
+      <span>{{if $p.PausedAt}}Automatic checks paused{{else if $p.NextRunAt}}next scan {{clockin $p.Timezone $p.NextRunAt}}{{else}}on demand and on deploy{{end}}</span>
+      <span>{{with alertsto $p}}Alerts to {{.}}{{else}}no alerts{{end}}</span>
     </div>
   </div>
   <div class="head-side">
@@ -24,28 +25,14 @@
   <div class="stack">
     {{with .Busy}}<div class="banner"><p><b>Scan #{{.ID}} is {{.Status}}.</b> This page refreshes on its own.</p><a class="btn btn-sm" href="/scans/{{.ID}}">Watch scan #{{.ID}}</a></div>{{end}}
     {{if $p.PausedAt}}<div class="banner banner-amber"><p><b>Automatic checks are paused</b> since {{clock $p.PausedAt}}. The schedule, deploys and changes on the site start nothing. You can still run a scan yourself.</p><form method="post" action="/projects/{{$p.ID}}/pause"><button class="btn btn-sm" type="submit">Resume</button></form></div>{{end}}
-    {{range .Recipients}}{{if and .Last .Last.Trouble}}<div class="banner banner-amber"><p><b>Alerts do not reach {{.To}}.</b> {{capital .Last.Error}}{{if ne .Last.State "failed"}}. TagProof keeps trying{{end}}.</p><a class="btn btn-sm" href="/projects/{{$p.ID}}/messages">See the messages</a></div>{{end}}{{end}}
+    {{range .Recipients}}{{if and .Last .Last.Trouble}}<div class="banner banner-amber"><p><b>Alerts do not reach {{.To}}.</b> {{sentence .Last.Error}}{{if ne .Last.State "failed"}} TagProof keeps trying.{{end}}</p><a class="btn btn-sm" href="/projects/{{$p.ID}}/messages">See the messages</a></div>{{end}}{{end}}
     {{with .Waiting}}<div class="banner"><p><b>Scan #{{.ID}} starts {{ago .NotBefore}}</b>, {{$p.DeployDelay}} {{plural $p.DeployDelay "minute" "minutes"}} after the deploy{{with .TriggerRef}} of {{.}}{{end}}.</p><form method="post" action="/scans/{{.ID}}/now"><button class="btn btn-sm" type="submit">Start now</button></form><form method="post" action="/scans/{{.ID}}/cancel"><button class="btn btn-sm" type="submit">Cancel</button></form></div>{{end}}
     {{template "upgradepanel" .}}
     {{if .LastDone}}{{$l := .LastDone}}{{$bad := eq $l.Status "failed"}}
-    <section class="panel status-card night">
-      <div class="sc-top">
-        <div>
-          {{template "gatepill" $.Gate}}
-          <p class="vc-say">{{if eq $l.Status "incomplete"}}Scan #{{$l.ID}} is not a pass. {{with $.Undone}}{{.}}{{else}}Not everything that is required could be checked.{{end}}{{else if $bad}}Scan #{{$l.ID}} found {{$l.Errors}} {{plural $l.Errors "problem" "problems"}}{{if $.Affected}} in {{$.Affected}} of {{len $.JourneyStats}} {{plural (len $.JourneyStats) "journey" "journeys"}}{{end}}.{{else}}Scan #{{$l.ID}} passed{{if $l.Warnings}} with {{$l.Warnings}} {{plural $l.Warnings "warning" "warnings"}}{{end}}.{{end}}</p>
-          <p class="muted">{{ago $l.FinishedAt}}{{with $.Since}}{{if ne .ID $l.ID}} · {{if $bad}}blocked{{else if eq $l.Status "incomplete"}}not fully checked{{else}}passing{{end}} since scan #{{.ID}} ({{$.Streak}} scans){{end}}{{end}}</p>
-          {{template "cells" $.Cells}}
-        </div>
-        <div class="sc-act">
-          {{if $bad}}{{with $.Since}}{{if ne .ID $l.ID}}<a class="btn" href="/scans/{{.ID}}?tab=new">What broke in #{{.ID}}</a>{{end}}{{end}}{{end}}
-          <a class="btn{{if $bad}} btn-ink{{end}}" href="/scans/{{$l.ID}}">{{if $bad}}See what to fix{{else}}Open scan #{{$l.ID}}{{end}}</a>
-        </div>
-      </div>
-      <dl class="sc-nums">
-        <div><dt>hits captured</dt><dd>{{$l.Hits}}{{with $.HitsDelta}} <small class="{{if lt . 0}}t-red{{else}}t-green{{end}}">{{signed .}}</small>{{end}}</dd></div>
-        <div><dt>{{plural $l.Warnings "warning" "warnings"}}</dt><dd class="{{if $l.Warnings}}t-amber{{end}}">{{$l.Warnings}}</dd></div>
-        <div><dt>journeys with errors</dt><dd class="{{if $.Affected}}t-red{{end}}">{{or $.Affected 0}} <small>of {{len $.JourneyStats}}</small></dd></div>
-      </dl>
+    <section class="panel status-card"><div class="panel-h"><h2>Scan #{{$l.ID}}</h2>{{template "gatepill" $.Gate}}</div>
+      {{with $.Lines}}{{template "linemap" .}}{{end}}
+      <p class="muted">{{ago $l.FinishedAt}}{{with $.Since}}{{if ne .ID $l.ID}}, {{if $bad}}blocked{{else if eq $l.Status "incomplete"}}not fully checked{{else}}passing{{end}} since scan #{{.ID}} ({{$.Streak}} scans){{end}}{{end}}, {{$l.Hits}} hits captured{{with $.HitsDelta}} ({{signed .}}){{end}}{{with $l.Warnings}}, {{.}} {{plural . "warning" "warnings"}}{{end}}</p>
+      <div class="actions"><a class="btn{{if $bad}} btn-ink{{end}}" href="/scans/{{$l.ID}}">{{if $bad}}See what to fix{{else}}Open scan #{{$l.ID}}{{end}}</a>{{if $bad}}{{with $.Since}}{{if ne .ID $l.ID}}<a class="btn" href="/scans/{{.ID}}?tab=new">What broke in #{{.ID}}</a>{{end}}{{end}}{{end}}</div>
     </section>
     {{with $.Deadband}}
     <details class="panel more">
@@ -62,7 +49,7 @@
     <section class="panel">
       <div class="panel-h"><h2>Real data</h2><span class="meta"><a href="/projects/{{$p.ID}}/recon">open reconciliation</a></span></div>
       <div class="panel-b">
-        <p class="muted small">run #{{.ID}} · {{.Orders}} real orders{{with .Summary.Period}} · {{index . 0}} → {{index . 1}}{{end}}</p>
+        <p class="muted small">run #{{.ID}}, {{.Orders}} real orders{{with .Summary.Period}}, {{index . 0}} to {{index . 1}}{{end}}</p>
       </div>
       <ul class="recv">{{range $.ReconDests}}<li class="{{.Class}}">
         <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{if .NothingShared}}Not compared{{else}}{{.Pct}}%{{end}}</span></div>
@@ -77,18 +64,18 @@
 
     {{with .Vendors}}
     <section class="panel">
-      <div class="panel-h"><h2>Events received per scan</h2><span class="meta">per tool · up to 12 completed scans</span></div>
+      <div class="panel-h"><h2>Events received per scan</h2><span class="meta">per tool, up to 12 completed scans</span></div>
       <div class="multiples">{{range .}}
         <div class="mult{{if .Down}} down{{end}}">
           <div class="spread"><span>{{.Label}}</span>{{if .HasDelta}}<span class="dl {{if lt .Delta 0}}down{{else if gt .Delta 0}}up{{end}}">{{signed .Delta}}</span>{{end}}</div>
-          <div class="bottom"><span class="v">{{.Latest}}</span><svg viewBox="0 0 72 24" aria-hidden="true"><polyline points="{{.Points}}"/></svg></div>
+          <div class="bottom"><span class="v">{{.Latest}}</span>{{with .Points}}<svg viewBox="0 0 72 24" aria-hidden="true"><polyline points="{{.}}"/></svg>{{end}}</div>
         </div>{{end}}
       </div>
     </section>
     {{end}}
 
     <section class="panel" id="history">
-      <div class="panel-h"><h2>Scan history</h2><span class="meta">{{len .Scans}} {{plural (len .Scans) "scan" "scans"}}{{if .Completed}} · {{.PassRate}}% passed{{end}}</span></div>
+      <div class="panel-h"><h2>Scan history</h2><span class="meta">{{len .Scans}} {{plural (len .Scans) "scan" "scans"}}{{if .Completed}}, {{.PassRate}}% passed{{end}}</span></div>
       {{if .Scans}}<div class="table-wrap"><table class="t">
         <thead><tr><th>Scan</th><th>Result</th><th>Trigger</th><th class="r">Errors</th><th class="r">Warn</th><th class="r">Hits</th><th>Started</th><th class="r">Duration</th></tr></thead>
         <tbody>{{range .Scans}}<tr>
@@ -120,8 +107,8 @@
         <div><dt>After a deploy</dt><dd>{{if $p.DeployDelay}}after {{$p.DeployDelay}} {{plural $p.DeployDelay "minute" "minutes"}}{{else}}at once{{end}}</dd></div>
       </dl>
       <div class="panel-b">
-        {{if $p.PausedAt}}<form method="post" action="/projects/{{$p.ID}}/pause"><button class="btn" type="submit">Resume</button></form><p class="help">what was missed is not made up for</p>
-        {{else}}<form method="post" action="/projects/{{$p.ID}}/pause"><input type="hidden" name="on" value="1"><button class="btn" type="submit">Pause</button></form><p class="help">for a sale, a migration or a rebuild · <a href="/projects/{{$p.ID}}/settings#schedule"><u>change the schedule</u></a></p>{{end}}
+        {{if $p.PausedAt}}<form method="post" action="/projects/{{$p.ID}}/pause"><button class="btn" type="submit">Resume</button></form><p class="help">What was missed is not made up for</p>
+        {{else}}<form method="post" action="/projects/{{$p.ID}}/pause"><input type="hidden" name="on" value="1"><button class="btn" type="submit">Pause</button></form><p class="help">For a sale, a migration or a rebuild, <a href="/projects/{{$p.ID}}/settings#schedule"><u>change the schedule</u></a></p>{{end}}
       </div>
     </section>
     <section class="panel" id="alerts">
@@ -154,7 +141,7 @@
           {{with .LastChange}}<p><b>Last change:</b> {{.}}, {{ago $.Watch.ChangedAt}}. <a href="/scans/{{$.Watch.ScanID}}"><u>Scan #{{$.Watch.ScanID}}</u></a></p>{{end}}
           {{if .Pending}}<p class="muted">Something changed; it is checked once more before the scan starts.</p>{{end}}
           {{with .Message}}<p class="muted">{{.}}</p>{{end}}
-          <p class="help">looked {{ago .CheckedAt}}, looks again {{ago (ptr .NextAt)}}</p>
+          <p class="help">Looked {{ago .CheckedAt}}, looks again {{ago (ptr .NextAt)}}</p>
         {{else}}<p>A new Google Tag Manager version or another Shopify theme starts a scan.</p><p class="muted">The first look at the site follows in a moment. It only remembers what is live now.</p>{{end}}
         <form method="post" action="/projects/{{$p.ID}}/watch"><button class="btn-text" type="submit">Turn off</button></form>
       </div>

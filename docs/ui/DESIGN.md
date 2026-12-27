@@ -1,79 +1,74 @@
-# TagProof console: design system ("signal line")
+# TagProof: design system ("station signs")
 
-TagProof follows what a website sends to its analytics and advertising tools and says what is broken. The page should answer the reader's question before they look for it: does something need me, what is it, and what do I do. Charcoal and lime are the identity. Everything else is quiet.
+TagProof follows a shopper through a shop and says at which step a tool was told nothing. A railway has solved that picture: a line, its stops, and a mark at the stop where the train does not call. The interface takes its look from there and from nowhere else: enamel signs, the line diagram above a train door, the printed timetable.
 
-References (style only, nothing copied): [research.md](research.md). Styles: `server/internal/api/web/static/app.css` (tokens, tables, forms, charts), `workspace.css` (shell and the parts below), `motion.css` (movement). Exported reports have their own styles and do not change with the console.
+Where it comes from: [research.md](research.md). Styles: `server/internal/api/web/static/app.css` (tokens, tables, forms, charts), `workspace.css` (sign, lines and the parts below), `motion.css` (movement). Reports that leave the service (audit, one page, scan, crawl, container) share `src/look.ts`; the reconciliation report has the same colours in `server/internal/reconreport/template.go`.
 
 ## Principles
 
-1. **The answer is the largest thing on the page.** "2 projects need you", "Scan #1 found 18 problems", "Is your tracking working?". One dark panel or one lime mark per screen carries it.
-2. **Each role gets its own first page.** See the table below.
-3. **A mark stands for something real.** One capsule is one shop or one visit. A dashed outline was not checked, and is never drawn as a pass.
-4. **Status colours are reserved.** Red is broken, amber needs a look, green passed. Lime is the brand and the action, never a status.
-5. **Movement means something, once.** A result arrives, a line reaches the next step. Only work that is still running keeps moving.
+1. **The answer is a sentence on the sign.** "2 projects need you", "Scan #1 found 18 problems in 3 of 3 journeys". It is the largest text of the page.
+2. **The line diagram is data, never decoration.** Without data there is no diagram.
+3. **Not checked is drawn as not checked.** A broken line to an open stop. It never looks like a pass.
+4. **A state is a mark and a word.** Colour alone says nothing.
+5. **Rules, not boxes.** A 2 px rule opens a section, a 1 px rule parts two rows. Nothing sits in a card.
+6. **Each reader gets their own first page.** See below.
 
 ## Who sees what first
 
 | Reader | First page |
 |---|---|
-| Visitor without an account | One address field, and an example of one visit that plays once |
-| Viewer (a client) | Their shops as cards in plain words, then the numbers. No table of codes |
-| Analyst, owner | "Needs you": problems given to them, requests from visitors, what broke today. What can wait is counted under it, not shown beside it. Then the numbers and the table |
+| Visitor without an account | One address field on the sign, below it a real example of what comes back |
+| Viewer (a client) | Their shops in plain words: what is wrong, when it was checked. No table of codes, no setting up |
+| Analyst, owner | "Needs you": what broke, what stopped, what was given to them, each with one link. Then all projects |
 | Whoever runs the server | Trouble with the server stands above everything else |
-| On a phone | The same, with the navigation under the thumb |
+| Who gets a report | The verdict, what to fix first, what was not checked, then the lines |
+| On a phone | The same, the navigation under the thumb, the lines running down |
 
 ## Colour
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| canvas | `#ECEFE8` | `#0F1113` | page |
-| panel / sunken | `#FFFFFF` / `#F4F6F1` | `#181B1E` / `#131618` | cards / what lies in a card |
-| ink / 2 / 3 | `#121416` / `#484C4A` / `#5A5F5B` | `#F1F3EE` / `#ABB0AC` / `#9EA4A0` | text |
-| line / edge | `#E1E5DB` / `#B9C0B2` | `#2A2F33` / `#4A5157` | rules / borders of fields and buttons |
-| red, amber, green | `#C22C14` `#8F5400` `#0E6E3D` | `#FF6A48` `#FFB938` `#46DD8B` | status, each with a tint for its background |
-| signal (lime) | `#D4FF3A` with `#121416` text | same | main action, where you are, the mark in a title |
-| accent | `#2B4BE0` | `#93A7FF` | focus ring, deploy markers |
+| canvas / sunken | `#FFFFFF` / `#F1F3F6` | `#11151B` / `#191F28` | page / quotes, instructions, notices |
+| ink / 2 / 3 | `#14181F` `#4A5260` `#5B6472` | `#EEF1F5` `#B4BCC8` `#9AA3B1` | text |
+| line / edge | `#D5DAE1` / `#7C8695` | `#2B333F` / `#66717F` | rules / borders of fields |
+| sign | `#0B3A82` | `#0D3578` | the head of every page, white text |
+| go, route, accent | `#0B3A82` | `#9DBDFF` | buttons, lines, links |
+| red, amber, green | `#C4260F` `#8A5200` `#0B6B3A` | `#FF8069` `#F0B34A` `#6CCB91` | missing or wrong, needs a look, passed |
 
-`.night` puts the dark tokens on one part of a light page: the rail, the verdict of a project, the example visit, the left of the sign-in page.
+Blue is the only colour that is not a state.
 
 ## Type
 
-- **Familjen Grotesk** for titles and numbers: 46 px on the first page, 34 px on others, 17 px on a card.
-- **Inter** for sentences, labels, buttons and tags, in sentence case.
-- **JetBrains Mono** only for what a machine wrote: ids, event names, addresses, times, YAML.
+**Overpass**, drawn after the letters on road signs, for everything. **Overpass Mono** only for what is typed or copied: code, YAML, addresses of the API. Nothing is smaller than 14 px on a computer (12 px for a device name above a line on a phone). Sentence case, no small capitals above a title. Reports carry no font files and fall back to the system's.
 
 ## Shape
 
-Cards have a 20 px radius and no border on light. Buttons, tabs and tags are pills. Fields have a 12 px radius and a visible border. No shadows, except under the bar on a phone and the toast.
+4 px corners on what can be pressed or typed into, none elsewhere. No shadows, no gradients, no pills. Icons only where there is no room for a word: the bar on a phone, the theme.
 
 ## Parts
 
-- **Rail:** dark and rounded, beside the page. 232 px wide from 1100 px, 92 px with the words under the icons from 721 px or when folded. On a phone the five stops are a bar at the bottom and the account is at the top. The active stop is a lime pill.
-- **Needs you** (`.todos`): at most four cards, each with what it is, where, why and one link.
-- **Capsules** (`.cells`): a row of results with a text for screen readers.
-- **Tiles** (`.bento`): four numbers, the first one dark and wider.
-- **Shop card** (`.shop`): name, state, the reason in words, when it was checked.
-- **Problem group** (`.pg`): problems of one kind under one line with the tools and the count. The first is open.
-- **Verdict** (`.status-card`): the last scan in one sentence, its visits as capsules, one button.
-- **Folded card** (`details.fold`): what is set up once and read rarely. A link to something inside opens it.
-- **Tick meter** (`.meter`) and **steps** (`.parts`): how far an audit is.
-- **Example visit** (`.wt`): plays for about five seconds; "Play again" repeats it. All its text is on the page from the start.
-- **Deadband chart** (`.db`): one column per scan, hits above the line, problems below. The unit is printed beside it.
+- **Sign** (`.rail`, `.head`): navigation, where you are, the answer (`.say`), at most three facts, the actions.
+- **Lines** (`.lines`): a tool on a device is a line, a step is a stop. Two devices with the same result share a line, so a second line always means a difference. A step that is not required is passed without a stop. More than eight stops, or a phone: the lines run down.
+- **To do** (`.todos`): what, why, kind, one link.
+- **Shops** (`.shops`): name, reason in words, last check, state.
+- **State** (`.gate-pill`): the mark of the diagram and its word.
+- **Latest scans** (`.strip`): one bar each, oldest first.
+- **Problem group** (`.pg`), **finding** (`.fcard`): one line each; it unfolds to the proof and the repair.
+- **Folded section** (`details.fold`, `.more`): what is set up once or read rarely.
+- **Progress of an audit** (`.parts`): the same line, running down, with the current stop blinking.
 
 ## Movement
 
-All of it is in `motion.css` and inside `prefers-reduced-motion: no-preference`.
-
-- Page to page: the lime pill slides to the new stop (`@view-transition`). Browsers without it just open the page.
-- Arriving: cards rise 14 px one after the other within half a second, the mark in the title is drawn, capsules grow.
-- Opening: details unfold where the browser can animate it.
-- Pages that load themselves again carry `data-still` and skip their entrance.
-- Nothing is hidden until a script runs, and no text waits for an animation to be readable for longer than half a second (the example visit excepted, which repeats what the page says).
+All of it is in `motion.css` and inside `prefers-reduced-motion: no-preference`. A line is drawn from stop to stop when a result has just come in, once. The current stop blinks. A part that opens unfolds. The bar of a running check moves. Pages, lists and numbers do not arrive, rise or count up.
 
 ## Voice
 
-Short and factual: "20 new problems since 27 Dec", "The orders cannot be loaded any more". No exclamation marks, no emojis.
+Short and factual: "20 new problems since 27 Dec", "The orders cannot be loaded any more". No exclamation marks. Commas between facts, not dots.
+
+## What this must not turn into
+
+A test for every change: would this part look the same in any other product? If so, it is not finished. In particular: rows of number tiles, cards in cards, words in coloured capsules, a coloured bar at the left of a box, a marked word in a title, everything fading in, a decorative icon beside every heading, invented figures.
 
 ## Checks
 
-`node scripts/test-access-ui.mjs` opens every page at 1280, 640 and 360 px, light and dark: width, reach by keyboard, visible focus, and WCAG AA rules of axe-core.
+`node scripts/test-access-ui.mjs` opens every page at 1280, 640 and 360 px, light and dark: width, reach by keyboard, visible focus, and WCAG AA rules of axe-core. `node scripts/test-audit-ui.mjs` walks the public pages and the way the lines run.

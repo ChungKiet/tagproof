@@ -1,5 +1,7 @@
 # Stitch prompts for the TagProof service UI
 
+> Kept as history: these prompts and the files in `stitch/` belong to the first version of the interface. The current one is described in [DESIGN.md](DESIGN.md).
+
 Paste the **design brief** first in a new Stitch project, then each **screen prompt** one at a time in the same project, so every screen shares one style.
 All the data in the prompts is real output from the demo shop. Real data keeps Stitch from inventing generic dashboard filler.
 

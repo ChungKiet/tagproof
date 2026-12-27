@@ -33,9 +33,9 @@
 {{define "planform"}}{{template "top" .}}<link rel="stylesheet" href="/static/plan.css">{{$f := .F}}{{$e := .Errs}}{{$a := .Audit}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/audits">Audits</a> / <a href="/audits/{{$a.ID}}">{{host $a.URL}}</a> / requirements</div>
+    <div class="crumbs"><a href="/audits">Audits</a> / <a href="/audits/{{$a.ID}}">{{host $a.URL}}</a> / requirements</div>
     <h1>What must be tracked?</h1>
-    <div class="sub"><span>choose</span><span>read</span><span>approve</span></div>
+    <div class="sub"><span>Choose</span><span>Read</span><span>Approve</span></div>
   </div>
 </header>
 <div class="content">
@@ -123,9 +123,9 @@
 {{define "planpreview"}}{{template "top" .}}<link rel="stylesheet" href="/static/plan.css">{{$f := .F}}{{$e := .Errs}}{{$a := .Audit}}{{$r := .Result}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/audits">Audits</a> / <a href="/audits/{{$a.ID}}">{{host $a.URL}}</a> / requirements</div>
+    <div class="crumbs"><a href="/audits">Audits</a> / <a href="/audits/{{$a.ID}}">{{host $a.URL}}</a> / requirements</div>
     <h1>Are these your requirements?</h1>
-    <div class="sub"><span>every later check is compared with this, not with the audit</span></div>
+    <div class="sub"><span>Every later check is compared with this, not with the audit</span></div>
   </div>
 </header>
 <div class="content">

@@ -11,9 +11,9 @@
 {{$p := .Project}}{{$r := .Run}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / <a href="/projects/{{$p.ID}}/recon">reconciliation</a> / {{if .Only}}<a href="/recon-runs/{{$r.ID}}">run #{{$r.ID}}</a>{{else}}run #{{$r.ID}}{{end}}</div>
+    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / <a href="/projects/{{$p.ID}}/recon">reconciliation</a> / {{if .Only}}<a href="/recon-runs/{{$r.ID}}">run #{{$r.ID}}</a>{{else}}run #{{$r.ID}}{{end}}</div>
     <h1>{{if .Only}}{{.Only.Title}}{{else}}Order by order{{end}}</h1>
-    <div class="sub">{{if .Only}}<span>{{.Only.Count}} in run #{{$r.ID}}</span>{{else}}{{with .Result}}<span>{{.Orders}} orders{{if index .Period 0}} · {{index .Period 0}} to {{index .Period 1}}{{end}}</span><span>{{.Value}}</span>{{end}}{{end}}<span>{{clock $r.FinishedAt}}</span></div>
+    <div class="sub">{{if .Only}}<span>{{.Only.Count}} in run #{{$r.ID}}</span>{{else}}{{with .Result}}<span>{{.Orders}} orders{{if index .Period 0}}, {{index .Period 0}} to {{index .Period 1}}{{end}}</span><span>{{.Value}}</span>{{end}}{{end}}<span>{{clock $r.FinishedAt}}</span></div>
   </div>
   <div class="head-side"><div class="actions"><a class="btn" href="/recon-runs/{{$r.ID}}/files/report.html">{{template "icon" "external"}}Report with charts</a></div></div>
 </header>

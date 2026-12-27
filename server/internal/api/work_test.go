@@ -38,7 +38,7 @@ func TestAProblemGoesToSomebody(t *testing.T) {
 		}
 	}
 	_, body := e.ask("south analyst", "GET", "/projects/1/problems", nil)
-	mustContain(t, body, "With analyst@south.example · 2 private notes", "Checked the &lt;b&gt;theme&lt;/b&gt;.\nNext: the app", "(you)", "gave the problem", "wrote a private note on the problem")
+	mustContain(t, body, "With analyst@south.example, 2 private notes", "Checked the &lt;b&gt;theme&lt;/b&gt;.\nNext: the app", "(you)", "gave the problem", "wrote a private note on the problem")
 
 	// Mine and nobody's.
 	lists := func(who, tab string) bool {

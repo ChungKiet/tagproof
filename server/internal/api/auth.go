@@ -183,9 +183,8 @@ func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int,
 	d["PublicAudit"] = s.PublicAudit
 	d["Next"], d["Error"], d["Host"] = safeNext(r.FormValue("next")), msg, host(s.PublicURL)
 	d["People"], d["ByToken"], d["Email"] = s.hasUsers(r), r.PostFormValue("token") != "", r.PostFormValue("email")
-	if sample := buildDeadband(sampleScans(), 20, 680); sample != nil {
-		sample.Link = false
-		d["Sample"] = sample
+	if demo, err := loadDemo(); err == nil {
+		d["Lines"] = auditLines(&demo.audit)
 	}
 	if r.URL.Query().Get("done") == "signedout" {
 		d["Notice"] = "Signed out."
@@ -210,7 +209,7 @@ func (s *Server) uiLoginPost(w http.ResponseWriter, r *http.Request) {
 	for _, key := range by {
 		if wait := s.attempts.blocked(key, now); wait > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-			s.renderLogin(w, r, http.StatusTooManyRequests, fmt.Sprintf("too many wrong tries · try again in %ds", int(wait.Seconds())+1))
+			s.renderLogin(w, r, http.StatusTooManyRequests, fmt.Sprintf("too many wrong tries, try again in %ds", int(wait.Seconds())+1))
 			return
 		}
 	}
@@ -232,9 +231,9 @@ func (s *Server) uiLoginPost(w http.ResponseWriter, r *http.Request) {
 		for _, key := range by {
 			left = min(left, s.attempts.fail(key, now))
 		}
-		msg := fmt.Sprintf("%s not recognised · %d %s left before a 1 minute pause", what, left, map[bool]string{true: "attempt", false: "attempts"}[left == 1])
+		msg := fmt.Sprintf("%s not recognised, %d %s left before a 1 minute pause", what, left, map[bool]string{true: "attempt", false: "attempts"}[left == 1])
 		if left == 0 {
-			msg = what + " not recognised · sign-in paused for 1 minute"
+			msg = what + " not recognised, sign-in paused for 1 minute"
 		}
 		s.Log.Warn("ui sign-in failed", "ip", by[0], "account", email != "")
 		s.renderLogin(w, r, http.StatusUnauthorized, msg)

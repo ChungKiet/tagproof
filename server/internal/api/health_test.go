@@ -15,7 +15,7 @@ import (
 func TestServerPage(t *testing.T) {
 	e := newEnv(t)
 	_, page := e.page("/server")
-	mustContain(t, page, "does its work", "Nothing. Every run in this time came to a result", "0 runs in 7 days")
+	mustContain(t, page, "Does its work", "Nothing. Every run in this time came to a result", "0 runs in 7 days")
 	id, _ := projectWith(t, e, "")
 	e.sc.Results = []*report.Report{testutil.Report(testutil.Issue("a", "missing_event", "error"))}
 	e.sc.Errs = []error{nil, errors.New("tagproof CLI failed: exit status 134")}

@@ -7,14 +7,14 @@
 {{define "like"}}{{template "top" .}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/start">Checks</a> / another shop</div>
+    <div class="crumbs"><a href="/start">Checks</a> / another shop</div>
     <h1>Another shop with the same rules</h1>
-    <div class="sub"><span>the rules are copied · keys, accounts and addresses are not</span></div>
+    <div class="sub"><span>The rules are copied; keys, accounts and addresses are not</span></div>
   </div>
 </header>
 <div class="content">
 {{if not .Projects}}<section class="panel"><div class="empty"><h3>There is no project to start from</h3><p>Audit the first shop and set its requirements. The next ones can take them over.</p><a class="btn" href="/audits">Audit a site</a></div></section>
-{{else}}<section class="panel"><div class="panel-h"><h2>1 · Which two?</h2></div>
+{{else}}<section class="panel"><div class="panel-h"><h2>1. Which two?</h2></div>
   <form class="fields" method="get" action="/projects/like">
     <div class="fields-2">
       <div><label class="label" for="like-from">Take the rules of</label><select id="like-from" name="like">{{range .Projects}}<option value="{{.ID}}"{{if and $.From (eq .ID $.From.ID)}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
@@ -22,7 +22,7 @@
     </div>
     <div><button class="btn{{if not .URL}} btn-go{{end}}" type="submit">Go on</button></div>
   </form></section>
-{{if and .URL .From}}<section class="panel" style="margin-top:16px"><div class="panel-h"><h2>2 · Where do its steps come from?</h2></div>
+{{if and .URL .From}}<section class="panel" style="margin-top:16px"><div class="panel-h"><h2>2. Where do its steps come from?</h2></div>
   <div class="panel-b">
     <h3>From an audit of {{host .URL}}</h3>
     <p style="margin-top:4px">Best when the shops look different. The audit finds the product, the cart button and the checkout itself.</p>

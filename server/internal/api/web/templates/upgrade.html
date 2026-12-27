@@ -37,10 +37,10 @@
 {{$p := .Project}}{{$v := .Earlier}}{{$u := .Upgrade}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a></div>
+    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a></div>
     <h1>{{if $v}}Version {{$v.Version}}{{else}}Plan upgrade{{end}}</h1>
-    {{if $v}}<div class="sub"><span>in use until {{clock (ptr $v.ReplacedAt)}}</span>{{if $v.ApprovedAt}}<span>approved {{day $v.ApprovedAt}}{{with $v.ApprovedBy}} by {{.}}{{end}}</span>{{end}}</div>
-    {{else if $u.AuditID}}<div class="sub"><span>proposed by <a href="/audits/{{$u.AuditID}}"><u>audit #{{$u.AuditID}}</u></a></span></div>{{end}}
+    {{if $v}}<div class="sub"><span>In use until {{clock (ptr $v.ReplacedAt)}}</span>{{if $v.ApprovedAt}}<span>Approved {{day $v.ApprovedAt}}{{with $v.ApprovedBy}} by {{.}}{{end}}</span>{{end}}</div>
+    {{else if $u.AuditID}}<div class="sub"><span>Proposed by <a href="/audits/{{$u.AuditID}}"><u>audit #{{$u.AuditID}}</u></a></span></div>{{end}}
   </div>
 </header>
 {{if $v}}{{template "ptabs" .}}{{end}}

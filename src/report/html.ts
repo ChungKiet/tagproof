@@ -1,5 +1,6 @@
 import type { Hit, Issue, RunResult, ScanReport, ServerHit } from '../types.js';
 import { notDone } from '../scan.js';
+import { MONO, REPORT_CSS } from '../look.js';
 import { VENDOR_SHORT } from '../vendors.js';
 
 const esc = (v: unknown) =>
@@ -50,7 +51,7 @@ function serverParams(s: ServerHit): string {
   if (s.eventId) shown.push(`event_id=${s.eventId}`);
   if (s.clientId) shown.push(`client_id=${s.clientId}`);
   if (s.fbp) shown.push(`fbp=${s.fbp}`);
-  return shown.join(' · ');
+  return shown.join(', ');
 }
 
 const DEST_LABEL: Record<string, string> = VENDOR_SHORT;
@@ -63,13 +64,13 @@ function keyParams(hit: Hit): string {
   if (hit.items?.length) shown.push(`items=${hit.items.length}`);
   if (hit.eventId) shown.push(`eventID=${hit.eventId}`);
   if (hit.consentSignal) shown.push(`gcs=${hit.consentSignal.raw}`);
-  return shown.join(' · ');
+  return shown.join(', ');
 }
 
 function issueRow(i: Issue, runs: RunResult[]): string {
   const run = runs.find((r) => r.journey === i.journey && r.device === i.device);
   const step = i.stepIndex !== undefined && run ? run.steps[i.stepIndex] : undefined;
-  const where = i.journey === '(all)' ? 'All journeys' : `${esc(i.journey)} <span class="muted">· ${esc(i.device)}</span>`;
+  const where = i.journey === '(all)' ? 'All journeys' : `${esc(i.journey)} <span class="muted">on ${esc(i.device)}</span>`;
   const count = Number(i.details?.occurrences ?? 1);
   const causes = Array.isArray(i.details?.causes) ? (i.details!.causes as string[]) : [];
   const cut = causes.length ? i.message.indexOf(' Cause: ') : -1;
@@ -92,7 +93,7 @@ function runSection(run: RunResult, issues: Issue[]): string {
     const stepIssues = runIssues.filter((i) => i.stepIndex === s.index);
     const flagged = new Set(stepIssues.flatMap((i) => i.hitIds ?? []));
     return `<li class="step ${s.ok ? '' : 'failed'}">
-      <div class="step-head"><span class="num">${s.index + 1}</span> <strong>${esc(s.label)}</strong>
+      <div class="step-head"><span class="num" aria-hidden="true"></span><strong>${s.index + 1}. ${esc(s.label)}</strong>
         <span class="muted mono">${esc(new URL(s.url || 'about:blank').pathname)}</span>
         ${[...new Map(stepIssues.map((i) => [i.rule, i])).values()].map((i) => {
           const n = stepIssues.filter((x) => x.rule === i.rule).length;
@@ -114,7 +115,7 @@ function runSection(run: RunResult, issues: Issue[]): string {
   }).join('');
   return `<details class="run" ${errors ? 'open' : ''}>
     <summary><span class="status ${errors ? 'bad' : 'good'}">${errors ? '✗' : '✓'}</span>
-      <strong>${esc(run.journey)}</strong> <span class="muted">· ${esc(run.device)} (${esc(run.browser)}) · ${run.hits.length} hits${run.serverHits ? ` + ${run.serverHits.length} server` : ''} · ${(run.durationMs / 1000).toFixed(1)}s</span>
+      <strong>${esc(run.journey)}</strong> <span class="muted">on ${esc(run.device)} (${esc(run.browser)}), ${run.hits.length} hits${run.serverHits ? ` + ${run.serverHits.length} server` : ''}, ${(run.durationMs / 1000).toFixed(1)}s</span>
       ${errors ? `<span class="pill error">${errors} error${errors > 1 ? 's' : ''}</span>` : ''}
       ${warnings ? `<span class="pill warning">${warnings} warning${warnings > 1 ? 's' : ''}</span>` : ''}
     </summary>
@@ -131,54 +132,23 @@ export function renderHtml(report: ScanReport): string {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tracking QA report · ${esc(report.plan)}</title>
 <style>
-  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e4e4df; --err:#c4372d; --err-bg:#fdecea; --warn:#965e00; --warn-bg:#fff4dc; --ok:#1f7a4d; --ok-bg:#e5f5ec; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#161615; --card:#1f1f1d; --ink:#ececea; --muted:#a3a39d; --line:#33332f; --err:#ff7b6e; --err-bg:#3a1f1c; --warn:#f0b54a; --warn-bg:#382c14; --ok:#5fd39a; --ok-bg:#163223; } }
-  * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
-  main { max-width:1180px; margin:0 auto; padding:32px 20px 64px; }
-  h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:17px; margin:32px 0 12px; }
-  .muted { color:var(--muted); } .small { font-size:12px; } .mono { font-family:ui-monospace,Consolas,monospace; }
-  .verdict { display:inline-block; padding:4px 12px; border-radius:999px; font-weight:600; margin-top:12px; }
-  .verdict.good { background:var(--ok-bg); color:var(--ok); } .verdict.bad { background:var(--err-bg); color:var(--err); } .verdict.part { background:var(--warn-bg); color:var(--warn); }
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
-  .card .n { font-size:26px; font-weight:650; } .card.err .n { color:var(--err); } .card.warn .n { color:var(--warn); }
-  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:600; }
-  tr:last-child td { border-bottom:0; }
-  .cause { margin-top:6px; padding:6px 10px; border-left:3px solid var(--accent, #6366f1); background:color-mix(in srgb, var(--accent, #6366f1) 8%, transparent); border-radius:4px; font-size:13px; }
-  .cause ul { margin:2px 0 0; padding-left:18px; } .cause-label { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
-  .pill { display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; }
-  .pill.error { background:var(--err-bg); color:var(--err); } .pill.warning { background:var(--warn-bg); color:var(--warn); }
-  .run { background:var(--card); border:1px solid var(--line); border-radius:10px; margin-bottom:10px; padding:12px 16px; }
-  .run > summary { cursor:pointer; } .status { font-weight:700; margin-right:6px; } .status.good { color:var(--ok); } .status.bad { color:var(--err); }
-  .steps { list-style:none; padding:0; margin:12px 0 0; }
-  .step { border-left:2px solid var(--line); padding:6px 0 10px 16px; margin-left:10px; }
-  .step.failed { border-left-color:var(--err); }
-  .num { display:inline-flex; width:20px; height:20px; border-radius:50%; background:var(--line); align-items:center; justify-content:center; font-size:11px; font-weight:600; margin-left:-27px; margin-right:4px; }
-  .hits { list-style:none; padding:0; margin:6px 0 0; }
-  .hits li { padding:2px 0; } .hits li.flagged summary { background:var(--err-bg); border-radius:6px; }
-  .hits summary { cursor:pointer; padding:2px 6px; }
-  .dest { display:inline-block; min-width:72px; font-size:11px; font-weight:600; padding:1px 6px; border-radius:4px; text-align:center; background:var(--line); }
-  .dest.ga4 { background:#e8f0fe; color:#1a56c4; } .dest.meta { background:#e9ecf9; color:#3b4fb5; } .dest.datalayer { background:#efefea; color:#55554f; }
-  .dest.tiktok { background:#fde8ef; color:#a3214f; } .dest.gads { background:#e6f4ea; color:#1e6b3a; }
-  @media (prefers-color-scheme: dark) { .dest.ga4 { background:#1c2a44; color:#8fb4ff; } .dest.meta { background:#22264a; color:#a9b4ff; } .dest.datalayer { background:#2c2c28; color:#c2c2bb; }
-    .dest.tiktok { background:#3d1c28; color:#f49ab9; } .dest.gads { background:#16301f; color:#86d4a0; } }
-  .dest.srv { background:var(--ink); color:var(--card); }
-  .ev { font-weight:600; }
-  pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; font-size:12px; max-height:360px; }
-  .err { color:var(--err); font-size:13px; }
-  @media (max-width: 720px) { main { overflow-wrap:anywhere; } table, tbody, tr, td { display:block; } thead { display:none; }
-    tr { padding:8px 0; border-bottom:1px solid var(--line); } td, tr:last-child td { padding:3px 12px; border:0; } }
-  footer { margin-top:40px; font-size:12px; color:var(--muted); }
+  ${REPORT_CSS}
+  .cause { margin-top:6px; padding:8px 12px; background:var(--soft); } .cause ul { margin:2px 0 0; padding-left:18px; } .cause-label { font-weight:700; }
+  .run { border-top:1px solid var(--line); padding:12px 0; } .run > summary { cursor:pointer; } .status { font-weight:700; margin-right:6px; } .status.good { color:var(--good); } .status.bad { color:var(--bad); }
+  .steps { list-style:none; padding:0 0 0 4px; margin:16px 0 4px; } .step { position:relative; padding:0 0 18px 34px; } .step::before { content:""; position:absolute; left:7px; top:12px; bottom:-12px; width:8px; background:var(--route); } .step:last-child::before { content:none; }
+  .step-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 14px; }
+  .num { position:absolute; z-index:1; left:0; top:1px; width:22px; height:22px; border-radius:50%; border:5px solid var(--route); background:var(--bg); } .step.failed .num { border-color:var(--bad); }
+  .hits { list-style:none; padding:0; margin:6px 0 0; } .hits li { padding:2px 0; } .hits summary { cursor:pointer; padding:2px 0; } .hits li.flagged summary { background:var(--bad-bg); box-shadow:-6px 0 var(--bad-bg),6px 0 var(--bad-bg); }
+  .ev { font-weight:600; } pre { background:var(--soft); padding:12px; overflow:auto; font:13px/1.5 ${MONO}; max-height:360px; } .err { color:var(--bad); }
+  @media (max-width: 720px) { table, tbody, tr, td { display:block; } thead { display:none; } tr { padding:8px 0; border-bottom:1px solid var(--line); } td { padding:3px 0; border:0; } }
 </style></head>
-<body><main>
+<body><header><div class="in">
   <h1>Tracking QA report</h1>
-  <div class="muted">Plan <strong>${esc(report.plan)}</strong> · ${esc(report.baseUrl)} · ${esc(new Date(report.startedAt).toLocaleString('en-GB'))} · ${(report.durationMs / 1000).toFixed(1)}s</div>
-  ${report.server ? `<div class="muted">Server-side events: <strong>${report.server.events}</strong> received on ${esc(report.server.sink)}${report.server.unknownRequests.length ? ` · <span class="pill warning">${report.server.unknownRequests.length} request(s) to unknown endpoints</span>` : ''}</div>` : ''}
-  ${report.gtm ? `<div class="muted">Root cause from GTM container <strong>${esc(report.gtm.container)}</strong> version ${esc(report.gtm.version)} · ${report.gtm.simulatedRuns} run(s) replayed through it</div>` : ''}
   <div class="verdict ${summary.passed ? 'good' : summary.status === 'incomplete' ? 'part' : 'bad'}">${summary.passed ? 'PASSED: no tracking errors found' : summary.status === 'incomplete' ? `NOT FULLY CHECKED: ${esc(notDone(report))}. No tracking error in the rest` : `FAILED: ${summary.errors} error${summary.errors > 1 ? 's' : ''} found${notDone(report) ? `, and ${esc(notDone(report))}` : ''}`}</div>
+  <div class="muted">Plan <strong>${esc(report.plan)}</strong>, ${esc(report.baseUrl)}, ${esc(new Date(report.startedAt).toLocaleString('en-GB'))}, ${(report.durationMs / 1000).toFixed(1)}s</div>
+  ${report.server ? `<div class="muted">Server-side events: <strong>${report.server.events}</strong> received on ${esc(report.server.sink)}${report.server.unknownRequests.length ? `, ${report.server.unknownRequests.length} ${report.server.unknownRequests.length === 1 ? 'request' : 'requests'} to unknown endpoints` : ''}</div>` : ''}
+  ${report.gtm ? `<div class="muted">Root cause from GTM container <strong>${esc(report.gtm.container)}</strong> version ${esc(report.gtm.version)}, ${report.gtm.simulatedRuns} ${report.gtm.simulatedRuns === 1 ? 'run' : 'runs'} replayed through it</div>` : ''}
+  </div></header><main>
   <div class="cards">
     <div class="card err"><div class="n">${summary.errors}</div><div class="muted">errors</div></div>
     <div class="card warn"><div class="n">${summary.warnings}</div><div class="muted">warnings</div></div>

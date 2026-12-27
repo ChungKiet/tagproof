@@ -17,7 +17,7 @@
 
 {{define "baselinelist"}}{{$b := .}}
 <section class="panel">
-  <div class="panel-h"><h2>What the site must send</h2><span class="meta">{{len $b.Requirements}} {{plural (len $b.Requirements) "event" "events"}} · {{host $b.Site}}</span></div>
+  <div class="panel-h"><h2>What the site must send</h2><span class="meta">{{len $b.Requirements}} {{plural (len $b.Requirements) "event" "events"}}, {{host $b.Site}}</span></div>
   <table class="t plan-req"><thead><tr><th>Event</th><th>With</th><th>Checked on</th></tr></thead><tbody>
     {{range $b.Requirements}}<tr><td><b>{{.Name}}</b>{{if ne .Label .Name}}<br>{{.Label}}{{end}}<br><span class="muted small">to {{if .To}}<code>{{.To}}</code>{{else}}any {{.Tool}} id{{end}}</span></td>
       <td>{{if .Must}}<ul>{{range .Must}}<li>{{.}}</li>{{end}}</ul>{{else}}<span class="muted">nothing more is asked</span>{{end}}</td>
@@ -26,15 +26,15 @@
 </section>
 <section class="panel"><div class="panel-h"><h2>Cookies</h2></div><div class="panel-b stack-s">{{range $b.Cookies}}<p>{{.}}</p>{{end}}</div></section>
 {{with $b.Other}}<section class="panel"><div class="panel-h"><h2>Other rules</h2></div><div class="panel-b stack-s">{{range .}}<p>{{.}}</p>{{end}}</div></section>{{end}}
-<details class="panel more"><summary class="panel-h"><h2>The visits, step by step</h2><span class="meta">{{len $b.Visits}} {{plural (len $b.Visits) "visit" "visits"}}</span></summary><div class="panel-b stack">{{range $b.Visits}}<div><p class="label">{{.Name}} <span class="muted">· {{join .Devices ", "}}{{if .Order}} · places one order when a person asks for it{{end}}</span></p><ol class="plan-visit">{{range .Steps}}<li>{{.Name}}{{range .Expects}} <code>{{.}}</code>{{end}}</li>{{end}}</ol></div>{{end}}</div></details>{{end}}
+<details class="panel more"><summary class="panel-h"><h2>The visits, step by step</h2><span class="meta">{{len $b.Visits}} {{plural (len $b.Visits) "visit" "visits"}}</span></summary><div class="panel-b stack">{{range $b.Visits}}<div><p class="label">{{.Name}} <span class="muted">· {{join .Devices ", "}}{{if .Order}}, places one order when a person asks for it{{end}}</span></p><ol class="plan-visit">{{range .Steps}}<li>{{.Name}}{{range .Expects}} <code>{{.}}</code>{{end}}</li>{{end}}</ol></div>{{end}}</div></details>{{end}}
 
 {{define "baseline"}}{{template "top" .}}<link rel="stylesheet" href="/static/plan.css">
 {{$p := .Project}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / what is checked</div>
+    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / what is checked</div>
     <h1>What is checked</h1>
-    <div class="sub"><span>version {{$p.Version}}, in use since {{clock (ptr .Since)}}</span><span>every scan is compared with this list</span></div>
+    <div class="sub"><span>Version {{$p.Version}}, in use since {{clock (ptr .Since)}}</span><span>Every scan is compared with this list</span></div>
   </div>
 </header>
 {{template "ptabs" .}}

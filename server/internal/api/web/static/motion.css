@@ -1,70 +1,24 @@
-/* Motion says something here: a result arrives, a line is drawn to the next step, the lime pill moves to where you went.
-   It runs once and stops. Nothing moves for people who asked their system for less motion, and pages that load themselves
-   again (data-still) do not play their entrance each time. */
+/* Few things move, and each says something: a line runs from stop to stop when a result has just come in (or, on the public
+   page, to show in which order a visit goes), the stop where the check is now blinks like the display in a train, and a
+   part that opens unfolds from where it was pressed. The bar of a running
+   check moves while it runs. Pages, lists and numbers stand still. */
 
 @media (prefers-reduced-motion: no-preference) {
-  :root { --out: cubic-bezier(.2, .8, .2, 1); --spring: linear(0, .3 8%, .72 18%, .98 28%, 1.06 36%, 1.05 44%, 1.01 58%, .995 72%, 1); interpolate-size: allow-keywords; }
+  :root { interpolate-size: allow-keywords; }
 
-  /* from page to page */
-  @view-transition { navigation: auto; }
-  .rail { view-transition-name: rail; }
-  .stop.on { view-transition-name: nav-pill; }
-  ::view-transition-group(nav-pill) { animation-duration: .42s; animation-timing-function: var(--spring); z-index: 2; }
-  ::view-transition-old(nav-pill), ::view-transition-new(nav-pill) { animation-duration: .2s; height: 100%; }
-  ::view-transition-old(root) { animation-duration: .12s; }
-  ::view-transition-new(root) { animation-duration: .2s; }
-  html[data-still]::view-transition-group(*), html[data-still]::view-transition-old(*), html[data-still]::view-transition-new(*) { animation: none; }
+  @keyframes run { from { scale: 0 1; } }
+  @keyframes run-down { from { scale: 1 0; } }
+  @keyframes arrive { from { opacity: 0; } }
+  .draw .mk { --at: calc(var(--i) * .32s); }
+  .draw .mk::before { transform-origin: left; animation: run .32s calc(var(--at) - .32s) linear backwards; }
+  .draw.down .mk::before { transform-origin: top; animation-name: run-down; }
+  .draw .mk :is(i, em) { animation: arrive .12s var(--at) linear backwards; }
+  @media (max-width: 720px) { .draw .mk::before { transform-origin: top; animation-name: run-down; } }
 
-  /* arriving */
-  @keyframes rise { from { opacity: 0; translate: 0 14px; } }
-  @keyframes grow-y { from { scale: 1 0; } }
-  @keyframes grow-x { from { scale: 0 1; } }
-  @keyframes pop { from { opacity: 0; scale: .8; } }
-  @keyframes marker { from { background-size: 0 100%; color: inherit; } }
-  @keyframes ring { from { stroke-dasharray: 0 999; } }
+  @keyframes blink { 50% { background: var(--canvas); } }
+  .parts .p-now i, .gate-running::before { animation: blink 1.4s steps(1) infinite; }
+  .meter i { transition: width .5s linear; }
 
-  html:not([data-still]) {
-    & h1 mark { background: linear-gradient(var(--signal), var(--signal)) no-repeat; animation: marker .6s .1s var(--out) backwards; }
-    & :is(.todos > li, .bento > .tile, .shops > li, .starts > .start, .audit-options > a, .demo-cards > li, .cols-2 > .stack > *, .content > .panel, .content > .duo > *, .land-l > *) {
-      animation: rise .5s var(--out) backwards; animation-delay: calc(var(--i, 0) * 55ms);
-    }
-    & :nth-child(2) { --i: 1; } & :nth-child(3) { --i: 2; } & :nth-child(4) { --i: 3; } & :nth-child(n+5) { --i: 4; }
-    & .content > .panel { animation-delay: .24s; }
-    & .bento > .tile { --late: 60ms; animation-delay: calc(var(--late) + var(--i, 0) * 55ms); }
-    & .cells i { transform-origin: bottom; animation: grow-y .5s var(--spring) backwards; animation-delay: calc(.22s + min(sibling-index(), 24) * 28ms); }
-    & .strip i { transform-origin: bottom; animation: grow-y .35s .25s var(--out) backwards; }
-    & :is(.rv-bar span, .match-meter) { transform-origin: left; animation: grow-x .8s .2s var(--out) backwards; }
-    & .areas li { animation: pop .35s var(--out) backwards; animation-delay: calc(.2s + var(--i, 0) * 45ms); }
-    & .db g rect:not(.db-col), & .db a rect:not(.db-col) { animation: pop .3s .15s var(--out) backwards; transform-box: fill-box; transform-origin: center; }
-    & .score .val { animation: ring .9s .15s var(--out) backwards; }
-  }
-  @supports not (animation-delay: calc(sibling-index() * 1ms)) {
-    html:not([data-still]) .cells i { animation-delay: .25s; }
-  }
-
-  /* opening */
-  details:is(.fold, .pg, .fcard, .more, .ev, .coverage, .goal-scope)::details-content { height: 0; overflow: clip; transition: height .3s var(--out), content-visibility .3s allow-discrete; }
+  details:is(.fold, .pg, .fcard, .more, .ev, .coverage, .goal-scope)::details-content { height: 0; overflow: clip; transition: height .2s ease-out, content-visibility .2s allow-discrete; }
   details:is(.fold, .pg, .fcard, .more, .ev, .coverage, .goal-scope)[open]::details-content { height: auto; }
-  .chev, details.fold > summary::after, .pg > summary::after { transition: rotate .25s var(--out), translate .25s var(--out); }
-
-  /* touching */
-  .btn, .stop, .tabsbar a, .todo-c, .shop, .demo-cards a, .audit-options a, .theme-btn { transition: background-color .15s, border-color .15s, color .15s, translate .2s var(--out), scale .12s; }
-  .btn:active, .stop:active { scale: .96; }
-  :is(.todo-c, .demo-cards a, .audit-options a):hover { translate: 0 -3px; }
-  .btn svg { transition: translate .2s var(--out); } .btn-ink:hover svg { translate: 1px 0; }
-
-  /* working: the only thing that keeps moving, because the work does */
-  @keyframes breathe { 50% { scale: 1 .55; } }
-  .parts .p-now i, .cells .c-running, .gate-running::before { animation: breathe 1.3s ease-in-out infinite; }
-  .meter i { transition: width .6s var(--out); }
-
-  /* the example on the public page: one visit, once */
-  @keyframes wt-line { from { scale: 1 0; } }
-  .wt-steps li::before { animation: pop .3s calc(var(--at) * 1s) var(--spring) backwards; }
-  .wt-steps li::after { animation: wt-line .5s calc(var(--at) * 1s + .45s) ease-in-out backwards; }
-  .wt-s, .wt-e > * { animation: rise .35s calc(var(--at) * 1s + .1s) var(--out) backwards; }
-  .wt-e > :nth-child(2) { animation-delay: calc(var(--at) * 1s + .28s); }
-  .wt-steps li { --at: .3; } .wt-steps li:nth-child(2) { --at: 1.2; } .wt-steps li:nth-child(3) { --at: 2.1; } .wt-steps li:nth-child(4) { --at: 3; } .wt-steps li:nth-child(5) { --at: 3.9; }
-  .wt-r { animation: rise .55s 4.5s var(--spring) backwards; }
-  .wt.replay *, .wt.replay *::before, .wt.replay *::after { animation: none; } /* one frame long: then it plays again */
 }

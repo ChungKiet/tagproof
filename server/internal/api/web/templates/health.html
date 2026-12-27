@@ -4,9 +4,9 @@
 {{$r := .R}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/about">About</a> / this server</div>
+    <div class="crumbs"><a href="/about">About</a> / this server</div>
     <h1>This server</h1>
-    <div class="sub"><span>{{if $r.OK}}does its work{{else}}needs you{{end}}</span><span>{{.Total}} {{plural .Total "run" "runs"}} in {{if eq .Days 1}}24 hours{{else}}{{.Days}} days{{end}}</span>{{if $r.DiskFree}}<span>{{megabytes $r.DiskFree}} free on the disk</span>{{end}}</div>
+    <div class="sub"><span>{{if $r.OK}}Does its work{{else}}Needs you{{end}}</span><span>{{.Total}} {{plural .Total "run" "runs"}} in {{if eq .Days 1}}24 hours{{else}}{{.Days}} days{{end}}</span>{{if $r.DiskFree}}<span>{{megabytes $r.DiskFree}} free on the disk</span>{{end}}</div>
   </div>
 </header>
 <div class="content">
@@ -15,12 +15,12 @@
     <section class="panel" id="advice">
       <div class="panel-h"><h2>What needs you</h2>{{if $r.OK}}<span class="tag tag-green">working</span>{{else}}<span class="tag tag-red">not working as it should</span>{{end}}</div>
       {{if $r.Advice}}<ul class="list">{{range $r.Advice}}<li class="pb"><b>{{.What}}</b>{{if .Bad}} <span class="tag tag-red">act now</span>{{end}}
-        <p>{{.Do}}</p>{{if .Links}}<p class="help">{{range $i, $l := .Links}}{{if $i}} · {{end}}<a href="{{$l.Href}}"><u>{{$l.Text}}</u></a>{{end}}</p>{{end}}</li>{{end}}</ul>
+        <p>{{.Do}}</p>{{if .Links}}<p class="help">{{range $i, $l := .Links}}{{if $i}}, {{end}}<a href="{{$l.Href}}"><u>{{$l.Text}}</u></a>{{end}}</p>{{end}}</li>{{end}}</ul>
       {{else}}<div class="panel-b muted">Nothing. Every run in this time came to a result, and nothing is stuck.</div>{{end}}
     </section>
     <section class="panel" id="runs">
       <div class="panel-h"><h2>Runs</h2><nav class="tabs" aria-label="Period">{{range .AllDays}}<a href="?days={{.}}" class="{{if eq . $.Days}}on{{end}}"{{if eq . $.Days}} aria-current="true"{{end}}>{{if eq . 1}}24 hours{{else}}{{.}} days{{end}}</a>{{end}}</nav></div>
-      {{range .Rows}}<div class="measure"><h3>{{.Name}} <span class="muted">{{if .Done}}{{.Done}} with a result{{else}}none with a result{{end}}{{with .Other}} · without: {{.}}{{end}}</span></h3>
+      {{range .Rows}}<div class="measure"><h3>{{.Name}} <span class="muted">{{if .Done}}{{.Done}} with a result{{else}}none with a result{{end}}{{with .Other}}, without: {{.}}{{end}}</span></h3>
         {{if .Took.N}}<dl>
           <div><dt>Waited</dt><dd>{{template "spread" .Wait}}</dd></div>
           <div><dt>Took</dt><dd>{{template "spread" .Took}}</dd></div>
@@ -31,7 +31,7 @@
     </section>
     {{if .Failed}}<section class="panel" id="failed">
       <div class="panel-h"><h2>Runs without a result</h2><span class="meta">the last {{len .Failed}}</span></div>
-      <ul class="list">{{range .Failed}}<li class="row"><a href="{{.Page}}"><u>{{.Name}} #{{.ID}}</u></a><span class="muted">{{.Cause}} · {{clock (ptr .At)}}</span></li>{{end}}</ul>
+      <ul class="list">{{range .Failed}}<li class="row"><a href="{{.Page}}"><u>{{.Name}} #{{.ID}}</u></a><span class="muted">{{.Cause}}, {{clock (ptr .At)}}</span></li>{{end}}</ul>
     </section>{{end}}
   </div>
   <aside class="stack">

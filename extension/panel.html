@@ -10,13 +10,12 @@
 <body>
   <main>
     <section id="none" hidden>
-      <h1>Open a website first</h1>
+      <div class="sign"><h1>Open a website first</h1></div>
       <p>This page is not a website. Go to the site you want to check and click the TagProof icon there.</p>
     </section>
 
     <section id="start" hidden>
-      <p class="host" id="host"></p>
-      <h1>Check what this site sends</h1>
+      <div class="sign"><p id="host"></p><h1>Check what this site sends</h1></div>
       <p>TagProof reloads the page and shows each event the site sends to GA4, Meta, TikTok and Google Ads, and what looks wrong with it.</p>
       <p>Chrome will ask for access to this site only. What is recorded stays in your browser and is forgotten when you close it.</p>
       <button class="go" id="go" type="button">Start checking</button>
@@ -24,8 +23,7 @@
     </section>
 
     <section id="live" hidden>
-      <h1 id="verdict" role="status"></h1>
-      <p class="muted" id="seen"></p>
+      <div class="sign"><h1 id="verdict" role="status"></h1><p id="seen"></p></div>
       <ul id="findings"></ul>
       <div class="bar"><h2>Events, newest first</h2><button id="reload" type="button">Reload page</button><button id="clear" type="button">Clear</button></div>
       <div id="hits"></div>

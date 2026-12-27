@@ -1,27 +1,20 @@
 {{define "login"}}{{template "head" .}}<body>
 <div class="login">
-  <section class="login-l night">
-    <div class="brand"><span class="logo">{{template "icon" "logo"}}</span>TagProof<span class="tag tag-soft">v{{.Version}}</span></div>
+  <section class="login-l">
+    <div class="brand"><span class="logo">{{template "icon" "logo"}}</span>TagProof</div>
     <div class="copy-l">
-      <div class="eyebrow br">Tracking QA · self-hosted</div>
-      <h1>Know what your tags send <em>before your customers do.</em></h1>
-      <p class="lede">Real browsers walk your journeys, record every hit to GA4, Meta, TikTok and Google Ads, and hold the release when tracking breaks.</p>
-      {{with .Sample}}
-      <figure class="sample">
-        <div class="sample-h"><span class="eyebrow br">Signal per scan</span><span class="mono faint">example · 20 scans</span></div>
-        {{template "deadband" .}}
-        <figcaption><span class="gate-pill gate-blocked">Gate blocked</span><span class="mono">#6–#10 blocked after a tag manager publish · <span class="t-green">fixed in #11</span></span></figcaption>
-      </figure>
-      {{end}}
+      <h1>See what your shop tells Google and Meta</h1>
+      <p class="lede">TagProof walks through a shop in a real browser and records what GA4, Meta, TikTok and Google Ads are sent at every step.</p>
+      {{with .Lines}}<figure class="plate">{{template "linemap" .}}<figcaption>Our demo shop. <a href="/demo/report"><u>Read its report</u></a></figcaption></figure>{{end}}
     </div>
-    <div class="foot">open source · <a href="https://github.com/ChungKiet/tagproof" rel="noopener">docs ↗</a> · <a href="https://github.com/ChungKiet/tagproof" rel="noopener">github ↗</a> · <a href="/privacy">what is stored</a></div>
+    <div class="foot"><span>Version {{.Version}}</span><a href="https://github.com/ChungKiet/tagproof" rel="noopener"><u>Source and guide</u></a><a href="/privacy"><u>What is stored</u></a></div>
   </section>
 
   <section class="login-r">
     <div class="login-theme">{{template "themetoggle" .}}</div>
     <form class="login-form" method="post" action="/login">
       <div>
-        <div class="eyebrow br">Access</div>
+        
         <h2>Sign in</h2>
         {{with .Host}}<div class="mono faint" style="margin-top:6px">{{.}}</div>{{end}}
       </div>
@@ -46,11 +39,11 @@
         <div class="pw"><input id="token" name="token" type="password" autocomplete="{{if .People}}off{{else}}current-password{{end}}"{{if not .People}} required autofocus{{end}}{{if and .Error (or .ByToken (not .People))}} aria-invalid="true" aria-describedby="token-err"{{end}}>
           <button type="button" data-reveal="#token" aria-label="Show token">{{template "icon" "eye"}}</button></div>
         {{if or .ByToken (not .People)}}{{with .Error}}<p class="help t-red" id="token-err" role="alert">{{.}}</p>{{end}}{{end}}
-        <p class="help">set by <code>TAGPROOF_API_TOKEN</code> when the server started</p>
+        <p class="help">Set by <code>TAGPROOF_API_TOKEN</code> when the server started</p>
       </div>
       {{if .People}}</details>{{end}}{{end}}
       <label class="check"><input type="checkbox" name="keep" value="1">Keep me signed in on this device for 30 days</label>
-      <button class="btn btn-ink btn-block" type="submit">Sign in →</button>
+      <button class="btn btn-ink btn-block" type="submit">Sign in</button>
       <p class="note"><a href="/demo"><u>See the demo without signing in</u></a></p>
       {{if .PublicAudit}}<p class="note"><a href="/audit"><u>Audit a site without signing in</u></a></p>{{end}}
       {{if not .People}}<p class="note">The API and CI use the same token as a Bearer header. Deploy hooks have their own secret per project.</p>{{end}}

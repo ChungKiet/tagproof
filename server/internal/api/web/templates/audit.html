@@ -1,7 +1,7 @@
 {{define "auditareas"}}<ul class="areas">{{range .}}<li class="{{.Class}}"><b>{{.Label}}</b><span>{{.Name}}</span><small>{{.Note}}</small></li>{{end}}</ul>{{end}}
 
 {{define "auditnext"}}{{$s := .Report.Summary}}
-      {{with .Report.Findings}}{{$f := index . 0}}<a class="audit-jump" href="#findings"><span>{{if $f.NeedsLook}}Check first{{else if eq $f.Severity "error"}}Fix first{{else}}Improve first{{end}}</span><b>{{$f.Title}}</b><u>View details &rarr;</u></a>{{end}}
+      {{with .Report.Findings}}{{$f := index . 0}}<a class="audit-jump" href="#findings"><span>{{if $f.NeedsLook}}Check first{{else if eq $f.Severity "error"}}Fix first{{else}}Improve first{{end}}</span><b>{{$f.Title}}</b><u>See how to fix it</u></a>{{end}}
       {{if .Report.Findings}}
       <div class="ticket-tools first-copy" hidden>
         <button type="button" class="btn">Copy first issue</button>
@@ -60,9 +60,10 @@
 {{$a := .Audit}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/audits">Audits</a> / #{{$a.ID}}</div>
+    <div class="crumbs"><a href="/audits">Audits</a> / #{{$a.ID}}</div>
     <h1>{{host $a.URL}}</h1>
-    <div class="sub"><span><a href="{{$a.URL}}" target="_blank" rel="noopener noreferrer"><u>open the site</u></a></span>{{if $a.FinishedAt}}<span>checked {{ago $a.FinishedAt}}</span>{{end}}{{with .Report}}<span>{{.Pages.Visited}} {{plural .Pages.Visited "page" "pages"}}</span>{{end}}{{with $a.Platform}}<span>{{.}}</span>{{end}}</div>
+    {{if $a.Done}}<p class="say">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}</p>{{end}}
+    <div class="sub">{{if $a.Done}}{{with .Look}}<span>{{.}} {{plural . "point needs" "points need"}} a look from you</span>{{end}}{{end}}<span><a href="{{$a.URL}}" target="_blank" rel="noopener noreferrer"><u>open the site</u></a></span>{{if $a.FinishedAt}}<span>Checked {{ago $a.FinishedAt}}</span>{{end}}{{with .Report}}<span>{{.Pages.Visited}} {{plural .Pages.Visited "page" "pages"}}</span>{{end}}{{with $a.Platform}}<span>{{.}}</span>{{end}}</div>
   </div>
   <div class="head-side"><div class="actions">
     {{if $a.Done}}<button class="btn btn-go" form="audit-recheck" type="submit" title="Compare the same product and pages with this audit">{{template "icon" "play"}}Check again</button>{{end}}
@@ -73,6 +74,7 @@
 </header>
 <div class="content">
 {{with .Error}}<div class="banner banner-amber" role="alert"><p>{{.}}</p></div>{{end}}
+{{with .Lines}}<section class="panel lines-p"><div class="panel-h"><h2>What each tool was sent</h2></div>{{template "linemap" .}}</section>{{end}}
 <div class="cols-2">
   <div class="stack">
   {{if $a.Active}}{{template "auditwait" .}}
@@ -84,19 +86,7 @@
       {{if .HasLog}}<p class="muted" style="margin-top:8px"><a href="/audits/{{$a.ID}}/files/audit.log" target="_blank" rel="noopener"><u>Technical log</u></a></p>{{end}}
     </div></section>
   {{else}}
-    <section class="panel verdict-card"><div class="panel-b">
-      {{template "gatepill" .Gate}}
-      {{if and $a.Findings (or $a.Errors .Improve .Look)}}
-      <dl class="result-counts">
-        <div><dt>To fix</dt><dd{{if $a.Errors}} class="t-red"{{end}}>{{$a.Errors}}</dd></div>
-        <div><dt>Improve</dt><dd>{{.Improve}}</dd></div>
-        <div><dt>Verify</dt><dd>{{.Look}}</dd></div>
-      </dl>{{end}}
-      <p class="{{if and $a.Findings (or $a.Errors .Improve .Look)}}sr-only{{else}}vc-say{{end}}">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
-      {{if .Report}}{{template "auditnext" .}}{{end}}
-    </div>
-    <details class="coverage" open><summary>Coverage by category</summary>{{template "auditareas" .Areas}}</details>
-    </section>
+    {{if .Report}}<section class="panel verdict-card">{{template "auditnext" .}}</section>{{end}}
 
     {{template "compared" .}}
     {{if $a.Findings}}
@@ -105,6 +95,8 @@
       {{template "auditfindings" $a.Findings}}
     </section>
     {{end}}
+
+    <section class="panel"><div class="panel-h"><h2>Every part of the check</h2>{{template "gatepill" .Gate}}</div>{{template "auditareas" .Areas}}</section>
 
     {{if $a.Leads}}<section class="panel">
       <div class="panel-h"><h2>From visitor to enquiry</h2></div>

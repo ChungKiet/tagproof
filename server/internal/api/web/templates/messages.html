@@ -4,9 +4,9 @@
 {{$p := .Project}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / alerts</div>
+    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / alerts</div>
     <h1>Alerts</h1>
-    <div class="sub"><span>{{if alertsto $p}}a message when something breaks, and when it works again{{else}}nobody is told{{end}}</span></div>
+    <div class="sub"><span>{{if alertsto $p}}A message when something breaks, and when it works again{{else}}nobody is told{{end}}</span></div>
   </div>
 </header>
 {{template "ptabs" .}}
@@ -20,11 +20,11 @@
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">{{if not .Stopped}}<form method="post" action="/projects/{{$p.ID}}/alerts/test"><input type="hidden" name="to" value="{{.Name}}"><button class="btn btn-sm" type="submit">Send a test<span class="sr-only"> to {{.To}}</span></button></form>{{end}}
         <form method="post" action="/projects/{{$p.ID}}/alerts/remove"><input type="hidden" name="to" value="{{.Name}}"><button class="btn btn-sm" type="submit">Take off<span class="sr-only"> {{.To}}</span></button></form></div></li>{{end}}</ul>
       {{else}}<div class="panel-b muted">Nobody. A problem is only visible on these pages.</div>{{end}}</div>
-      <form class="panel-b" method="post" action="/projects/{{$p.ID}}/alerts" style="border-top:1px dashed var(--dash)">
+      <form class="panel-b" method="post" action="/projects/{{$p.ID}}/alerts" style="border-top:1px solid var(--line)">
         <label class="label" for="alert-to">{{if .MailReady}}Add an email address or a webhook link{{else}}{{if $p.WebhookURL}}Use another webhook link{{else}}Add a webhook link{{end}}{{end}}</label>
         <input id="alert-to" name="alert_to" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" value="{{.AlertTo}}" placeholder="{{if .MailReady}}you@example.com{{else}}https://hooks.slack.com/services/…{{end}}" aria-describedby="alert-help{{if .AlertError}} alert-err{{end}}"{{if .AlertError}} aria-invalid="true"{{end}}>
         {{with .AlertError}}<p class="help t-red" id="alert-err" role="alert">{{.}}</p>{{end}}
-        <p class="help" id="alert-help">{{if .MailReady}}up to five addresses and one webhook (Slack, Teams or your own){{else}}Slack, Teams or your own. For email, this server needs an outgoing mail server{{end}}{{if $p.WebhookURL}} · another webhook takes the place of {{host $p.WebhookURL}}{{end}}</p>
+        <p class="help" id="alert-help">{{if .MailReady}}Up to five addresses and one webhook (Slack, Teams or your own){{else}}Slack, Teams or your own. For email, this server needs an outgoing mail server{{end}}.{{if $p.WebhookURL}} Another webhook takes the place of {{host $p.WebhookURL}}.{{end}}</p>
         <button class="btn btn-go" type="submit" style="margin-top:12px">Save and send a test</button>
       </form>
     </section>
@@ -32,7 +32,7 @@
       <div class="panel-h"><h2>Messages</h2><span class="meta">{{if eq (len .Messages) .Max}}the last {{.Max}}{{end}}</span></div>
       <div data-live>{{if .Messages}}<ul class="list">{{range .Messages}}<li class="pb"><b>{{.To}}</b> {{template "msgstate" .}}
         <p>{{.Title}}</p>
-        <p class="help">written {{clock (ptr .CreatedAt)}} · {{.Says}}</p>
+        <p class="help">Written {{clock (ptr .CreatedAt)}}, {{.Says}}</p>
         {{if .Trouble}}<p class="help">Last answer: {{.Error}}</p>{{end}}
         {{if and .Current (eq .State "failed")}}<form method="post" action="/projects/{{$p.ID}}/messages/{{.ID}}/resend" style="margin-top:10px"><button class="btn btn-sm" type="submit">Send again<span class="sr-only"> to {{.To}}</span></button></form>{{end}}</li>{{end}}</ul>
       {{else}}<div class="panel-b muted">No message yet. One is written when a problem opens, when it is fixed, and when a scan cannot run.</div>{{end}}</div>

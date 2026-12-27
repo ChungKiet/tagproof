@@ -57,7 +57,7 @@ func groupFindings(fs []diff.Finding) []findingGroup {
 		for i, v := range vs {
 			labels[i] = vendorLabel(v)
 		}
-		g.Vendors, g.Journeys, g.Devices = strings.Join(labels, " · "), len(journeys[k]), len(devices[k])
+		g.Vendors, g.Journeys, g.Devices = strings.Join(labels, ", "), len(journeys[k]), len(devices[k])
 		slices.SortStableFunc(g.Findings, func(a, b diff.Finding) int {
 			return cmp.Or(cmp.Compare(sevRank(a.Severity), sevRank(b.Severity)), cmp.Compare(a.Journey, b.Journey), cmp.Compare(a.Device, b.Device))
 		})
@@ -381,9 +381,9 @@ func buildRegister(r *diff.Result) []regRow {
 		case x.Cur == 0:
 			x.Evidence, x.Class, x.order = "fixed", "ok", 4
 		case x.Cur > x.Base:
-			x.Evidence, x.Class, x.order = fmt.Sprintf("worse · +%d", x.Cur-x.Base), "bad", 1
+			x.Evidence, x.Class, x.order = fmt.Sprintf("worse, +%d", x.Cur-x.Base), "bad", 1
 		case x.Cur < x.Base:
-			x.Evidence, x.Class, x.order = fmt.Sprintf("better · −%d", x.Base-x.Cur), "ok", 3
+			x.Evidence, x.Class, x.order = fmt.Sprintf("better, −%d", x.Base-x.Cur), "ok", 3
 		default:
 			x.Evidence, x.Class, x.order = "unchanged", "", 2
 		}
@@ -497,7 +497,7 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 				parts = append(parts, fmt.Sprintf("%s %d", vendorLabel(k), n))
 			}
 		}
-		d["HitsByVendor"] = strings.Join(parts, " · ")
+		d["HitsByVendor"] = strings.Join(parts, ", ")
 	}
 
 	if !sc.Done() {
@@ -511,7 +511,11 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 			if rep.Server != nil {
 				d["ServerEvents"] = serverPanel(rep)
 			}
-			d["Required"] = requiredRows(rep)
+			d["Reasons"] = reasonsOf(rep)
+			if m := scanLines(rep); m != nil {
+				m.Fresh = fresh(sc.FinishedAt)
+				d["Lines"] = m
+			}
 			if !boughtIn(rep) {
 				d["NotChecked"] = "Purchases: this scan recorded none."
 			}
@@ -638,29 +642,15 @@ func lastPoint(vals []int, w, h int) [2]float64 {
 	return [2]float64{float64(w), float64(h-2) - float64(vals[len(vals)-1])*float64(h-4)/float64(top)}
 }
 
-// requiredRow is one required event with its result on each device.
-type requiredRow struct {
-	Event   string
-	Results []requiredResult
-}
-type requiredResult struct{ Device, Class, Text, Reason string }
+// reason says why a required event was not checked on a device.
+type reason struct{ Event, Text string }
 
-func requiredRows(rep *report.Report) []requiredRow {
-	var out []requiredRow
+func reasonsOf(rep *report.Report) (out []reason) {
 	for _, c := range rep.Coverage {
-		row := requiredRow{Event: c.PlanEvent}
 		for _, d := range c.Devices {
-			r := requiredResult{Device: d.Device, Class: "tag-amber", Text: "not checked", Reason: d.Reason}
-			switch d.Status {
-			case "sent":
-				r.Class, r.Text = "tag-green", "sent"
-			case "missing":
-				r.Class, r.Text = "tag-red", "not sent"
+			if d.Status != "sent" && d.Status != "missing" && d.Reason != "" {
+				out = append(out, reason{c.PlanEvent, d.Device + ": " + d.Reason})
 			}
-			row.Results = append(row.Results, r)
-		}
-		if len(row.Results) > 0 {
-			out = append(out, row)
 		}
 	}
 	return out
@@ -687,7 +677,7 @@ func serverPanel(rep *report.Report) serverEventsView {
 			parts = append(parts, fmt.Sprintf("%s %d", map[string]string{"meta": "Meta CAPI", "ga4": "GA4 MP", "tiktok": "TikTok Events API"}[k], n))
 		}
 	}
-	v.PerAPI = strings.Join(parts, " · ")
+	v.PerAPI = strings.Join(parts, ", ")
 	for _, u := range rep.Server.UnknownRequests {
 		v.Unknown = append(v.Unknown, u.Method+" "+u.URL)
 	}

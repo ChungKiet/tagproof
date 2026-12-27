@@ -1,9 +1,8 @@
 {{define "about"}}{{template "top" .}}
 <header class="head">
   <div>
-    <div class="eyebrow">TagProof / about · v{{.Version}}</div>
     <h1>About TagProof</h1>
-    <div class="sub"><span>tracking QA for GA4, Meta, TikTok and Google Ads</span><span>self-hosted</span><span>MIT licence</span></div>
+    <div class="sub"><span>Tracking QA for GA4, Meta, TikTok and Google Ads</span><span>Self-hosted</span><span>MIT licence</span></div>
   </div>
   <div class="head-side"><a class="btn" href="https://github.com/ChungKiet/tagproof" rel="noopener">{{template "icon" "external"}}Documentation</a></div>
 </header>
@@ -24,11 +23,11 @@
       <div class="table-wrap"><table class="t">
         <thead><tr><th>Command</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td class="mono">tagproof audit</td><td>Checks a site from its address alone: cookie consent, shop events, data quality, personal data.</td></tr>
-          <tr><td class="mono">tagproof run</td><td>One scan of journeys against a plan, with HTML, JSON, Markdown and JUnit reports.</td></tr>
-          <tr><td class="mono">tagproof run --gtm</td><td>Replays the GTM container on the recorded timeline and explains why each tag fired or not.</td></tr>
-          <tr><td class="mono">tagproof gtm</td><td>Static audit of a GTM container export.</td></tr>
-          <tr><td class="mono">tagproof crawl</td><td>Crawls the whole site and checks tags per page template.</td></tr>
+          <tr><td><code>tagproof audit</code></td><td>Checks a site from its address alone: cookie consent, shop events, data quality, personal data.</td></tr>
+          <tr><td><code>tagproof run</code></td><td>One scan of journeys against a plan, with HTML, JSON, Markdown and JUnit reports.</td></tr>
+          <tr><td><code>tagproof run --gtm</code></td><td>Replays the GTM container on the recorded timeline and explains why each tag fired or not.</td></tr>
+          <tr><td><code>tagproof gtm</code></td><td>Static audit of a GTM container export.</td></tr>
+          <tr><td><code>tagproof crawl</code></td><td>Crawls the whole site and checks tags per page template.</td></tr>
         </tbody>
       </table></div>
     </section>

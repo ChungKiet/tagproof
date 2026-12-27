@@ -18,19 +18,24 @@ type Report struct {
 	Duration  int64                          `json:"durationMs"`
 	Runs      []Run                          `json:"runs"`
 	Issues    []Issue                        `json:"issues"`
-	Coverage  []struct {
-		PlanEvent string `json:"planEvent"`
-		Observed  int    `json:"observed"`
-		// Devices says where the event is required and what came of it: sent, missing or not_checked.
-		Devices []struct {
-			Device string `json:"device"`
-			Status string `json:"status"`
-			Reason string `json:"reason"`
-		} `json:"devices"`
-	} `json:"coverage"`
-	Summary Summary `json:"summary"`
+	Coverage  []Coverage                     `json:"coverage"`
+	Summary   Summary                        `json:"summary"`
 	// Server is set when the scan collected server-side events (CAPI / MP / Events API).
 	Server *Server `json:"server,omitempty"`
+}
+
+// Coverage is a planned event and what came of it.
+type Coverage struct {
+	PlanEvent string `json:"planEvent"`
+	Observed  int    `json:"observed"`
+	// Devices says where the event is required and what came of it: sent, missing or not_checked.
+	Devices []CoverageDevice `json:"devices"`
+}
+
+type CoverageDevice struct {
+	Device string `json:"device"`
+	Status string `json:"status"`
+	Reason string `json:"reason"`
 }
 
 type Server struct {

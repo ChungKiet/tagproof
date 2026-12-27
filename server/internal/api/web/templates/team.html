@@ -7,7 +7,7 @@
 {{define "team"}}{{template "top" .}}
 <header class="head"><div>
   <h1>Team</h1>
-  <div class="sub"><span>who and what can get into {{.Workspace.Name}}</span></div>
+  <div class="sub"><span>Who and what can get into {{.Workspace.Name}}</span></div>
 </div></header>
 <div class="content"><div class="cols-2">
   <div class="stack">
@@ -17,7 +17,7 @@
       {{if .Members}}<ul class="list">{{range .Members}}<li class="pb member"><div><b>{{.Called}}</b>{{if .Name}}<p class="help" style="overflow-wrap:anywhere">{{.Email}}</p>{{end}}</div>
         <form method="post" action="/team/role"><input type="hidden" name="id" value="{{.ID}}">{{template "roleselect" (dict "ID" (printf "role-%d" .ID) "Label" (print "Role of " .Called) "Now" (print .Role) "Roles" $.Roles)}}<button class="btn btn-sm" type="submit">Change<span class="sr-only"> the role of {{.Called}}</span></button><button class="btn btn-sm" type="submit" name="remove" value="1">Remove<span class="sr-only"> {{.Called}}</span></button></form></li>{{end}}</ul>
       {{else}}<div class="panel-b muted">Nobody has an account yet. Only the token of the server opens this workspace.</div>{{end}}
-      {{if .Invites}}<div class="panel-b" style="border-top:1px dashed var(--dash)"><b>Invited</b></div><ul class="list">{{range .Invites}}<li class="pb member"><div style="overflow-wrap:anywhere"><b>{{.Email}}</b> <span class="tag">{{.Role}}</span><p class="help">by {{.InvitedBy}} · {{if .Over now}}ended {{ago (ptr .ExpiresAt)}}{{else}}ends {{ago (ptr .ExpiresAt)}}{{end}}</p></div>
+      {{if .Invites}}<div class="panel-b" style="margin-top:16px"><b>Invited</b></div><ul class="list">{{range .Invites}}<li class="pb member"><div style="overflow-wrap:anywhere"><b>{{.Email}}</b> <span class="tag">{{.Role}}</span><p class="help">By {{.InvitedBy}}, {{if .Over now}}ended {{ago (ptr .ExpiresAt)}}{{else}}ends {{ago (ptr .ExpiresAt)}}{{end}}</p></div>
         <form method="post" action="/team/invite/drop"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-sm" type="submit">Withdraw<span class="sr-only"> the invitation of {{.Email}}</span></button></form></li>{{end}}</ul>{{end}}
     </section>
     <section class="panel" id="invite"><div class="panel-h"><h2>Invite somebody</h2></div>
@@ -37,7 +37,7 @@
     <section class="panel"><div class="panel-h"><h2>What each role may do</h2></div>
       <dl class="kv">{{range .Roles}}<div><dt>{{.}}</dt><dd>{{template "rolesays" .}}</dd></div>{{end}}</dl></section>
     <section class="panel" id="tokens"><div class="panel-h"><h2>API tokens</h2></div>
-      {{if .Tokens}}<ul class="list">{{range .Tokens}}<li class="pb"><b>{{.Name}}</b> <span class="tag">{{.Role}}</span><p class="help">by {{.CreatedBy}}, {{day (ptr .CreatedAt)}} · {{with .UsedAt}}used {{ago .}}{{else}}never used{{end}}</p>
+      {{if .Tokens}}<ul class="list">{{range .Tokens}}<li class="pb"><b>{{.Name}}</b> <span class="tag">{{.Role}}</span><p class="help">By {{.CreatedBy}}, {{day (ptr .CreatedAt)}}, {{with .UsedAt}}used {{ago .}}{{else}}never used{{end}}</p>
         <form method="post" action="/team/tokens/drop" style="margin-top:8px"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-sm" type="submit">Delete<span class="sr-only"> the token {{.Name}}</span></button></form></li>{{end}}</ul>{{end}}
       <form class="fields" method="post" action="/team/tokens">
         <div><label class="label" for="token-name">New token for</label><input id="token-name" name="name" type="text" required maxlength="80" placeholder="GitHub Actions"></div>
@@ -48,19 +48,19 @@
 </div></div>
 {{template "bottom" .}}{{end}}
 
-{{define "history"}}<ul class="list whodid">{{range .}}<li><span class="w">{{clock (ptr .At)}}</span> · <b>{{.Who}}</b> {{.What}}{{if .ProjectID}} · <a href="/projects/{{.ProjectID}}">project #{{.ProjectID}}</a>{{else if .AuditID}} · <a href="/audits/{{.AuditID}}">audit #{{.AuditID}}</a>{{end}}</li>{{end}}</ul>{{end}}
+{{define "history"}}<ul class="list whodid">{{range .}}<li><span class="w">{{clock (ptr .At)}}</span> <b>{{.Who}}</b> {{.What}}{{if .ProjectID}}, <a href="/projects/{{.ProjectID}}">project #{{.ProjectID}}</a>{{else if .AuditID}}, <a href="/audits/{{.AuditID}}">audit #{{.AuditID}}</a>{{end}}</li>{{end}}</ul>{{end}}
 
 {{define "workspaces"}}{{template "top" .}}
 <header class="head"><div>
-  <div class="eyebrow"><a href="/about">About</a> / <a href="/server">this server</a> / workspaces</div>
+  <div class="crumbs"><a href="/about">About</a> / <a href="/server">this server</a> / workspaces</div>
   <h1>Workspaces</h1>
-  <div class="sub"><span>one for each client or team · they cannot see each other</span></div>
+  <div class="sub"><span>One for each client or team; they cannot see each other</span></div>
 </div></header>
 <div class="content"><div class="cols-2">
   <div class="stack">
     {{with .Error}}<div class="banner bad" role="alert"><p>{{.}}</p></div>{{end}}
     {{with .Made}}{{template "madenow" .}}{{end}}
-    {{range .Rows}}{{$w := .}}<section class="panel" id="w{{.ID}}"><div class="panel-h"><h2>{{.Name}}</h2><span class="meta">{{.Projects}} {{plural .Projects "project" "projects"}} · {{len .Members}} {{plural (len .Members) "member" "members"}}</span></div>
+    {{range .Rows}}{{$w := .}}<section class="panel" id="w{{.ID}}"><div class="panel-h"><h2>{{.Name}}</h2><span class="meta">{{.Projects}} {{plural .Projects "project" "projects"}}, {{len .Members}} {{plural (len .Members) "member" "members"}}</span></div>
       {{if .Members}}<ul class="list">{{range .Members}}<li class="pb member"><div style="overflow-wrap:anywhere"><b>{{.Email}}</b> <span class="tag">{{.Role}}</span></div>
         <form method="post" action="/server/workspaces/reset"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-sm" type="submit">Password link<span class="sr-only"> for {{.Email}} in {{$w.Name}}</span></button></form></li>{{end}}</ul>{{end}}
       <form class="fields" method="post" action="/server/workspaces/save"><input type="hidden" name="id" value="{{.ID}}">

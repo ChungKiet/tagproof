@@ -1,3 +1,4 @@
+import { REPORT_CSS } from '../look.js';
 import { VENDOR_SHORT } from '../vendors.js';
 import type { TagInfo } from './classify.js';
 import { BUILTIN_TRIGGERS } from './container.js';
@@ -12,6 +13,7 @@ export function counts(a: GtmAnalysis): Record<GtmSeverity, number> {
   return out;
 }
 
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 const vendorLabel = (v: string) => (VENDOR_SHORT as Record<string, string>)[v] ?? (v === 'ua' ? 'UA' : 'Other');
 
 const KIND_LABEL: Record<string, string> = {
@@ -20,37 +22,6 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 /** Stylesheet shared by the GTM and crawl reports (light and dark). */
-export const REPORT_CSS = `
-  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e4e4df; --err:#c4372d; --err-bg:#fdecea; --warn:#a86a00; --warn-bg:#fff4dc; --info:#3d5a99; --info-bg:#eaf0fb; --ok:#1f7a4d; --ok-bg:#e5f5ec; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#161615; --card:#1f1f1d; --ink:#ececea; --muted:#a3a39d; --line:#33332f; --err:#ff7b6e; --err-bg:#3a1f1c; --warn:#f0b54a; --warn-bg:#382c14; --info:#9db7ff; --info-bg:#1e2740; --ok:#5fd39a; --ok-bg:#163223; } }
-  * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
-  main { max-width:1180px; margin:0 auto; padding:32px 20px 64px; }
-  h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:17px; margin:32px 0 12px; }
-  .muted { color:var(--muted); } .small { font-size:12px; } .mono { font-family:ui-monospace,Consolas,monospace; }
-  .verdict { display:inline-block; padding:4px 12px; border-radius:999px; font-weight:600; margin-top:12px; }
-  .verdict.good { background:var(--ok-bg); color:var(--ok); } .verdict.bad { background:var(--err-bg); color:var(--err); }
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
-  .card .n { font-size:26px; font-weight:650; } .card.err .n { color:var(--err); } .card.warn .n { color:var(--warn); } .card.info .n { color:var(--info); }
-  .small-card .n { font-size:20px; }
-  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:600; }
-  tr:last-child td { border-bottom:0; } tr.paused td { opacity:.6; }
-  td.fix { color:var(--muted); width:28%; }
-  .pill { display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; white-space:nowrap; }
-  .pill.error { background:var(--err-bg); color:var(--err); } .pill.warning { background:var(--warn-bg); color:var(--warn); } .pill.info { background:var(--info-bg); color:var(--info); }
-  .refs { margin-top:6px; } .ref { display:inline-block; font-size:11px; padding:0 6px; margin:2px 4px 0 0; border:1px solid var(--line); border-radius:4px; }
-  .ref.tag::before { content:'tag · '; color:var(--muted); } .ref.trigger::before { content:'trigger · '; color:var(--muted); } .ref.variable::before { content:'variable · '; color:var(--muted); }
-  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; background:transparent; }
-  .dot.error { background:var(--err); } .dot.warning { background:var(--warn); } .dot.info { background:var(--info); }
-  .dest { display:inline-block; min-width:64px; font-size:11px; font-weight:600; padding:1px 6px; border-radius:4px; text-align:center; background:var(--line); }
-  .dest.ga4 { background:#e8f0fe; color:#1a56c4; } .dest.meta { background:#e9ecf9; color:#3b4fb5; } .dest.tiktok { background:#fde8ef; color:#a3214f; } .dest.gads { background:#e6f4ea; color:#1e6b3a; } .dest.ua { background:#f3e8d6; color:#7a4b00; }
-  @media (prefers-color-scheme: dark) { .dest.ga4 { background:#1c2a44; color:#8fb4ff; } .dest.meta { background:#22264a; color:#a9b4ff; } .dest.tiktok { background:#3d1c28; color:#f49ab9; } .dest.gads { background:#16301f; color:#86d4a0; } .dest.ua { background:#3a2c14; color:#e8bf7a; } }
-  footer { margin-top:40px; font-size:12px; color:var(--muted); }
-`;
-
 // ---------- Markdown (PR comments, tickets) ----------
 
 export function renderGtmMarkdown(a: GtmAnalysis, maxFindings = 30): string {
@@ -119,7 +90,7 @@ export function renderGtmHtml(a: GtmAnalysis, generatedAt = new Date()): string 
     .map(([rule, count]) => `<div class="card small-card"><div class="n">${count}</div><div class="muted">${esc(GTM_RULE_LABELS[rule] ?? rule)}</div></div>`).join('');
 
   const vendors = Object.entries(a.stats.byVendor).sort((x, y) => y[1] - x[1])
-    .map(([v, c]) => `<span class="dest ${esc(v)}">${esc(vendorLabel(v))}</span> ${c}`).join(' &nbsp; ');
+    .map(([v, c]) => `${esc(vendorLabel(v))} ${c}`).join(', ');
 
   const tagRows = [...a.tags].sort((x, y) => Number(!!x.tag.paused) - Number(!!y.tag.paused) || x.tag.name.localeCompare(y.tag.name)).map((t) => {
     const sev = flagged.get(t.tag.name);
@@ -136,10 +107,11 @@ export function renderGtmHtml(a: GtmAnalysis, generatedAt = new Date()): string 
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GTM audit · ${esc(a.container.publicId)}</title>
 <style>
-${REPORT_CSS}</style></head><body><main>
+${REPORT_CSS}</style></head><body><header><div class="in">
 <h1>GTM container audit</h1>
-<div class="muted">${esc(a.container.name || a.container.publicId)} · <span class="mono">${esc(a.container.publicId)}</span>${a.container.versionId ? ` · version ${esc(a.container.versionId)}` : ''} · ${esc(generatedAt.toLocaleString('en-GB'))}</div>
-<div class="verdict ${n.error ? 'bad' : 'good'}">${n.error ? `${n.error} error(s) to fix before trusting this container` : 'No errors found'}</div>
+<div class="verdict ${n.error ? 'bad' : 'good'}">${n.error ? `${plural(n.error, 'error')} to fix before trusting this container` : 'No errors found'}</div>
+<div class="muted">${esc(a.container.name || a.container.publicId)}, <span class="mono">${esc(a.container.publicId)}</span>${a.container.versionId ? `, version ${esc(a.container.versionId)}` : ''}, ${esc(generatedAt.toLocaleString('en-GB'))}</div>
+</div></header><main>
 <div class="cards">
   <div class="card err"><div class="n">${n.error}</div><div class="muted">errors</div></div>
   <div class="card warn"><div class="n">${n.warning}</div><div class="muted">warnings</div></div>
@@ -147,7 +119,7 @@ ${REPORT_CSS}</style></head><body><main>
   <div class="card"><div class="n">${a.stats.activeTags}</div><div class="muted">active tags (${a.stats.pausedTags} paused)</div></div>
   <div class="card"><div class="n">${a.stats.triggers} / ${a.stats.variables}</div><div class="muted">triggers / variables</div></div>
 </div>
-<p class="small" style="margin-top:14px">${vendors} &nbsp;·&nbsp; Consent Mode: ${a.stats.usesConsentMode ? 'used' : 'not used'}</p>
+<p class="small" style="margin-top:14px">Active tags by tool: ${vendors}. Consent Mode: ${a.stats.usesConsentMode ? 'used' : 'not used'}.</p>
 ${ruleCards ? `<h2>Problems by type</h2><div class="cards">${ruleCards}</div>` : ''}
 <h2>Findings</h2>
 ${a.findings.length ? `<table><thead><tr><th>Severity</th><th>Check</th><th>What is wrong</th><th>How to fix</th></tr></thead><tbody>${a.findings.map(findingRow).join('')}</tbody></table>` : '<p>Nothing to report.</p>'}

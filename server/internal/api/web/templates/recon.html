@@ -2,12 +2,12 @@
 {{$p := .Project}}{{$c := .Config}}
 <header class="head">
   <div>
-    <div class="eyebrow"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / reconciliation</div>
+    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / reconciliation</div>
     <h1>Real data vs tracking</h1>
     <div class="sub">
-      <span>orders joined with what each tool recorded · unusual days in event volumes</span>
-      <span>{{if and $c.Schedule .Project.PausedAt}}schedule paused{{else if $c.NextRunAt}}next run {{clockin .Project.Timezone $c.NextRunAt}}{{else}}runs on demand{{end}}</span>
-      <span>alerts {{with alertsto $p}}→ {{.}}{{else}}off{{end}}</span>
+      <span>Orders joined with what each tool recorded, unusual days in event volumes</span>
+      <span>{{if and $c.Schedule .Project.PausedAt}}Schedule paused{{else if $c.NextRunAt}}next run {{clockin .Project.Timezone $c.NextRunAt}}{{else}}runs on demand{{end}}</span>
+      <span>{{with alertsto $p}}Alerts to {{.}}{{else}}no alerts{{end}}</span>
     </div>
   </div>
   <div class="head-side">
@@ -40,20 +40,20 @@
 
     {{if .Last}}{{$l := .Last}}
     <section class="panel">
-      <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">run #{{$l.ID}} · {{$l.Orders}} orders{{with $l.Summary.Period}}{{if index . 0}} · {{index . 0}} → {{index . 1}}{{end}}{{end}}</span></div>
+      <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">run #{{$l.ID}}, {{$l.Orders}} orders{{with $l.Summary.Period}}{{if index . 0}}, {{index . 0}} to {{index . 1}}{{end}}{{end}}</span></div>
       {{if .Dests}}<ul class="recv">{{range $x := .Dests}}
         <li class="{{.Class}}">
           <div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{if .NothingShared}}Not compared{{else}}{{.Pct}}%{{end}}</span></div>
           {{if .Locked}}<div class="rv-m small muted">{{.Locked}} <a href="/recon-runs/{{$l.ID}}#{{.Name}}"><u>What this means</u></a></div>
           {{else if .NothingShared}}<div class="rv-m small muted">{{if .Pending}}All its orders are too recent to judge. Compare again with a file exported in a few days.{{else}}Its file and the orders have no day in common.{{end}}</div>{{else}}<div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received, 95% interval {{.Lo}}–{{.Hi}}%"><span style="width:{{.Width}}%"></span></div>
-          <div class="rv-m small muted">{{if .MissingValue}}{{with .Missing}}<a href="/recon-runs/{{$l.ID}}#{{$x.Name}}-missing"><u>{{.}} without a purchase</u></a>, order value {{$x.MissingValue}}{{else}}no order without a purchase{{end}}{{if .Duplicated}} · <a href="/recon-runs/{{$l.ID}}#{{.Name}}-repeat"><u>{{.Duplicated}} received twice</u></a>{{end}}{{if .Mismatched}} · <a href="/recon-runs/{{$l.ID}}#{{.Name}}"><u>{{.Mismatched}} without the right amount</u></a>{{end}}{{if .Unclear}} · <a href="/recon-runs/{{$l.ID}}#{{.Name}}"><u>{{.Unclear}} not clear</u></a>{{end}}{{if .Pending}} · {{.Pending}} too recent to judge{{end}}{{else}}{{if .Duplicated}}{{.Duplicated}} received twice · {{end}}{{if .Mismatched}}{{.Mismatched}} without the right amount{{end}}{{end}}</div>
+          <div class="rv-m small muted">{{if .MissingValue}}{{with .Missing}}<a href="/recon-runs/{{$l.ID}}#{{$x.Name}}-missing"><u>{{.}} without a purchase</u></a>, order value {{$x.MissingValue}}{{else}}no order without a purchase{{end}}{{if .Duplicated}}, <a href="/recon-runs/{{$l.ID}}#{{.Name}}-repeat"><u>{{.Duplicated}} received twice</u></a>{{end}}{{if .Mismatched}}, <a href="/recon-runs/{{$l.ID}}#{{.Name}}"><u>{{.Mismatched}} without the right amount</u></a>{{end}}{{if .Unclear}}, <a href="/recon-runs/{{$l.ID}}#{{.Name}}"><u>{{.Unclear}} not clear</u></a>{{end}}{{if .Pending}}, {{.Pending}} too recent to judge{{end}}{{else}}{{if .Duplicated}}{{.Duplicated}} received twice, {{end}}{{if .Mismatched}}{{.Mismatched}} without the right amount{{end}}{{end}}</div>
           <div class="rv-m small muted">With so many orders, chance alone moves the share between {{.Lo}} and {{.Hi}}%.</div>{{end}}
         </li>{{end}}</ul>
       {{else}}<div class="panel-b muted">No orders file: only unusual days are checked.</div>{{end}}
     </section>
 
     <section class="panel">
-      <div class="panel-h"><h2>Problems in real data</h2><span class="meta">{{len .Findings}} {{plural (len .Findings) "finding" "findings"}} · {{len .Incidents}} unusual {{plural (len .Incidents) "period" "periods"}}{{with .Prev}} · new vs #{{.ID}}{{end}}</span></div>
+      <div class="panel-h"><h2>Problems in real data</h2><span class="meta">{{len .Findings}} {{plural (len .Findings) "finding" "findings"}}, {{len .Incidents}} unusual {{plural (len .Incidents) "period" "periods"}}{{with .Prev}}, new vs #{{.ID}}{{end}}</span></div>
       {{if or .Findings .Incidents}}<ul class="list probs">
         {{range .Incidents}}<li class="item"><span class="tag {{if eq .Severity "serious"}}tag-red{{else}}tag-amber{{end}}">{{if eq .Severity "serious"}}incident{{else}}unusual{{end}}</span><span class="t">{{.Text}}</span>{{if .New}}<span class="tag tag-ink">new</span>{{end}}</li>{{end}}
         {{range .Findings}}<li class="item"><span class="tag {{if eq .Severity "warning"}}tag-amber{{else}}tag-red{{end}}">{{.Severity}}</span><span class="t">{{.Text}}</span>{{if .New}}<span class="tag tag-ink">new</span>{{end}}</li>{{end}}
@@ -82,22 +82,22 @@
       <summary class="panel-h"><h2>{{if $c.Sources}}Data sources{{else}}Addresses, schedule and other settings{{end}}</h2></summary>
       <form class="fields" method="post" action="/projects/{{$p.ID}}/recon" enctype="multipart/form-data">
         {{if $c.Sources}}<div class="form-actions"><a class="btn btn-sm" href="/projects/{{$p.ID}}/recon/import">{{template "icon" "upload"}}Replace a file step by step</a>{{if .CanConnect}} <a class="btn btn-sm" href="/projects/{{$p.ID}}/recon/connect/orders">Shopify connection</a> <a class="btn btn-sm" href="/projects/{{$p.ID}}/recon/connect/tracked-ga4">GA4 connection</a>{{end}}</div>{{end}}
-        {{template "reconsrc" (srcRow "orders" "Orders" "orders.csv · order id, created at, total, status" .Orders)}}
+        {{template "reconsrc" (srcRow "orders" "Orders" "orders.csv: order id, created at, total, status" .Orders)}}
         <div>
           <span class="label">Purchases each tool recorded</span>
           <div class="src-list">{{range $i, $t := .Tracked}}{{template "reconsrc" (srcRow (printf "tracked%d" $i) "" "" $t)}}{{end}}</div>
-          <p class="help">GA4: the BigQuery export as <code>.jsonl</code> (also gives daily event counts) · others: CSV with transaction id, value, currency, timestamp</p>
+          <p class="help">GA4: the BigQuery export as <code>.jsonl</code> (also gives daily event counts). Others: CSV with transaction id, value, currency, timestamp</p>
         </div>
-        {{template "reconsrc" (srcRow "daily" "Daily event counts" "optional · date, event, count" .Daily)}}
+        {{template "reconsrc" (srcRow "daily" "Daily event counts" "optional: date, event, count" .Daily)}}
         <div class="fields-2">
           <div><label class="label" for="exclude">Leave out order statuses</label><input type="text" id="exclude" name="exclude" class="mono-in" value="{{$c.Exclude}}"></div>
-          <div><label class="label" for="window_days">Window (days of orders)</label><input type="text" id="window_days" name="window_days" class="mono-in" inputmode="numeric" value="{{$c.WindowDays}}"><p class="help">counted back from the newest order · 0 = all</p></div>
+          <div><label class="label" for="window_days">Window (days of orders)</label><input type="text" id="window_days" name="window_days" class="mono-in" inputmode="numeric" value="{{$c.WindowDays}}"><p class="help">Counted back from the newest order, 0 = all</p></div>
         </div>
         <div><label class="label" for="ratios">Funnel ratios to watch</label><input type="text" id="ratios" name="ratios" class="mono-in" value="{{$c.Ratios}}"></div>
         <div>
           <span class="label">Run automatically</span>
           {{template "when" .When}}
-          <p class="help">daily is enough: exports usually update once a day · time zone: {{.ZoneName}}</p>
+          <p class="help">Daily is enough: exports usually update once a day. Time zone: {{.ZoneName}}</p>
         </div>
         <div class="form-actions"><button class="btn" type="submit">Save</button><button class="btn btn-ink" type="submit" name="and_run" value="1">Save and run</button></div>
       </form>
@@ -111,7 +111,7 @@
         <thead><tr><th>Run</th><th>Status</th><th class="r">Problems</th></tr></thead>
         <tbody>{{range .Runs}}<tr>
           <td class="num">{{if eq .Status "done"}}<a href="/recon-runs/{{.ID}}{{if not .Orders}}/files/report.html{{end}}"><b>#{{.ID}}</b></a>{{else}}<b>#{{.ID}}</b>{{end}}</td>
-          <td><span class="tag {{if eq .Status "error"}}tag-red{{else if eq .Status "done"}}tag-green{{else}}tag-amber{{end}}">{{.Status}}</span><div class="mono muted small">{{.Trigger}} · {{clock (ptr .QueuedAt)}}{{if eq .Status "done"}} · {{.Orders}} orders{{end}}</div></td>
+          <td><span class="tag {{if eq .Status "error"}}tag-red{{else if eq .Status "done"}}tag-green{{else}}tag-amber{{end}}">{{.Status}}</span><div class="mono muted small">{{.Trigger}}, {{clock (ptr .QueuedAt)}}{{if eq .Status "done"}}, {{.Orders}} orders{{end}}</div></td>
           <td class="r num">{{if eq .Status "done"}}{{add .Summary.Findings .Summary.Incidents}}{{else}}–{{end}}</td>
         </tr>{{with .Message}}<tr class="msg"><td colspan="3" class="mono small t-red">{{.}}</td></tr>{{end}}{{end}}</tbody>
       </table></div>{{else}}<div class="panel-b muted">No runs yet.</div>{{end}}
@@ -129,6 +129,6 @@
     <label class="btn btn-sm">{{template "icon" "upload"}}File<input type="file" name="{{.Prefix}}_file" accept=".csv,.jsonl,.json,.ndjson,text/csv"></label>
     <input class="mono-in" name="{{.Prefix}}_url" type="url" placeholder="{{if $s.HasURL}}keep {{$s.URL}}{{else}}or https://… (downloaded at every run){{end}}" aria-label="{{or .Title $s.Name "tool"}} URL">
   </div>
-  <p class="help">{{if $s.Live}}loaded through its connection; a file or an address here replaces it{{else if $s.File}}uploaded <b class="mono">{{$s.File}}</b>{{with $s.Uploaded}} · {{ago .}}{{end}}{{else if $s.HasURL}}from <span class="mono">{{$s.URL}}</span>{{else}}{{or .Hint "not set"}}{{end}}{{if $s.Slot}} · <label class="inline"><input type="checkbox" name="{{.Prefix}}_remove" value="1"> remove</label>{{end}}</p>
+  <p class="help">{{if $s.Live}}loaded through its connection; a file or an address here replaces it{{else if $s.File}}uploaded <b class="mono">{{$s.File}}</b>{{with $s.Uploaded}}, {{ago .}}{{end}}{{else if $s.HasURL}}from <span class="mono">{{$s.URL}}</span>{{else}}{{or .Hint "not set"}}{{end}}{{if $s.Slot}}, <label class="inline"><input type="checkbox" name="{{.Prefix}}_remove" value="1"> remove</label>{{end}}</p>
 </div>
 {{end}}

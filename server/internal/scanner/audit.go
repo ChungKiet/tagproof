@@ -102,6 +102,14 @@ type Compared struct {
 	Notes  []string          `json:"notes"`
 }
 
+// AuditCell is what one tool was sent at one stage of a shop on one device. Count is nil where the stage was not reached.
+type AuditCell struct {
+	Vendor string `json:"vendor"`
+	Stage  string `json:"stage"`
+	Device string `json:"device"`
+	Count  *int   `json:"count"`
+}
+
 // AuditReport is the part of audit.json the service uses.
 type AuditReport struct {
 	URL      string  `json:"url"`
@@ -124,6 +132,7 @@ type AuditReport struct {
 	} `json:"tools"`
 	Findings []AuditFinding `json:"findings"`
 	Areas    []AuditArea    `json:"areas"`
+	Matrix   []AuditCell    `json:"matrix"`
 	Leads    []AuditLead    `json:"leads"`
 	Pages    struct {
 		Visited int `json:"visited"`

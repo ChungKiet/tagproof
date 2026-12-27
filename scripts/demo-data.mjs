@@ -76,14 +76,14 @@ async function scan(name, gtm) {
   }
 }
 
-const back = (text, to) => `<p style="margin:0 0 20px;padding:12px 16px;border:1px solid currentColor">${text} <a href="${to}">Back to the demo</a></p>`;
+const back = (text, to) => `<p style="max-width:1200px;margin:0 auto;padding:11px 24px">${text} <a href="${to}">Back to the demo</a></p>`;
 
 async function makeScans() {
   const good = await scan('good', 'fixed');
   const bad = await scan('bad', await brokenVersion());
   if (good.brief.summary.errors || !bad.brief.summary.errors) throw new Error('the good container must pass and the changed one must fail');
   await save('demo/scans.json', JSON.stringify({ good: good.brief, bad: bad.brief }, null, 1));
-  await save('demo/scan-report.html', bad.html.replace('<body><main>', `<body><main>${back('Example: a real scan of the TagProof demo shop.', '/demo/monitoring')}`));
+  await save('demo/scan-report.html', bad.html.replace('<header>', `${back('Example: a real scan of the TagProof demo shop.', '/demo/monitoring')}<header>`));
 }
 
 async function makeOrders() {
@@ -91,7 +91,7 @@ async function makeOrders() {
   await run('go', ['run', './cmd/tagproof-recon', 'demo', '--out', to], { cwd: 'server', maxBuffer: 1 << 26 });
   await save('demo/orders.json', JSON.stringify(JSON.parse(await readFile(path.join(to, 'report.json'), 'utf8'))));
   await save('demo/orders-report.html', (await readFile(path.join(to, 'report.html'), 'utf8'))
-    .replace('<main>', `<main>${back('Example: the orders and purchases in this report are generated.', '/demo/orders')}`));
+    .replace('<header class="sign">', `${back('Example: the orders and purchases in this report are generated.', '/demo/orders')}<header class="sign">`));
 }
 
 try {
