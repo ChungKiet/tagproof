@@ -45,7 +45,7 @@ func (s *Store) DueWatches(ctx context.Context, now time.Time) ([]Project, error
 
 func (s *Store) GetWatch(ctx context.Context, projectID int64) (*Watch, error) {
 	var raw string
-	err := s.db.QueryRowContext(ctx, `SELECT state FROM watches WHERE project_id=?`, projectID).Scan(&raw)
+	err := s.read.QueryRowContext(ctx, `SELECT state FROM watches WHERE project_id=?`, projectID).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

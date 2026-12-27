@@ -112,6 +112,7 @@ func (s *Store) DeleteBefore(ctx context.Context, before time.Time) (int64, erro
 // rows (secure_delete).
 func (s *Store) forget(ctx context.Context) error {
 	var busy, pages, moved int
+	// Waits up to five seconds for pages that are being read. If somebody reads for ever, it is emptied the next time.
 	return s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &pages, &moved)
 }
 
@@ -122,7 +123,7 @@ func (s *Store) Has(ctx context.Context, table string) (map[int64]bool, error) {
 	default:
 		return nil, fmt.Errorf("no table %q", table)
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM `+table)
+	rows, err := s.read.QueryContext(ctx, `SELECT id FROM `+table)
 	if err != nil {
 		return nil, err
 	}

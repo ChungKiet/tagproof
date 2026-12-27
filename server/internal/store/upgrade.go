@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -26,6 +27,19 @@ func open(path string) (*sql.DB, error) {
 	// One connection: SQLite serialises writes anyway, and this keeps the queue claim race-free.
 	db.SetMaxOpenConns(1)
 	return db, nil
+}
+
+// withReaders is the store on a database that has its shape.
+func withReaders(db *sql.DB, path string) (*Store, error) {
+	read, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=query_only(1)", path))
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	n := max(4, runtime.NumCPU())
+	read.SetMaxOpenConns(n)
+	read.SetMaxIdleConns(n)
+	return &Store{db: db, read: read}, nil
 }
 
 // Upgrade is what an upgrade did, or would do.
@@ -198,7 +212,8 @@ func OpenUpgraded(path string) (*Store, *Upgrade, error) {
 		if err := reportsHere(db, filepath.Dir(path)); err != nil {
 			return fail(err)
 		}
-		return &Store{db: db}, nil, nil
+		st, err := withReaders(db, path)
+		return st, nil, err
 	}
 	ctx := context.Background()
 	backup := filepath.Join(filepath.Dir(path), BackupDir, fmt.Sprintf("version-%d-%s.db", version, time.Now().UTC().Format("20060102T150405.000")))
@@ -216,7 +231,8 @@ func OpenUpgraded(path string) (*Store, *Upgrade, error) {
 	if err := reportsHere(db, filepath.Dir(path)); err != nil {
 		return fail(err)
 	}
-	return &Store{db: db}, &u, nil
+	st, err := withReaders(db, path)
+	return st, &u, err
 }
 
 // reportsHere lets the results find their files when the data directory was moved, or came out of a backup: the folder of a

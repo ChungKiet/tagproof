@@ -106,7 +106,7 @@ func (s *Store) Untold(ctx context.Context, source string) ([]int64, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM `+table+` WHERE told=0 ORDER BY id`)
+	rows, err := s.read.QueryContext(ctx, `SELECT id FROM `+table+` WHERE told=0 ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +248,7 @@ func (s *Store) LastDeliveries(ctx context.Context, projectID int64, targets []s
 }
 
 func (s *Store) deliveries(ctx context.Context, q string, args ...any) ([]Delivery, error) {
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.read.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -270,14 +270,14 @@ func (s *Store) StopLink(ctx context.Context, projectID int64, email string) (to
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO stop_links (token, project_id, email) VALUES (?,?,?) ON CONFLICT DO NOTHING`, NewToken(), projectID, email); err != nil {
 		return "", err
 	}
-	err = s.db.QueryRowContext(ctx, `SELECT token FROM stop_links WHERE project_id=? AND email=?`, projectID, email).Scan(&token)
+	err = s.read.QueryRowContext(ctx, `SELECT token FROM stop_links WHERE project_id=? AND email=?`, projectID, email).Scan(&token)
 	return token, err
 }
 
 // StopLinkOf finds the project and the address behind the secret of an email.
 func (s *Store) StopLinkOf(ctx context.Context, token string) (p *Project, email string, err error) {
 	var id int64
-	err = s.db.QueryRowContext(ctx, `SELECT project_id, email FROM stop_links WHERE token=?`, token).Scan(&id, &email)
+	err = s.read.QueryRowContext(ctx, `SELECT project_id, email FROM stop_links WHERE token=?`, token).Scan(&id, &email)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "", ErrNotFound
 	}

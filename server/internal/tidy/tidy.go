@@ -79,7 +79,8 @@ func (k *Keeper) Run(ctx context.Context, now time.Time) error {
 	if n > 0 {
 		k.Log.Info("files of deleted projects, scans and audits removed", "count", n)
 	}
-	return errors.Join(err, e)
+	// Once more, for what was deleted while somebody was reading.
+	return errors.Join(err, e, k.Store.Emptied(ctx))
 }
 
 // uploads removes order files that were uploaded before the given time. The project says that they are missing.

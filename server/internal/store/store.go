@@ -26,7 +26,9 @@ import (
 
 var ErrNotFound = errors.New("not found")
 
-type Store struct{ db *sql.DB }
+// Store writes through one connection, one after the other, and reads through several: a page does not wait for a scan that
+// is being saved, nor for another page. What was written is there for every read that begins afterwards.
+type Store struct{ db, read *sql.DB }
 
 type Project struct {
 	ID        int64      `json:"id"`
@@ -320,6 +322,7 @@ func addColumns(db *sql.DB) error {
 func markers(db *sql.DB) error {
 	_, err := db.Exec(goneSchema + `CREATE UNIQUE INDEX IF NOT EXISTS projects_ingest ON projects(ingest_token) WHERE ingest_token != '';
 CREATE INDEX IF NOT EXISTS scans_untold ON scans(id) WHERE told=0;
+CREATE INDEX IF NOT EXISTS scans_finished ON scans(finished_at, status);
 CREATE INDEX IF NOT EXISTS recon_runs_untold ON recon_runs(id) WHERE told=0;
 CREATE TRIGGER IF NOT EXISTS scans_outdated AFTER UPDATE OF base_url, devices, journeys, plan ON projects
 WHEN OLD.base_url<>NEW.base_url OR OLD.devices<>NEW.devices OR OLD.journeys<>NEW.journeys OR OLD.plan<>NEW.plan
@@ -327,7 +330,7 @@ BEGIN UPDATE scans SET outdated=1 WHERE project_id=NEW.id AND status='running'; 
 	return err
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return errors.Join(s.read.Close(), s.db.Close()) }
 
 func unix(t time.Time) int64 { return t.UTC().UnixMilli() }
 
@@ -457,14 +460,14 @@ func (s *Store) SetAlerts(ctx context.Context, id int64, webhook, email string) 
 }
 
 func (s *Store) GetProject(ctx context.Context, id int64) (*Project, error) {
-	return scanProject(s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE id=?`+inScope(ctx, "workspace_id"), id))
+	return scanProject(s.read.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE id=?`+inScope(ctx, "workspace_id"), id))
 }
 
 func (s *Store) ProjectByToken(ctx context.Context, token string) (*Project, error) {
 	if token == "" {
 		return nil, ErrNotFound
 	}
-	return scanProject(s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE deploy_token=?`, token))
+	return scanProject(s.read.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE deploy_token=?`, token))
 }
 
 // ProjectByIngestToken finds the project whose backend sends server-side events to /ingest/<token>.
@@ -472,7 +475,7 @@ func (s *Store) ProjectByIngestToken(ctx context.Context, token string) (*Projec
 	if token == "" {
 		return nil, ErrNotFound
 	}
-	return scanProject(s.db.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE ingest_token=?`, token))
+	return scanProject(s.read.QueryRowContext(ctx, `SELECT `+projectCols+` FROM projects WHERE ingest_token=?`, token))
 }
 
 func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
@@ -480,7 +483,7 @@ func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
 }
 
 func (s *Store) projects(ctx context.Context, query string, args ...any) ([]Project, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -569,7 +572,7 @@ var (
 // EnqueueManual is Enqueue for a person who presses a button: a scan that already runs with the same settings is the
 // answer to that, so a second press does not start a second scan.
 func (s *Store) EnqueueManual(ctx context.Context, projectID int64) (*Scan, bool, error) {
-	sc, err := scanScan(s.db.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? AND status=? AND outdated=0 ORDER BY id DESC LIMIT 1`, projectID, StatusRunning))
+	sc, err := scanScan(s.read.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? AND status=? AND outdated=0 ORDER BY id DESC LIMIT 1`, projectID, StatusRunning))
 	if !errors.Is(err, ErrNotFound) {
 		return sc, false, err
 	}
@@ -666,6 +669,16 @@ func (s *Store) Claim(ctx context.Context, worker string) (*Scan, error) {
 		 RETURNING `+scanCols, StatusRunning, unix(time.Now()), worker, StatusQueued, unix(time.Now()), StatusRunning))
 }
 
+// ScansAhead says how many scans run or wait since before this one, and how long recent ones took on average (two minutes
+// when there are none yet). It is the most that can come first: the workspaces take turns, whoever has the fewest running.
+func (s *Store) ScansAhead(ctx context.Context, sc *Scan) (n int, each time.Duration, err error) {
+	var ms float64
+	err = s.read.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM scans WHERE status=?1 OR (status=?2 AND id<?3 AND coalesce(not_before, 0)<=?4)),
+		(SELECT coalesce(avg(d), 120000) FROM (SELECT finished_at-started_at AS d FROM scans WHERE status IN (?5,?6) AND finished_at>started_at ORDER BY id DESC LIMIT 20))`,
+		StatusRunning, StatusQueued, sc.ID, unix(time.Now()), StatusPassed, StatusFailed).Scan(&n, &ms)
+	return n, time.Duration(ms) * time.Millisecond, err
+}
+
 // MaybeOrdered goes with a scan that was allowed to place an order and did not end properly.
 const MaybeOrdered = "The test order may have been placed already: look in the shop before you allow another one"
 
@@ -685,7 +698,7 @@ func (s *Store) RecoverInterrupted(ctx context.Context) (again, failed int64, er
 		return again, 0, err
 	}
 	failed, _ = res.RowsAffected()
-	rows, err := s.db.QueryContext(ctx, `SELECT id, allow_orders FROM scans WHERE status=? ORDER BY id`, StatusRunning)
+	rows, err := s.read.QueryContext(ctx, `SELECT id, allow_orders FROM scans WHERE status=? ORDER BY id`, StatusRunning)
 	if err != nil {
 		return again, failed, err
 	}
@@ -797,14 +810,14 @@ func (s *Store) CompleteScan(ctx context.Context, id int64, rep *report.Report, 
 }
 
 func (s *Store) GetScan(ctx context.Context, id int64) (*Scan, error) {
-	return scanScan(s.db.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE id=?`+ofScope(ctx, "project_id"), id))
+	return scanScan(s.read.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE id=?`+ofScope(ctx, "project_id"), id))
 }
 
 func (s *Store) ListScans(ctx context.Context, projectID int64, limit int) ([]Scan, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 50
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? ORDER BY id DESC LIMIT ?`, projectID, limit)
+	rows, err := s.read.QueryContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? ORDER BY id DESC LIMIT ?`, projectID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -822,18 +835,18 @@ func (s *Store) ListScans(ctx context.Context, projectID int64, limit int) ([]Sc
 
 // LatestScan returns the newest scan of a project, or ErrNotFound.
 func (s *Store) LatestScan(ctx context.Context, projectID int64) (*Scan, error) {
-	return scanScan(s.db.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? ORDER BY id DESC LIMIT 1`, projectID))
+	return scanScan(s.read.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? ORDER BY id DESC LIMIT 1`, projectID))
 }
 
 // PreviousCompleted returns the newest passed/failed scan of the project older than scanID.
 func (s *Store) PreviousCompleted(ctx context.Context, projectID, scanID int64) (*Scan, error) {
-	return scanScan(s.db.QueryRowContext(ctx,
+	return scanScan(s.read.QueryRowContext(ctx,
 		`SELECT `+scanCols+` FROM scans WHERE project_id=? AND id<? AND status IN (?,?) ORDER BY id DESC LIMIT 1`,
 		projectID, scanID, StatusPassed, StatusFailed))
 }
 
 func (s *Store) Findings(ctx context.Context, scanID int64) ([]diff.Finding, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT fingerprint, rule, severity, message, journey, device, plan_event, coalesce(step_index+1, 0) FROM issues WHERE scan_id=? ORDER BY rowid`, scanID)
+	rows, err := s.read.QueryContext(ctx, `SELECT fingerprint, rule, severity, message, journey, device, plan_event, coalesce(step_index+1, 0) FROM issues WHERE scan_id=? ORDER BY rowid`, scanID)
 	if err != nil {
 		return nil, err
 	}
@@ -862,7 +875,7 @@ func (s *Store) EventVolumes(ctx context.Context, projectID int64, limit int) ([
 	if limit <= 0 || limit > 500 {
 		limit = 30
 	}
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := s.read.QueryContext(ctx, `
 		SELECT e.scan_id, e.destination, e.event, SUM(e.count)
 		FROM event_counts e
 		WHERE e.scan_id IN (SELECT id FROM scans WHERE project_id=? AND status IN (?,?) ORDER BY id DESC LIMIT ?)

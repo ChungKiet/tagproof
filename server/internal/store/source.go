@@ -119,11 +119,11 @@ func scanConnection(row interface{ Scan(...any) error }) (*Connection, error) {
 
 // Connection finds the connection of a source, or the draft of one.
 func (s *Store) Connection(ctx context.Context, projectID int64, slot string, draft bool) (*Connection, error) {
-	return scanConnection(s.db.QueryRowContext(ctx, `SELECT `+connCols+` FROM connections WHERE project_id=? AND slot=? AND draft=?`, projectID, slot, draft))
+	return scanConnection(s.read.QueryRowContext(ctx, `SELECT `+connCols+` FROM connections WHERE project_id=? AND slot=? AND draft=?`, projectID, slot, draft))
 }
 
 func (s *Store) connections(ctx context.Context, where string, args ...any) ([]Connection, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+connCols+` FROM connections WHERE `+where, args...)
+	rows, err := s.read.QueryContext(ctx, `SELECT `+connCols+` FROM connections WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +355,7 @@ func (s *Store) SourceDays(ctx context.Context, id int64, data bool) ([]SourceDa
 	if data {
 		pages, where = `pages`, ` AND loaded_at IS NOT NULL`
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT day, from_at, to_at, loaded_at, count, incomplete, stale, note, `+pages+` FROM source_days WHERE connection_id=?`+where+` ORDER BY day`, id)
+	rows, err := s.read.QueryContext(ctx, `SELECT day, from_at, to_at, loaded_at, count, incomplete, stale, note, `+pages+` FROM source_days WHERE connection_id=?`+where+` ORDER BY day`, id)
 	if err != nil {
 		return nil, err
 	}

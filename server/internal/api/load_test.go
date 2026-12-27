@@ -93,13 +93,13 @@ func TestLoad(t *testing.T) {
 	for _, q := range []string{ // an hourly scan with three findings and twelve kinds of events
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < ?1)
 			INSERT INTO scans (project_id, status, trigger, queued_at, started_at, finished_at, runs, hits, errors, warnings, told)
-			SELECT p.id, 'failed', 'schedule', ?2-(?1-i+1)*3600, ?2-(?1-i+1)*3600+1, ?2-(?1-i+1)*3600+60, 4, 90, 2, 1, 1 FROM projects p, n ORDER BY i, p.id`,
+			SELECT p.id, 'failed', 'schedule', ?2-(?1-i+1)*3600000, ?2-(?1-i+1)*3600000+1000, ?2-(?1-i+1)*3600000+60000, 4, 90, 2, 1, 1 FROM projects p, n ORDER BY i, p.id`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 3)
 			INSERT INTO issues (scan_id, fingerprint, rule, severity, journey, device, message) SELECT s.id, 'f'||i, 'missing_event', 'error', 'Checkout', 'desktop-chrome', 'The event purchase was not sent' FROM scans s, n WHERE ?1>0 AND ?2>0`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 12)
 			INSERT INTO event_counts (scan_id, journey, device, destination, event, count) SELECT s.id, 'Checkout', 'desktop-chrome', 'ga4', 'event_'||i, 1+(s.id%3) FROM scans s, n WHERE ?1>0 AND ?2>0`,
 	} {
-		if _, err := db.ExecContext(ctx, q, history, time.Now().Unix()); err != nil {
+		if _, err := db.ExecContext(ctx, q, history, time.Now().UnixMilli()); err != nil {
 			t.Fatal(err)
 		}
 	}

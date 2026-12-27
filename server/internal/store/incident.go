@@ -327,14 +327,14 @@ func (s *Store) Incidents(ctx context.Context, projectID int64, open bool, limit
 	if open {
 		q = `state='open' ORDER BY CASE kind WHEN 'scanner' THEN 0 WHEN 'tracking' THEN 1 ELSE 2 END, first_at DESC, id`
 	}
-	return scanIncidents(s.db.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE project_id=? AND `+q+` LIMIT ?`, projectID, limit))
+	return scanIncidents(s.read.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE project_id=? AND `+q+` LIMIT ?`, projectID, limit))
 }
 
 // ScanIncidents says what a scan changed: the incidents it opened and the ones it ended.
 func (s *Store) ScanIncidents(ctx context.Context, scanID int64) (opened, ended []Incident, err error) {
-	if opened, err = scanIncidents(s.db.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE first_scan=? ORDER BY id`, scanID)); err != nil {
+	if opened, err = scanIncidents(s.read.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE first_scan=? ORDER BY id`, scanID)); err != nil {
 		return nil, nil, err
 	}
-	ended, err = scanIncidents(s.db.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE end_scan=? ORDER BY id`, scanID))
+	ended, err = scanIncidents(s.read.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE end_scan=? ORDER BY id`, scanID))
 	return opened, ended, err
 }

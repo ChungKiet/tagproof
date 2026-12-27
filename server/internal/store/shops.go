@@ -105,7 +105,7 @@ func (s *Store) TakeFlow(ctx context.Context, kind, hash string, since time.Time
 
 // OpenChoice finds the sign-in of a person who still has to choose a property for a project.
 func (s *Store) OpenChoice(ctx context.Context, projectID, user int64, since time.Time) (*Flow, error) {
-	return scanFlow(s.db.QueryRowContext(ctx, `SELECT `+flowCols+` FROM oauth_flows WHERE project_id=? AND user_id=? AND created_at>=? AND secret IS NOT NULL ORDER BY created_at DESC LIMIT 1`, projectID, user, unix(since)))
+	return scanFlow(s.read.QueryRowContext(ctx, `SELECT `+flowCols+` FROM oauth_flows WHERE project_id=? AND user_id=? AND created_at>=? AND secret IS NOT NULL ORDER BY created_at DESC LIMIT 1`, projectID, user, unix(since)))
 }
 
 // DropChoices forgets the sign-ins for a project that wait for a choice, and gives back their keys.
@@ -128,7 +128,7 @@ func (s *Store) DropChoices(ctx context.Context, projectID int64) (secrets [][]b
 // OthersVia says whether another connection, or a sign-in that is not finished, got its key the same way.
 func (s *Store) OthersVia(ctx context.Context, via string) (bool, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM connections WHERE via=?1) + (SELECT count(*) FROM oauth_flows WHERE kind='ga4' AND secret IS NOT NULL AND ?1='google')`, via).Scan(&n)
+	err := s.read.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM connections WHERE via=?1) + (SELECT count(*) FROM oauth_flows WHERE kind='ga4' AND secret IS NOT NULL AND ?1='google')`, via).Scan(&n)
 	return n > 0, err
 }
 
@@ -147,7 +147,7 @@ func (s *Store) GetShop(ctx context.Context, shop string) (*Shop, error) {
 	var x Shop
 	var at, until int64
 	var gone sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT shop, coalesce(workspace_id,0), secret, installed_at, gone_at, claim, claim_until FROM shops WHERE shop=?`, shop).
+	err := s.read.QueryRowContext(ctx, `SELECT shop, coalesce(workspace_id,0), secret, installed_at, gone_at, claim, claim_until FROM shops WHERE shop=?`, shop).
 		Scan(&x.Shop, &x.Workspace, &x.Secret, &at, &gone, &x.Claim, &until)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -182,7 +182,7 @@ func (s *Store) OfferShop(ctx context.Context, shop, claim string, until time.Ti
 
 func (s *Store) ClaimedShop(ctx context.Context, claim string, now time.Time) (*Shop, error) {
 	var shop string
-	err := s.db.QueryRowContext(ctx, `SELECT shop FROM shops WHERE claim=? AND claim<>'' AND claim_until>? AND gone_at IS NULL`, claim, unix(now)).Scan(&shop)
+	err := s.read.QueryRowContext(ctx, `SELECT shop FROM shops WHERE claim=? AND claim<>'' AND claim_until>? AND gone_at IS NULL`, claim, unix(now)).Scan(&shop)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -340,7 +340,7 @@ func (s *Store) ShopsInUse(ctx context.Context) ([]string, error) {
 }
 
 func (s *Store) texts(ctx context.Context, q string, args ...any) (out []string, err error) {
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.read.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +357,7 @@ func (s *Store) texts(ctx context.Context, q string, args ...any) (out []string,
 
 // ShopProjects lists the projects whose results hold orders of a shop.
 func (s *Store) ShopProjects(ctx context.Context, shop string) (out []Project, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT project_id FROM shop_projects WHERE shop=? ORDER BY project_id`, shop)
+	rows, err := s.read.QueryContext(ctx, `SELECT project_id FROM shop_projects WHERE shop=? ORDER BY project_id`, shop)
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +413,7 @@ func (s *Store) AddShopEvent(ctx context.Context, e *ShopEvent) error {
 }
 
 func (s *Store) shopEvents(ctx context.Context, where string, args ...any) (out []ShopEvent, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, topic, shop, request, orders, sent_at, received_at, done_at, answer FROM shop_events WHERE `+where, args...)
+	rows, err := s.read.QueryContext(ctx, `SELECT id, topic, shop, request, orders, sent_at, received_at, done_at, answer FROM shop_events WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -101,7 +101,7 @@ func (s *Store) TrimRunLog(ctx context.Context, now time.Time) error {
 
 // Runs lists what started since then, and what still runs, oldest first.
 func (s *Store) Runs(ctx context.Context, since time.Time) ([]Run, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, job_id, project_id, ready_at, started_at, ended_at, end, cpu_ms, memory FROM run_log WHERE started_at>=? OR end='' ORDER BY id`, unix(since))
+	rows, err := s.read.QueryContext(ctx, `SELECT id, kind, job_id, project_id, ready_at, started_at, ended_at, end, cpu_ms, memory FROM run_log WHERE started_at>=? OR end='' ORDER BY id`, unix(since))
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +132,7 @@ type Waiting struct {
 // is not one of them, and neither is one whose project already runs and allows no second, or whose workspace runs as much as it may.
 func (s *Store) WaitingRuns(ctx context.Context) ([]Waiting, error) {
 	now := unix(time.Now())
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := s.read.QueryContext(ctx, `
 SELECT 'scan', q.id, max(q.queued_at, coalesce(q.not_before, 0)) AS ready FROM scans q JOIN projects p ON p.id=q.project_id WHERE q.status='queued' AND coalesce(q.not_before, 0)<=?1
   AND (p.ingest_token='' OR NOT EXISTS (SELECT 1 FROM scans r WHERE r.project_id=q.project_id AND r.status='running'))
   AND `+mayRun("p.workspace_id")+`
@@ -203,9 +203,13 @@ func (s *Store) FreeStuck(ctx context.Context, limits map[string]time.Duration) 
 	return freed, nil
 }
 
+// outcomes is asked for with every list of projects. The plus keeps SQLite from reading every scan there ever was by its
+// status instead of the last ones by their time.
+const outcomes = `SELECT status, count(*) FROM scans WHERE finished_at>=? AND +status IN (?,?,?) GROUP BY +status`
+
 // Outcomes counts the scans that ended since then by what they say about the websites.
 func (s *Store) Outcomes(ctx context.Context, since time.Time) (map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT status, count(*) FROM scans WHERE finished_at>=? AND status IN (?,?,?) GROUP BY status`, unix(since), StatusPassed, StatusFailed, StatusIncomplete)
+	rows, err := s.read.QueryContext(ctx, outcomes, unix(since), StatusPassed, StatusFailed, StatusIncomplete)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +228,7 @@ func (s *Store) Outcomes(ctx context.Context, since time.Time) (map[string]int, 
 
 // Undelivered counts the messages that were given up since then and not sent again, and names the projects.
 func (s *Store) Undelivered(ctx context.Context, since time.Time) (n int, projects []int64, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT project_id, count(*) FROM deliveries WHERE state='failed' AND kind<>'test' AND end_at>=? GROUP BY project_id ORDER BY project_id`, unix(since))
+	rows, err := s.read.QueryContext(ctx, `SELECT project_id, count(*) FROM deliveries WHERE state='failed' AND kind<>'test' AND end_at>=? GROUP BY project_id ORDER BY project_id`, unix(since))
 	if err != nil {
 		return 0, nil, err
 	}

@@ -62,3 +62,35 @@ func TestServerPage(t *testing.T) {
 		t.Fatal(runs)
 	}
 }
+
+// A scan that has to wait says how many come first and about how long that takes.
+func TestBusyServerSaysHowLong(t *testing.T) {
+	e := newEnv(t)
+	for i := range 4 {
+		p := &store.Project{Name: string(rune('A' + i)), Journeys: "base_url: http://x\njourneys: []", Plan: "name: x"}
+		if err := e.st.CreateProject(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.st.Enqueue(t.Context(), p.ID, "manual", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, page := e.page("/scans/1"); strings.Contains(page, "server is busy") {
+		t.Fatal("the first one is told to wait")
+	}
+	_, page := e.page("/scans/4") // nobody knows yet how long one takes: two minutes
+	mustContain(t, page, "The server is busy.", "At most 3 scans come before this one, about 6 minutes")
+	if ok, err := e.w.RunNext(context.Background()); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	_, page = e.page("/scans/3")
+	mustContain(t, page, "At most 1 scan comes before this one, about 1 minute.")
+	for range 3 {
+		if ok, err := e.w.RunNext(context.Background()); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	if _, page := e.page("/scans/4"); strings.Contains(page, "server is busy") {
+		t.Fatal("it still waits when it is done")
+	}
+}

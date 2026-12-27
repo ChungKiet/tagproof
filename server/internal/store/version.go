@@ -148,7 +148,7 @@ func scanVersion(row interface{ Scan(...any) error }) (*PlanVersion, error) {
 
 // PlanVersions lists the earlier files of a project, newest first.
 func (s *Store) PlanVersions(ctx context.Context, projectID int64, limit int) ([]PlanVersion, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+versionCols+` FROM plan_versions WHERE project_id=? ORDER BY id DESC LIMIT ?`, projectID, limit)
+	rows, err := s.read.QueryContext(ctx, `SELECT `+versionCols+` FROM plan_versions WHERE project_id=? ORDER BY id DESC LIMIT ?`, projectID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -165,17 +165,17 @@ func (s *Store) PlanVersions(ctx context.Context, projectID int64, limit int) ([
 }
 
 func (s *Store) PlanVersion(ctx context.Context, projectID, id int64) (*PlanVersion, error) {
-	return scanVersion(s.db.QueryRowContext(ctx, `SELECT `+versionCols+` FROM plan_versions WHERE project_id=? AND id=?`, projectID, id))
+	return scanVersion(s.read.QueryRowContext(ctx, `SELECT `+versionCols+` FROM plan_versions WHERE project_id=? AND id=?`, projectID, id))
 }
 
 // LastApproved is the newest earlier version that somebody approved.
 func (s *Store) LastApproved(ctx context.Context, projectID int64) (*PlanVersion, error) {
-	return scanVersion(s.db.QueryRowContext(ctx, `SELECT `+versionCols+` FROM plan_versions WHERE project_id=? AND approved_at IS NOT NULL ORDER BY id DESC LIMIT 1`, projectID))
+	return scanVersion(s.read.QueryRowContext(ctx, `SELECT `+versionCols+` FROM plan_versions WHERE project_id=? AND approved_at IS NOT NULL ORDER BY id DESC LIMIT 1`, projectID))
 }
 
 // VersionNumber finds an earlier version by its number.
 func (s *Store) VersionNumber(ctx context.Context, projectID int64, version int) (*PlanVersion, error) {
-	return scanVersion(s.db.QueryRowContext(ctx, `SELECT `+versionCols+` FROM plan_versions WHERE project_id=? AND version=?`, projectID, version))
+	return scanVersion(s.read.QueryRowContext(ctx, `SELECT `+versionCols+` FROM plan_versions WHERE project_id=? AND version=?`, projectID, version))
 }
 
 // EnqueueUpgradeAudit queues an audit that looks for new checks for a project. One that is under way is returned instead.
@@ -193,7 +193,7 @@ func (s *Store) EnqueueUpgradeAudit(ctx context.Context, projectID int64, url, p
 
 // UpgradeAudit is the last audit that looked for new checks for a project.
 func (s *Store) UpgradeAudit(ctx context.Context, projectID int64) (*Audit, error) {
-	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE for_project=? ORDER BY id DESC LIMIT 1`, projectID))
+	return scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE for_project=? ORDER BY id DESC LIMIT 1`, projectID))
 }
 
 // DropUpgrade forgets the proposals for a project. The audits stay in the list, as audits of their own.
@@ -204,5 +204,5 @@ func (s *Store) DropUpgrade(ctx context.Context, projectID int64) error {
 
 // FirstAudit is the audit a project was made from.
 func (s *Store) FirstAudit(ctx context.Context, projectID int64) (*Audit, error) {
-	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE project_id=? ORDER BY id LIMIT 1`, projectID))
+	return scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE project_id=? ORDER BY id LIMIT 1`, projectID))
 }

@@ -134,7 +134,7 @@ func (s *Store) WorkOf(ctx context.Context, project, audit int64) (map[Subject]*
 		return out[sub]
 	}
 	where := ` WHERE (?1=0 OR project_id=?1) AND (?2=0 OR audit_id=?2)` + inScope(ctx, "workspace_id")
-	rows, err := s.db.QueryContext(ctx, `SELECT coalesce(project_id, 0), coalesce(audit_id, 0), topic, user_id, CASE WHEN u.name<>'' THEN u.name ELSE u.email END, given_by, at FROM tasks JOIN users u ON u.id=user_id`+where, project, audit)
+	rows, err := s.read.QueryContext(ctx, `SELECT coalesce(project_id, 0), coalesce(audit_id, 0), topic, user_id, CASE WHEN u.name<>'' THEN u.name ELSE u.email END, given_by, at FROM tasks JOIN users u ON u.id=user_id`+where, project, audit)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +152,7 @@ func (s *Store) WorkOf(ctx context.Context, project, audit int64) (map[Subject]*
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT coalesce(project_id, 0), coalesce(audit_id, 0), topic, id, coalesce(user_id, 0), who, at, text FROM notes`+where+` ORDER BY id`, project, audit)
+	rows, err = s.read.QueryContext(ctx, `SELECT coalesce(project_id, 0), coalesce(audit_id, 0), topic, id, coalesce(user_id, 0), who, at, text FROM notes`+where+` ORDER BY id`, project, audit)
 	if err != nil {
 		return nil, err
 	}
@@ -173,12 +173,12 @@ func (s *Store) WorkOf(ctx context.Context, project, audit int64) (map[Subject]*
 
 // OpenEverywhere lists the open problems of all projects of the workspace, the ones that are open longest first.
 func (s *Store) OpenEverywhere(ctx context.Context, limit int) ([]Incident, error) {
-	return scanIncidents(s.db.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE state='open'`+ofScope(ctx, "project_id")+` ORDER BY first_at, project_id, id LIMIT ?`, limit))
+	return scanIncidents(s.read.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE state='open'`+ofScope(ctx, "project_id")+` ORDER BY first_at, project_id, id LIMIT ?`, limit))
 }
 
 // GetIncident finds a problem of a project.
 func (s *Store) GetIncident(ctx context.Context, project, id int64) (*Incident, error) {
-	list, err := scanIncidents(s.db.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE project_id=? AND id=?`+ofScope(ctx, "project_id"), project, id))
+	list, err := scanIncidents(s.read.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE project_id=? AND id=?`+ofScope(ctx, "project_id"), project, id))
 	if err != nil {
 		return nil, err
 	}

@@ -33,6 +33,7 @@
     <section class="panel" data-live>
       <div class="panel-h"><h2>{{if eq $s.Status "queued"}}Waiting for a worker{{else}}Scanning{{end}}</h2><span class="meta">this page updates by itself</span></div>
       <div class="progress"><i></i></div>
+      {{if .Ahead}}<p class="panel-b" style="padding-bottom:0"><b>The server is busy.</b> At most {{.Ahead}} {{plural .Ahead "scan comes" "scans come"}} before this one, about {{.WaitMinutes}} {{plural .WaitMinutes "minute" "minutes"}}. It starts by itself.</p>{{end}}
       {{if $s.Restarts}}<p class="panel-b muted" style="padding-bottom:0">The server restarted, so this scan began again. You do not have to do anything.</p>{{end}}
       {{with $s.Parts}}<div class="panel-b" style="padding-bottom:0">{{template "parts" (parts . true)}}</div>{{end}}
       <div class="panel-b muted">Real browsers are clicking through the project's journeys on each device and recording every tracking request. Results appear here when the scan finishes. You can close this page and come back.</div>

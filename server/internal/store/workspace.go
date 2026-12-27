@@ -151,7 +151,7 @@ var ErrWorkspaceFull = errors.New("too many audits of this workspace are waiting
 // room says whether one more audit may wait. Two at the same moment can both get in: the limit is there for hundreds.
 func (s *Store) room(ctx context.Context, workspace int64) error {
 	var full bool
-	err := s.db.QueryRowContext(ctx, `SELECT max_waiting>0 AND max_waiting<=(SELECT count(*) FROM audits WHERE status='queued' AND public=0 AND workspace_id=w.id) FROM workspaces w WHERE id=?`, workspace).Scan(&full)
+	err := s.read.QueryRowContext(ctx, `SELECT max_waiting>0 AND max_waiting<=(SELECT count(*) FROM audits WHERE status='queued' AND public=0 AND workspace_id=w.id) FROM workspaces w WHERE id=?`, workspace).Scan(&full)
 	if err == nil && full {
 		return ErrWorkspaceFull
 	}
@@ -172,11 +172,11 @@ func scanWorkspace(row interface{ Scan(...any) error }) (*Workspace, error) {
 }
 
 func (s *Store) GetWorkspace(ctx context.Context, id int64) (*Workspace, error) {
-	return scanWorkspace(s.db.QueryRowContext(ctx, `SELECT `+workspaceCols+` FROM workspaces WHERE id=?`, id))
+	return scanWorkspace(s.read.QueryRowContext(ctx, `SELECT `+workspaceCols+` FROM workspaces WHERE id=?`, id))
 }
 
 func (s *Store) Workspaces(ctx context.Context) (out []Workspace, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+workspaceCols+` FROM workspaces ORDER BY name COLLATE NOCASE, id`)
+	rows, err := s.read.QueryContext(ctx, `SELECT `+workspaceCols+` FROM workspaces ORDER BY name COLLATE NOCASE, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +222,7 @@ func (s *Store) WorkspaceOf(ctx context.Context, kind string, id int64) (int64, 
 		return 0, fmt.Errorf("nothing belongs to a workspace as %q", kind)
 	}
 	var w int64
-	err := s.db.QueryRowContext(ctx, q, id).Scan(&w)
+	err := s.read.QueryRowContext(ctx, q, id).Scan(&w)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNotFound
 	}

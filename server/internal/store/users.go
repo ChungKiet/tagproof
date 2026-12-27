@@ -124,11 +124,11 @@ func scanUser(row interface{ Scan(...any) error }, more ...any) (*User, error) {
 }
 
 func (s *Store) UserByEmail(ctx context.Context, email string) (*User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email=?`, email))
+	return scanUser(s.read.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email=?`, email))
 }
 
 func (s *Store) GetUser(ctx context.Context, id int64) (*User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id=?`, id))
+	return scanUser(s.read.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id=?`, id))
 }
 
 func (s *Store) RenameUser(ctx context.Context, id int64, name string) error {
@@ -169,7 +169,7 @@ func (s *Store) NewSession(ctx context.Context, user int64, until time.Time) (to
 
 // SessionUser says who holds a session that has not ended. It is asked for every page, so ending one takes effect at once.
 func (s *Store) SessionUser(ctx context.Context, token string) (*User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, `SELECT u.id, u.email, u.name, u.password, u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.hash=? AND s.expires_at>?`, hashOf(token), unix(time.Now())))
+	return scanUser(s.read.QueryRowContext(ctx, `SELECT u.id, u.email, u.name, u.password, u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.hash=? AND s.expires_at>?`, hashOf(token), unix(time.Now())))
 }
 
 func (s *Store) EndSession(ctx context.Context, token string) error {
@@ -206,7 +206,7 @@ func (s *Store) NewReset(ctx context.Context, user int64, until time.Time) (toke
 }
 
 func (s *Store) ResetUser(ctx context.Context, token string) (*User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, `SELECT u.id, u.email, u.name, u.password, u.created_at FROM resets r JOIN users u ON u.id=r.user_id WHERE r.hash=? AND r.expires_at>?`, hashOf(token), unix(time.Now())))
+	return scanUser(s.read.QueryRowContext(ctx, `SELECT u.id, u.email, u.name, u.password, u.created_at FROM resets r JOIN users u ON u.id=r.user_id WHERE r.hash=? AND r.expires_at>?`, hashOf(token), unix(time.Now())))
 }
 
 // UseReset sets the new password. A link works once.
@@ -239,7 +239,7 @@ func (s *Store) UseReset(ctx context.Context, token, hash string) (*User, error)
 // RoleIn is what a user is in a workspace; ErrNotFound: nothing.
 func (s *Store) RoleIn(ctx context.Context, workspace, user int64) (Role, error) {
 	var r Role
-	err := s.db.QueryRowContext(ctx, `SELECT role FROM memberships WHERE workspace_id=? AND user_id=?`, workspace, user).Scan(&r)
+	err := s.read.QueryRowContext(ctx, `SELECT role FROM memberships WHERE workspace_id=? AND user_id=?`, workspace, user).Scan(&r)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -247,7 +247,7 @@ func (s *Store) RoleIn(ctx context.Context, workspace, user int64) (Role, error)
 }
 
 func (s *Store) Memberships(ctx context.Context, user int64) (out []Membership, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT w.id, w.name, w.max_running, w.max_waiting, w.created_at, m.role FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=? ORDER BY w.name COLLATE NOCASE, w.id`, user)
+	rows, err := s.read.QueryContext(ctx, `SELECT w.id, w.name, w.max_running, w.max_waiting, w.created_at, m.role FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=? ORDER BY w.name COLLATE NOCASE, w.id`, user)
 	if err != nil {
 		return nil, err
 	}
@@ -265,7 +265,7 @@ func (s *Store) Memberships(ctx context.Context, user int64) (out []Membership, 
 }
 
 func (s *Store) Members(ctx context.Context, workspace int64) (out []Member, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT u.id, u.email, u.name, u.password, u.created_at, m.role, m.added_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? ORDER BY u.email COLLATE NOCASE`, workspace)
+	rows, err := s.read.QueryContext(ctx, `SELECT u.id, u.email, u.name, u.password, u.created_at, m.role, m.added_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? ORDER BY u.email COLLATE NOCASE`, workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +285,7 @@ func (s *Store) Members(ctx context.Context, workspace int64) (out []Member, err
 
 // HasUsers says whether anybody has an account of their own on this server.
 func (s *Store) HasUsers(ctx context.Context) (yes bool, err error) {
-	return yes, s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&yes)
+	return yes, s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&yes)
 }
 
 // SetRole changes what a member may do, or with "" ends the membership. A user who belongs to nothing any more is deleted,
@@ -346,7 +346,7 @@ func scanInvite(row interface{ Scan(...any) error }) (*Invite, error) {
 // NewInvite asks somebody into a workspace. Another invitation for the same address stops working.
 func (s *Store) NewInvite(ctx context.Context, workspace int64, email string, role Role, by string, until time.Time) (token string, err error) {
 	var member bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? AND u.email=?)`, workspace, email).Scan(&member); err != nil {
+	if err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? AND u.email=?)`, workspace, email).Scan(&member); err != nil {
 		return "", err
 	}
 	if member {
@@ -360,7 +360,7 @@ func (s *Store) NewInvite(ctx context.Context, workspace int64, email string, ro
 }
 
 func (s *Store) Invites(ctx context.Context, workspace int64) (out []Invite, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+inviteCols+` FROM invites i JOIN workspaces w ON w.id=i.workspace_id WHERE i.workspace_id=? ORDER BY i.id`, workspace)
+	rows, err := s.read.QueryContext(ctx, `SELECT `+inviteCols+` FROM invites i JOIN workspaces w ON w.id=i.workspace_id WHERE i.workspace_id=? ORDER BY i.id`, workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +384,7 @@ func (s *Store) DropInvite(ctx context.Context, workspace, id int64) (email stri
 }
 
 func (s *Store) InviteOf(ctx context.Context, token string) (*Invite, error) {
-	return scanInvite(s.db.QueryRowContext(ctx, `SELECT `+inviteCols+` FROM invites i JOIN workspaces w ON w.id=i.workspace_id WHERE i.hash=? AND i.expires_at>?`, hashOf(token), unix(time.Now())))
+	return scanInvite(s.read.QueryRowContext(ctx, `SELECT `+inviteCols+` FROM invites i JOIN workspaces w ON w.id=i.workspace_id WHERE i.hash=? AND i.expires_at>?`, hashOf(token), unix(time.Now())))
 }
 
 // AcceptInvite uses an invitation, once. Without a user, one is made for its address with the name and password given; when
@@ -449,7 +449,7 @@ func (s *Store) TokenOf(ctx context.Context, token string) (*AccessToken, error)
 	if !strings.HasPrefix(token, TokenPrefix) {
 		return nil, ErrNotFound
 	}
-	a, err := scanToken(s.db.QueryRowContext(ctx, `SELECT `+tokenCols+` FROM access_tokens WHERE hash=?`, hashOf(token)))
+	a, err := scanToken(s.read.QueryRowContext(ctx, `SELECT `+tokenCols+` FROM access_tokens WHERE hash=?`, hashOf(token)))
 	if err != nil {
 		return nil, err
 	}
@@ -461,7 +461,7 @@ func (s *Store) TokenOf(ctx context.Context, token string) (*AccessToken, error)
 }
 
 func (s *Store) AccessTokens(ctx context.Context, workspace int64) (out []AccessToken, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+tokenCols+` FROM access_tokens WHERE workspace_id=? ORDER BY id`, workspace)
+	rows, err := s.read.QueryContext(ctx, `SELECT `+tokenCols+` FROM access_tokens WHERE workspace_id=? ORDER BY id`, workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -517,7 +517,7 @@ func (s *Store) Note(ctx context.Context, workspace, project, audit int64, who, 
 
 // History lists what was done, newest first: in a project, about an audit, or with both 0 in the whole workspace.
 func (s *Store) History(ctx context.Context, workspace, project, audit int64, limit int) (out []Activity, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, coalesce(project_id, 0), coalesce(audit_id, 0), at, who, what FROM activity WHERE workspace_id=?1 AND (?2=0 OR project_id=?2) AND (?3=0 OR audit_id=?3) ORDER BY id DESC LIMIT ?4`, workspace, project, audit, limit)
+	rows, err := s.read.QueryContext(ctx, `SELECT id, coalesce(project_id, 0), coalesce(audit_id, 0), at, who, what FROM activity WHERE workspace_id=?1 AND (?2=0 OR project_id=?2) AND (?3=0 OR audit_id=?3) ORDER BY id DESC LIMIT ?4`, workspace, project, audit, limit)
 	if err != nil {
 		return nil, err
 	}

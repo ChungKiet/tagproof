@@ -145,7 +145,7 @@ func (s *Store) GetReconConfig(ctx context.Context, projectID int64) (*ReconConf
 	var sources string
 	var next sql.NullInt64
 	var updated int64
-	err := s.db.QueryRowContext(ctx, `SELECT project_id, sources, exclude, ratios, window_days, schedule, next_run_at, updated_at FROM recon_configs WHERE project_id=?`, projectID).
+	err := s.read.QueryRowContext(ctx, `SELECT project_id, sources, exclude, ratios, window_days, schedule, next_run_at, updated_at FROM recon_configs WHERE project_id=?`, projectID).
 		Scan(&c.ProjectID, &sources, &c.Exclude, &c.Ratios, &c.WindowDays, &c.Schedule, &next, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -174,7 +174,7 @@ func (s *Store) SaveReconConfig(ctx context.Context, c *ReconConfig) error {
 
 // DueRecon returns the configs whose scheduled run time has passed.
 func (s *Store) DueRecon(ctx context.Context, now time.Time) ([]ReconConfig, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.project_id FROM recon_configs c JOIN projects p ON p.id=c.project_id WHERE p.paused_at IS NULL AND c.next_run_at IS NOT NULL AND c.next_run_at <= ?`, unix(now))
+	rows, err := s.read.QueryContext(ctx, `SELECT c.project_id FROM recon_configs c JOIN projects p ON p.id=c.project_id WHERE p.paused_at IS NULL AND c.next_run_at IS NOT NULL AND c.next_run_at <= ?`, unix(now))
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +226,7 @@ func scanReconRun(row interface{ Scan(...any) error }) (*ReconRun, error) {
 
 // EnqueueRecon queues a run unless one is already queued for the project (then that one is returned).
 func (s *Store) EnqueueRecon(ctx context.Context, projectID int64, trigger string) (*ReconRun, bool, error) {
-	if r, err := scanReconRun(s.db.QueryRowContext(ctx, `SELECT `+reconRunCols+` FROM recon_runs WHERE project_id=? AND status=? ORDER BY id LIMIT 1`, projectID, ReconQueued)); err == nil {
+	if r, err := scanReconRun(s.read.QueryRowContext(ctx, `SELECT `+reconRunCols+` FROM recon_runs WHERE project_id=? AND status=? ORDER BY id LIMIT 1`, projectID, ReconQueued)); err == nil {
 		return r, false, nil
 	} else if !errors.Is(err, ErrNotFound) {
 		return nil, false, err
@@ -269,14 +269,14 @@ func (s *Store) CompleteRecon(ctx context.Context, id int64, orders int, sum Rec
 }
 
 func (s *Store) GetReconRun(ctx context.Context, id int64) (*ReconRun, error) {
-	return scanReconRun(s.db.QueryRowContext(ctx, `SELECT `+reconRunCols+` FROM recon_runs WHERE id=?`+ofScope(ctx, "project_id"), id))
+	return scanReconRun(s.read.QueryRowContext(ctx, `SELECT `+reconRunCols+` FROM recon_runs WHERE id=?`+ofScope(ctx, "project_id"), id))
 }
 
 func (s *Store) ListReconRuns(ctx context.Context, projectID int64, limit int) ([]ReconRun, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+reconRunCols+` FROM recon_runs WHERE project_id=? ORDER BY id DESC LIMIT ?`, projectID, limit)
+	rows, err := s.read.QueryContext(ctx, `SELECT `+reconRunCols+` FROM recon_runs WHERE project_id=? ORDER BY id DESC LIMIT ?`, projectID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -294,12 +294,12 @@ func (s *Store) ListReconRuns(ctx context.Context, projectID int64, limit int) (
 
 // PreviousReconDone is the last finished run of the project before run id.
 func (s *Store) PreviousReconDone(ctx context.Context, projectID, id int64) (*ReconRun, error) {
-	return scanReconRun(s.db.QueryRowContext(ctx, `SELECT `+reconRunCols+` FROM recon_runs WHERE project_id=? AND id<? AND status=? ORDER BY id DESC LIMIT 1`,
+	return scanReconRun(s.read.QueryRowContext(ctx, `SELECT `+reconRunCols+` FROM recon_runs WHERE project_id=? AND id<? AND status=? ORDER BY id DESC LIMIT 1`,
 		projectID, id, ReconDone))
 }
 
 func (s *Store) ReconIssues(ctx context.Context, runID int64) ([]ReconIssue, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT fingerprint, kind, severity, text, start_day, end_day FROM recon_issues WHERE run_id=? ORDER BY rowid`, runID)
+	rows, err := s.read.QueryContext(ctx, `SELECT fingerprint, kind, severity, text, start_day, end_day FROM recon_issues WHERE run_id=? ORDER BY rowid`, runID)
 	if err != nil {
 		return nil, err
 	}

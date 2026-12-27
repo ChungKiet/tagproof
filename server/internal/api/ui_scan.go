@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"tagproof/server/internal/diff"
 	"tagproof/server/internal/report"
@@ -437,6 +438,14 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		d["Refresh"] = 30
 	} else if d["Running"].(bool) {
 		d["Refresh"] = 3
+	}
+	if sc.Status == store.StatusQueued && !waits(sc) {
+		n, each, err := s.Store.ScansAhead(ctx, sc)
+		if err != nil {
+			s.Log.Warn("waiting time", "err", err)
+		} else if workers := max(s.Limits.Workers, 1); n >= workers { // otherwise it begins within seconds
+			d["Ahead"], d["WaitMinutes"] = n, int((time.Duration((n+workers-1)/workers)*each+time.Minute-1)/time.Minute)
+		}
 	}
 
 	// Runs list and change log come from the project's history.

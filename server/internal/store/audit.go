@@ -148,7 +148,7 @@ func (s *Store) EnqueueAudit(ctx context.Context, url string) (*Audit, bool, err
 
 // EnqueueOwnAudit is EnqueueAudit for a signed-in user, who may also pick the product (or "") and ask to send one test enquiry.
 func (s *Store) EnqueueOwnAudit(ctx context.Context, url, product string, testLead bool) (*Audit, bool, error) {
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE url=? AND status IN (?,?) AND public=0 AND for_project IS NULL AND test_lead=? AND product=? AND workspace_id=? ORDER BY id LIMIT 1`, url, AuditQueued, AuditRunning, testLead, product, home(ctx)))
+	a, err := scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE url=? AND status IN (?,?) AND public=0 AND for_project IS NULL AND test_lead=? AND product=? AND workspace_id=? ORDER BY id LIMIT 1`, url, AuditQueued, AuditRunning, testLead, product, home(ctx)))
 	if err == nil {
 		return a, false, nil
 	}
@@ -165,7 +165,7 @@ func (s *Store) EnqueueOwnAudit(ctx context.Context, url, product string, testLe
 // EnqueueRecheck audits the site of a finished audit once more, to be compared with it. Asked for again while that
 // waits or runs, it returns the same one. It never sends a test enquiry.
 func (s *Store) EnqueueRecheck(ctx context.Context, base *Audit) (*Audit, bool, error) {
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE recheck_of=? AND public=0 AND status IN (?,?) ORDER BY id LIMIT 1`, base.ID, AuditQueued, AuditRunning))
+	a, err := scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE recheck_of=? AND public=0 AND status IN (?,?) ORDER BY id LIMIT 1`, base.ID, AuditQueued, AuditRunning))
 	if !errors.Is(err, ErrNotFound) {
 		return a, false, err
 	}
@@ -178,7 +178,7 @@ func (s *Store) EnqueueRecheck(ctx context.Context, base *Audit) (*Audit, bool, 
 	if !errors.Is(err, ErrNotFound) {
 		return a, err == nil, err
 	}
-	a, err = scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE recheck_of=? AND public=0 AND status IN (?,?) ORDER BY id LIMIT 1`, base.ID, AuditQueued, AuditRunning))
+	a, err = scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE recheck_of=? AND public=0 AND status IN (?,?) ORDER BY id LIMIT 1`, base.ID, AuditQueued, AuditRunning))
 	return a, false, err
 }
 
@@ -206,7 +206,7 @@ func (s *Store) PublicAuditOnce(ctx context.Context, url, product, once string) 
 	if once == "" {
 		return nil, ErrNotFound
 	}
-	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND once=? AND url=? AND product=? ORDER BY id LIMIT 1`, once, url, product))
+	return scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND once=? AND url=? AND product=? ORDER BY id LIMIT 1`, once, url, product))
 }
 
 // ClaimAudit takes the next audit. Those of people who signed in go before public ones, and of these the workspace with
@@ -231,7 +231,7 @@ func (s *Store) AuditSeen(ctx context.Context, id int64, fact string) error {
 // AuditDuration is how long recent audits took on average; 90 seconds when there are none yet.
 func (s *Store) AuditDuration(ctx context.Context) (time.Duration, error) {
 	var ms float64
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(avg(d), 90000) FROM (SELECT finished_at - started_at AS d FROM audits
+	err := s.read.QueryRowContext(ctx, `SELECT coalesce(avg(d), 90000) FROM (SELECT finished_at - started_at AS d FROM audits
 		WHERE status=? AND started_at IS NOT NULL AND finished_at > started_at ORDER BY id DESC LIMIT 20)`, AuditDone).Scan(&ms)
 	return time.Duration(ms) * time.Millisecond, err
 }
@@ -239,7 +239,7 @@ func (s *Store) AuditDuration(ctx context.Context) (time.Duration, error) {
 // RecentPublicAudit finds a finished public audit of the same address and product that is younger than since. Not one
 // that is compared with an earlier audit: that is between its visitor and the site.
 func (s *Store) RecentPublicAudit(ctx context.Context, url, product string, since time.Time) (*Audit, error) {
-	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status=? AND rtrim(url, '/')=rtrim(?, '/') AND product=? AND recheck_of=0 AND finished_at > ?
+	return scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status=? AND rtrim(url, '/')=rtrim(?, '/') AND product=? AND recheck_of=0 AND finished_at > ?
 		ORDER BY finished_at DESC LIMIT 1`, AuditDone, url, product, unix(since)))
 }
 
@@ -293,7 +293,7 @@ func (s *Store) CompleteAudit(ctx context.Context, id int64, errs, warnings int,
 }
 
 func (s *Store) GetAudit(ctx context.Context, id int64) (*Audit, error) {
-	return scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE id=?`+inScope(ctx, "workspace_id"), id))
+	return scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE id=?`+inScope(ctx, "workspace_id"), id))
 }
 
 // AuditByShareToken finds the audit of a share link. ErrLinkEnded: there was one, and its time is over.
@@ -301,7 +301,7 @@ func (s *Store) AuditByShareToken(ctx context.Context, token string) (*Audit, er
 	if token == "" {
 		return nil, ErrNotFound
 	}
-	a, err := scanAudit(s.db.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE share_token=?`, token))
+	a, err := scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE share_token=?`, token))
 	if err == nil && a.ShareEnded(time.Now()) {
 		return nil, ErrLinkEnded
 	}
@@ -309,7 +309,7 @@ func (s *Store) AuditByShareToken(ctx context.Context, token string) (*Audit, er
 }
 
 func (s *Store) audits(ctx context.Context, query string, args ...any) ([]Audit, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -336,7 +336,7 @@ func (s *Store) ListAudits(ctx context.Context, limit int) ([]Audit, error) {
 // AuditsAhead counts the audits that will run before this queued one.
 func (s *Store) AuditsAhead(ctx context.Context, a *Audit) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM audits WHERE status=? OR (status=? AND (public < ? OR (public = ? AND id < ?)))`,
+	err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM audits WHERE status=? OR (status=? AND (public < ? OR (public = ? AND id < ?)))`,
 		AuditRunning, AuditQueued, a.Public, a.Public, a.ID).Scan(&n)
 	return n, err
 }
@@ -370,7 +370,7 @@ func (s *Store) DropRequest(ctx context.Context, id int64) error {
 // OpenRequests counts the visitors who wait for an answer.
 func (s *Store) OpenRequests(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM audits WHERE requested_at IS NOT NULL`+inScope(ctx, "workspace_id")).Scan(&n)
+	err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM audits WHERE requested_at IS NOT NULL`+inScope(ctx, "workspace_id")).Scan(&n)
 	return n, err
 }
 
@@ -424,7 +424,7 @@ func ofWorkspace(ctx context.Context, key string) string {
 // Setting returns a setting of the workspace, "" when it was never set.
 func (s *Store) Setting(ctx context.Context, key string) (string, error) {
 	var v string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key=?`, ofWorkspace(ctx, key)).Scan(&v)
+	err := s.read.QueryRowContext(ctx, `SELECT value FROM settings WHERE key=?`, ofWorkspace(ctx, key)).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
