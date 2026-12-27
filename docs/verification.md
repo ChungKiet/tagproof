@@ -173,8 +173,8 @@ the Measurement Protocol always counts as two, and that a shop of 50,000 pages i
 - A tool's file that does not say which days it covers can lack days without anybody knowing. Whole days with at least five
   orders and no purchase are then listed as *not clear*, and a finding names them. Shorter gaps count as missing orders.
   Check that the export is complete before you act on a gap.
-- The connection to Shopify has read one real development store with two orders. The one to GA4 and both apps have only met
-  simulated answers ([docs/connections.md](connections.md)).
+- The connections to Shopify and GA4 have read one real development store with two test orders and its property. Both apps
+  have only met simulated answers ([docs/connections.md](connections.md)).
 - With prices that include tax, Shopify's subtotal contains the tax; the comparison of GA4 values then does too.
 
 ## Test runs

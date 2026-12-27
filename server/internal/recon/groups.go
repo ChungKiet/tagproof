@@ -60,7 +60,7 @@ var groupText = []Group{
 	{Key: "amount", Class: Unclear, Of: "order", Title: "Amounts that cannot be compared", Why: "The purchase arrived. Whether its amount is right cannot be said."},
 	{Key: "undecided_hits", Class: Unclear, Of: "purchase", Title: "Purchases that fit no single order", Why: "Their id is close to that of an order, but not the same. They are not joined on a guess.",
 		Do: "Export both files again without opening them in a spreadsheet program, which removes leading zeros."},
-	{Key: "excluded", Class: Explained, Of: "order", Title: "Cancelled, refunded and test orders", Why: "The shop no longer counts them, so they are not compared."},
+	{Key: "excluded", Class: Explained, Of: "order", Title: "Cancelled, refunded and test orders", Why: "The shop no longer counts them, so they are not compared. In a shop that you are still testing, take \"test\" out of the statuses that are left out."},
 	{Key: "offsite", Class: Explained, Of: "order", Title: "Orders not placed on the website", Why: "Orders from the point of sale, or made by staff, do not pass the tags of the website."},
 	{Key: "pending", Class: Explained, Of: "order", Title: "Too recent to judge", Why: "{tool} may still have been working on them when the file was made. The whole period is left out, received or not.", Do: "Compare again with a file exported later."},
 	{Key: "period", Class: Explained, Of: "order", Title: "Days the file does not cover", Why: "The file of {tool} begins later or ends earlier than the orders.", Do: "Export both files for the same days."},

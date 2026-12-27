@@ -14,6 +14,7 @@ import (
 	"slices"
 	"time"
 
+	"tagproof/server/internal/recon"
 	"tagproof/server/internal/store"
 	"tagproof/server/internal/vault"
 )
@@ -80,7 +81,10 @@ func readDay(read func([][]byte) (int, string, error), pages [][]byte) (Day, err
 		pages[i] = clean(pages[i])
 	}
 	var err error
-	if d.Count, d.Incomplete, err = read(pages); err != nil {
+	var old *recon.TooOld
+	if d.Count, d.Incomplete, err = read(pages); errors.As(err, &old) {
+		return Day{}, fault(Gone, "Google Analytics does not have all of that day any more (%s).", said(old.Reason))
+	} else if err != nil {
 		return Day{}, fault(Unusable, "The answer cannot be used: %s.", said(err.Error()))
 	}
 	return d, nil
@@ -140,6 +144,9 @@ const (
 	giveUp = 20
 	// insists is how long a source has to repeat a worse answer until it is believed.
 	insists = 7 * 24 * time.Hour
+	// kept is how many days GA4 keeps at least, whatever its administrator chose (two months). If it says of a later day
+	// that it is not kept, something else is wrong.
+	kept = 50
 )
 
 type Runner struct {
@@ -306,7 +313,7 @@ func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time)
 	}
 	var bad *Fault
 	failed, row := 0, 0
-	for _, d := range want {
+	for i, d := range want {
 		was, ok := has[d.Name()]
 		if ok && was.LoadedAt != nil && !was.Stale && final(c.Kind, d, *was.LoadedAt) {
 			continue
@@ -324,6 +331,17 @@ func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time)
 			err = worse(was, got, at)
 		}
 		f, isFault := kindOf(err)
+		if isFault && f.Kind == Gone {
+			if i >= kept { // the older ones are gone as well. What was loaded of them while they were there stays
+				c.Reach = i
+				if err := r.Store.EndOfSource(ctx, c, d.Name()); err != nil {
+					return err
+				}
+				r.Log.Info("the source goes back no further", "project", c.ProjectID, "source", c.Slot, "day", d.Name(), "said", f.Text)
+				break
+			}
+			f = fault(Unusable, "%s It should keep the last two months.", f.Text)
+		}
 		if err != nil && (!isFault || f.Kind != Unusable) {
 			return err // the same would happen to the next day
 		}

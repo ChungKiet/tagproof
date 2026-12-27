@@ -30,6 +30,7 @@ const (
 	Busy     = "busy"      // its limits are used up
 	Down     = "down"      // it cannot be reached, or fails
 	Unusable = "unusable"  // it answered, but not with everything
+	Gone     = "gone"      // it does not keep that day any more, nor any before it
 )
 
 // NeedsPerson says that trying again changes nothing.

@@ -819,3 +819,45 @@ func TestAbout(t *testing.T) {
 		t.Errorf("another property: %v", err)
 	}
 }
+
+// A property keeps two months unless somebody changed that. The days before are not missing: there is nothing to wait for.
+// Found with the first real property.
+func TestPropertyForgets(t *testing.T) {
+	l := newLab(t, 40, 5, 9)
+	c := l.conn("tracked-ga4")
+	from := l.now.AddDate(0, 0, -63).Format(time.DateOnly)
+	if err := l.st.NoteDay(t.Context(), c.ID, store.SourceDay{Day: from, Note: "The report was cut off."}); err != nil { // by an earlier version
+		t.Fatal(err)
+	}
+	l.api.Set(func(a *fakeapi.API) { a.Retention = 60 })
+	l.ok("tracked-ga4")
+	if c = l.conn("tracked-ga4"); c.Reach != 60 || len(l.days("tracked-ga4")) != 60 {
+		t.Fatalf("reaches %d days, %d are here", c.Reach, len(l.days("tracked-ga4")))
+	}
+	all, err := l.st.SourceDays(t.Context(), c.ID, false)
+	if err != nil || len(all) != 60 {
+		t.Fatalf("%d days noted, %v", len(all), err)
+	}
+	// Every load asks for one day more, in case somebody chose to keep longer.
+	l.api.Set(func(a *fakeapi.API) { a.GA4Requests = nil })
+	l.ok("tracked-ga4")
+	if n := len(l.api.GA4Requests); n != 1+3+1 {
+		t.Errorf("%d requests", n)
+	}
+	l.now = l.now.AddDate(0, 0, 1) // what was loaded stays, although it is not there any more
+	l.ok("tracked-ga4")
+	if n := len(l.days("tracked-ga4")); n != 61 {
+		t.Errorf("%d days a day later", n)
+	}
+	l.api.Set(func(a *fakeapi.API) { a.Retention = 0 })
+	l.ok("tracked-ga4")
+	if c = l.conn("tracked-ga4"); c.Reach != 0 || len(l.days("tracked-ga4")) != 63 {
+		t.Errorf("now it keeps all: reaches %d, %d days", c.Reach, len(l.days("tracked-ga4")))
+	}
+	// Two months are the least a property can keep. If it lacks later days, the answer is wrong and is told.
+	l.api.Set(func(a *fakeapi.API) { a.Retention = 1 })
+	l.now = l.now.AddDate(0, 0, 5)
+	if c = l.load("tracked-ga4"); c.State != pull.Unusable || !strings.Contains(c.Message, "two months") {
+		t.Errorf("%s: %s", c.State, c.Message)
+	}
+}

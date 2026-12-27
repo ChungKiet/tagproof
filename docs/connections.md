@@ -7,8 +7,9 @@ There are two ways to connect. Whoever runs the server can register **an app** a
 who use it sign in and agree, without making a key. Without an app, or if you prefer, **a key of your own** does the same.
 
 **State of this feature.** It was written after the documentation of Shopify and Google and is tested against simulated
-answers. A key of your own has read the orders of one real development store (27 December
-2026). GA4 and the two apps have not been used with a real property or shop yet, and neither app has been
+answers. With a key of your own TagProof has read one real development store and its GA4
+property (27 December 2026): both test orders were in GA4, with the same number, the same minute and the same value of the
+goods. The two apps have not been used with a real shop or property yet, and neither has been
 reviewed by Google or Shopify: [what a review needs](platform-review.md). If a connection says something that is not true, use the
 file import and report it.
 
@@ -104,6 +105,13 @@ purchases and how much revenue. So it cannot say at what second a purchase came,
 sent twice by the page or by the server. GA4 may also hold back small numbers, put rows together as `(other)` or answer
 from a sample. TagProof refuses a day for which GA4 says so, or marks it, and never fills the gap by guessing. For single
 events use the BigQuery export.
+
+**Two months.** A new property keeps events for two months, and Google marks a report about earlier days as cut off.
+TagProof then says how many days there are and stops asking for older ones; what it loaded before stays. For longer periods
+let an administrator choose 14 months under *Admin → Data retention*, before the first load.
+
+**A shop you are still testing.** Orders paid with the test gateway are left out. To compare them, take `test` out of the
+statuses that are left out, on *Real data → Data sources*.
 
 ## What the page tells
 

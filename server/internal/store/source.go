@@ -315,6 +315,16 @@ func (s *Store) SetSourceZone(ctx context.Context, c *Connection, zone string) e
 	return tx.Commit()
 }
 
+// EndOfSource notes how far back a source goes, and forgets the notes about days from there on that were never loaded:
+// nobody waits for them.
+func (s *Store) EndOfSource(ctx context.Context, c *Connection, day string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE connections SET reach=? WHERE id=?`, c.Reach, c.ID); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM source_days WHERE connection_id=? AND day<=? AND loaded_at IS NULL`, c.ID, day)
+	return err
+}
+
 // SaveDay replaces one day, whole.
 func (s *Store) SaveDay(ctx context.Context, id int64, d SourceDay) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO source_days (connection_id, day, from_at, to_at, loaded_at, count, incomplete, pages) VALUES (?,?,?,?,?,?,?,?)

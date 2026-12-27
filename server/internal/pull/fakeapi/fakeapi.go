@@ -50,6 +50,7 @@ type API struct {
 
 	ClientID, ClientSecret string
 	Property               string
+	Retention              int    // days GA4 keeps; 0: all
 	KeyFile                []byte // of the service account
 	key                    *rsa.PublicKey
 
@@ -368,6 +369,9 @@ func (a *API) report(w http.ResponseWriter, body string) {
 		total += o.Purchases
 	}
 	meta := map[string]any{"currencyCode": a.Currency, "timeZone": a.GA4Zone}
+	if a.Retention > 0 && from < today.AddDate(0, 0, -a.Retention).Format(time.DateOnly) {
+		meta["dataTruncationReasons"] = []any{map[string]any{"dataTruncationType": "DATA_TRUNCATION_TYPE_DATE_RANGE"}}
+	}
 	if len(q.Dimensions) == 0 {
 		out := map[string]any{"metadata": meta, "rowCount": 0}
 		if total > 0 {

@@ -168,14 +168,25 @@ type ga4Answer struct {
 		OtherRow  bool              `json:"dataLossFromOtherRow"`
 		Threshold bool              `json:"subjectToThresholding"`
 		Sampling  []json.RawMessage `json:"samplingMetadatas"`
-		Truncated []json.RawMessage `json:"dataTruncationReasons"`
-		Currency  string            `json:"currencyCode"`
-		Zone      string            `json:"timeZone"`
+		Truncated []struct {
+			Type    string `json:"dataTruncationType"`
+			Message string `json:"dataTruncationMessage"`
+			Date    string `json:"dataTruncationDate"`
+		} `json:"dataTruncationReasons"`
+		Currency string `json:"currencyCode"`
+		Zone     string `json:"timeZone"`
 	} `json:"metadata"`
 	Error *struct {
 		Status  string `json:"status"`
 		Message string `json:"message"`
 	} `json:"error"`
+}
+
+// TooOld says that GA4 no longer has the events of these days, or not all. It is not a bad answer: there will be no other.
+type TooOld struct{ Reason string }
+
+func (e *TooOld) Error() string {
+	return "ga4: the property does not have all events of that day any more (" + e.Reason + ")"
 }
 
 // FromGA4 reads the pages of a report of the GA4 Data API over the days from and to, both included (2026-12-01). A row
@@ -195,8 +206,13 @@ func FromGA4(pages [][]byte, from, to string) (*Purchases, error) {
 		if a.Metadata.OtherRow {
 			return nil, errors.New("ga4: purchases were put together under (other), so their ids are missing; ask for a shorter period")
 		}
-		if len(a.Metadata.Truncated) > 0 {
-			return nil, errors.New("ga4: the report was cut off; ask for a shorter period")
+		for _, t := range a.Metadata.Truncated {
+			why := strings.Join(strings.Fields(t.Type+" "+t.Date+" "+t.Message), " ")
+			// The first is what a real property with two months of retention answered, the second what the documentation says.
+			if t.Type == "DATA_TRUNCATION_TYPE_DATE_RANGE" || t.Type == "DATA_TRUNCATION_TYPE_PROPERTY" {
+				return nil, &TooOld{why}
+			}
+			return nil, fmt.Errorf("ga4: the report was cut off (%s)", why)
 		}
 		switch {
 		case len(a.Metadata.Sampling) > 0:
