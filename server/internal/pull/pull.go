@@ -51,15 +51,18 @@ type Source interface {
 type Dialer struct {
 	Shopify, Google string
 	Sleep           func(context.Context, time.Duration) error
+	// GoogleApp and Installed are there if whoever runs the server registered an app.
+	GoogleApp *GoogleApp
+	Installed Installed
 }
 
 func (d Dialer) Dial(kind, account string, secret []byte) (Source, error) {
 	switch kind {
 	case store.KindShopify:
-		c := &shopify{web: newWeb(d.Sleep), shop: account, base: cmp.Or(d.Shopify, "https://"+account), page: 250}
+		c := &shopify{web: newWeb(d.Sleep), shop: account, base: cmp.Or(d.Shopify, "https://"+account), page: 250, installed: d.Installed}
 		return c, json.Unmarshal(secret, &c.key)
 	case store.KindGA4:
-		c := &ga4{web: newWeb(d.Sleep), property: account, tokenURL: googleToken, base: googleData, rows: 100_000}
+		c := &ga4{web: newWeb(d.Sleep), property: account, tokenURL: googleToken, base: googleData, rows: 100_000, app: d.GoogleApp}
 		if d.Google != "" {
 			c.tokenURL, c.base = d.Google+"/token", d.Google
 		}
@@ -265,7 +268,10 @@ func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time)
 	if err != nil {
 		return fault(Unusable, "The time zone %s is not known.", said(about.Zone))
 	}
-	c.Name, c.Currency, c.Reach, c.Extra = about.Name, about.Currency, about.Reach, joined(about.Extra)
+	c.Currency, c.Reach, c.Extra = about.Currency, about.Reach, joined(about.Extra)
+	if c.Via != store.ViaGoogle { // who signed in has seen its real name; the report has none
+		c.Name = about.Name
+	}
 	if err := r.Store.SetSourceZone(ctx, c, about.Zone); err != nil {
 		return err
 	}
@@ -294,6 +300,10 @@ func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time)
 	for _, d := range known {
 		has[d.Day] = d
 	}
+	forgotten, err := r.Store.ForgottenIn(ctx, c.ProjectID)
+	if err != nil {
+		return err
+	}
 	var bad *Fault
 	failed, row := 0, 0
 	for _, d := range want {
@@ -303,6 +313,13 @@ func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time)
 		}
 		at := r.now()
 		got, err := src.Day(ctx, d)
+		if err == nil && len(forgotten) > 0 {
+			n, e := without(c.Kind, got.Pages, r.Vault, forgotten)
+			if e != nil {
+				return e
+			}
+			got.Count = max(0, got.Count-n)
+		}
 		if err == nil {
 			err = worse(was, got, at)
 		}

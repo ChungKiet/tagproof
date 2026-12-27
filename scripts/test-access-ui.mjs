@@ -28,7 +28,9 @@ const post = net.createServer((c) => {
   });
 }).listen(SHOP + 1, '127.0.0.1');
 const FAKE = `http://127.0.0.1:${SHOP + 2}`;
-const env = { ...process.env, TAGPROOF_TEST_SHOPIFY: FAKE, TAGPROOF_TEST_GOOGLE: FAKE, TAGPROOF_SMTP_HOST: '127.0.0.1', TAGPROOF_SMTP_PORT: String(SHOP + 1), TAGPROOF_SMTP_FROM: 'alerts@example.com' }; delete env.TAGPROOF_API_TOKEN;
+const env = { ...process.env, TAGPROOF_TEST_SHOPIFY: FAKE, TAGPROOF_TEST_GOOGLE: FAKE,
+  TAGPROOF_GOOGLE_CLIENT_ID: 'fake-app', TAGPROOF_GOOGLE_CLIENT_SECRET: ['fake', 'app', 'secret'].join('-'), TAGPROOF_SHOPIFY_CLIENT_ID: 'fake-app', TAGPROOF_SHOPIFY_CLIENT_SECRET: ['fake', 'app', 'secret'].join('-'), TAGPROOF_CONTACT: 'help@example.com',
+  TAGPROOF_SMTP_HOST: '127.0.0.1', TAGPROOF_SMTP_PORT: String(SHOP + 1), TAGPROOF_SMTP_FROM: 'alerts@example.com' }; delete env.TAGPROOF_API_TOKEN;
 const up = async (url) => { for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) return; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 200)); } throw new Error(`${url} did not start`); };
 const gone = (p) => new Promise((r) => { if (p.exitCode !== null || p.signalCode !== null) r(); else { p.on('exit', r); p.kill(); } });
 const api = async (at, body, method = 'POST') => { const r = await fetch(B + at, body === undefined ? {} : { method, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`${at}: ${r.status} ${await r.text()}`); return r.json(); };
@@ -164,6 +166,30 @@ try {
   await fetch(`${FAKE}/-/ga4?refuse=1`, { method: 'POST' }); await fetch(`${B}/projects/3/recon/connect/tracked-ga4/load`, { method: 'POST', redirect: 'manual' });
   await loaded(['working', 'needs_you']);
   await connect(1, 'orders', key, null, false);
+  // The same without a key: a sign-in at Google that waits for a property, and the app that was installed from the shop,
+  // connected to one project and asked about a customer.
+  const jar = new Map();
+  const visit = async (url, init = {}) => { // like a browser, until a page answers
+    for (let i = 0; i < 10; i++) {
+      const own = url.startsWith(B);
+      const r = await fetch(url, { redirect: 'manual', ...init, headers: own ? { cookie: [...jar].map((x) => x.join('=')).join('; ') } : {} });
+      if (own) for (const c of r.headers.getSetCookie()) jar.set(...c.split(';')[0].split(/=(.*)/s));
+      if (r.status < 300 || r.status >= 400) { if (!r.ok) throw new Error(`${url}: ${r.status}`); return { url, text: await r.text() }; }
+      url = new URL(r.headers.get('location'), url).href; init = {};
+    }
+    throw new Error(`${url} goes on for ever`);
+  };
+  const allow = async (at) => { const m = /href="([^"]*code=[^"]*)"/.exec(at.text); if (!m) throw new Error(`nothing to allow on ${at.url}`); return visit(new URL(m[1].replaceAll('&amp;', '&'), at.url).href); };
+  await allow(await visit(`${B}/projects/2/recon/connect/tracked-ga4/google`, { method: 'POST' }));
+  await api('/api/projects', { name: 'Installed shop', base_url, journeys, plan, timezone: 'Asia/Ho_Chi_Minh' });
+  await allow(await visit(`${FAKE}/-/open?to=${B}`));
+  const found = await visit(`${B}/shopify/link`, { method: 'POST', body: new URLSearchParams({ project: '4' }) });
+  await visit(`${B}/projects/4/recon/connect/orders/confirm`, { method: 'POST', body: new URLSearchParams({ id: /name="id" value="(\d+)"/.exec(found.text)[1] }) });
+  await visit(`${FAKE}/-/open?to=${B}`);
+  const claim = `tagproof_shop=${jar.get('tagproof_shop')}`;
+  const hook = await fetch(`${FAKE}/-/hook?to=${B}&topic=customers/data_request&orders=1,2`, { method: 'POST' });
+  if (!hook.ok) throw new Error(`data request: ${hook.status}`);
+  for (let i = 0; !(await visit(`${B}/projects/4/recon/connect/orders`)).text.includes('id="requests"'); i++) { if (i > 150) throw new Error('the data request is not on the page'); await new Promise((r) => setTimeout(r, 200)); }
   const stop = new URL(/^List-Unsubscribe: <(.+)>$/m.exec(mails[0])[1]).pathname;
   const share = new URL((await api('/api/audits/1')).share_url).pathname;
   // A second workspace, and people: an owner, a viewer, somebody who is invited and somebody who lost their password.
@@ -185,9 +211,9 @@ try {
   await send('/audits/1/approve', { on: '1' }, owner);
   const invited = await invite('later@example.com', 'analyst'), again = await invite('viewer@example.com', 'viewer').catch(() => '/invite/used');
   const reset = await linkIn(await send('/server/workspaces/reset', { id: '2' }), 'reset');
-  const cookies = {}; // of the pages that somebody with an account opens
+  const cookies = { '/shopify/link': claim }; // of the pages that somebody with an account opens, or with a shop at hand
   const as = (cookie, name, ...at) => at.map((x) => { const u = `${x}${x.includes('?') ? '&' : '?'}as=${name}`; cookies[u] = cookie; return u; });
-  const pages = ['/', '/start', '/about', '/server', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/2/recon', '/projects/2/recon/import/orders', '/projects/2/recon/connect/orders', '/projects/2/recon/connect/tracked-ga4', '/projects/1/recon/connect/orders', '/projects/3/recon', '/projects/3/recon/connect/orders', '/projects/3/recon/connect/tracked-ga4', '/projects/1/recon/import/tracked-ga4', imported, refused, '/projects/1/recon/import', '/recon-runs/1', '/recon-runs/1?group=ga4-missing', '/recon-runs/2', '/recon-runs/1/files/report.html', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html',
+  const pages = ['/', '/start', '/about', '/server', '/audits', '/audits/2', '/audits/1/plan', '/projects/new', '/projects/1', '/projects/2', '/projects/1/settings', '/projects/1/recon', '/projects/2/recon', '/projects/2/recon/import/orders', '/projects/2/recon/connect/orders', '/projects/1/recon/connect/orders', '/projects/3/recon', '/projects/3/recon/connect/orders', '/projects/3/recon/connect/tracked-ga4', '/projects/1/recon/connect/tracked-ga4', '/projects/2/recon/connect/tracked-ga4?choose=1', '/projects/4/recon/connect/orders', '/shopify/link', '/shopify/link?none=1', '/shopify', '/oauth/google/back', '/privacy', '/projects/1/recon/import/tracked-ga4', imported, refused, '/projects/1/recon/import', '/recon-runs/1', '/recon-runs/1?group=ga4-missing', '/recon-runs/2', '/recon-runs/1/files/report.html', '/projects/1/upgrade', '/projects/1/baseline', '/projects/1/problems', '/problems', '/projects/1/messages', stop, '/scans/1', '/scans/1?tab=all', `/scans/${waiting}`, `/scans/${cancelled}`, '/audit', '/demo', '/demo/report', '/demo/monitoring', '/demo/orders', `${LOCKED}/login`, share, '/scans/1/files/report.html',
     '/projects/like', `/projects/like?like=1&site=http://127.0.0.1:${SHOP}`, '/projects/new?like=1&site=second.example', '/audits/1/plan?like=1', '/login', '/forgot', invited, again, reset, '/reset/used', '/team', '/account', '/server/workspaces', ...as(owner, 'owner', '/projects/1/problems', '/problems?who=me', '/audits/1', '/', '/team', '/account', '/projects/1'), ...as(viewer, 'viewer', '/', '/audits', '/audits/1', '/projects/1', '/scans/1', '/projects/1/recon', '/projects/1/settings')];
   // 640 × 450 is what a window of 1280 × 900 becomes at 200% zoom.
   const views = [[1280, 900, 'light'], [1280, 900, 'dark'], [640, 450, 'light'], [360, 740, 'dark']];

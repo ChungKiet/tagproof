@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"time"
 )
 
@@ -58,6 +59,7 @@ type Connection struct {
 	Slot      string
 	Draft     bool
 	Kind      string
+	Via       string // how it got its key: ViaKey, ViaGoogle, ViaInstall
 	Account   string
 	Secret    []byte // sealed
 	Name      string
@@ -96,13 +98,13 @@ type SourceDay struct {
 	Pages      []byte // only from LoadedDays
 }
 
-const connCols = `id, project_id, slot, draft, kind, account, secret, name, zone, currency, reach, extra, recent, state, message, fails, asked, created_at, running_at, tried_at, done_at, next_at, changes_at`
+const connCols = `id, project_id, slot, draft, kind, via, account, secret, name, zone, currency, reach, extra, recent, state, message, fails, asked, created_at, running_at, tried_at, done_at, next_at, changes_at`
 
 func scanConnection(row interface{ Scan(...any) error }) (*Connection, error) {
 	var c Connection
 	var created int64
 	var running, tried, done, next, changes sql.NullInt64
-	err := row.Scan(&c.ID, &c.ProjectID, &c.Slot, &c.Draft, &c.Kind, &c.Account, &c.Secret, &c.Name, &c.Zone, &c.Currency, &c.Reach, &c.Extra, &c.Recent,
+	err := row.Scan(&c.ID, &c.ProjectID, &c.Slot, &c.Draft, &c.Kind, &c.Via, &c.Account, &c.Secret, &c.Name, &c.Zone, &c.Currency, &c.Reach, &c.Extra, &c.Recent,
 		&c.State, &c.Message, &c.Fails, &c.Asked, &created, &running, &tried, &done, &next, &changes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -158,8 +160,8 @@ func (s *Store) SaveDraft(ctx context.Context, c *Connection) error {
 		return err
 	}
 	c.CreatedAt, c.Draft = time.Now().UTC(), true
-	res, err := tx.ExecContext(ctx, `INSERT INTO connections (project_id, slot, draft, kind, account, secret, name, zone, currency, reach, extra, recent, created_at) VALUES (?,?,1,?,?,?,?,?,?,?,?,?,?)`,
-		c.ProjectID, c.Slot, c.Kind, c.Account, c.Secret, c.Name, c.Zone, c.Currency, c.Reach, c.Extra, c.Recent, unix(c.CreatedAt))
+	res, err := tx.ExecContext(ctx, `INSERT INTO connections (project_id, slot, draft, kind, via, account, secret, name, zone, currency, reach, extra, recent, created_at) VALUES (?,?,1,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.ProjectID, c.Slot, c.Kind, c.Via, c.Account, c.Secret, c.Name, c.Zone, c.Currency, c.Reach, c.Extra, c.Recent, unix(c.CreatedAt))
 	if err != nil {
 		return err
 	}
@@ -182,11 +184,16 @@ func (s *Store) ConfirmDraft(ctx context.Context, projectID int64, slot string, 
 		return err
 	}
 	now := unix(time.Now())
+	if d.Via == ViaInstall {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO shop_projects (shop, project_id) VALUES (?,?) ON CONFLICT DO NOTHING`, d.Account, projectID); err != nil {
+			return err
+		}
+	}
 	old, err := scanConnection(tx.QueryRowContext(ctx, `SELECT `+connCols+` FROM connections WHERE project_id=? AND slot=? AND draft=0`, projectID, slot))
 	switch {
 	case err == nil && old.Kind == d.Kind && old.Account == d.Account && old.Zone == d.Zone:
-		if _, err := tx.ExecContext(ctx, `UPDATE connections SET secret=?, name=?, currency=?, reach=?, extra=?, recent=?, state='', message='', fails=0, asked=1, next_at=? WHERE id=?`,
-			d.Secret, d.Name, d.Currency, d.Reach, d.Extra, d.Recent, now, old.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE connections SET secret=?, via=?, name=?, currency=?, reach=?, extra=?, recent=?, state='', message='', fails=0, asked=1, next_at=? WHERE id=?`,
+			d.Secret, d.Via, d.Name, d.Currency, d.Reach, d.Extra, d.Recent, now, old.ID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM connections WHERE id=?`, d.ID); err != nil {
@@ -208,12 +215,26 @@ func (s *Store) ConfirmDraft(ctx context.Context, projectID int64, slot string, 
 
 // DropConnection forgets a connection with its key and all that was loaded through it.
 func (s *Store) DropConnection(ctx context.Context, projectID int64, slot string, draft bool) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM connections WHERE project_id=? AND slot=? AND draft=?`, projectID, slot, draft)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	defer tx.Rollback()
+	var kind, via, account string
+	err = tx.QueryRowContext(ctx, `DELETE FROM connections WHERE project_id=? AND slot=? AND draft=? RETURNING kind, via, account`, projectID, slot, draft).Scan(&kind, &via, &account)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if kind == KindShopify && via == ViaInstall {
+		if _, err := tx.ExecContext(ctx, unusedShops+` AND shop=?`, math.MaxInt64, math.MaxInt64, account); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
 	}
 	return s.forget(ctx)
 }

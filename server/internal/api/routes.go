@@ -160,10 +160,17 @@ func (s *Server) uiRoutes() []route {
 		// Whoever connects a shop hands over a key of its owner.
 		{owner, "GET /projects/{id}/recon/connect/{slot}", s.uiConnect, ""},
 		{owner, "POST /projects/{id}/recon/connect/{slot}", s.uiConnectCheck, ""},
+		{owner, "POST /projects/{id}/recon/connect/{slot}/google", s.uiGoogleStart, ""},
+		{owner, "POST /projects/{id}/recon/connect/{slot}/property", s.uiGoogleChoose, ""},
+		{owner, "POST /projects/{id}/recon/connect/{slot}/install", s.uiShopifyInstall, ""},
 		{owner, "POST /projects/{id}/recon/connect/{slot}/confirm", s.uiConnectConfirm, "connected a shop or analytics account"},
 		{owner, "POST /projects/{id}/recon/connect/{slot}/cancel", s.uiConnectCancel, ""},
 		{analyst, "POST /projects/{id}/recon/connect/{slot}/load", s.uiConnectLoad, ""},
 		{owner, "POST /projects/{id}/recon/connect/{slot}/disconnect", s.uiDisconnect, "disconnected a shop or analytics account"},
+		// Google sends people back here. Whose project it is, and that they own it, the handler asks: the address does not say.
+		{viewer, "GET " + googleBack, s.uiGoogleBack, ""},
+		{owner, "GET /shopify/link", s.uiShopLink, ""},
+		{owner, "POST /shopify/link", s.uiShopLinkPost, ""},
 		{viewer, "GET /recon-runs/{id}", s.uiReconRun, ""},
 		{viewer, "GET /recon-runs/{id}/files/{file}", s.reconFile, ""},
 	}

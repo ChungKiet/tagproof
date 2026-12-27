@@ -5,15 +5,23 @@
 //
 // It writes the made-up credentials to -keys: shopify.json and ga4-key.json. POST /-/ga4?refuse=1 makes GA4 answer that
 // access is gone, refuse=0 gives it back. POST /-/later lets the last purchases arrive and cancels some orders.
+//
+// To sign in with Google and to install the app, start the server with TAGPROOF_GOOGLE_CLIENT_ID=fake-app,
+// TAGPROOF_SHOPIFY_CLIENT_ID=fake-app and fake-app-secret as both secrets. GET /-/open?to=<server> opens the app as the shop
+// does, POST /-/remove?to=<server> removes it, and POST /-/hook?to=<server>&topic=customers/redact&orders=1,2 sends what
+// Shopify sends.
 package main
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"tagproof/server/internal/pull/fakeapi"
@@ -59,6 +67,29 @@ func main() {
 			}
 		})
 	})
+	mux.HandleFunc("GET /-/open", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, r.URL.Query().Get("to")+"/shopify?"+fakeapi.Sign(url.Values{"shop": {fakeapi.Shop}}, time.Now()).Encode(), http.StatusSeeOther)
+	})
+	send := func(w http.ResponseWriter, r *http.Request, topic string) {
+		body := map[string]any{"shop_id": 1, "shop_domain": fakeapi.Shop}
+		if ids := r.URL.Query().Get("orders"); ids != "" {
+			var list []json.Number
+			for _, id := range strings.Split(ids, ",") {
+				list = append(list, json.Number(id))
+			}
+			body["orders_requested"], body["orders_to_redact"], body["data_request"] = list, list, map[string]int{"id": 9999}
+			body["customer"] = map[string]any{"id": 1, "email": "somebody@example.com"}
+		}
+		resp, err := http.DefaultClient.Do(fakeapi.Hook(r.URL.Query().Get("to"), topic, rand.Text(), time.Now(), body))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		resp.Body.Close()
+		w.WriteHeader(resp.StatusCode)
+	}
+	mux.HandleFunc("POST /-/remove", func(w http.ResponseWriter, r *http.Request) { a.Uninstall(); send(w, r, "app/uninstalled") })
+	mux.HandleFunc("POST /-/hook", func(w http.ResponseWriter, r *http.Request) { send(w, r, r.URL.Query().Get("topic")) })
 	mux.Handle("/", a)
 	fmt.Println("simulated Shopify and GA4 on http://" + *addr)
 	fmt.Fprintln(os.Stderr, http.ListenAndServe(*addr, mux))

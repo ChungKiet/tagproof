@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/mail"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -199,6 +201,26 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	if dialer.Shopify != "" || dialer.Google != "" {
 		log.Warn("this server talks to simulated shops and analytics accounts, not to Shopify and Google")
 	}
+	google, shopify, contact, err := apps(os.Getenv)
+	if err != nil {
+		return err
+	}
+	if u, err := url.Parse(publicURL); (google != nil || shopify != nil) && (err != nil || u.Scheme != "https" && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1") {
+		log.Warn("Google and Shopify send people back only to an https address: set -public-url", "public_url", publicURL)
+	}
+	var shops *pull.Shops
+	if google != nil {
+		google.Base, dialer.GoogleApp = dialer.Google, google
+	}
+	if shopify != nil {
+		shopify.Base = dialer.Shopify
+		shops = &pull.Shops{Store: st, Vault: secrets, App: shopify, DataDir: dataDir, Log: log}
+		if mailer != nil {
+			shops.Tell = tellOwners(st, sender, notifyTo, log)
+		}
+		dialer.Installed = shops.Token
+		wg.Go(func() { shops.Loop(ctx) })
+	}
 	for range 3 { // one slow shop holds up nobody else's
 		pr := &pull.Runner{Store: st, Vault: secrets, Dial: dialer.Dial, Log: log, Keep: time.Duration(keepDays) * 24 * time.Hour}
 		wg.Go(func() { pr.Loop(ctx) })
@@ -225,7 +247,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		Addr: addr,
 		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
 			PublicAudit: ao.public, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy,
-			Vault: secrets, Dial: dialer.Dial, Limits: limits, Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
+			Vault: secrets, Dial: dialer.Dial, GoogleApp: google, Shops: shops, Contact: contact, KeepDays: keepDays, Limits: limits, Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute, // order exports can be large
 		IdleTimeout:       2 * time.Minute,
@@ -247,4 +269,60 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	_ = srv.Shutdown(shutdownCtx)
 	wg.Wait()
 	return nil
+}
+
+// tellOwners writes to the owners of a workspace, or to whoever runs the server if it has none.
+func tellOwners(st *store.Store, sender alert.Sender, otherwise string, log *slog.Logger) func(context.Context, int64, string) {
+	return func(ctx context.Context, workspace int64, text string) {
+		var to []string
+		owners, err := st.Owners(ctx, workspace)
+		for _, a := range owners {
+			to = append(to, alert.MailTarget(a))
+		}
+		if len(to) == 0 && otherwise != "" {
+			to = []string{otherwise}
+		}
+		for _, a := range to {
+			err = errors.Join(err, sender.Send(ctx, a, &alert.Event{Kind: "account", Status: "account", Text: text, Foot: "You get this because you own the workspace this shop is connected in."}))
+		}
+		if err != nil {
+			log.Warn("message about a shop not sent", "err", err)
+		}
+	}
+}
+
+// apps reads the apps that whoever runs this server registered at Google and Shopify, so that people can connect without
+// making a key. Both are optional. A half set one is refused: people would be sent to a page that cannot work.
+func apps(get func(string) string) (*pull.GoogleApp, *pull.ShopifyApp, string, error) {
+	var g *pull.GoogleApp
+	var s *pull.ShopifyApp
+	if id, secret := get("TAGPROOF_GOOGLE_CLIENT_ID"), get("TAGPROOF_GOOGLE_CLIENT_SECRET"); id != "" || secret != "" {
+		if id == "" || secret == "" {
+			return nil, nil, "", errors.New("TAGPROOF_GOOGLE_CLIENT_ID and TAGPROOF_GOOGLE_CLIENT_SECRET belong together: set both or neither")
+		}
+		g = &pull.GoogleApp{ID: id, Secret: secret, Status: pull.GoogleTesting}
+		switch v := get("TAGPROOF_GOOGLE_APP"); v {
+		case "":
+		case pull.GoogleTesting, pull.GoogleUnverified, pull.GoogleVerified:
+			g.Status = v
+		default:
+			return nil, nil, "", fmt.Errorf("TAGPROOF_GOOGLE_APP is %q: use testing, unverified or verified, whatever Google says about your app", v)
+		}
+	}
+	if id, secret := get("TAGPROOF_SHOPIFY_CLIENT_ID"), get("TAGPROOF_SHOPIFY_CLIENT_SECRET"); id != "" || secret != "" {
+		if id == "" || secret == "" {
+			return nil, nil, "", errors.New("TAGPROOF_SHOPIFY_CLIENT_ID and TAGPROOF_SHOPIFY_CLIENT_SECRET belong together: set both or neither")
+		}
+		s = &pull.ShopifyApp{ID: id, Secret: secret, Scopes: []string{"read_orders"}}
+		if get("TAGPROOF_SHOPIFY_ALL_ORDERS") == "1" {
+			s.Scopes = append(s.Scopes, "read_all_orders")
+		}
+	}
+	contact := strings.TrimSpace(get("TAGPROOF_CONTACT"))
+	if contact != "" {
+		if a, err := mail.ParseAddress(contact); err != nil || a.Address != contact {
+			return nil, nil, "", errors.New("TAGPROOF_CONTACT must be one email address")
+		}
+	}
+	return g, s, contact, nil
 }

@@ -60,6 +60,8 @@ type API struct {
 	shopTokens, googleTokens map[string]bool
 	ShopRequests             []string // the bodies of the GraphQL requests
 	GA4Requests              []string
+
+	oauth
 }
 
 const (
@@ -81,7 +83,7 @@ func New(zone string) *API {
 		"private_key": string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})),
 		"token_uri":   "http://127.0.0.1:1/must-not-be-used"})
 	return &API{Zone: zone, GA4Zone: zone, Currency: "USD", Scopes: "read_orders", Now: time.Now, ClientID: "fake-client", ClientSecret: "fake-" + "secret",
-		Property: Property, KeyFile: file, key: &key.PublicKey, shopTokens: map[string]bool{}, googleTokens: map[string]bool{}}
+		Property: Property, KeyFile: file, key: &key.PublicKey, shopTokens: map[string]bool{}, googleTokens: map[string]bool{}, oauth: newOauth()}
 }
 
 func (a *API) Set(f func(a *API)) {
@@ -120,15 +122,21 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer a.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	var body string
-	if r.URL.Path == "/token" || strings.HasSuffix(r.URL.Path, "/oauth/access_token") {
+	if r.URL.Path == "/token" || r.URL.Path == "/revoke" || strings.HasSuffix(r.URL.Path, "/oauth/access_token") {
 		r.ParseForm()
 	} else {
 		b, _ := io.ReadAll(r.Body)
 		body = string(b)
 	}
 	switch p := r.URL.Path; {
+	case r.Method == http.MethodGet && (p == "/o/oauth2/v2/auth" || p == "/admin/oauth/authorize"):
+		a.page(w, r)
+	case r.Method == http.MethodGet && p == "/v1beta/accountSummaries":
+		a.properties(w, r)
 	case r.Method != http.MethodPost:
 		fail(w, 405, "POST only")
+	case p == "/admin/oauth/access_token" && r.PostForm.Get("client_id") == AppID:
+		a.appToken(w, r)
 	case p == "/admin/oauth/access_token":
 		a.shopToken(w, r)
 	case strings.HasPrefix(p, "/admin/api/") && strings.HasSuffix(p, "/graphql.json"):
@@ -141,11 +149,19 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if a.Shopify == nil || !a.Shopify(len(a.ShopRequests), body, w) {
 			a.graphql(w, body)
 		}
+	case p == "/token" && r.PostForm.Get("client_id") != "":
+		a.personToken(w, r)
 	case p == "/token":
 		a.googleToken(w, r)
+	case p == "/revoke":
+		a.revoke(w, r)
 	case strings.HasPrefix(p, "/v1beta/properties/") && strings.HasSuffix(p, ":runReport"):
 		if !a.googleTokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")] {
 			Google(w, 401, "UNAUTHENTICATED", "Request had invalid authentication credentials.")
+			return
+		}
+		if p == "/v1beta/properties/"+Other+":runReport" {
+			json.NewEncoder(w).Encode(map[string]any{"metadata": map[string]string{"currencyCode": "EUR", "timeZone": "Europe/Berlin"}})
 			return
 		}
 		if p != "/v1beta/properties/"+a.Property+":runReport" {

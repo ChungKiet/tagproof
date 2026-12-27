@@ -3,11 +3,13 @@ package store_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"tagproof/server/internal/store"
 )
@@ -234,6 +236,43 @@ func TestUpgradeFromVersion2(t *testing.T) {
 	}
 	if a, err := st.GetAudit(ctx, 1); err != nil || a.ApprovedBy != "" || a.ApprovedAt != nil {
 		t.Errorf("an old audit counts as approved: %+v %v", a, err)
+	}
+	st.Close()
+	same(t, "upgrade", was, dump(t, file, was))
+	same(t, "backup", was, dump(t, u.Backup, was))
+}
+
+// Connections made before stay as they are: with a key made by hand.
+func TestUpgradeFromVersion3(t *testing.T) {
+	ctx := context.Background()
+	file := oldDatabase(t)
+	st, err := store.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &store.Connection{ProjectID: 1, Slot: "orders", Kind: store.KindShopify, Account: "a.myshopify.com", Secret: []byte("sealed"), Zone: "UTC"}
+	if err := errors.Join(st.SaveDraft(ctx, c), st.ConfirmDraft(ctx, 1, "orders", c.ID)); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	db := raw(t, file)
+	for _, q := range []string{`DROP TABLE oauth_flows`, `DROP TABLE shops`, `DROP TABLE shop_projects`, `DROP TABLE shop_events`, `DROP TABLE forgotten_orders`, `ALTER TABLE connections DROP COLUMN via`, `PRAGMA user_version=3`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	was := dump(t, file, nil)
+	st, u, err := store.OpenUpgraded(file)
+	if err != nil || u == nil || u.From != 3 || u.To != store.Version || u.Backup == "" {
+		t.Fatalf("%+v %v", u, err)
+	}
+	got, err := st.Connection(ctx, 1, "orders", false)
+	if err != nil || got.Via != store.ViaKey || string(got.Secret) != "sealed" {
+		t.Errorf("%+v %v", got, err)
+	}
+	if err := st.SaveShop(ctx, "a.myshopify.com", []byte("x"), time.Now()); err != nil {
+		t.Error(err)
 	}
 	st.Close()
 	same(t, "upgrade", was, dump(t, file, was))

@@ -37,6 +37,10 @@ func accessIn(ctx context.Context) *access {
 	return a
 }
 
+func withAccess(ctx context.Context, a *access) context.Context {
+	return context.WithValue(ctx, accessKey{}, a)
+}
+
 // can says whether whoever asks may do what needs this role.
 func can(ctx context.Context, need store.Role) bool {
 	a := accessIn(ctx)

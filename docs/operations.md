@@ -34,17 +34,28 @@ TAGPROOF_SECRET_KEY=… tagproof-server -data new-directory …
 1. Stop the old server, if it still runs. Two servers with the same projects would both scan and send alerts.
 2. Restore into an empty directory. Over existing data it refuses.
 3. Start with the key that is kept apart. Without it, everything but the connections works.
-4. Open one project of each client and one report. A scan that ran during the backup begins again by itself.
-5. Point the host name to the new machine.
+4. Shops that installed the TagProof app say *needs you*: their keys change every hour, so the one in the backup is old. Ask
+   each owner to open the app in the shop once. Google sign-ins and keys made by hand go on.
+5. Open one project of each client and one report. A scan that ran during the backup begins again by itself.
+6. Point the host name to the new machine.
 
 What happened after the backup is lost: how often you back up decides how much that is.
+
+**What was deleted after the backup is back.** That includes orders a customer asked to have deleted through Shopify, and
+Shopify does not ask twice. TagProof cannot know about it after a restore. Keep backups no longer than 30 days, and restore
+the newest one, so that as little as possible comes back. It holds no name, email or address of the customer.
+
+**To try a restore, cut the copy off the internet** or let it have another `TAGPROOF_SECRET_KEY`. Otherwise it renews the keys
+of installed shops, and the real server may lose them.
 
 ## End the service for one client
 
 1. Make the reports the client should keep: *Audits → the audit → PDF*, and the comparison under *Real data*.
 2. *This server → Workspaces → Delete*, and type its name. Projects, reports, orders, keys, notes, people, tokens, links and
    the history go. The files go at once, or within the hour if one is in use.
-3. Ask the client to uninstall the app, or delete the service account. Only that ends the key at Shopify and Google.
+3. Ask the client to uninstall the app in the shop, to remove TagProof at
+   [myaccount.google.com/connections](https://myaccount.google.com/connections), or to delete the service account. Only that
+   ends the access at Shopify and Google for certain.
 4. Delete your backups that hold the client, and the copy in `backups/` in the data directory, made before the last
    upgrade. It goes by itself after 30 days.
 
@@ -55,6 +66,10 @@ What happened after the backup is lost: how often you back up decides how much t
 | scans, reports, comparisons, audits, loaded orders, history | `TAGPROOF_KEEP_DAYS`; without it until somebody deletes them |
 | audits visitors asked for | 30 days |
 | a key that was checked and not confirmed, a file that was uploaded and not saved | 1 hour |
+| a sign-in with Google or Shopify that was not finished | 1 hour |
+| the key of a shop that installed the app and was given to no project | 24 hours |
+| orders, and comparisons made with them, after the app was removed | when Shopify asks (48 hours), or 28 days |
+| what a customer asked for through Shopify | 90 days |
 | the copy of the database from before an upgrade | 30 days, or `TAGPROOF_KEEP_DAYS` if that is less |
 | your backups, the logs of your host and proxy, alerts that were sent | you decide: TagProof cannot reach them |
 

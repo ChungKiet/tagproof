@@ -55,6 +55,14 @@ type Server struct {
 	// Vault seals the keys of connected shops and accounts, Dial reaches them. Without them nothing can be connected.
 	Vault *vault.Vault
 	Dial  func(kind, account string, secret []byte) (pull.Source, error)
+	// GoogleApp lets people sign in with Google instead of making a key, Shops is the app of this server at Shopify. Either
+	// is nil unless whoever runs the server registered one.
+	GoogleApp *pull.GoogleApp
+	Shops     *pull.Shops
+	// Contact is who answers questions about data, on the public page about it.
+	Contact string
+	// KeepDays is after how many days results are deleted, 0: never by themselves.
+	KeepDays int
 
 	// Limits is what the server was started with, for the page about it.
 	Limits health.Limits
@@ -110,6 +118,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /r/{token}/monitor", s.askDailyPost)
 	mux.HandleFunc("GET /stop/{token}", s.stopPage)
 	mux.HandleFunc("POST /stop/{token}", s.stopPost)
+	mux.HandleFunc("GET /privacy", s.privacyPage)
+	mux.HandleFunc("GET /shopify", s.shopOpen)
+	mux.HandleFunc("GET "+shopBack, s.shopBackPage)
+	mux.HandleFunc("POST /hooks/shopify", s.shopHook)
 	mux.HandleFunc("GET /login", s.uiLogin)
 	mux.HandleFunc("POST /login", s.uiLoginPost)
 	mux.HandleFunc("POST /logout", s.uiLogout)

@@ -23,11 +23,12 @@
 <div class="content"><div class="stack">
 {{with .Error}}<div class="banner banner-red" role="alert"><p><b>Not connected.</b> {{.}}</p></div>{{end}}
 
+{{if .Choices}}{{template "google-choose" .}}{{end}}
 {{with .Draft}}
 <section class="panel" id="check">
   <div class="panel-h"><h2>Is this the right {{if $shop}}shop{{else}}property{{end}}?</h2><span class="meta">Nothing is loaded yet</span></div>
   <dl class="kv">
-    {{if $shop}}<div><dt>Shop</dt><dd>{{.Name}}</dd></div><div><dt>Address</dt><dd>{{.Account}}</dd></div>{{else}}<div><dt>Property ID</dt><dd>{{.Account}}</dd></div>{{end}}
+    {{if $shop}}<div><dt>Shop</dt><dd>{{.Name}}</dd></div><div><dt>Address</dt><dd>{{.Account}}</dd></div>{{else}}{{if eq .Via "google"}}<div><dt>Property</dt><dd>{{.Name}}</dd></div>{{end}}<div><dt>Property ID</dt><dd>{{.Account}}</dd></div>{{end}}
     <div><dt>Time zone</dt><dd>{{.Zone}}</dd></div>
     <div><dt>Currency</dt><dd>{{.Currency}}</dd></div>
     <div><dt>{{if $shop}}Orders{{else}}Purchases{{end}} of the last 7 days</dt><dd>{{.Count}}</dd></div>
@@ -40,7 +41,8 @@
     {{if not .Count}}<p class="help">{{if $shop}}No order in 7 days. Is it a test shop?{{else}}No purchase in 7 days. Either nothing was sold, or this is not the property the shop sends to.{{end}}</p>{{end}}
     <div class="form-actions">
       <form method="post" action="{{$.Base}}/confirm"><input type="hidden" name="id" value="{{$.DraftID}}"><button class="btn btn-ink" type="submit">Yes, use it</button></form>
-      <form method="post" action="{{$.Base}}/cancel"><button class="btn" type="submit">No, forget the key</button></form>
+      {{if $.CanChoose}}<a class="btn" href="{{$.Base}}?choose=1">No, choose another property</a>{{end}}
+      <form method="post" action="{{$.Base}}/cancel"><button class="btn" type="submit">{{if .Via}}Stop, forget the access{{else}}No, forget the key{{end}}</button></form>
     </div>
   </div>
 </section>
@@ -63,9 +65,13 @@
 </section>
 {{end}}
 
-{{if .Have}}<details class="panel more" id="key"{{if or .Error (eq .Have.State "needs_you")}} open{{end}}><summary class="panel-h"><h2>Use another key</h2></summary>{{else}}<section class="panel" id="get">{{end}}
+{{$easy := or .Google .ShopApp}}{{if not .Choices}}
+{{if $easy}}{{if .Have}}<details class="panel more" id="again"{{if or .Error (eq .Have.State "needs_you")}} open{{end}}><summary class="panel-h"><h2>{{if $shop}}Install the app again{{else}}Sign in again, or use another property{{end}}</h2></summary>{{else}}<section class="panel" id="easy"><div class="panel-h"><h2>{{if $shop}}Install the TagProof app{{else}}Sign in with Google{{end}}</h2></div>{{end}}
+  {{if $shop}}{{template "shop-install" .}}{{else}}{{template "google-signin" (dict "App" .Google "Base" .Base)}}{{end}}
+{{if .Have}}</details>{{else}}</section>{{end}}{{end}}
+{{if or .Have $easy}}<details class="panel more" id="key"{{if and .Have (not $easy) (or .Error (eq .Have.State "needs_you"))}} open{{end}}><summary class="panel-h"><h2>{{if .Have}}Use another key{{else}}Make a key yourself instead{{end}}</h2></summary>{{else}}<section class="panel" id="get">{{end}}
   {{if $shop}}
-  {{if not .Have}}<div class="panel-h"><h2>Make a key in Shopify</h2><span class="meta">Done by whoever owns the shop</span></div>{{end}}
+  {{if not (or .Have $easy)}}<div class="panel-h"><h2>Make a key in Shopify</h2><span class="meta">Done by whoever owns the shop</span></div>{{end}}
   <div class="panel-b">
     <ol class="steps-mini">
       <li>Open <a href="https://dev.shopify.com/dashboard/" target="_blank" rel="noopener noreferrer"><u>the Dev Dashboard</u></a> in the organization that owns the shop. Choose <b>Apps</b>, <b>Create app</b>, <b>Start from Dev Dashboard</b>.</li>
@@ -76,7 +82,7 @@
     </ol>
   </div>
   {{else}}
-  {{if not .Have}}<div class="panel-h"><h2>Make a key in Google</h2><span class="meta">Needs an administrator of the property</span></div>{{end}}
+  {{if not (or .Have $easy)}}<div class="panel-h"><h2>Make a key in Google</h2><span class="meta">Needs an administrator of the property</span></div>{{end}}
   <div class="panel-b">
     <ol class="steps-mini">
       <li>In <a href="https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com" target="_blank" rel="noopener noreferrer"><u>Google Cloud</u></a> choose or create a project and enable the <b>Google Analytics Data API</b>.</li>
@@ -99,14 +105,15 @@
     <p class="help" id="secret-h">The key is stored encrypted on this server, is sent only to {{if $shop}}your shop at Shopify{{else}}Google{{end}} and is never shown again.</p>
     <div class="form-actions"><button class="btn btn-ink" type="submit">Check it</button>{{if not .Have}}<a class="btn" href="/projects/{{$p.ID}}/recon/import/{{.Slot}}">Import a file instead</a>{{end}}</div>
   </form>
-{{if .Have}}</details>
+{{if or .Have $easy}}</details>{{else}}</section>{{end}}{{end}}
+{{if .Have}}{{with .DataRequests}}{{template "data-requests" .}}{{end}}
 <section class="panel" id="end">
   <div class="panel-h"><h2>Disconnect</h2></div>
   <div class="panel-b stack">
-    <p>Deletes the key and everything that was loaded with it. Finished comparisons stay. {{if $shop}}Then uninstall the app in the shop, so that the key opens nothing any more.{{else}}Then delete the service account in Google Cloud, or take it off the property, so that the key opens nothing any more.{{end}}</p>
+    <p>Deletes the key and everything that was loaded with it. Finished comparisons stay. {{if $shop}}Then uninstall the app in the shop, so that the key opens nothing any more.{{else if eq .Have.Via "google"}}The access at Google ends too, unless another project here was connected with a Google sign-in. Then the page says where to remove it.{{else}}Then delete the service account in Google Cloud, or take it off the property, so that the key opens nothing any more.{{end}}</p>
     <form method="post" action="{{.Base}}/disconnect"><button class="btn btn-red-o" type="submit">Disconnect {{.Who}}</button></form>
   </div>
-</section>{{else}}</section>{{end}}
+</section>{{end}}
 {{end}}
 </div></div>
 {{template "bottom" .}}{{end}}

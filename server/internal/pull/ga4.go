@@ -25,9 +25,11 @@ import (
 // GoogleKey is what is needed of the key file of a service account. Everything else in the file is ignored, also the
 // addresses in it: a file from somebody else must not decide where a request goes.
 type GoogleKey struct {
-	Email string `json:"client_email"`
-	ID    string `json:"private_key_id"`
-	Key   string `json:"private_key"`
+	Email string `json:"client_email,omitempty"`
+	ID    string `json:"private_key_id,omitempty"`
+	Key   string `json:"private_key,omitempty"`
+	// Refresh is the key of a person who signed in instead, see GoogleApp.
+	Refresh string `json:"refresh_token,omitempty"`
 }
 
 // ReadGoogleKey reads the JSON file that Google Cloud gives out for a service account.
@@ -45,6 +47,7 @@ func ReadGoogleKey(file []byte) (GoogleKey, error) {
 	if _, err := k.signer(); err != nil {
 		return GoogleKey{}, err
 	}
+	k.Refresh = ""
 	return k.GoogleKey, nil
 }
 
@@ -76,6 +79,7 @@ type ga4 struct {
 	property       string
 	tokenURL, base string
 	key            GoogleKey
+	app            *GoogleApp // for the key of a person
 	token          string
 	rows           int // per page
 }
@@ -95,6 +99,14 @@ func PropertyNumber(s string) (string, error) {
 }
 
 func (c *ga4) signIn(ctx context.Context) error {
+	if c.key.Refresh != "" {
+		if c.app == nil {
+			return fault(Refused, "This server has no Google app any more. Connect with a key file.")
+		}
+		got, err := c.app.token(ctx, c.web, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {c.key.Refresh}})
+		c.token = got.Access
+		return err
+	}
 	key, err := c.key.signer()
 	if err != nil {
 		return fault(Refused, "The stored key cannot be read. Connect again with a new key file.")
@@ -124,7 +136,7 @@ func (c *ga4) signIn(ctx context.Context) error {
 		return nil
 	}
 	if a.status == http.StatusTooManyRequests {
-		return &Fault{Busy, "Google asks to wait before signing in again.", retryAfter(a.header, 15*time.Minute)}
+		return &Fault{Kind: Busy, Text: "Google asks to wait before signing in again.", After: retryAfter(a.header, 15*time.Minute)}
 	}
 	return fault(Refused, "Google does not accept this key. It was deleted or switched off, or the clock of this server is wrong.")
 }
@@ -148,20 +160,7 @@ func (c *ga4) report(ctx context.Context, body map[string]any) ([]byte, error) {
 		if a.status == http.StatusOK {
 			return a.body, nil
 		}
-		var got struct {
-			Error struct {
-				Message string `json:"message"`
-				Status  string `json:"status"`
-				Details []struct {
-					Reason string `json:"reason"`
-				} `json:"details"`
-			} `json:"error"`
-		}
-		_ = json.Unmarshal(a.body, &got)
-		off := false
-		for _, d := range got.Error.Details {
-			off = off || d.Reason == "SERVICE_DISABLED"
-		}
+		message, off := googleSays(a.body)
 		switch {
 		case a.status == http.StatusUnauthorized && !renewed:
 			c.token, renewed = "", true // it lasts an hour
@@ -170,14 +169,16 @@ func (c *ga4) report(ctx context.Context, body map[string]any) ([]byte, error) {
 			return nil, fault(Refused, "Google no longer accepts this key.")
 		case off:
 			return nil, fault(NoAccess, "The Google Analytics Data API is not switched on in the Google Cloud project of this key. Enable it there and wait a few minutes.")
+		case a.status == http.StatusForbidden && c.key.Refresh != "":
+			return nil, fault(NoAccess, "The Google account you signed in with may no longer read property %s. Ask for access as a Viewer, or sign in with another account.", c.property)
 		case a.status == http.StatusForbidden:
 			return nil, fault(NoAccess, "The service account may not read property %s. Add its address as a Viewer: Google Analytics, Admin, Property access management.", c.property)
 		case a.status == http.StatusTooManyRequests:
-			return nil, &Fault{Busy, "The limit of Google Analytics for this property is used up.", max(retryAfter(a.header, time.Hour), 15*time.Minute)}
+			return nil, &Fault{Kind: Busy, Text: "The limit of Google Analytics for this property is used up.", After: max(retryAfter(a.header, time.Hour), 15*time.Minute)}
 		case a.status == http.StatusNotFound:
 			return nil, fault(NoAccess, "There is no property %s.", c.property)
 		}
-		return nil, fault(Unusable, "Google Analytics answered: %s", said(fmt.Sprintf("%s (HTTP %d)", got.Error.Message, a.status)))
+		return nil, fault(Unusable, "Google Analytics answered: %s", said(fmt.Sprintf("%s (HTTP %d)", message, a.status)))
 	}
 }
 

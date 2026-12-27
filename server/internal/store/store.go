@@ -293,6 +293,7 @@ func addColumns(db *sql.DB) error {
 		{"scans", "plan_version", "INTEGER NOT NULL DEFAULT 0"},
 		{"scans", "told", "INTEGER NOT NULL DEFAULT 1"}, // 0: finished, and its alerts are not queued yet
 		{"recon_runs", "told", "INTEGER NOT NULL DEFAULT 1"},
+		{"connections", "via", "TEXT NOT NULL DEFAULT ''"}, // how it got its key: '' made by hand | google | install
 		{"projects", "workspace_id", "INTEGER NOT NULL DEFAULT 1 REFERENCES workspaces(id)"},
 		{"audits", "workspace_id", "INTEGER NOT NULL DEFAULT 1 REFERENCES workspaces(id)"},
 		{"audits", "approved_by", "TEXT NOT NULL DEFAULT ''"},

@@ -29,6 +29,7 @@ func connectURL(projectID int64, slot string) string {
 // connRow is a connection as the pages and the API show it.
 type connRow struct {
 	Slot, Kind, Name, Account, Zone, Currency string
+	Via                                       string // store.ViaKey, ViaGoogle, ViaInstall
 	State                                     string // working | loading | waiting | needs_you | unused
 	Message                                   string
 	From, To                                  string
@@ -86,7 +87,7 @@ func (s *Server) connRow(ctx context.Context, cfg *store.ReconConfig, c *store.C
 	if err != nil {
 		return connRow{}, err
 	}
-	row := connRow{Slot: c.Slot, Kind: c.Kind, Name: c.Name, Account: c.Account, Zone: c.Zone, Currency: c.Currency, Message: c.Message, From: f.First, To: f.Last,
+	row := connRow{Slot: c.Slot, Kind: c.Kind, Via: c.Via, Name: c.Name, Account: c.Account, Zone: c.Zone, Currency: c.Currency, Message: c.Message, From: f.First, To: f.Last,
 		Days: f.Loaded, Count: f.Count, Missing: f.Missing, Extra: extraOf(c), Reach: c.Reach, DoneAt: c.DoneAt, NextAt: c.NextAt}
 	used := false
 	for _, x := range cfg.Sources {
@@ -182,7 +183,7 @@ func (s *Server) renderConnect(w http.ResponseWriter, r *http.Request, p *store.
 		}
 	}
 	if draft != nil {
-		d["Draft"] = connRow{Kind: kind, Name: draft.Name, Account: draft.Account, Zone: draft.Zone, Currency: draft.Currency, Reach: draft.Reach, Count: draft.Recent, Extra: extraOf(draft)}
+		d["Draft"] = connRow{Kind: kind, Via: draft.Via, Name: draft.Name, Account: draft.Account, Zone: draft.Zone, Currency: draft.Currency, Reach: draft.Reach, Count: draft.Recent, Extra: extraOf(draft)}
 		d["DraftID"] = draft.ID
 		d["Other"] = have != nil && (have.Account != draft.Account || have.Zone != draft.Zone)
 	}
@@ -191,7 +192,42 @@ func (s *Server) renderConnect(w http.ResponseWriter, r *http.Request, p *store.
 			d["Replaces"] = x
 		}
 	}
+	if kind == store.KindGA4 && s.GoogleApp != nil {
+		d["Google"] = s.GoogleApp
+		if draft == nil || r.URL.Query().Get("choose") != "" {
+			if f, _, list := s.signIn4(r, p.ID); f != nil {
+				d["Choices"] = accounts(list)
+				delete(d, "Draft")
+			}
+		} else if f, _, _ := s.signIn4(r, p.ID); f != nil {
+			d["CanChoose"] = true
+		}
+	}
+	if kind == store.KindShopify {
+		d["ShopApp"] = s.Shops != nil
+		if have != nil && have.Via == store.ViaInstall {
+			if d["DataRequests"], err = s.Store.DataRequests(ctx, have.Account); oops(err) {
+				return
+			}
+		}
+	}
 	s.renderCode(w, status, "recon-connect", d)
+}
+
+// account is one of Google Analytics with its properties, for the list to choose from.
+type account struct {
+	Name       string
+	Properties []pull.Property
+}
+
+func accounts(list []pull.Property) (out []account) {
+	for _, p := range list {
+		if len(out) == 0 || out[len(out)-1].Name != p.Account {
+			out = append(out, account{Name: p.Account})
+		}
+		out[len(out)-1].Properties = append(out[len(out)-1].Properties, p)
+	}
+	return out
 }
 
 const maxKeyFile = 64 << 10
@@ -216,34 +252,8 @@ func (s *Server) uiConnectCheck(w http.ResponseWriter, r *http.Request) {
 		s.renderConnect(w, r, p, slot, kind, 422, sentence(err.Error())+".", form)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
-	src, err := s.Dial(kind, account, secret)
-	var about pull.About
-	if err == nil {
-		if about, err = src.About(ctx); err == nil {
-			err = src.Try(ctx)
-		}
-	}
-	if err != nil {
-		var f *pull.Fault
-		text := "It took too long to answer. Try again."
-		if errors.As(err, &f) {
-			text = f.Text
-		}
-		s.renderConnect(w, r, p, slot, kind, 422, text, form)
-		return
-	}
-	extra := ""
-	if len(about.Extra) > 0 {
-		b, _ := json.Marshal(about.Extra)
-		extra = string(b)
-	}
-	c := &store.Connection{ProjectID: p.ID, Slot: slot, Kind: kind, Account: account, Secret: s.Vault.Seal(secret, pull.Owner(p.ID, slot)),
-		Name: about.Name, Zone: about.Zone, Currency: about.Currency, Reach: about.Reach, Extra: extra, Recent: about.Recent}
-	if err := s.Store.SaveDraft(r.Context(), c); err != nil {
-		s.Log.Error("connection not kept", "err", err)
-		http.Error(w, "internal error", 500)
+	if err := s.draft(r, p, slot, kind, store.ViaKey, account, secret, ""); err != nil {
+		s.draftFailed(w, r, p, slot, kind, err, form)
 		return
 	}
 	http.Redirect(w, r, connectURL(p.ID, slot), http.StatusSeeOther)
@@ -314,7 +324,15 @@ func (s *Server) uiConnectConfirm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, connectURL(p.ID, slot)+"?done=connect-again", http.StatusSeeOther)
 		return
 	}
-	s.connectDone(w, r, p, slot, "connected", s.useLive(r.Context(), p.ID, slot, func() error { return s.Store.ConfirmDraft(r.Context(), p.ID, slot, id) }))
+	was := s.googleKeyOf(s.connection(r, p.ID, slot))
+	err = s.useLive(r.Context(), p.ID, slot, func() error { return s.Store.ConfirmDraft(r.Context(), p.ID, slot, id) })
+	if err == nil {
+		s.forgetSignIns(r.Context(), p.ID)
+		if d.Via != store.ViaGoogle { // a key file took the place of a sign-in
+			s.revoke(r.Context(), was)
+		}
+	}
+	s.connectDone(w, r, p, slot, "connected", err)
 }
 
 func (s *Server) connectDone(w http.ResponseWriter, r *http.Request, p *store.Project, slot, done string, err error) {
@@ -326,10 +344,32 @@ func (s *Server) connectDone(w http.ResponseWriter, r *http.Request, p *store.Pr
 	http.Redirect(w, r, connectURL(p.ID, slot)+"?done="+done, http.StatusSeeOther)
 }
 
-func (s *Server) uiConnectCancel(w http.ResponseWriter, r *http.Request) {
-	if p, slot, _ := s.connectFor(w, r); p != nil {
-		s.connectDone(w, r, p, slot, "connect-dropped", s.Store.DropConnection(r.Context(), p.ID, slot, true))
+// connection is the one in use, nil if there is none.
+func (s *Server) connection(r *http.Request, projectID int64, slot string) *store.Connection {
+	c, err := s.Store.Connection(r.Context(), projectID, slot, false)
+	if err != nil {
+		return nil
 	}
+	return c
+}
+
+func (s *Server) uiConnectCancel(w http.ResponseWriter, r *http.Request) {
+	p, slot, _ := s.connectFor(w, r)
+	if p == nil {
+		return
+	}
+	draft, _ := s.Store.Connection(r.Context(), p.ID, slot, true)
+	key := s.googleKeyOf(draft)
+	if _, waiting, _ := s.signIn4(r, p.ID); key.Refresh == "" {
+		key = waiting
+	}
+	err := s.Store.DropConnection(r.Context(), p.ID, slot, true)
+	s.forgetSignIns(r.Context(), p.ID)
+	done := "connect-dropped"
+	if key.Refresh != "" && !s.revoke(r.Context(), key) {
+		done = "connect-dropped-google"
+	}
+	s.connectDone(w, r, p, slot, done, err)
 }
 
 // uiConnectLoad loads at once, also after a file was used instead for a while.
@@ -351,6 +391,7 @@ func (s *Server) uiDisconnect(w http.ResponseWriter, r *http.Request) {
 	if p == nil {
 		return
 	}
+	key := s.googleKeyOf(s.connection(r, p.ID, slot))
 	s.sources.Lock()
 	defer s.sources.Unlock()
 	cfg, err := s.reconConfig(r.Context(), p.ID)
@@ -369,7 +410,14 @@ func (s *Server) uiDisconnect(w http.ResponseWriter, r *http.Request) {
 	if e := s.Store.DropConnection(r.Context(), p.ID, slot, true); err == nil && !errors.Is(e, store.ErrNotFound) {
 		err = e
 	}
-	s.connectDone(w, r, p, slot, "disconnected", err)
+	s.forgetSignIns(r.Context(), p.ID)
+	done := "disconnected"
+	if key.Refresh != "" && (err == nil || errors.Is(err, store.ErrNotFound)) {
+		if done = "disconnected-revoked"; !s.revoke(r.Context(), key) {
+			done = "disconnected-google"
+		}
+	}
+	s.connectDone(w, r, p, slot, done, err)
 }
 
 // connView is a connection in the JSON API.

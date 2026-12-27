@@ -1,0 +1,82 @@
+{{define "google-signin"}}<div class="panel-b stack">
+  <p>Sign in with the Google account that sees the property in Google Analytics. TagProof asks for one permission: to <b>see</b> your Google Analytics data. It cannot change anything there.</p>
+  {{if eq .App.Status "testing"}}<div class="banner banner-amber"><p><b>The Google app of this server is in its test phase.</b> Only people on its test list can sign in, and Google ends the access after 7 days. Then you sign in again. What was loaded stays.</p></div>
+  {{else if eq .App.Status "unverified"}}<div class="banner banner-amber"><p><b>Google has not verified the app of this server.</b> It shows a warning before you can go on. Go on only if you know who runs this server.</p></div>{{end}}
+  <form method="post" action="{{.Base}}/google"><div class="form-actions"><button class="btn" type="submit" style="background:#fff;border-color:#747775;color:#1f1f1f;gap:10px"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Sign in with Google</button></div></form>
+  <p class="help">You choose the property afterwards, and nothing is loaded before you confirm it. <a href="/privacy"><u>What is stored, and how to delete it</u></a></p>
+</div>{{end}}
+
+{{define "google-choose"}}<section class="panel" id="choose">
+  <div class="panel-h"><h2>Which property?</h2><span class="meta">Nothing is loaded yet</span></div>
+  <div class="panel-b stack">
+    <form class="stack" id="choose-form" method="post" action="{{.Base}}/property">
+      <div><label class="label" for="property">Property the shop sends its data to</label>
+      <select id="property" name="property" required><option value="">Choose one</option>{{range .Choices}}<optgroup label="{{.Name}}">{{range .Properties}}<option value="{{.ID}}">{{.Name}} ({{.ID}})</option>{{end}}</optgroup>{{end}}</select></div>
+      <p class="help">Not in the list? Then the account you signed in with does not see it. Sign in with another one, or ask for access as a Viewer.</p>
+    </form>
+    <div class="form-actions"><button class="btn btn-ink" type="submit" form="choose-form">Look at it</button>
+      <form method="post" action="{{.Base}}/google"><button class="btn" type="submit">Use another Google account</button></form>
+      <form method="post" action="{{.Base}}/cancel"><button class="btn" type="submit">Stop, forget the sign-in</button></form></div>
+  </div>
+</section>{{end}}
+
+{{define "shop-install"}}<form class="fields" method="post" action="{{.Base}}/install" autocomplete="off">
+  <p>Shopify shows you what the app may do: <b>read orders</b>. It does not get names, addresses, emails or phone numbers of customers from TagProof's requests, and it changes nothing in the shop.</p>
+  <div><label class="label" for="shop">Address of the shop</label><input id="shop" name="shop" type="text" class="mono-in" required placeholder="your-shop.myshopify.com" value="{{index .Form "shop"}}" spellcheck="false" autocapitalize="off"></div>
+  <div class="form-actions"><button class="btn btn-ink" type="submit">Install in Shopify</button></div>
+  <p class="help">Orders of the last 60 days are read. If you remove the app, what was loaded is deleted. <a href="/privacy"><u>What is stored, and how to delete it</u></a></p>
+</form>{{end}}
+
+{{define "data-requests"}}<section class="panel" id="requests"><div class="panel-h"><h2>What customers asked</h2><span class="meta">{{len .}}</span></div>
+  <ul class="list">{{range .}}<li class="pb"><b>Request {{.Request}}</b>, {{day (ptr .ReceivedAt)}}<p class="help">{{.Answer}} Pass this on to the customer within 30 days.</p></li>{{end}}</ul></section>{{end}}
+
+{{define "shop-link"}}{{template "top" .}}
+<header class="head"><div>
+  <h1>Connect your shop</h1>
+  <div class="sub"><span>{{with .Shop}}{{.}}{{else}}from Shopify{{end}}</span></div>
+</div></header>
+<div class="content"><div class="stack">
+  {{with .Error}}<div class="banner banner-red" role="alert"><p>{{.}}</p></div>{{end}}
+  {{if not .Shop}}<section class="panel"><div class="panel-b stack"><p><b>No shop is waiting to be connected.</b> Open TagProof from the admin of your shop, under Apps. Then you have an hour to choose a project here.</p></div></section>
+  {{else if .Elsewhere}}<section class="panel"><div class="panel-b stack"><p><b>This shop is connected in another workspace.</b> Switch to that workspace, or disconnect it there first. If you do not know it, remove the app in the shop and install it again.</p></div></section>
+  {{else}}<section class="panel" id="link"><div class="panel-h"><h2>Which project checks this shop?</h2></div>
+    {{if .Projects}}<ul class="list">{{range .Projects}}<li class="pb member"><div><b>{{.Name}}</b><p class="help" style="overflow-wrap:anywhere">{{host .BaseURL}}</p></div>
+      {{if index $.Linked .ID}}<a class="btn btn-sm" href="/projects/{{.ID}}/recon/connect/orders">Connected<span class="sr-only"> to {{.Name}}: open</span></a>{{else}}<form method="post" action="/shopify/link"><input type="hidden" name="project" value="{{.ID}}"><button class="btn btn-sm btn-ink" type="submit">Connect<span class="sr-only"> to {{.Name}}</span></button></form>{{end}}</li>{{end}}</ul>
+    {{else}}<div class="panel-b stack"><p>There is no project yet. Make one for this shop, then come back to this page.</p><div class="form-actions"><a class="btn btn-ink" href="/start">Check the shop first</a></div></div>{{end}}</section>{{end}}
+</div></div>
+{{template "bottom" .}}{{end}}
+
+{{define "stopped"}}{{template "pubtop" .}}
+  <h1>{{.Head}}</h1>
+  <p class="lede">{{.Text}}</p>
+  <p><a class="btn" href="/">Open TagProof</a></p>
+{{template "pubbottom" .}}{{end}}
+
+{{define "privacy"}}{{template "pubtop" .}}
+  <h1>What TagProof stores</h1>
+  <p class="lede">TagProof checks whether a shop measures its sales correctly. This page says what this server ({{.Host}}) stores for that, what for, and how to delete it.</p>
+  <section class="prose pub-text">
+    <h2>From Shopify</h2>
+    <p>If the owner of a shop connects it, TagProof reads its <b>orders</b>: their numbers, time, status, amounts, currency, payment method and sales channel, and the name, time zone and currency of the shop. It does not ask for names, emails, phone numbers, addresses or products.</p>
+    <p>They are compared with the purchases in Google Analytics, to find orders that were not measured. Nothing else is done with them, and nothing in the shop is changed.</p>
+    <h2>From Google Analytics</h2>
+    <p>If somebody signs in with Google or gives a key, TagProof reads one report: the <b>purchases</b> of each day, with their transaction ID, time, number and revenue, and the time zone and currency of the property. To let you choose, it also reads the names of your accounts and properties; the list is deleted within an hour. It can only read.</p>
+    <p>TagProof's use and transfer of information received from Google APIs to any other app adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener noreferrer"><u>Google API Services User Data Policy</u></a>, including the Limited Use requirements. It is not sold, not used for advertising and not used to train models. People read it only if you ask for help, for security, or if the law requires it.</p>
+    <h2>From websites</h2>
+    <p>A check visits a website with a browser of this server and keeps what the pages send to measuring tools, with pictures of the pages. Email addresses and phone numbers found there are hidden in reports.</p>
+    <h2>Who sees it</h2>
+    <p>The members of the workspace it belongs to, people they send a link to a report, and whoever runs this server. The open source project behind TagProof receives nothing.</p>
+    <h2>How it is kept</h2>
+    <p>Keys to shops and to Google are encrypted. {{if .KeepDays}}Results and loaded orders are deleted after {{.KeepDays}} days.{{else}}Results and loaded orders stay until somebody deletes them.{{end}} Copies made for safety can hold them longer: ask the contact below for how long.</p>
+    <h2>Delete it</h2>
+    <ul>
+      <li><b>Disconnect</b> on the page of the connection deletes the key and all orders and purchases loaded with it.</li>
+      <li><b>Remove the app in Shopify</b> and the key ends at once. The orders, and the comparisons made with them, are deleted when Shopify asks for it, and after 28 days at the latest.</li>
+      <li><b>Take the access back at Google</b>, at <a href="https://myaccount.google.com/connections" rel="noopener noreferrer"><u>myaccount.google.com/connections</u></a>, and nothing more is read. Disconnect as well to delete what was loaded.</li>
+      <li><b>Customers of a shop</b> ask the shop. Shopify passes the request on, and TagProof deletes their orders.</li>
+      <li><b>Delete the project</b> in its settings, and everything about it goes.</li>
+    </ul>
+    <h2>Questions</h2>
+    <p>{{if .Contact}}Write to <a href="mailto:{{.Contact}}"><u>{{.Contact}}</u></a>, who runs this server.{{else}}Ask whoever gave you the address of this server.{{end}}</p>
+  </section>
+{{template "pubbottom" .}}{{end}}

@@ -19,6 +19,7 @@ type Fault struct {
 	Kind  string
 	Text  string
 	After time.Duration // Busy: when to come back
+	Ended bool          // Refused: the app is no longer in the shop
 }
 
 func (f *Fault) Error() string { return f.Text }
@@ -74,8 +75,12 @@ type answer struct {
 	body   []byte
 }
 
-// post sends one request and tries again while the other side fails.
 func (w web) post(ctx context.Context, who, url, kind string, body []byte, header map[string]string) (answer, error) {
+	return w.send(ctx, http.MethodPost, who, url, kind, body, header)
+}
+
+// send asks once, and again while the other side fails.
+func (w web) send(ctx context.Context, method, who, url, kind string, body []byte, header map[string]string) (answer, error) {
 	var last *Fault
 	for try := range tries {
 		if try > 0 {
@@ -83,11 +88,13 @@ func (w web) post(ctx context.Context, who, url, kind string, body []byte, heade
 				return answer{}, err
 			}
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
 		if err != nil {
 			return answer{}, err
 		}
-		req.Header.Set("Content-Type", kind)
+		if kind != "" {
+			req.Header.Set("Content-Type", kind)
+		}
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", "tagproof-server")
 		for k, v := range header {

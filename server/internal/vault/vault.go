@@ -4,6 +4,7 @@ package vault
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,7 +16,10 @@ import (
 )
 
 // Vault seals and opens secrets with one key.
-type Vault struct{ gcm cipher.AEAD }
+type Vault struct {
+	gcm  cipher.AEAD
+	mark [32]byte
+}
 
 // KeyFile holds the key in the data directory if none is given. Whoever has the database and this file can read the
 // secrets, so a backup that leaves the house should hold only one of them.
@@ -53,7 +57,7 @@ func Open(dataDir, key string) (*Vault, error) {
 		return nil, err
 	}
 	gcm, err := cipher.NewGCM(block)
-	return &Vault{gcm}, err
+	return &Vault{gcm, sha256.Sum256([]byte("mark\x00" + key))}, err
 }
 
 // Seal hides a secret. It opens only for the same owner, so a secret copied to another row is worthless.
@@ -73,4 +77,11 @@ func (v *Vault) Open(sealed []byte, owner string) ([]byte, error) {
 		return nil, ErrKey
 	}
 	return out, nil
+}
+
+// Mark is the same for the same text and says nothing about it to whoever lacks the key.
+func (v *Vault) Mark(text string) string {
+	m := hmac.New(sha256.New, v.mark[:])
+	m.Write([]byte(text))
+	return hex.EncodeToString(m.Sum(nil)[:16])
 }

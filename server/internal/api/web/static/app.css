@@ -531,6 +531,8 @@ textarea.code:focus { box-shadow: inset 0 0 0 1px var(--ink); }
 /* ---------- about ---------- */
 .prose { padding: 14px 18px 18px; color: var(--ink-2); display: grid; gap: 10px; max-width: 760px; line-height: 22px; }
 .prose b { color: var(--ink); font-weight: 600; }
+.pub-text { padding: 10px 0 0; }
+.pub-text h2 { margin-top: 18px; color: var(--ink); }
 
 /* ---------- toast ---------- */
 .toast { position: fixed; right: 24px; bottom: 24px; z-index: 10; background: var(--ink); color: var(--on-ink); font: 11px var(--pixel); letter-spacing: .04em; text-transform: uppercase; padding: 11px 14px; border-radius: var(--r); box-shadow: inset 3px 0 var(--signal); animation: toast 3.2s ease forwards; }

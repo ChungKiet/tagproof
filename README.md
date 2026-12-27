@@ -479,6 +479,8 @@ For email alerts, set these environment variables (any provider with SMTP works;
 
 `TAGPROOF_SECRET_KEY` (at least 32 random characters) encrypts the keys of connected shops and GA4 properties. Without it the server makes `secret.key` in the data directory: [docs/connections.md](docs/connections.md#keys).
 
+To let people connect with *Sign in with Google* and a Shopify app instead of keys they make, register both once and set `TAGPROOF_GOOGLE_CLIENT_ID`, `TAGPROOF_GOOGLE_CLIENT_SECRET`, `TAGPROOF_SHOPIFY_CLIENT_ID`, `TAGPROOF_SHOPIFY_CLIENT_SECRET` and `TAGPROOF_CONTACT`: [docs/connections.md](docs/connections.md#set-it-up-on-your-server). TagProof has no reviewed app of its own yet: [what a review needs](docs/platform-review.md). What a server stores is on its page `/privacy`.
+
 ## How much data does tracking lose? Reconciliation
 
 Test journeys prove the tags work for one scripted customer. Real customers use Safari with tracking protection, ad blockers, cookie banners, and the occasional broken deploy. `tagproof-recon` measures the loss on real data: it joins your orders with the purchases each tool recorded, and finds unusual days in event volumes.

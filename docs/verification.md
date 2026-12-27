@@ -48,7 +48,8 @@ Two orders placed by hand on 25 and 26 December 2026, on our own development sto
 | Reloading the thank-you page | second order: no other purchase in the 75 seconds after it. Shopify moved on to its order page after three seconds |
 | Google's answer to the request | not recorded. GA4 shows that the stream receives traffic, not yet which events |
 | What GA4 reports, and whether it removes repeats | not checked yet |
-| Google & YouTube app, Shopify Admin API, GA4 Data API | not tested, not built |
+| Shopify Admin API, GA4 Data API, sign-in with Google, Shopify app | built, tried only against simulated answers |
+| Google & YouTube app | not tested |
 | A merchant's live store | not tested |
 
 ## Control set: answers written first
@@ -138,6 +139,7 @@ applied right, not that every real shop is read right.
 | The numbers of a comparison come out the same when somebody else adds them up | `scripts/check-recon.py`: reads the two files into SQLite and works out counts, sums per currency and the lines of the orders in SQL, without any code of TagProof. In CI: three made-up months (long ids, two currencies, a report that begins late and carries order numbers), and one purchase taken away, which has to show. It also runs on your own files | the months are made up. It does not repeat the harder rules: ids that differ in leading zeros, days a file does not mention, which amount a tool means |
 | Each order is followed from one comparison to the next: what came late, what was cancelled, what is gone | `since_test.go`: 300 orders of which it is known what changes, ten days that come later, the same data again, another kind of ids | an order whose id stands twice in the file is not followed |
 | Shopify and GA4 are loaded by themselves; a day that was not loaded is never a lost order; a source that fails, waits or takes back its permission loses nothing that was there | `pull_test.go`: ten days missing in the middle of the period, a failure between two pages, HTTP 429 and `THROTTLED`, access taken back and given again, an empty answer after a good one, a load cut off and repeated, a refund that comes later; `connect_test.go`: from the key to the comparison and to *Disconnect* in the pages, with no key on a page, in the API or readable in the database | the simulation follows the documentation of Shopify and Google. No real shop or property has been connected yet |
+| A shop or property can be connected without a key made by hand, and only by the person who began it, to the workspace they own; what is taken back, removed or asked to be deleted is gone | `apps_test.go`: refused, box left empty, property of somebody else, a used or old answer, another browser, another person, another workspace; the app removed with and without a message, installed again, paused for a hundred days; wrong signatures; a customer to be told about and one to be forgotten, looked for in the database afterwards | simulated answers only; no app is registered, submitted or reviewed: [what a review needs](platform-review.md) |
 | Segments, unusual days | `TestReconcileFindsPlantedProblems`; `TestCalibrationAcrossSeeds` (40 generated shops) | generated data |
 | Slow, broken and hostile sites are survived | `test/integration/hostile.test.ts`; `TestHangingAuditIsStopped` | |
 | Chrome extension, WordPress plugin, GitHub Action, Docker image, n8n workflows | `extension.test.ts`; CI jobs `wordpress`, `action`, `docker`; `scripts/test-n8n.mjs` (outside services simulated; run by hand, not in CI) | not published in a store yet |

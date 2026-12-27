@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"time"
 )
@@ -42,12 +43,33 @@ func (s *Store) DeleteProject(ctx context.Context, id int64, audits bool) error 
 			return err
 		}
 	}
+	var shops []string
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT account FROM connections WHERE project_id=? AND via='install'`, id)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var shop string
+		if err := rows.Scan(&shop); err != nil {
+			rows.Close()
+			return err
+		}
+		shops = append(shops, shop)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=?`+inScope(ctx, "workspace_id"), id)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
+	}
+	for _, shop := range shops { // the key of the shop goes with the last project that used it
+		if _, err := tx.ExecContext(ctx, unusedShops+` AND shop=?`, math.MaxInt64, math.MaxInt64, shop); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err

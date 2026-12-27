@@ -1,0 +1,22 @@
+# The Shopify app of a TagProof server. Put in your own client_id and address, then run `shopify app deploy`
+# next to this file, or type the same values into the Dev Dashboard. See connections.md and platform-review.md.
+client_id = "YOUR_CLIENT_ID"
+name = "TagProof"
+application_url = "https://your-server.example/shopify"
+embedded = false
+
+[access_scopes]
+scopes = "read_orders"
+# TagProof sends the owner of the shop to Shopify's consent page itself and names the scopes there.
+use_legacy_install_flow = true
+
+[auth]
+redirect_urls = [ "https://your-server.example/shopify/back" ]
+
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  topics = [ "app/uninstalled" ]
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+  uri = "https://your-server.example/hooks/shopify"

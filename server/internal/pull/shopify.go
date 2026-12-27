@@ -21,15 +21,20 @@ const ShopifyVersion = "2026-10"
 
 // ShopifySecret is what the app of a shop is known by.
 type ShopifySecret struct {
-	ID     string `json:"client_id"`
-	Secret string `json:"client_secret"`
+	ID     string `json:"client_id,omitempty"`
+	Secret string `json:"client_secret,omitempty"`
+	// Workspace says that the app of this server is installed, for this workspace. Its key is kept with the shop, because
+	// it changes every hour and all projects of the shop share it. See Shops.
+	Workspace int64 `json:"workspace,omitempty"`
 }
 
 type shopify struct {
 	web
 	shop, base string
 	key        ShopifySecret
+	installed  Installed
 	token      string
+	refused    string // the token that Shopify did not accept any more
 	scopes     []string
 	page       int // orders per page
 }
@@ -56,6 +61,14 @@ func ShopAddress(s string) (string, error) {
 
 // signIn gets a token that is good for a day.
 func (c *shopify) signIn(ctx context.Context) error {
+	if c.key.Workspace != 0 {
+		if c.installed == nil {
+			return fault(Refused, "This server has no Shopify app any more. Connect with an app of your own.")
+		}
+		var err error
+		c.token, c.scopes, err = c.installed(ctx, c.shop, c.key.Workspace, c.refused)
+		return err
+	}
 	form := url.Values{"grant_type": {"client_credentials"}, "client_id": {c.key.ID}, "client_secret": {c.key.Secret}}
 	a, err := c.post(ctx, "Shopify", c.base+"/admin/oauth/access_token", "application/x-www-form-urlencoded", []byte(form.Encode()), nil)
 	if err != nil {
@@ -66,7 +79,7 @@ func (c *shopify) signIn(ctx context.Context) error {
 		Scope string `json:"scope"`
 	}
 	if a.status == http.StatusOK && json.Unmarshal(a.body, &got) == nil && got.Token != "" {
-		c.token, c.scopes = got.Token, strings.FieldsFunc(got.Scope, func(r rune) bool { return r == ',' || r == ' ' })
+		c.token, c.scopes = got.Token, scopeList(got.Scope)
 		return nil
 	}
 	text := string(a.body)
@@ -78,7 +91,7 @@ func (c *shopify) signIn(ctx context.Context) error {
 	case strings.Contains(text, "application_cannot_be_found"):
 		return fault(Refused, "Shopify knows no app with this client ID.")
 	case a.status == http.StatusTooManyRequests:
-		return &Fault{Busy, "Shopify asks to wait before signing in again.", retryAfter(a.header, 15*time.Minute)}
+		return &Fault{Kind: Busy, Text: "Shopify asks to wait before signing in again.", After: retryAfter(a.header, 15*time.Minute)}
 	case a.status == http.StatusNotFound:
 		return fault(NoAccess, "There is no shop at %s.", c.shop)
 	}
@@ -93,6 +106,9 @@ type graphError struct {
 }
 
 var errTooMuch = errors.New("too much for one request")
+
+// Installed gives the key of a shop in which the app of this server is installed. refused is one that no longer works.
+type Installed func(ctx context.Context, shop string, workspace int64, refused string) (token string, scopes []string, err error)
 
 // ask sends a query, waits when it is too early, and returns only answers without errors.
 func (c *shopify) ask(ctx context.Context, query string, vars map[string]any) ([]byte, error) {
@@ -118,7 +134,7 @@ func (c *shopify) ask(ctx context.Context, query string, vars map[string]any) ([
 			if renewed {
 				return nil, fault(Refused, "Shopify no longer accepts the app. Was it removed from the shop, or its secret changed?")
 			}
-			c.token, renewed = "", true // it lasts a day
+			c.refused, c.token, renewed = c.token, "", true // it lasts a day at most
 			continue
 		case http.StatusPaymentRequired:
 			return nil, fault(NoAccess, "Shopify has frozen this shop until its bill is paid.")
@@ -173,7 +189,7 @@ func (c *shopify) ask(ctx context.Context, query string, vars map[string]any) ([
 			}
 		}
 		if waits++; waits > throttled || wait > time.Minute {
-			return nil, &Fault{Busy, "Shopify's limit for this app is used up.", max(wait, 15*time.Minute)}
+			return nil, &Fault{Kind: Busy, Text: "Shopify's limit for this app is used up.", After: max(wait, 15*time.Minute)}
 		}
 		if err := c.sleep(ctx, wait); err != nil {
 			return nil, err
