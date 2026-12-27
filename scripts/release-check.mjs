@@ -69,6 +69,8 @@ try {
   // ---- the npm package, in a folder of its own
   const pack = path.join(root, 'pack'); await mkdir(pack);
   const file = JSON.parse(run('npm', ['pack', '--json', '--pack-destination', pack], now))[0];
+  const odd = file.files.map((f) => f.path).filter((f) => !/^(dist\/.+\.(js|d\.ts)|package\.json|README\.md|LICENSE)$/.test(f));
+  check(!odd.length, 'the npm package holds the scanner and nothing else, also with a server built next to it', odd.slice(0, 5).join(', '));
   await writeFile(path.join(pack, 'package.json'), '{"private":true}');
   run('npm', ['install', '--no-audit', '--no-fund', `./${file.filename}`], pack);
   const cli = path.join(pack, 'node_modules', JSON.parse(await readFile(path.join(now, 'package.json'), 'utf8')).name, 'dist', 'cli.js');
