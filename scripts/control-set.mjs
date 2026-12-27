@@ -131,4 +131,6 @@ if (jsonFile) await writeFile(jsonFile, JSON.stringify(results, null, 1));
 const isRight = (r) => !r.notRun && !r.problems.length && !r.missed.length && !r.falseAlarms.length;
 // A known limit that turned out right fails too, so the mark cannot outlive the limit.
 const wrong = results.filter((r) => isRight(r) === Boolean(r.knownLimit)).length;
+// The log of a run on GitHub needs a sign-in, its notes do not.
+if (process.env.GITHUB_ACTIONS) for (const r of results) if (isRight(r) === Boolean(r.knownLimit)) console.log(`::error title=${r.id}::${JSON.stringify({ problems: r.problems, missed: r.missed, falseAlarms: r.falseAlarms, notRun: r.notRun }).slice(0, 1500)}`);
 process.exit(wrong || !results.length ? 1 : 0);
