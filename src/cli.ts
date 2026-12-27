@@ -169,6 +169,7 @@ program
   .option('--only <text>', 'only run journeys whose name contains this text')
   .option('--progress-json', 'also print what each part is doing as JSON lines (used by tagproof-server)')
   .option('--allow-orders', 'allow one order: run the first journey with places_order: true, once; without it such journeys are left out and reported as not checked')
+  .option('--visits-at-once <n>', 'how many visits look at the site at the same time; a visit that places an order is always alone', '2')
   .option('--headed', 'show the browser while running')
   .option('--passthrough', 'let tracking requests reach Google / Meta (default: answered locally)')
   .option('--screenshots', 'save a screenshot after every step')
@@ -185,6 +186,8 @@ program
     if (o.baseUrl) journeys.base_url = o.baseUrl;
     if (o.passthrough) journeys.block_vendor_requests = false;
     if (o.screenshots) journeys.screenshots = true;
+    const atOnce = Number(o.visitsAtOnce);
+    if (!Number.isInteger(atOnce) || atOnce < 1) throw new Error('--visits-at-once must be 1 or more');
     const outDir = path.resolve(o.out);
     await mkdir(outDir, { recursive: true });
 
@@ -207,6 +210,7 @@ program
       only: o.only,
       allowOrders: o.allowOrders,
       publicOnly: o.publicOnly,
+      visitsAtOnce: atOnce,
       ...(o.progressJson ? { onPart: (part) => console.log(JSON.stringify({ part })) } : {}),
       devices: o.devices ? String(o.devices).split(',').map((s: string) => s.trim()).filter(Boolean) : undefined,
       onStep: (journey, device, step) => {

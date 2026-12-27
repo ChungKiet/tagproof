@@ -32,6 +32,8 @@ export interface ScanOptions extends RunOptions {
   publicOnly?: boolean;
   /** GTM container export: replay each run through it to explain missing and duplicate events. */
   gtm?: Container;
+  /** How many visits look at the site at the same time; 2 when left out. One that places an order is always alone. */
+  visitsAtOnce?: number;
   /** Collect the site backend's server-side events (CAPI, MP, Events API) during each run. */
   server?: { sink: ServerEventSource; waitMs?: number };
 }
@@ -90,6 +92,25 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
   const devicesOf = (j: JourneyDef) => (j.places_order ? (j.devices?.length ? j.devices : journeys.devices).slice(0, 1) : opts.devices ?? j.devices ?? journeys.devices);
   const partOf = (j: JourneyDef, device: string) => ({ id: `${journeys.journeys.indexOf(j)}|${device}`, name: `${j.name} · ${device}` });
   for (const j of wanted) for (const d of devicesOf(j)) onPart?.({ ...partOf(j, d), state: 'waiting' });
+  const visits: { journey: JourneyDef; device: string }[] = [];
+  const visit = async (journey: JourneyDef, device: string): Promise<RunResult> => {
+    const part = partOf(journey, device), total = journey.steps.length;
+    onPart?.({ ...part, state: 'running', note: `Step 1 of ${total}` });
+    await opts.server?.sink.drain(); // late events of an earlier run or of no run at all
+    const run = await runJourney(journeys, journey, device, pool, { ...opts, plan, onPart, watch: !!guard, refused: guard?.refused, onStep: (j, d, s) => {
+      if (s.error) s.error = explain(s.error);
+      opts.onStep?.(j, d, safe(s));
+      const next = journey.steps[s.index + 1];
+      onPart?.({ ...part, ...(!s.ok ? { state: 'stopped', note: `Stopped at step ${s.index + 1} of ${total}: ${s.label}` }
+        : next ? { state: 'running', note: `Step ${s.index + 2} of ${total}: ${stepLabel(next, s.index + 1)}` } : { state: 'done', note: `${total} of ${total} steps` }) });
+    } });
+    if (opts.server) {
+      if (opts.server.waitMs) await new Promise((r) => setTimeout(r, opts.server!.waitMs));
+      run.serverHits = attachServerHits(run, await opts.server.sink.drain(), journey.steps.map((s) => s.consent));
+    }
+    safe.add(run.secrets ?? []);
+    return run;
+  };
   let ordered = '';
   try {
     for (const journey of wanted) {
@@ -106,25 +127,21 @@ export async function scan(plan: Plan, journeys: JourneyFile, opts: ScanOptions 
       }
       if (journey.places_order) ordered = journey.name;
       // One permission is one order: more devices would each place another.
-      for (const device of devicesOf(journey)) {
-        const part = partOf(journey, device), total = journey.steps.length;
-        onPart?.({ ...part, state: 'running', note: `Step 1 of ${total}` });
-        await opts.server?.sink.drain(); // late events of an earlier run or of no run at all
-        const run = await runJourney(journeys, journey, device, pool, { ...opts, plan, onPart, watch: !!guard, refused: guard?.refused, onStep: (j, d, s) => {
-          if (s.error) s.error = explain(s.error);
-          opts.onStep?.(j, d, safe(s));
-          const next = journey.steps[s.index + 1];
-          onPart?.({ ...part, ...(!s.ok ? { state: 'stopped', note: `Stopped at step ${s.index + 1} of ${total}: ${s.label}` }
-            : next ? { state: 'running', note: `Step ${s.index + 2} of ${total}: ${stepLabel(next, s.index + 1)}` } : { state: 'done', note: `${total} of ${total} steps` }) });
-        } });
-        if (opts.server) {
-          if (opts.server.waitMs) await new Promise((r) => setTimeout(r, opts.server!.waitMs));
-          run.serverHits = attachServerHits(run, await opts.server.sink.drain(), journey.steps.map((s) => s.consent));
-        }
-        safe.add(run.secrets ?? []);
-        runs.push(run);
-      }
+      for (const device of devicesOf(journey)) visits.push({ journey, device });
     }
+    // Most of a visit is waiting for late events, so two take hardly longer than one. Alone are those with an order, and all of
+    // them when the site's server reports too: what it sends does not say which visit it is about.
+    const atOnce = opts.headed || opts.server ? 1 : Math.max(1, opts.visitsAtOnce ?? 2);
+    const open = new Set<Promise<void>>(), all: Promise<void>[] = [];
+    for (const [n, v] of visits.entries()) {
+      const most = v.journey.places_order ? 1 : atOnce;
+      while (open.size >= most) await Promise.race(open);
+      const one: Promise<void> = visit(v.journey, v.device).then((run) => { runs[n] = run; }).finally(() => open.delete(one));
+      one.catch(() => undefined); // told below
+      open.add(one); all.push(one);
+      if (v.journey.places_order) await one;
+    }
+    await Promise.all(all);
   } finally {
     await pool.close();
     await guard?.close();
