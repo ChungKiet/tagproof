@@ -70,6 +70,8 @@ It writes `audit.html`, `audit.pdf` and the one-page `summary.pdf` (both with `-
 
 For a site on your own machine or network add `--allow-private`. Without it, private addresses are refused, also when a public page or redirect points to one.
 
+**Two cases to look at first**, each with a film of less than a minute and the commands to repeat it: [a button only phones show, which told nobody](docs/cases/mobile-cart.md), and [GA4 has 92 of 100 orders, which 8 are missing?](docs/cases/orders-92-of-100.md)
+
 ## What it checks
 
 | Check | Example finding |

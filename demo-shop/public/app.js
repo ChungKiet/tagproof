@@ -131,7 +131,7 @@
       };
       $('[data-testid=add-to-cart]').onclick = () => add(true);
       // BUG (mobile): the sticky mobile button was added later and nobody wired the tracking.
-      $('[data-testid=add-to-cart-mobile]').onclick = () => add(FIXED);
+      $('[data-testid=add-to-cart-mobile]').onclick = () => add(FIXED && !window.__DEMO_MOBILE_CART__);
     },
     cart() {
       const lines = cartLines();

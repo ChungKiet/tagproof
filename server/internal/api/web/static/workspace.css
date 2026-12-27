@@ -201,7 +201,7 @@ details.fold[open] > summary::after, .pg[open] > summary::after { rotate: 225deg
 .says .host { font-size: 17px; }
 
 /* ---------- orders: one square for each ---------- */
-.od-t { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 34px 56px; } .hundred { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 8px; }
+.od-t { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 34px 56px; } .hundred { display: grid; grid-template-columns: repeat(10, minmax(0, 34px)); gap: 8px; } .hundred:has(> :nth-child(101)) { grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 5px; } /* tens can be counted */
 .od { display: block; aspect-ratio: 1; position: relative; isolation: isolate; } .od i { position: absolute; inset: 0; mix-blend-mode: var(--blend); transition: translate .6s cubic-bezier(.2,.9,.2,1), opacity .4s; } .od .s { background: var(--ink); mix-blend-mode: normal; z-index: 1; } .od .g { background: var(--k); translate: -9% -9%; }
 .od.miss .g { display: none; } .od.miss .s { background: none; border: 2px solid var(--ink); } .od.miss::after { content: ""; position: absolute; inset: -4px; border: 3px solid var(--pen); border-radius: 50%; } .od.twice .g { translate: 20% 20%; } .od.wait { border: 1.5px dashed var(--t3); } .od.wait i { display: none; } .od.off .g { background: linear-gradient(135deg, var(--k) 50%, transparent 0); }
 .lifted .od .g { translate: 0 -24px; opacity: 0; }
@@ -254,7 +254,7 @@ details.fold[open] > summary::after, .pg[open] > summary::after { rotate: 225deg
   .mini-t { padding: 14px; } .mini-t > div { padding: 18px 14px 6px; } .mini .pt { --s: 30px; --l: 2px; } .mini thead th:not(:first-child) { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; height: 132px; padding: 12px 0 0; vertical-align: middle; }
   .stage { zoom: .51; } .stage p b { font-size: 29px; letter-spacing: -.02em; } .stage p span { display: none; } .audit-entry .ab-row .btn { width: 100%; } .pub main { padding-top: 32px; }
   .login { grid-template-columns: minmax(0, 1fr); } .press { order: -1; border-left: 0; border-bottom: 2px solid var(--ink); } .press i { width: 120px; }
-  .toast { left: 16px; right: 16px; } .pg[open] > .list { padding-left: 0; } .seg button { padding: 0 14px; } .hundred { grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); gap: 7px; }
+  .toast { left: 16px; right: 16px; } .pg[open] > .list { padding-left: 0; } .seg button { padding: 0 14px; }
 }
 
 .todos .todo-n { width: 62px; height: 62px; margin: 8px; display: grid; place-items: center; background: var(--ink); color: var(--paper); font: 900 30px/1 var(--sans); }

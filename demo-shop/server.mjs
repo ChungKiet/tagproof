@@ -1,4 +1,5 @@
 // Tiny static server for the demo shop. `--fixed` serves correct tracking; default serves the broken one.
+// `--only mobile-cart` serves the fixed shop with that one bug left in (docs/cases/mobile-cart.md).
 // `--gtm broken|fixed` serves the correct site with its tracking run by a GTM container
 // (examples/demo-shop/gtm-container.json or gtm-container.fixed.json), loaded from /gtm.js?id=GTM-DEMO123
 // like a real container and executed by demo-shop/public/minigtm.js.
@@ -115,7 +116,9 @@ export function serverCalls(fixed, e, ua) {
   return calls;
 }
 
-export async function startServer({ port = 4173, fixed = false, host = '127.0.0.1', gtm, serverEvents } = {}) {
+export async function startServer({ port = 4173, fixed = false, host = '127.0.0.1', gtm, serverEvents, only } = {}) {
+  if (only && only !== 'mobile-cart') throw new Error('only knows: mobile-cart');
+  if (only) fixed = true;
   let gtmJs = '';
   if (gtm) {
     if (typeof gtm !== 'object' && !CONTAINERS[gtm]) throw new Error(`gtm must be one of: ${Object.keys(CONTAINERS).join(', ')}`);
@@ -160,7 +163,7 @@ export async function startServer({ port = 4173, fixed = false, host = '127.0.0.
         let html = body.toString('utf8');
         if (!fixed && TEMPLATE_BUGS[name]) html = TEMPLATE_BUGS[name](html);
         html = html
-          .replace('<!--MODE-->', `<script>window.__DEMO_FIXED__ = ${fixed};</script>${gtm ? '<script>window.__DEMO_GTM__ = true;</script>' : ''}${serverEvents ? '<script>window.__DEMO_SERVER__ = true;</script>' : ''}`)
+          .replace('<!--MODE-->', `<script>window.__DEMO_FIXED__ = ${fixed};${only ? 'window.__DEMO_MOBILE_CART__ = true;' : ''}</script>${gtm ? '<script>window.__DEMO_GTM__ = true;</script>' : ''}${serverEvents ? '<script>window.__DEMO_SERVER__ = true;</script>' : ''}`)
           .replace('<script src="/tracking.js"></script>', `<script src="/tracking.js"></script>${gtm ? '<script src="/gtm.js?id=GTM-DEMO123"></script>' : ''}`);
         body = Buffer.from(html);
       }
@@ -182,8 +185,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const arg = (name) => { const i = process.argv.indexOf(name); return i > -1 ? process.argv[i + 1] : undefined; };
   const port = arg('--port') ? Number(arg('--port')) : 4173;
   const gtm = arg('--gtm');
-  const serverEvents = arg('--server-events');
-  const { url } = await startServer({ port, fixed, gtm, serverEvents });
-  const mode = gtm ? `tracking by the ${gtm.toUpperCase()} GTM container` : fixed ? 'FIXED tracking' : 'BROKEN tracking';
+  const serverEvents = arg('--server-events'), only = arg('--only');
+  const { url } = await startServer({ port, fixed, gtm, serverEvents, only });
+  const mode = gtm ? `tracking by the ${gtm.toUpperCase()} GTM container` : only ? `everything right but ${only}` : fixed ? 'FIXED tracking' : 'BROKEN tracking';
   console.log(`Demo shop (${mode}) on ${url}${serverEvents ? `, server-side events to ${serverEvents}` : ''}`);
 }
