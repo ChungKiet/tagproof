@@ -2,6 +2,12 @@
 
 {{define "auditnext"}}{{$s := .Report.Summary}}
       {{with .Report.Findings}}{{$f := index . 0}}<a class="audit-jump" href="#findings"><span>{{if $f.NeedsLook}}Check first{{else if eq $f.Severity "error"}}Fix first{{else}}Improve first{{end}}</span><b>{{$f.Title}}</b><u>View details &rarr;</u></a>{{end}}
+      {{if .Report.Findings}}
+      <div class="ticket-tools first-copy" hidden>
+        <button type="button" class="btn">Copy first issue</button>
+        <span role="status"></span>
+        <textarea readonly hidden aria-label="First issue text to copy" rows="8"></textarea>
+      </div>{{end}}
       <dl class="answer">
         {{with $s.Next}}<div><dt>Do next</dt><dd>{{.}}</dd></div>{{end}}
         <div><dt>Not checked</dt><dd>{{if $s.NotChecked}}{{capital (join $s.NotChecked ", ")}}{{else}}Purchases, what your tools counted{{end}}. This audit sees browser activity only.{{if .Report.Limits}} <a href="#limits"><u>All limits</u></a>{{end}}</dd></div>
@@ -59,9 +65,10 @@
     <div class="sub"><span><a href="{{$a.URL}}" target="_blank" rel="noopener noreferrer"><u>open the site</u></a></span>{{if $a.FinishedAt}}<span>checked {{ago $a.FinishedAt}}</span>{{end}}{{with .Report}}<span>{{.Pages.Visited}} {{plural .Pages.Visited "page" "pages"}}</span>{{end}}{{with $a.Platform}}<span>{{.}}</span>{{end}}</div>
   </div>
   <div class="head-side"><div class="actions">
+    {{if $a.Done}}<button class="btn btn-go" form="audit-recheck" type="submit" title="Compare the same product and pages with this audit">{{template "icon" "play"}}Check again</button>{{end}}
     {{if .HasSummary}}<a class="btn" href="/audits/{{$a.ID}}/files/summary.pdf">One page (PDF)</a>{{end}}
     {{if .HasPDF}}<a class="btn" href="/audits/{{$a.ID}}/files/audit.pdf">{{if .HasSummary}}Everything (PDF){{else}}Download PDF{{end}}</a>{{end}}
-    {{if .HasHTML}}<a class="btn btn-ink" href="/audits/{{$a.ID}}/files/audit.html" target="_blank" rel="noopener">{{template "icon" "external"}}Read-only report</a>{{end}}
+    {{if .HasHTML}}<a class="btn" href="/audits/{{$a.ID}}/files/audit.html" target="_blank" rel="noopener">{{template "icon" "external"}}Read-only report</a>{{end}}
   </div></div>
 </header>
 <div class="content">
@@ -79,7 +86,13 @@
   {{else}}
     <section class="panel verdict-card"><div class="panel-b">
       {{template "gatepill" .Gate}}
-      <p class="vc-say">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
+      {{if and $a.Findings (or $a.Errors .Improve .Look)}}
+      <dl class="result-counts">
+        <div><dt>To fix</dt><dd{{if $a.Errors}} class="t-red"{{end}}>{{$a.Errors}}</dd></div>
+        <div><dt>Improve</dt><dd>{{.Improve}}</dd></div>
+        <div><dt>Verify</dt><dd>{{.Look}}</dd></div>
+      </dl>{{end}}
+      <p class="{{if and $a.Findings (or $a.Errors .Improve .Look)}}sr-only{{else}}vc-say{{end}}">{{if $a.Errors}}{{$a.Errors}} proven {{plural $a.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{else if $a.Warnings}}No proven problem to fix.{{if .Improve}} {{.Improve}} {{plural .Improve "thing" "things"}} could be better.{{end}}{{else if eq .Gate.Label "Not fully checked"}}No problem in the part that was checked, but the site did not let the audit do everything.{{else}}Everything that was checked works as it should.{{end}}{{if .Look}} {{.Look}} {{plural .Look "point needs" "points need"}} a look from you.{{end}}</p>
       {{if .Report}}{{template "auditnext" .}}{{end}}
     </div>
     <details class="coverage"><summary>Review coverage by category</summary>{{template "auditareas" .Areas}}</details>
@@ -149,7 +162,7 @@
     {{with .Work}}<section class="panel" id="team-work"><div class="panel-h"><h2>Your team</h2></div><div class="panel-b">{{template "work" .}}</div></section>{{end}}
     {{template "past" .}}
     {{if not $a.Active}}<div class="aud-foot">
-      {{if $a.Done}}<form method="post" action="/audits/{{$a.ID}}/recheck"><button class="btn" type="submit">{{template "icon" "play"}}Check again</button><p class="help">Fixed something? The same product and pages are checked, and you see what is fixed, still there or new.{{if $a.TestLead}} No test enquiry is sent.{{end}}</p></form>{{end}}
+      {{if $a.Done}}<form id="audit-recheck" method="post" action="/audits/{{$a.ID}}/recheck"><button class="btn" type="submit">{{template "icon" "play"}}Check again</button><p class="help">Fixed something? The same product and pages are checked, and you see what is fixed, still there or new.{{if $a.TestLead}} No test enquiry is sent.{{end}}</p></form>{{end}}
       <details class="del"><summary>Delete</summary><form method="post" action="/audits/{{$a.ID}}/delete"><p class="muted">Deletes the report and its share link for good.</p><button class="btn" type="submit">Delete this audit</button></form></details>
     </div>{{end}}
   </aside>

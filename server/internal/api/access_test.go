@@ -368,6 +368,7 @@ func TestPagesOfferOnlyWhatIsAllowed(t *testing.T) {
 	links := regexp.MustCompile(`<a [^>]*href="(/[^"#]*)`)
 	forms := regexp.MustCompile(`<form\b([^>]*)>`)
 	action := regexp.MustCompile(`action="([^"]*)"`)
+	inside := regexp.MustCompile(`href="#([^"]+)"|<button\b[^>]*\bform="([^"]+)"`)
 	pages := []string{"/", "/audits", "/about", "/audits/1", "/projects/1", "/projects/1/baseline", "/projects/1/problems", "/problems", "/scans/1", "/projects/1/recon", "/recon-runs/1", "/account"}
 	for _, role := range []store.Role{store.Viewer, store.Analyst} {
 		who := "south " + string(role)
@@ -389,6 +390,12 @@ func TestPagesOfferOnlyWhatIsAllowed(t *testing.T) {
 				}
 				if strings.Contains(m[1], `method="post"`) && role == store.Viewer && to != "/logout" && to != "/theme" && to != "/workspace" && !strings.HasPrefix(to, "/account") {
 					t.Errorf("%s offers a viewer the form for %s", page, to)
+				}
+			}
+			// Nor a button or a jump to a part of the page that was taken out.
+			for _, m := range inside.FindAllStringSubmatch(body, -1) {
+				if !strings.Contains(body, ` id="`+m[1]+m[2]+`"`) {
+					t.Errorf("%s offers a %s something that leads to #%s, which is not there", page, role, m[1]+m[2])
 				}
 			}
 			if hollow := regexp.MustCompile(`<section[^>]*>\s*</section>`).FindString(body); hollow != "" {

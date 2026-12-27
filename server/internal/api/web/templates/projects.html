@@ -7,7 +7,7 @@
   </div>
   <div class="head-side">
     {{if .Blocked}}<span class="gate-pill gate-blocked">{{.Blocked}} {{if gt .Blocked 1}}projects{{else}}project{{end}} blocked</span>{{else if .Unchecked}}<span class="gate-pill gate-running">{{.Unchecked}} awaiting a result</span>{{else if .Rows}}<span class="gate-pill gate-passing">All projects passing</span>{{end}}
-    {{if .Rows}}<a class="btn" href="/problems">Open problems</a><a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a>{{end}}
+    {{if .Rows}}<a class="btn" href="/problems">Open problems</a>{{if .Can.analyst}}<a class="btn" href="#audit">Audit a site</a>{{end}}<a class="btn btn-ink" href="/projects/new">{{template "icon" "plus"}}New project</a>{{end}}
   </div>
 </header>
 
@@ -38,14 +38,14 @@
     <a href="/projects/new">{{template "icon" "folder"}}<b>New project</b><span>Define custom journeys and events with a template or YAML.</span></a>
   </div>
 {{else}}
-{{template "auditbox" .}}
-<section class="kpis">
+<section class="kpis overview-counts" aria-label="Project health">
   <div class="kpi"><span class="k">Projects</span><span class="n">{{len .Rows}}</span><span class="s">{{if .NextRun}}next scan {{clock .NextRun}}{{else}}no schedule{{end}}</span></div>
   <div class="kpi{{if .Blocked}} bad{{end}}"><span class="k">Releases blocked</span><span class="n">{{.Blocked}}</span><span class="s">{{if .Blocked}}release at risk{{else if .Unchecked}}no confirmed blocks{{else}}all gates passing{{end}}</span></div>
   <div class="kpi{{if .OpenErrors}} bad{{end}}"><span class="k">Open errors</span><span class="n">{{.OpenErrors}}</span><span class="s">in the latest scans</span></div>
   <div class="kpi"><span class="k">Scans · 7 days</span><span class="n">{{.Week.Scans}}</span><span class="s"><span class="t-red">{{.Week.Blocked}} blocked</span> · <span class="t-green">{{.Week.Passed}} passed</span></span></div>
 </section>
-<section class="panel project-list">
+<section class="panel project-list" id="project-list">
+      <div class="panel-h"><h2>Project status</h2><a href="/start"><u>Choose a check</u></a></div>
       <div class="project-filters" hidden>
         <label class="issue-search">{{template "icon" "search"}}<input type="search" aria-label="Search projects" placeholder="Project or website"></label>
         <select aria-label="Filter by status">
@@ -97,6 +97,7 @@
     </section>
   </aside>
 </div>
+{{template "auditbox" .}}
 {{end}}
 </div>
 {{template "bottom" .}}{{end}}

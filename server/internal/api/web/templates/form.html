@@ -19,12 +19,12 @@
         <div class="fields">
           <div class="fields-2">
             <div><label class="label" for="name">Project name</label><input id="name" name="name" type="text" required maxlength="120" value="{{$f.Name}}" placeholder="Shop · production" autocomplete="off"></div>
-            <div><label class="label" for="base_url">Site URL <span class="opt">(optional)</span></label><input id="base_url" name="base_url" type="url" class="mono-in" value="{{$f.BaseURL}}" placeholder="https://shop.example.com"><p class="help">overrides <code>base_url</code> in journeys.yaml</p></div>
+            <div><label class="label" for="base_url">Site URL <span class="opt">(optional)</span></label><input id="base_url" name="base_url" type="url" class="mono-in" value="{{$f.BaseURL}}" placeholder="https://shop.example.com"><p class="help">Use this address instead of the one in your test steps.</p></div>
           </div>
           <div>
             <span class="label">Devices</span>
             <div class="toggles">{{range .DeviceOptions}}<label class="toggle"><input type="checkbox" name="devices" value="{{.Value}}"{{if .Checked}} checked{{end}}>{{.Value}}</label>{{end}}</div>
-            <p class="help">none selected: the devices listed in journeys.yaml · mobile layouts break tracking more often</p>
+            <p class="help">Choose devices to test, or leave all unchecked to use the devices in your test steps.</p>
           </div>
         </div>
       </section>

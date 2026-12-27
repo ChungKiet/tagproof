@@ -236,11 +236,13 @@
 
   // One finding as a text to hand over. The server wrote it; older reports have none, so it is put together from the page.
   for (const copy of $$('.ticket-tools')) {
-    const card = copy.closest('.fcard');
+    // The summary shortcut always copies the original priority finding, even after filtering.
+    const card = copy.closest('.fcard') || document.querySelector('.audit-issues > .fcard');
+    if (!card) continue;
     const status = copy.querySelector('[role=status]');
     const manual = copy.querySelector('textarea');
     const read = selector => card.querySelector(selector)?.textContent.trim();
-    const text = manual.value || [
+    const text = card.querySelector('.ticket-tools textarea').value || [
       '[' + read('.pn') + '] ' + read('.pt'),
       'Site: ' + document.querySelector('h1').textContent.trim(),
       'Category: ' + read('.pv'),

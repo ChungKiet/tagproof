@@ -24,8 +24,9 @@
 {{else}}
 {{range $t := .Tools}}
 <section class="panel" id="{{.Name}}">
-  <div class="panel-h"><h2>{{vendor .Name}}</h2><span class="meta">{{if .Locked}}not compared{{else if .Orders}}{{.Matched}} of {{.Orders}} orders received, {{pct .Match.P}}{{else}}nothing compared{{end}}</span></div>
+  <div class="panel-h"><h2>{{vendor .Name}}</h2><span class="meta match-total">{{if .Locked}}not compared{{else if .Orders}}{{.Matched}} of {{.Orders}} orders received, {{pct .Match.P}}{{else}}nothing compared{{end}}</span></div>
   {{with .Locked}}<div class="panel-b"><p><b>Without the right ids there is no comparison per order.</b> {{.}} Send the order id with every purchase (transaction_id), or export a column that has it. Amounts and times are never used to guess.</p></div>{{end}}
+  {{if and .Orders (not .Locked)}}<meter class="match-meter" aria-label="{{vendor .Name}} matched orders" min="0" max="{{.Orders}}" value="{{.Matched}}"></meter>{{end}}
   <div class="ways">
     <h3>How the {{if .Locked}}orders were counted{{else}}{{.Orders}} came about{{end}}</h3>
     <dl class="kv">{{range $i, $s := .Steps}}<div{{if eq .Text "compared"}} class="sum"{{end}}><dt>{{if not $i}}Orders in all{{else if eq .Text "compared"}}Compared{{else}}less {{.Text}}{{end}}</dt><dd>{{if .Key}}<a href="#{{$t.Name}}-{{.Key}}"><u>{{.N}}</u></a>{{else}}{{.N}}{{end}}</dd></div>{{end}}</dl>
