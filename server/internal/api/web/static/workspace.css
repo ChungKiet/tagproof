@@ -261,5 +261,30 @@ details.fold[open] > summary::after, .pg[open] > summary::after { rotate: 225deg
 .pub main > .wide { max-width: none; } .lost .pt.none::after { box-shadow: inset 0 0 0 4px var(--ink); }
 @media (max-width: 392px) { .stage { zoom: .44; } .stage p b { font-size: 31px; } .btn { white-space: normal; } }
 @media (max-width: 356px) { .stage { zoom: .385; } .stage p b { font-size: 36px; line-height: 1.05; } }
-.signup { max-width: 560px; display: grid; justify-items: start; } .signup > input:not([type=hidden]), .signup > .pw { width: 100%; max-width: none; margin: 6px 0 0; } .signup > input:not([type=hidden]) { height: 50px; } .signup > .ab-t { margin-top: 20px; } .signup > .ab-t:first-child, .signup > [type=hidden] + .ab-t { margin-top: 0; } .signup > .btn { margin-top: 24px; } .signup .help { margin-top: 6px; }
+
+/* ---------- making an account: three films, each waits for one thing, and its ink rises as far as it was given ---------- */
+.door > main { gap: 22px; } .door .brand { margin-bottom: 4px; justify-self: start; } .door p { margin: 0; overflow-wrap: anywhere; } .door .lede { max-width: 25em; } .door .lede strong { color: var(--ink); } .door-t { max-width: 32em; } .door .small { max-width: 34em; font-size: 15px; line-height: 1.45; color: var(--t2); }
+.door-form { display: grid; gap: 20px; max-width: 440px; } .door-form > div { display: grid; gap: 7px; justify-items: start; } .door-form label { font-weight: 700; } .door-form input { width: 100%; height: 50px; }
+.door .wrong { color: var(--pen); font-weight: 600; font-size: 15px; line-height: 1.4; } .door input[aria-invalid=true] { border-color: var(--pen); box-shadow: inset 0 0 0 1px var(--pen); }
+.secret { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; } .secret button { min-width: 72px; padding: 0 14px; border: 2px solid var(--ink); border-left: 0; border-radius: 0; background: var(--paper); color: var(--ink); font: 600 15px/1 var(--sans); cursor: pointer; }
+.secret input:focus-visible { position: relative; z-index: 1; } .door .wrong:not([hidden]) + .small { display: none; }
+.door-aside { max-width: 32em; padding-top: 20px; border-top: 2px solid var(--ink); display: grid; gap: 14px; justify-items: start; } .door-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.plate { --size: clamp(150px, 23vw, 350px); position: relative; isolation: isolate; overflow: hidden; border-left: 2px solid var(--ink); }
+.fl, .plate .solid { position: absolute; left: calc(50% - var(--size) / 2); top: calc(50% - var(--size) / 2); width: var(--size); height: var(--size); }
+.fl { mix-blend-mode: var(--blend); transition: transform .9s cubic-bezier(.2,.9,.2,1); } .fl::before, .fl::after, .fl i { content: ""; position: absolute; inset: 0; background: var(--k); }
+.fl::before { opacity: .16; } .fl::after { background: none; border: 2px dashed var(--t3); transition: opacity .3s; } .fl i { clip-path: inset(calc((1 - var(--level, 0)) * 100%) 0 0 0); transition: clip-path .6s cubic-bezier(.3,0,.1,1); }
+.fl p { position: absolute; left: 18px; right: 18px; display: grid; gap: 3px; font-size: 15px; line-height: 1.3; } .fl strong { font-size: 19px; line-height: 1.2; font-weight: 800; } .fl.given p { color: #000; }
+.fl.email { --k: var(--y); transform: translate(-39%,-48%); } .fl.site { --k: var(--c); transform: translate(41%,-20%); } .fl.password { --k: var(--m); transform: translate(-14%,46%); }
+.fl.email p, .fl.site p { top: 16px; } .fl.site p { left: 37%; text-align: right; } .fl.password p { bottom: 16px; }
+.fl.given::after { opacity: 0; } .fl.email.given { transform: translate(-31%,-38%); } .fl.site.given { transform: translate(33%,-16%); } .fl.password.given { transform: translate(-11%,37%); }
+/* all three: they fall into register and print black */
+.complete .fl p { opacity: 0; } .complete .email.given { transform: translate(-2.2%,-2.2%); animation: fall-y .9s cubic-bezier(.2,.9,.2,1); } .complete .site.given { transform: translate(2.2%,2.2%); animation: fall-c .9s cubic-bezier(.2,.9,.2,1); } .complete .password.given { transform: translate(-2.2%,2.2%); animation: fall-m .9s cubic-bezier(.2,.9,.2,1); }
+@keyframes fall-y { from { transform: translate(-31%,-38%); } } @keyframes fall-c { from { transform: translate(33%,-16%); } } @keyframes fall-m { from { transform: translate(-11%,37%); } } @keyframes solid { from { opacity: 0; } }
+.plate .solid { display: grid; align-content: end; gap: 6px; padding: 20px; background: var(--ink); color: var(--paper); animation: solid .3s .75s backwards; } .solid strong { font-weight: 900; font-size: clamp(20px, 2vw, 30px); line-height: 1.05; letter-spacing: -.02em; overflow-wrap: anywhere; } .solid span { font-size: 15px; }
+@media (max-width: 760px) {
+  .door { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; } .door > main { align-content: start; }
+  .plate { --size: 112px; order: -1; height: 238px; border-left: 0; border-bottom: 2px solid var(--ink); } .fl p { left: 9px; right: 9px; } .fl.site p { left: 30px; } .fl strong, .solid span { display: none; }
+  .plate .solid { padding: 10px; } .solid strong { font-size: 13px; letter-spacing: 0; } .door .btn.long { width: 100%; padding: 10px 16px; white-space: normal; text-wrap: balance; }
+}
+@media (prefers-reduced-motion: reduce) { .fl, .fl i, .fl::after { transition: none; } .complete .fl.given, .plate .solid { animation: none; } }
 @media (max-width: 480px) { .pub-h { gap: 0 8px; } .pub-h .pub-r { gap: 0 14px; flex-wrap: nowrap; } }

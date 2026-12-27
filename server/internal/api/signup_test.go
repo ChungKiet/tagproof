@@ -89,7 +89,7 @@ func TestSignupWithoutMail(t *testing.T) {
 		}
 	}
 	_, to := ann.want(303, "POST", "/signup", ask("Ann@ann.example", "ann.example"))
-	if to != "/audits/1?done=joined" {
+	if to != "/audits/1/ready" {
 		t.Fatal(to)
 	}
 	e.work()
@@ -170,7 +170,7 @@ func TestSignupProvesTheAddress(t *testing.T) {
 	ann.want(400, "POST", link, url.Values{"password": {"short"}})
 	// What the form adds counts for nothing: the address is the one that was proved.
 	_, to = ann.want(303, "POST", link, ask("victim@other.example", "other.example"))
-	if to != "/audits/1?done=joined" {
+	if to != "/audits/1/ready" {
 		t.Fatal(to)
 	}
 	if _, err := e.st.UserByEmail(context.Background(), "victim@other.example"); err == nil {

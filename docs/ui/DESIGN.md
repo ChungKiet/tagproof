@@ -91,6 +91,10 @@ All of it is inside `prefers-reduced-motion: no-preference`; without it the end 
 
 Pages, lists and numbers do not arrive, rise or count up.
 
+## Making an account
+
+Three films beside the form, one each for the address, the site and the password. A film is dashed while it waits, its ink rises with what is typed, and it moves closer once it was given. When the account is there, the three fall into register and print black. The picture only repeats what the page says in words, so it is hidden from screen readers.
+
 ## Voice
 
 Short and factual: "20 new problems since 27 Dec", "The orders cannot be loaded any more". No exclamation marks. Commas between facts, not dots.

@@ -65,7 +65,61 @@ func (s *Server) signupPage(w http.ResponseWriter, r *http.Request, code int, mo
 	for k, v := range more {
 		d[k] = v
 	}
+	d["Films"] = films(d)
 	s.renderCode(w, code, "signup", d)
+}
+
+// film is one of the three sheets beside the form. Each waits for one thing, and is full once it was given.
+type film struct {
+	Name, Label, Text string
+	Given             bool
+}
+
+func films(d map[string]any) []film {
+	is := func(k string) bool { v, _ := d[k].(bool); return v }
+	text := func(k string) string { v, _ := d[k].(string); return v }
+	email := film{"email", "Your email", "to send you the link", false}
+	site := film{"site", "Your website", "to check it first", false}
+	password := film{"password", "Your password", "after the mail", false}
+	if is("AskPassword") {
+		password.Text = fmt.Sprintf("0 of %d characters", passwordMin)
+		if !is("Confirmed") {
+			email.Text = "to sign in with"
+		}
+	}
+	if is("Over") {
+		email.Text, site.Text, password.Text = "type it again", "type it again", "or sign in"
+		return []film{email, site, password}
+	}
+	if v := text("Email"); v != "" && text("EmailError") == "" {
+		email.Text, email.Given = v, true
+	}
+	if v := text("Site"); v != "" && text("SiteError") == "" {
+		site.Text, site.Given = host(v), true
+	}
+	if is("Ready") {
+		email.Given, password.Given = true, true
+	}
+	return []film{email, site, password}
+}
+
+// uiSignupReady is what somebody sees right after the account was made, as long as the first check is not over.
+func (s *Server) uiSignupReady(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	a, err := s.Store.GetAudit(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !a.Active() {
+		http.Redirect(w, r, fmt.Sprintf("/audits/%d", a.ID), http.StatusSeeOther)
+		return
+	}
+	more := map[string]any{"Ready": true, "Title": "Your account is ready", "Site": a.URL, "Audit": a, "Running": a.Status == store.AuditRunning}
+	if a.Status == store.AuditQueued {
+		more["Ahead"], _ = s.queueTime(r.Context(), a)
+	}
+	s.signupPage(w, r, 200, more)
 }
 
 // closed answers when nobody can make an account here.
@@ -90,6 +144,10 @@ func (s *Server) uiSignup(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) uiSignupPost(w http.ResponseWriter, r *http.Request) {
 	if s.closed(w, r) || !s.form(w, r) {
+		return
+	}
+	if r.PostFormValue("back") != "" { // from "look into your inbox", to correct the address
+		s.signupPage(w, r, 200, nil)
 		return
 	}
 	email, err := alert.ParseEmails(r.PostFormValue("email"))
@@ -125,7 +183,7 @@ func (s *Server) uiSignupPost(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.Log.Warn("link for a new account not sent: too many within an hour")
 	}
-	s.signupPage(w, r, 200, map[string]any{"Sent": true, "Email": email})
+	s.signupPage(w, r, 200, map[string]any{"Sent": true, "Title": "Look into your inbox", "Email": email, "Site": site})
 }
 
 func (s *Server) sendSignup(ctx context.Context, email, site string) {
@@ -150,10 +208,10 @@ func (s *Server) confirmPage(w http.ResponseWriter, r *http.Request, code int, m
 		ok = err != nil
 	}
 	if !ok {
-		s.signupPage(w, r, http.StatusGone, map[string]any{"Over": true})
+		s.signupPage(w, r, http.StatusGone, map[string]any{"Over": true, "Title": "This link no longer works"})
 		return
 	}
-	s.signupPage(w, r, code, map[string]any{"Confirmed": true, "AskPassword": true, "Email": in.Email, "Site": in.Site, "Error": msg})
+	s.signupPage(w, r, code, map[string]any{"Confirmed": true, "Title": "Choose a password", "AskPassword": true, "Email": in.Email, "Site": in.Site, "Error": msg})
 }
 
 func (s *Server) uiSignupConfirm(w http.ResponseWriter, r *http.Request) {
@@ -175,7 +233,9 @@ func (s *Server) uiSignupConfirmPost(w http.ResponseWriter, r *http.Request) {
 		s.confirmPage(w, r, 400, err.Error())
 		return
 	}
-	s.makeAccount(w, r, in.Email, in.Site, func(string) { s.signupPage(w, r, http.StatusGone, map[string]any{"Over": true}) })
+	s.makeAccount(w, r, in.Email, in.Site, func(string) {
+		s.signupPage(w, r, http.StatusGone, map[string]any{"Over": true, "Title": "This link no longer works"})
+	})
 }
 
 // makeAccount signs the new person in and starts the first check of their site.
@@ -203,7 +263,7 @@ func (s *Server) makeAccount(w http.ResponseWriter, r *http.Request, email, site
 		http.Redirect(w, r, "/?done=joined", http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/audits/%d?done=joined", a.ID), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/audits/%d/ready", a.ID), http.StatusSeeOther)
 }
 
 // ---------- what somebody nobody invited may not do ----------

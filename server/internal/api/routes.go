@@ -104,6 +104,7 @@ func (s *Server) uiRoutes() []route {
 		{analyst, "POST /audits", s.uiStartAudit, "started an audit"},
 		{owner, "POST /audits/branding", s.uiSaveBranding, "changed the name or logo on reports"},
 		{viewer, "GET /audits/{id}", s.uiAudit, ""},
+		{viewer, "GET /audits/{id}/ready", s.uiSignupReady, ""},
 		{viewer, "GET /audits/{id}/files/{file}", s.auditFile, ""},
 		{analyst, "POST /audits/{id}/share", s.uiShareAudit, "changed the share link"},
 		{analyst, "POST /audits/{id}/approve", s.uiApproveAudit, "approved the report"},

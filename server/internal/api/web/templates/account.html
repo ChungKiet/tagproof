@@ -49,29 +49,61 @@
   </form>{{end}}{{end}}
 {{template "pubbottom" .}}{{end}}
 
-{{define "signup"}}{{template "pubtop" .}}
-  {{if .Sent}}<h1>Look into your inbox</h1>
-  <p class="lede" style="overflow-wrap:anywhere">A link is on its way to {{.Email}}. It works for a day. Behind it you choose a password, and the first check of your site starts.</p>
-  <p class="muted">Nothing there after a few minutes? Look into the spam folder, or <a href="/signup"><u>check the address</u></a>.</p>
-  {{else if .Over}}<h1>This link no longer works</h1>
-  <p class="lede">It was used, or a day has passed. If you chose a password already, sign in.</p>
-  <p style="margin-top:18px"><a class="btn btn-go" href="/login">Sign in</a> <a class="btn" href="/signup">Start again</a></p>
-  {{else}}<h1>{{if .Confirmed}}Choose a password{{else}}Create an account{{end}}</h1>
-  <p class="lede" style="overflow-wrap:anywhere">{{if .Confirmed}}For {{.Email}}. The first check of {{host .Site}} starts right after.{{else}}You get a workspace of your own, and the first check of your site starts at once.{{end}}</p>
-  <form class="panel auditbox signup" method="post">
-    {{if .Confirmed}}<input type="hidden" name="username" autocomplete="username" value="{{.Email}}">
-    {{else}}<label class="ab-t" for="email">Your email</label>
-    <input id="email" name="email" type="email" autocomplete="username" required maxlength="254" autofocus value="{{.Email}}"{{if .EmailError}} aria-invalid="true" aria-describedby="email-err"{{end}}>
-    {{with .EmailError}}<p class="help t-red" id="email-err" role="alert">{{.}}{{if $.Known}} <a href="/login"><u>Sign in</u></a>{{end}}</p>{{end}}
-    <label class="ab-t" for="site">Your website</label>
-    <input id="site" name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" required maxlength="2000" placeholder="shop.example.com" value="{{.Site}}"{{if .SiteError}} aria-invalid="true" aria-describedby="site-err"{{end}}>
-    {{with .SiteError}}<p class="help t-red" id="site-err" role="alert">{{.}}</p>{{end}}{{end}}
-    {{if .AskPassword}}{{template "choosepassword" .}}{{end}}
-    <button class="btn btn-go" type="submit">{{if .AskPassword}}Create the account and check my site{{else}}Send me the link{{end}}</button>
-  </form>
-  <p class="muted">The check looks at your site like a visitor. No order is placed and no form is sent. <a href="/privacy"><u>What is stored</u></a></p>
-  {{if not .Confirmed}}<p class="muted">You have an account? <a href="/login"><u>Sign in</u></a></p>{{end}}{{end}}
-{{template "pubbottom" .}}{{end}}
+{{/* Making an account: the words on the left, and on the right three films, each of which waits for one thing. app.js lets
+   the ink rise while somebody types; without it the page shows what the server knows. */}}
+{{define "doortop"}}{{template "head" .}}<body>
+<div class="login door">
+  <main class="login-r">
+    <div class="login-theme">{{template "themetoggle" .}}</div>
+    <a class="brand" href="/"><span class="logo">{{template "icon" "logo"}}</span>TagProof</a>{{end}}
+
+{{define "film"}}<div class="fl {{.Name}}{{if .Given}} given{{end}}"{{if .Given}} style="--level:1"{{end}}><i></i><p><span>{{.Label}}</span><strong>{{.Text}}</strong></p></div>{{end}}
+
+{{define "signup"}}{{template "doortop" .}}
+    {{if .Ready}}<h1>Your account is ready</h1>
+    <p class="lede">The first check of {{host .Site}} {{if .Running}}is running. It takes 1 to 3 minutes.{{else if .Ahead}}starts after {{.Ahead}} {{plural .Ahead "other" "others"}}.{{else}}starts in a moment. It takes 1 to 3 minutes.{{end}}</p>
+    <div><a class="btn btn-go" href="/audits/{{.Audit.ID}}">Watch the check</a></div>
+    {{else if .Sent}}<h1>Look into your inbox</h1>
+    <p class="lede">A link is on its way to <strong>{{.Email}}</strong>. It works for a day.</p>
+    <p class="door-t">Behind it you choose a password, and the first check of {{host .Site}} starts.</p>
+    <form class="door-aside" method="post" action="/signup"><input type="hidden" name="back" value="1"><input type="hidden" name="email" value="{{.Email}}"><input type="hidden" name="url" value="{{.Site}}">
+      <p>Nothing there after a few minutes? Look into the spam folder, or see whether the address is right.</p>
+      <button class="btn" type="submit">Check the address</button>
+    </form>
+    {{else if .Over}}<h1>This link no longer works</h1>
+    <p class="lede">It was used, or a day has passed. If you chose a password already, sign in.</p>
+    <div class="door-row"><a class="btn btn-go" href="/login">Sign in</a><a class="btn" href="/signup">Start again</a></div>
+    {{else}}<h1>{{if .Confirmed}}Choose a password{{else}}Create an account{{end}}</h1>
+    <p class="lede">{{if .Confirmed}}For {{.Email}}. The first check of {{host .Site}} starts right after.{{else if .AskPassword}}Three fields, and the first check of your shop starts by itself.{{else}}Two fields now, a password after the mail. Then the first check of your shop starts by itself.{{end}}</p>
+    <form class="door-form" method="post" data-door>
+      {{if .Confirmed}}<input type="hidden" name="username" autocomplete="username" value="{{.Email}}">
+      {{else}}<div>
+        <label for="email">Your email</label>
+        <input id="email" name="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required maxlength="254" value="{{.Email}}"{{if not (or .SiteError .Error)}} autofocus{{end}}{{if .EmailError}} aria-invalid="true" aria-describedby="email-err"{{end}}>
+        <p class="wrong" id="email-err" role="alert"{{if not .EmailError}} hidden{{end}}>{{.EmailError}}{{if .Known}} <a href="/login"><u>Sign in</u></a>{{end}}</p>
+      </div>
+      <div>
+        <label for="site">Your website</label>
+        <input id="site" name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" required maxlength="2000" placeholder="shop.example.com" value="{{.Site}}"{{if .SiteError}} autofocus aria-invalid="true" aria-describedby="site-err"{{end}}>
+        <p class="wrong" id="site-err" role="alert"{{if not .SiteError}} hidden{{end}}>{{.SiteError}}</p>
+      </div>{{end}}
+      {{if .AskPassword}}<div>
+        <label for="password">{{if .Confirmed}}Password{{else}}Your password{{end}}</label>
+        <div class="secret"><input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200"{{if or .Error .Confirmed}} autofocus{{end}} aria-describedby="password-help{{if .Error}} password-err{{end}}"{{if .Error}} aria-invalid="true"{{end}}><button type="button" data-reveal="#password" aria-label="Show password">Show</button></div>
+        <p class="wrong" id="password-err" role="alert"{{if not .Error}} hidden{{end}}>{{.Error}}</p>
+        <p class="small" id="password-help">At least 10 characters. A few words in a row are fine.</p>
+      </div>{{end}}
+      <div><button class="btn btn-go{{if .AskPassword}} long{{end}}" type="submit">{{if .AskPassword}}Create the account and check my shop{{else}}Send me the link{{end}}</button></div>
+    </form>
+    <p class="small">The check looks at your shop like a customer. It never places an order and sends no form. <a href="/privacy"><u>What is stored</u></a></p>
+    {{if not .Confirmed}}<p>You have an account? <a href="/login"><u>Sign in</u></a></p>{{end}}{{end}}
+  </main>
+  <div class="plate{{if .Ready}} complete{{end}}" aria-hidden="true">
+    {{range .Films}}{{template "film" .}}
+    {{end}}{{if .Ready}}<div class="solid"><strong>{{host .Site}}</strong><span>{{if .Running}}The first check is running{{else}}The first check comes next{{end}}</span></div>{{end}}
+  </div>
+</div>
+</body></html>{{end}}
 
 {{define "account"}}{{template "top" .}}
 <header class="head"><div>

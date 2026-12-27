@@ -223,7 +223,9 @@
     const el = document.querySelector(btn.dataset.reveal);
     if (!el) return;
     el.type = el.type === 'password' ? 'text' : 'password';
-    btn.setAttribute('aria-label', el.type === 'password' ? 'Show token' : 'Hide token');
+    const next = el.type === 'password' ? 'Show' : 'Hide';
+    btn.setAttribute('aria-label', `${next} ${el.id === 'token' ? 'token' : 'password'}`);
+    if (!btn.firstElementChild) btn.textContent = next;
     el.focus();
   }));
 
@@ -376,6 +378,54 @@
     confirmInput.addEventListener('input', check);
     check();
   }
+  // Making an account: says at once what is wrong with a field, and lets the ink of its film rise. The server has the last word.
+  const door = document.querySelector('[data-door]');
+  if (door) {
+    const MIN = 10;
+    const [email, site, password] = ['email', 'site', 'password'].map((id) => door.querySelector(`#${id}`));
+    const wrong = {
+      email: (v) => (/^[^\s@,]+@[^\s@,]+\.[^\s@,.]+$/.test(v.trim()) ? '' : 'Type one email address.'),
+      site: (raw) => {
+        const v = raw.trim();
+        if (!v) return 'Type the address of a site, for example shop.example.com.';
+        if (/^[^/:]*@[^/:]*$/.test(v)) return 'This is an email address. Type the address of the website, for example shop.example.com.';
+        return /^([a-z]+:\/\/)?[^\s/?#]+\.[^\s/?#]+([/?#]\S*)?$/i.test(v) ? '' : `"${v.slice(0, 80)}" is not a web address. It should look like shop.example.com.`;
+      },
+      password: (v) => {
+        if ([...v].length < MIN) return `Use at least ${MIN} characters. A few words in a row are fine.`;
+        const mine = (email || door.elements.username).value.trim().toLowerCase();
+        return v.toLowerCase() === mine || new Set(v).size === 1 ? 'That password is too easy to guess.' : '';
+      },
+    };
+    const say = (input, text) => {
+      const p = document.querySelector(`#${input.id}-err`), help = document.querySelector(`#${input.id}-help`);
+      p.textContent = text; p.hidden = !text;
+      if (text) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+      const ids = [help?.id, text && p.id].filter(Boolean).join(' ');
+      if (ids) input.setAttribute('aria-describedby', ids); else input.removeAttribute('aria-describedby');
+    };
+    const shown = {
+      email: (v) => v.trim(),
+      site: (v) => v.trim().replace(/^[a-z]+:\/\//i, '').replace(/[/?#].*$/, ''),
+      password: () => 'long enough',
+    };
+    const fields = [email, site, password].filter(Boolean);
+    const waits = new Map(fields.map((f) => [f, { email: password ? 'to sign in with' : 'to send you the link', site: 'to check it first' }[f.id]]));
+    const paint = (f) => {
+      const film = document.querySelector(`.plate .${f.id}`), n = [...f.value].length;
+      const ok = f.getAttribute('aria-invalid') !== 'true' && !wrong[f.id](f.value);
+      film.classList.toggle('given', ok);
+      film.style.setProperty('--level', ok ? 1 : f === password ? Math.min(1, n / MIN) : 0);
+      film.querySelector('strong').textContent = ok ? shown[f.id](f.value) : f !== password ? waits.get(f) : n < MIN ? `${n} of ${MIN} characters` : 'too easy to guess';
+    };
+    door.noValidate = true; // the messages under the fields say more than those of the browser
+    fields.forEach((f) => { paint(f); f.addEventListener('input', () => { say(f, ''); fields.forEach(paint); }); });
+    door.addEventListener('submit', (e) => {
+      const bad = fields.filter((f) => { const text = wrong[f.id](f.value); say(f, text); return text; });
+      if (bad.length) { e.preventDefault(); bad[0].focus(); }
+    });
+  }
+
   // Theme toggle: switch in place (no reload, so unsaved form input stays). Without JS the form posts to /theme.
   const themes = ['system', 'light', 'dark'];
   document.querySelectorAll('.theme-form').forEach((form) => {
