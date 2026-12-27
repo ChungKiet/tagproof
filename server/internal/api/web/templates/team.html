@@ -29,7 +29,7 @@
         <div><button class="btn btn-go" type="submit">Invite</button></div>
       </form></section>
     <section class="panel" id="history"><div class="panel-h"><h2>What was done</h2><span class="meta">{{if eq (len .History) 40}}the last 40{{end}}</span></div>
-      {{if .History}}{{template "history" .History}}{{else}}<div class="panel-b muted">Nothing yet.</div>{{end}}</section>
+      {{if gt (len .History) 10}}{{template "history" (slice .History 0 8)}}<details class="more-rows"><summary>Show the {{len (slice .History 8)}} before</summary>{{template "history" (slice .History 8)}}</details>{{else if .History}}{{template "history" .History}}{{else}}<div class="panel-b muted">Nothing yet.</div>{{end}}</section>
   </div>
   <aside class="stack">
     <section class="panel"><div class="panel-h"><h2>Workspace</h2></div>

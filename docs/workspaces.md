@@ -48,7 +48,9 @@ it belongs in a password manager and nowhere else. Somebody who can read the dis
 
 The role is looked up for every request, in the workspace of the thing that is asked for. The rules are one table,
 [`routes.go`](../server/internal/api/routes.go), used for the pages, the API and the files alike. What somebody may not
-do is also left out of their pages. What belongs to others answers *not found*, the same as what does not exist.
+do is also left out of their pages. A viewer's page of a project is a page of its own: what is
+wrong in plain words, what that means for the shop, since when, and the report. *See it as your client* on a project shows
+it to analysts and owners; the link changes nothing and gives nobody more rights. What belongs to others answers *not found*, the same as what does not exist.
 
 ## Start with it
 

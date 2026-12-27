@@ -69,13 +69,14 @@ async function service() {
     await until(`/api/audits/${audit.id}`, (x) => x.status);
 
     const page = await (await browser.newContext({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 1.5, colorScheme: 'light' })).newPage();
-    const shot = async (name, to) => { await page.goto(url + to); await page.waitForTimeout(1800); await page.screenshot({ path: `${out}/${name}.png` }); console.log(`${name}.png`); };
+    const shot = async (name, to) => { await page.goto(url + to); await page.waitForTimeout(4000); await page.screenshot({ path: `${out}/${name}.png` }); console.log(`${name}.png`); };
     await shot('server-login', '/login');
     await page.fill('input[type=password]', token);
     await page.press('input[type=password]', 'Enter');
     await page.waitForURL((u) => u.pathname !== '/login');
     await shot('server-overview', await page.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.textContent.trim().toLowerCase().includes('projects'))?.getAttribute('href') ?? '/'));
     await shot('server-project', `/projects/${prod.id}`);
+    await shot('server-client', `/projects/${prod.id}?view=client`);
     await shot('server-scan-diff', `/scans/${broken}`);
     await shot('server-audit', `/audits/${audit.id}`);
   } finally {

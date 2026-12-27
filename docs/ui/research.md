@@ -60,3 +60,17 @@ The third pass still looked like many generated products: charcoal and lime, a m
 | [Plausible](https://plausible.io/plausible.io) | one page, nothing to learn first |
 
 The idea that holds it together comes from outside software: the diagram above a train door. Drafts of four pages were generated in Google Stitch from a written brief of these findings. Kept: the sign, the order of the parts, rules instead of boxes. Changed: thin lines made as thick as on a real diagram, a broken line only where nothing was checked. Thrown away: figures the draft had made up.
+
+## Fifth pass: the board (2026-12-27)
+
+The fourth pass was calm and clear, but little of it stayed in the mind. The pixel letters of the first design did. They came back with a reason this time: over every platform hangs a board of lit dots, and it says the one thing people look up for.
+
+| From the station | Taken from it |
+|---|---|
+| Board of lit dots | the answer of a page, in [Departure Mono](https://departuremono.com) (SIL Open Font License) |
+| Split-flap board | the letters turn when the message is a new one, and only then |
+| Train on the line | a result that has just come in runs along the diagram; a check under way moves along the track |
+
+Tried and dropped: gaps between the dots on small letters, which made them hard to read. Left out on purpose: turning the letters on every visit, and boards over the sections of a page, because then none of them is the answer.
+
+In the same pass every page was read once in the place of each role. What a client saw was still a technician's page, so viewers got their own, and analysts a link to see it.

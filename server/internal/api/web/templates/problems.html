@@ -4,8 +4,8 @@
   {{if and (eq .State "open") (gt .Clean 0)}}<p class="help">Not seen in the last {{.Clean}} of {{.Needed}} clean scans it takes, because it came back before.</p>{{end}}
   {{with .Note}}<p class="help">{{capital .}}.</p>{{end}}{{with .Work}}{{template "work" .}}{{end}}</li>{{end}}
 
-{{define "problemgroups"}}{{range $i, $g := .}}{{if eq (len $g.Rows) 1}}<ul class="list pg-one">{{range $g.Rows}}{{template "problemrow" .}}{{end}}</ul>
-  {{else}}<details class="pg"{{if not $i}} open{{end}}><summary><b>{{$g.Label}}</b><span class="pg-t">{{join $g.Tools ", "}}</span><span class="pg-n">{{len $g.Rows}}<span class="sr-only"> problems</span></span></summary><ul class="list">{{range $g.Rows}}{{template "problemrow" .}}{{end}}</ul></details>{{end}}{{end}}{{end}}
+{{define "problemgroups"}}{{range $i, $g := .}}{{if eq (len $g.Rows) 1}}<ul class="list pg-one">{{range $g.Rows}}{{template "problemrow" .}}{{end}}{{with $g.Hint}}<li class="howto"><b>How to fix</b><p>{{.}}</p></li>{{end}}</ul>
+  {{else}}<details class="pg"{{if not $i}} open{{end}}><summary><b>{{$g.Label}}</b><span class="pg-t">{{join $g.Tools ", "}}</span><span class="pg-n">{{len $g.Rows}}<span class="sr-only"> problems</span></span></summary>{{with $g.Hint}}<div class="howto"><b>How to fix</b><p>{{.}}</p></div>{{end}}<ul class="list">{{range $g.Rows}}{{template "problemrow" .}}{{end}}</ul></details>{{end}}{{end}}{{end}}
 
 {{define "problems"}}{{template "top" .}}
 {{$p := .Project}}

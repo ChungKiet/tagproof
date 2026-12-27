@@ -2,6 +2,40 @@
 (() => {
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
+  // The board: when it says something else than it said here last time, its letters turn over, from left to right, until
+  // they stand. The sentence itself stays in the page for whoever has it read out.
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const reel = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const said = (key, text) => {
+    try { const old = sessionStorage.getItem(key); sessionStorage.setItem(key, text); return old === text; } catch { return true; }
+  };
+  const turn = (el) => {
+    const text = el.textContent.trim();
+    if (!text || el.children.length || said(`board ${location.pathname}`, text) || calm.matches || document.hidden) return;
+    const read = Object.assign(document.createElement('span'), { className: 'sr-only', textContent: text });
+    const show = document.createElement('span');
+    show.setAttribute('aria-hidden', 'true');
+    const step = Math.min(1, 24 / text.length); // a long sentence takes as long as a short one
+    let frame = 0;
+    const draw = () => {
+      show.textContent = [...text].map((c, i) => (c === ' ' || frame >= 5 + i * step ? c : reel[(i * 7 + frame * 11) % reel.length])).join('');
+    };
+    draw();
+    el.replaceChildren(read, show);
+    const timer = setInterval(() => {
+      if (!el.isConnected) { clearInterval(timer); return; }
+      if (++frame > 5 + text.length * step) { clearInterval(timer); el.textContent = text; } else draw();
+    }, 32);
+  };
+  const boards = (root) => $$('.led, .head .say, .head h1, .land h1, .login-l h1', root).filter((el) => getComputedStyle(el).fontFamily.includes('Departure')).slice(0, 1);
+  document.fonts.load('33px "Departure Mono"').finally(() => boards(document).forEach(turn));
+
+  // A line that is drawn once waits until somebody can see it.
+  if (!calm.matches && 'IntersectionObserver' in window) {
+    const seen = new IntersectionObserver((list) => list.forEach((x) => { if (x.isIntersecting) { x.target.classList.remove('hold'); seen.unobserve(x.target); setTimeout(() => x.target.classList.remove('draw'), 1500 + 500 * x.target.style.getPropertyValue('--n')); } }), { rootMargin: '0px 0px -120px' });
+    $$('.lines.draw').forEach((el) => { el.classList.add('hold'); seen.observe(el); });
+  }
+
   // Pages with forms refresh while work is running, but never while somebody is filling something in.
   const soft = document.querySelector('meta[name=soft-refresh]');
   if (soft) {
@@ -33,7 +67,17 @@
         const typing = document.activeElement?.matches('input, textarea, select'); // a new page would lose what they type
         if (res.redirected || (over && !typing) || !now.length || now.length !== then.length) { location.replace(location.pathname); return; }
         lost?.remove(); lost = null;
-        now.forEach((el, i) => { if (el.innerHTML !== then[i].innerHTML) el.innerHTML = then[i].innerHTML; });
+        now.forEach((el, i) => {
+          if (el.innerHTML === then[i].innerHTML) return;
+          const from = el.querySelector('.track')?.style.getPropertyValue('--p');
+          el.innerHTML = then[i].innerHTML;
+          const track = el.querySelector('.track');
+          if (track && from) { // the train goes on from where it stood
+            const to = track.style.getPropertyValue('--p');
+            track.style.setProperty('--p', from); track.getBoundingClientRect(); track.style.setProperty('--p', to);
+          }
+          boards(el).forEach(turn);
+        });
         if (!over) again(every);
       } catch {
         if (!lost) {

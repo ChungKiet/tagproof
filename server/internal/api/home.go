@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"tagproof/server/internal/store"
 )
@@ -41,7 +42,8 @@ func gaps(rows []projectRow) bool {
 }
 
 // todos lists what waits for this reader, the most pressing first. rows are sorted by attention.
-func (s *Server) todos(r *http.Request, rows []projectRow, requests int) (list []todo, more int) {
+// silent are the shops whose alerts reach nobody.
+func (s *Server) todos(r *http.Request, rows []projectRow, silent []todo, requests int) (list []todo, more int) {
 	urgent := slices.ContainsFunc(rows, func(x projectRow) bool { return x.Need.urgent() })
 	for _, x := range rows {
 		if x.Need.Level == needNothing || x.Need.Level == needUnchecked && x.Need.Why == "The first check is on its way" {
@@ -52,6 +54,13 @@ func (s *Server) todos(r *http.Request, rows []projectRow, requests int) (list [
 			continue
 		}
 		list = append(list, todo{x.Need.Level, levelKind[x.Need.Level], x.Name, x.Need.Why, x.Need.Href, levelDo[x.Need.Level]})
+	}
+	for _, x := range silent {
+		if urgent && x.Level == needUnchecked {
+			more++
+			continue
+		}
+		list = append(list, x)
 	}
 	if can(r.Context(), analyst) {
 		var own []todo
@@ -68,6 +77,26 @@ func (s *Server) todos(r *http.Request, rows []projectRow, requests int) (list [
 		list = list[:maxTodos]
 	}
 	return list, more
+}
+
+// silence says whether a shop is watched while nobody would hear of a problem. Nothing on the shop itself shows that.
+func (s *Server) silence(r *http.Request, p *store.Project) []todo {
+	if p.PausedAt != nil || p.Schedule == "" && !p.WatchChanges {
+		return nil
+	}
+	if len(p.AlertTargets()) == 0 {
+		return []todo{{needUnchecked, "No alerts", p.Name, "It is checked, but nobody is told when something breaks", fmt.Sprintf("/projects/%d#alerts", p.ID), "Say who is told"}}
+	}
+	var lost []string
+	for _, x := range s.recipients(r, p) {
+		if x.Last != nil && x.Last.Trouble() {
+			lost = append(lost, x.To)
+		}
+	}
+	if len(lost) == 0 {
+		return nil
+	}
+	return []todo{{needBroken, "Alerts are lost", p.Name, "Messages do not reach " + strings.Join(lost, " and "), fmt.Sprintf("/projects/%d/messages", p.ID), "See why"}}
 }
 
 // mine counts the open problems the reader looks after.

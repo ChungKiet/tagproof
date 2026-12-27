@@ -6,6 +6,7 @@
   <a{{if eq $t "recon"}} class="on" aria-current="page"{{end}} href="/projects/{{$p.ID}}/recon">Real data</a>
   <a{{if eq $t "messages"}} class="on" aria-current="page"{{end}} href="/projects/{{$p.ID}}/messages">Alerts</a>
   <a href="/projects/{{$p.ID}}/settings">Settings</a>
+  {{if and (not $t) .Can.analyst}}<a class="as-client" href="/projects/{{$p.ID}}?view=client">See it as your client</a>{{end}}
 </nav>{{end}}
 
 {{define "approvedtag"}}{{if .ApprovedAt}}<span class="tag tag-green">approved</span>{{else}}<span class="tag tag-amber">not approved</span>{{end}}{{end}}

@@ -16,7 +16,7 @@
 </div></section>{{end}}
 
 {{define "demo"}}{{template "demotop" .}}
-  <h1>See TagProof at work on a sample shop</h1>
+  <h1 class="led">See TagProof at work on a sample shop</h1>
   <p class="lede">No account and nothing to install. The shop is ours, so you can look at everything. You cannot change or break anything here.</p>
   <ol class="demo-cards">
     <li><a class="panel" href="/demo/report"><b>1. The report</b><span>What is wrong with the shop's tracking today, why it matters and how to fix it.</span><i>{{.Audit.Summary.Errors}} proven problems found</i></a></li>
@@ -39,7 +39,7 @@
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-report"}}{{template "demotop" .}}{{$s := .Audit.Summary}}
-  <h1>Tracking audit</h1>
+  <h1 class="led">Tracking audit</h1>
   <p class="lede">Sample report of <span class="demo-site">{{.Shop}}</span>, on a computer and a phone</p>
   <p class="say">{{$s.Errors}} proven {{plural $s.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{if $s.Checks}} {{$s.Checks}} {{plural $s.Checks "point needs" "points need"}} a look from you.{{end}}</p>
   {{with .Lines}}<section class="panel lines-p"><div class="panel-h"><h2>What each tool was sent</h2></div>{{template "linemap" .}}</section>{{end}}
@@ -55,7 +55,7 @@
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-monitoring"}}{{template "demotop" .}}
-  <h1>Caught the day it broke</h1>
+  <h1 class="led">Caught the day it broke</h1>
   <p class="lede">The shop fixed its mistakes. Since then TagProof visits it every morning, and once more as soon as a new tag manager version or another Shopify theme goes live.</p>
   <div class="banner"><p><b>This part does more than part 1.</b> Part 1 stops at the checkout. Here a journey also places a test order on the sample shop, which is how the purchase mistakes below are found. For your shop, somebody writes that journey once, best on a test copy. Daily checks made from a report alone stop at the checkout.</p></div>
 
@@ -101,7 +101,7 @@
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-orders"}}{{template "demotop" .}}
-  <h1>Which orders are missing from analytics?</h1>
+  <h1 class="led">Which orders are missing from analytics?</h1>
   <p class="lede"><b>Simulated data.</b> These generated orders show how to compare store records with GA4 and Meta. An unmatched order is a reporting gap, not a lost sale.</p>
   <section class="panel">
     <div class="panel-h"><h2>Orders received by each tool</h2><span class="meta">{{.Orders}} sample orders, {{index .Recon.Period 0}} to {{index .Recon.Period 1}}</span></div>

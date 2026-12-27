@@ -1,0 +1,44 @@
+{{define "clientproject"}}{{template "top" .}}
+{{$p := .Project}}{{$l := .LastDone}}
+<header class="head">
+  <div>
+    <div class="crumbs"><a href="/">Projects</a> / {{$p.Name}}</div>
+    <h1>{{$p.Name}}</h1>
+    <p class="say">{{if not $l}}Not checked yet{{else if .Groups}}{{len .Groups}} {{plural (len .Groups) "thing is" "things are"}} wrong{{if eq $l.Status "incomplete"}}, and part was not checked{{end}}{{else if eq $l.Status "incomplete"}}Part of the shop could not be checked{{else}}Everything we check works{{end}}</p>
+    <div class="sub">{{if $p.BaseURL}}<span>{{host $p.BaseURL}}</span>{{end}}{{with $l}}<span>Last checked {{ago .FinishedAt}}</span>{{end}}<span>{{if .Busy}}A check is running{{else if $p.PausedAt}}Checks are paused{{else if $p.NextRunAt}}Next check {{clockin $p.Timezone $p.NextRunAt}}{{else}}Checked on request{{end}}</span></div>
+  </div>
+</header>
+{{if not .Preview}}{{template "ptabs" .}}{{end}}
+<div class="content">
+{{if .Preview}}<div class="banner"><p><b>This is what somebody sees who may only look.</b> Your notes, keys, alerts and settings are not on it.</p><a class="btn btn-sm" href="/projects/{{$p.ID}}">Back to your page</a></div>{{end}}
+<div class="cols-2">
+  <div class="stack">
+    <section class="panel" id="wrong"><div class="panel-h"><h2>What is wrong</h2>{{if .Groups}}<a class="meta" href="/projects/{{$p.ID}}/problems"><u>Every single case</u></a>{{end}}</div>
+      {{if .Groups}}<ul class="list plainly">{{range .Groups}}<li>{{$w := .Plainly}}<h3>{{index $w 0}}</h3><p>{{index $w 1}}</p><p class="help">{{with .Tools}}{{join . ", "}}, {{end}}{{len .Rows}} {{plural (len .Rows) "case" "cases"}}, since {{day (ptr .Since.FirstAt)}}</p></li>{{end}}</ul>
+      {{else if not $l}}<p class="panel-b">The first check has not finished. The result appears here.</p>
+      {{else if eq $l.Status "incomplete"}}<p class="panel-b">Nothing wrong was seen in the part that could be checked. {{with .Undone}}{{.}}{{end}}</p>
+      {{else}}<p class="panel-b">Nothing. Every step below was sent as agreed.</p>{{end}}
+    </section>
+    {{with .Lines}}<section class="panel"><div class="panel-h"><h2>What each tool was told</h2><span class="meta">last check</span></div>{{template "linemap" .}}</section>{{end}}
+  </div>
+  <aside class="stack">
+    {{if .ReconDests}}<section class="panel"><div class="panel-h"><h2>Real orders</h2></div>
+      <ul class="recv">{{range .ReconDests}}<li class="{{.Class}}"><div class="rv-h"><span class="rv-n">{{vendor .Name}}</span><span class="rv-p">{{if .NothingShared}}Not compared{{else}}{{.Pct}}%{{end}}</span></div>{{if not .NothingShared}}<div class="rv-bar" role="img" aria-label="{{.Pct}}% of orders received"><span style="width:{{.Width}}%"></span></div>{{end}}</li>{{end}}</ul>
+      <p class="help">Of {{.Recon.Orders}} orders{{with .Recon.Summary.Period}} from {{index . 0}} to {{index . 1}}{{end}}, so many are known to the tool. The rest was sold, but not measured.</p></section>{{end}}
+    <section class="panel"><div class="panel-h"><h2>Who is watching</h2></div>
+      <div class="panel-b"><p>{{if $p.PausedAt}}The automatic checks are paused.{{else if $p.Schedule}}The shop is checked by itself{{with scheduleFor $p.Schedule}}{{if not (hasPrefix . "cron ")}}, {{.}}{{end}}{{end}}.{{else}}The shop is checked on request and after changes.{{end}}{{if alertsto $p}} When something new breaks, the people who look after it get a message.{{end}}</p></div></section>
+    {{with $l}}<section class="panel"><div class="panel-h"><h2>Take it with you</h2></div>
+      <ul class="list"><li class="row"><a href="/scans/{{.ID}}"><u>The last check in detail</u></a></li>{{if .ReportDir}}<li class="row"><a href="/scans/{{.ID}}/files/report.html" target="_blank" rel="noopener"><u>Full report</u></a></li>{{end}}</ul></section>{{end}}
+    <section class="panel" id="history"><div class="panel-h"><h2>Earlier checks</h2></div>
+      <ul class="list">{{range $i, $x := .Scans}}{{if lt $i 6}}{{$g := gate .Status}}<li><a class="item" href="/scans/{{.ID}}"><span class="t">{{clock (ptr .QueuedAt)}}</span><span class="tag {{if eq $g.Class "blocked"}}tag-red{{else if eq $g.Class "passing"}}tag-green{{else if eq $g.Class "error"}}tag-amber{{end}}">{{if eq $g.Class "blocked"}}{{.Errors}} wrong{{else if eq $g.Class "passing"}}works{{else if eq .Status "incomplete"}}partly checked{{else}}{{$g.Short}}{{end}}</span></a></li>{{end}}{{end}}</ul></section>
+  </aside>
+</div>
+</div>
+{{template "bottom" .}}{{end}}
+
+{{define "notfound"}}{{template "pubtop" .}}
+  <h1 class="led">No such page</h1>
+  <div class="lost" aria-hidden="true"><i class="train"></i></div>
+  <p class="lede">The address is wrong, the page was deleted, or it belongs to a workspace you are not in.</p>
+  <p><a class="btn btn-go" href="/">To the first page</a></p>
+{{template "pubbottom" .}}{{end}}

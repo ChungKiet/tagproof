@@ -139,7 +139,7 @@ func (s *Server) Handler() http.Handler {
 		s.need[rt.pattern] = rt.need
 	}
 	s.pages = s.guarded(pages, false)
-	mux.Handle("/", s.ui(s.pages))
+	mux.Handle("/", s.kindly(s.ui(s.pages)))
 	return securityHeaders(mux)
 }
 

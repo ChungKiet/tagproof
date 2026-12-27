@@ -624,6 +624,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows := make([]projectRow, 0, len(ps))
+	var silent []todo
 	var activity []logEntry
 	var blocked, unchecked, urgent, scans7, blocked7, passed7, deploys7, openErrors int
 	var lastScan, nextRun *time.Time
@@ -709,6 +710,9 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		if row.Need.urgent() {
 			urgent++
 		}
+		if can(ctx, analyst) {
+			silent = append(silent, s.silence(r, &p)...)
+		}
 		activity = append(activity, changeLog(scans, p.Name, p.ID, 8)...)
 		rows = append(rows, row)
 	}
@@ -739,7 +743,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	d["Trouble"] = s.serverTrouble(r)
 	requests, _ := d["Requests"].(int)
-	d["Todos"], d["MoreTodos"] = s.todos(r, rows, requests)
+	d["Todos"], d["MoreTodos"] = s.todos(r, rows, silent, requests)
 	d["Passing"], d["Urgent"], d["Gaps"] = len(rows)-blocked-unchecked, urgent, gaps(rows)
 	s.render(w, "projects", d)
 }
@@ -858,12 +862,18 @@ func (s *Server) uiProject(w http.ResponseWriter, r *http.Request) {
 // projectPage also answers a form on it that could not be done: what was typed, and why not.
 func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Project) {
 	ctx := r.Context()
+	client, preview := asClient(r), can(ctx, analyst)
+	if client {
+		r = lookAsViewer(r)
+		ctx = r.Context()
+	}
 	scans, err := s.Store.ListScans(ctx, p.ID, 100)
 	if err != nil {
 		http.Error(w, "internal error", 500)
 		return
 	}
 	d := s.page(r, p.Name, "projects")
+	d["Preview"] = client && preview
 	var latest, busy, waiting *store.Scan
 	var done []*store.Scan
 	for i := range scans {
@@ -969,6 +979,10 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 	d["Tab"] = ""
 	if busy != nil && len(p.AlertTargets()) > 0 { // no refresh while there is a form to fill in
 		d["Refresh"] = 5
+	}
+	if client {
+		s.clientPage(w, r, p, d)
+		return
 	}
 	s.render(w, "project", d)
 }

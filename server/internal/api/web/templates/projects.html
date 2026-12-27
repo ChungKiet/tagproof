@@ -5,7 +5,7 @@
     <div class="sub">{{if .LastScan}}<span>Last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>Next one {{clock .NextRun}}</span>{{else if .Rows}}<span>No scan is planned</span>{{end}}{{if not .Rows}}<span>Type its address. You get a list of what to fix, with proof.</span>{{end}}</div>
   </div>
   <div class="head-side">
-    {{if .Rows}}<div class="actions">{{if .Can.analyst}}<a class="btn" href="#audit">Check a website</a>{{end}}<a class="btn btn-ink" href="/projects/new">New project</a></div>{{end}}
+    {{if .Rows}}{{if .Can.analyst}}<form class="quick" method="post" action="/audits"><input type="hidden" name="from" value="start"><label class="sr-only" for="quick-url">Website address</label><input id="quick-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required><button class="btn btn-ink" type="submit">Check a website</button></form>{{end}}{{end}}
   </div>
 </header>
 
@@ -34,7 +34,7 @@
     {{template "strip" .Strip}}{{template "gatepill" .Gate}}</li>
   {{end}}</ul></section>
 {{else}}<section class="panel project-list" id="project-list">
-      <div class="panel-h"><h2>All projects</h2></div>
+      <div class="panel-h"><h2>All projects</h2><a class="meta" href="/projects/new"><u>New project</u></a></div>
       <div class="project-filters" hidden>
         <label class="issue-search">{{template "icon" "search"}}<input type="search" aria-label="Search projects" placeholder="Project or website"></label>
         <select aria-label="Filter by status">
@@ -65,8 +65,7 @@
 {{end}}
 <p class="tally">{{.Passing}} of {{len .Rows}} {{plural (len .Rows) "project" "projects"}} passed the last scan{{if .OpenErrors}}, {{.OpenErrors}} {{plural .OpenErrors "error is" "errors are"}} open{{end}}. {{.Week.Scans}} {{plural .Week.Scans "scan" "scans"}} in 7 days{{with .Week.Deploys}}, {{.}} after a deploy{{end}}.{{with .TopRule}} Seen most: {{.Label}}, in {{.Projects}} {{plural .Projects "project" "projects"}}.{{end}}</p>
 {{if .Can.analyst}}{{if .Activity}}<section class="panel"><div class="panel-h"><h2>What changed</h2></div>
-  <ul class="list log">{{range .Activity}}<li class="{{.Kind}}"><span class="w">{{clock .At}}</span><span><a href="/projects/{{.ProjectID}}">{{.Project}}</a>, <a href="/scans/{{.ScanID}}">{{.Head}}</a></span><span class="k">{{.Tail}}{{with .Delta}}, {{.}}{{end}}</span></li>{{end}}</ul></section>{{end}}
-{{template "auditbox" .}}
-{{end}}{{end}}
+  <ul class="list log">{{range .Activity}}<li class="{{.Kind}}"><span class="w">{{clock .At}}</span><span><a href="/projects/{{.ProjectID}}">{{.Project}}</a>, <a href="/scans/{{.ScanID}}">{{.Head}}</a></span><span class="k">{{.Tail}}{{with .Delta}}, {{.}}{{end}}</span></li>{{end}}</ul></section>{{end}}{{end}}
+{{end}}
 </div>
 {{template "bottom" .}}{{end}}

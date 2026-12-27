@@ -5,6 +5,8 @@
 @font-face { font-family: "Overpass Mono"; src: url("fonts/overpass-mono.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
 @font-face { font-family: "Overpass Mono"; src: url("fonts/overpass-mono-vietnamese.woff2") format("woff2"); font-weight: 300 700; font-display: swap; unicode-range: U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+329, U+1EA0-1EF9, U+20AB; }
 
+@font-face { font-family: "Departure Mono"; src: url("fonts/departure-mono.woff2") format("woff2"); font-display: swap; }
+
 :root {
   --canvas: #FFFFFF; --panel: #FFFFFF; --sunken: #F1F3F6; --raise: #FFFFFF;
   --ink: #14181F; --ink-2: #4A5260; --ink-3: #5B6472;
@@ -16,6 +18,7 @@
   --sans: "Overpass", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Overpass Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --display: var(--sans);
+  --board: #0A0D12; --lit: #FFC533; --led: "Departure Mono", var(--mono); /* the board looks the same by day and by night */
   --r: 4px; --r-sm: 3px; --r-lg: 4px;
   color-scheme: light;
 }

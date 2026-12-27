@@ -49,7 +49,7 @@
 
 {{define "linemap"}}<div class="lines{{if .Down}} down{{end}}{{if .Fresh}} draw{{end}}" role="table" aria-label="What each tool was sent at each step" style="--n:{{len .Stops}};--m:{{len .Lines}}">
   <div role="row"><span role="columnheader" class="ln-0" style="--l:1;--s:1"><span class="sr-only">Tool</span></span>{{range $i, $x := .Stops}}<span role="columnheader" class="ln-s" style="--l:1;--s:{{add $i 2}}">{{$x}}</span>{{end}}</div>
-  {{range $i, $l := .Lines}}<div role="row"><span role="rowheader" class="ln-t" style="--l:{{add $i 2}};--s:1"><b>{{$l.Name}}</b>{{with $l.Sub}} <small>{{.}}</small>{{end}}</span>{{range $j, $k := $l.Marks}}<span role="cell" class="mk {{$k.Class}}" style="--l:{{add $i 2}};--s:{{add $j 2}};--i:{{$j}}"><i aria-hidden="true"></i><em>{{$k.Word}}</em></span>{{end}}</div>
+  {{range $i, $l := .Lines}}<div role="row"><span role="rowheader" class="ln-t" style="--l:{{add $i 2}};--s:1"><b>{{$l.Name}}</b>{{with $l.Sub}} <small>{{.}}</small>{{end}}</span>{{range $j, $k := $l.Marks}}<span role="cell" class="mk {{$k.Class}}" style="--l:{{add $i 2}};--s:{{add $j 2}};--i:{{$j}}"><i aria-hidden="true"></i><em>{{$k.Word}}</em></span>{{end}}{{if and $.Fresh (gt $l.Reached 0)}}<span class="ride" aria-hidden="true" style="--l:{{add $i 2}};--to:{{$l.Reached}}"><i class="train"></i></span>{{end}}</div>
   {{end}}</div>
 <p class="ln-key"><span class="k-sent">sent</span>{{if .Gap}}<span class="k-gap">not sent</span>{{end}}{{if .Off}}<span class="k-off">not checked</span>{{end}}{{if .None}}<span class="k-none">not required here</span>{{end}}</p>{{end}}
 

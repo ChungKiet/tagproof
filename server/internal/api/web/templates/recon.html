@@ -7,7 +7,7 @@
     <div class="sub">
       <span>Orders joined with what each tool recorded, unusual days in event volumes</span>
       <span>{{if and $c.Schedule .Project.PausedAt}}Schedule paused{{else if $c.NextRunAt}}next run {{clockin .Project.Timezone $c.NextRunAt}}{{else}}runs on demand{{end}}</span>
-      <span>{{with alertsto $p}}Alerts to {{.}}{{else}}no alerts{{end}}</span>
+      {{if .Can.analyst}}<span>{{with alertsto $p}}Alerts to {{.}}{{else}}no alerts{{end}}</span>{{end}}
     </div>
   </div>
   <div class="head-side">

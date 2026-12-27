@@ -31,6 +31,16 @@ type line struct {
 	devices   []string
 }
 
+// Reached is the last stop where somebody looked, counted from 0, or -1.
+func (l line) Reached() int {
+	for i := len(l.Marks) - 1; i >= 0; i-- {
+		if l.Marks[i].Class != markOff.Class {
+			return i
+		}
+	}
+	return -1
+}
+
 type lineMap struct {
 	Stops []string
 	Lines []line

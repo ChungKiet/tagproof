@@ -1,7 +1,6 @@
-/* Few things move, and each says something: a line runs from stop to stop when a result has just come in (or, on the public
-   page, to show in which order a visit goes), the stop where the check is now blinks like the display in a train, and a
-   part that opens unfolds from where it was pressed. The bar of a running
-   check moves while it runs. Pages, lists and numbers stand still. */
+/* What moves says something. The board turns its letters over when it says something else than last time (app.js). A line is
+   drawn from stop to stop when a result has just come in, and a train rides ahead of it to the last stop that was
+   checked. While a check runs, the train stands where the check is. A part that opens unfolds from where it was pressed. */
 
 @media (prefers-reduced-motion: no-preference) {
   :root { interpolate-size: allow-keywords; }
@@ -9,11 +8,27 @@
   @keyframes run { from { scale: 0 1; } }
   @keyframes run-down { from { scale: 1 0; } }
   @keyframes arrive { from { opacity: 0; } }
-  .draw .mk { --at: calc(var(--i) * .32s); }
-  .draw .mk::before { transform-origin: left; animation: run .32s calc(var(--at) - .32s) linear backwards; }
+  .draw .mk { --at: calc(var(--i) * .5s); }
+  .draw .mk::before { transform-origin: left; animation: run .5s calc(var(--at) - .5s) linear backwards; }
   .draw.down .mk::before { transform-origin: top; animation-name: run-down; }
   .draw .mk :is(i, em) { animation: arrive .12s var(--at) linear backwards; }
   @media (max-width: 720px) { .draw .mk::before { transform-origin: top; animation-name: run-down; } }
+
+  /* from the first stop to the last one that was checked, then it is gone */
+  @keyframes ride { 0% { left: calc(.5 / var(--n) * 100% - 48px); } }
+  @keyframes ride-down { 0% { top: calc(.5 / var(--n) * 100% - 10px); } }
+  @keyframes there { 0%, 90% { opacity: 1; } }
+  .draw .ride .train { --t: calc(var(--to) * .5s); animation: ride var(--t) linear, there calc(var(--t) + .9s) linear; }
+  .draw.down .ride .train { animation-name: ride-down, there; }
+  @media (max-width: 720px) { .draw .ride .train { animation-name: ride-down, there; } }
+
+  .draw.hold .mk::before, .draw.hold :is(.mk i, .mk em, .train) { animation-play-state: paused; }
+
+  /* two steps up and down, as the display of a toy would do it */
+  @keyframes rattle { 50% { translate: 0 -2px; } }
+  @keyframes shuttle { 50% { left: calc(100% - 96px); scale: 1 1; } 50.01% { scale: -1 1; } to { left: 0; scale: -1 1; } }
+  .track .train { animation: rattle .5s steps(1) infinite; transition: left 1.2s linear; }
+  .board-run .train { animation: rattle .5s steps(1) infinite, shuttle 9s linear infinite; }
 
   @keyframes blink { 50% { background: var(--canvas); } }
   .parts .p-now i, .gate-running::before { animation: blink 1.4s steps(1) infinite; }

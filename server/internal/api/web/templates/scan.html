@@ -6,7 +6,7 @@
   <div>
     <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / scan #{{$s.ID}}</div>
     <h1>Scan #{{$s.ID}}</h1>
-    {{if $s.Done}}<p class="say">{{if eq $s.Status "incomplete"}}{{with .Undone}}{{.}}{{else}}Not everything that is required could be checked.{{end}} No tracking error in the part that was.{{else if $s.Errors}}{{$s.Errors}} {{plural $s.Errors "problem" "problems"}} block this release{{with .Kinds}}, of {{.}} {{plural . "kind" "kinds"}}{{end}}.{{with .Undone}} {{.}}{{end}}{{else if $s.Warnings}}No blocking problem. {{$s.Warnings}} {{plural $s.Warnings "warning" "warnings"}} to review.{{else}}Every journey sent what the tracking plan expects.{{end}}</p>{{end}}
+    {{if $s.Done}}<p class="say">{{if eq $s.Status "incomplete"}}{{with .Undone}}{{.}}{{else}}Not everything that is required could be checked.{{end}} No tracking error in the part that was.{{else if and $s.Errors (not .Can.analyst)}}{{with .Kinds}}{{.}} {{plural . "thing was" "things were"}} wrong{{else}}Something was wrong{{end}}, in {{$s.Errors}} {{plural $s.Errors "case" "cases"}}.{{with .Undone}} {{.}}{{end}}{{else if $s.Errors}}{{$s.Errors}} {{plural $s.Errors "problem" "problems"}} block this release{{with .Kinds}}, of {{.}} {{plural . "kind" "kinds"}}{{end}}.{{with .Undone}} {{.}}{{end}}{{else if $s.Warnings}}No blocking problem. {{$s.Warnings}} {{plural $s.Warnings "warning" "warnings"}} to review.{{else}}Every journey sent what the tracking plan expects.{{end}}</p>{{end}}
     <div class="sub">
       <span>{{trigger $s}}</span>
       {{if $s.FinishedAt}}<span>Finished {{clock $s.FinishedAt}}</span><span>Took {{dur $s.StartedAt $s.FinishedAt}}</span>{{else if $s.StartedAt}}<span>Started {{clock $s.StartedAt}}</span>{{else}}<span>Queued {{clock (ptr $s.QueuedAt)}}</span>{{end}}
@@ -34,7 +34,7 @@
   {{else if .Running}}
     <section class="panel" data-live>
       <div class="panel-h"><h2>{{if eq $s.Status "queued"}}Waiting for a worker{{else}}Scanning{{end}}</h2><span class="meta">this page updates by itself</span></div>
-      <div class="progress"><i></i></div>
+      <div class="board board-run" aria-hidden="true"><div class="track"><i class="train"></i></div></div>
       {{if .Ahead}}<p class="panel-b" style="padding-bottom:0"><b>The server is busy.</b> At most {{.Ahead}} {{plural .Ahead "scan comes" "scans come"}} before this one, about {{.WaitMinutes}} {{plural .WaitMinutes "minute" "minutes"}}. It starts by itself.</p>{{end}}
       {{if $s.Restarts}}<p class="panel-b muted" style="padding-bottom:0">The server restarted, so this scan began again. You do not have to do anything.</p>{{end}}
       {{with $s.Parts}}<div class="panel-b" style="padding-bottom:0">{{template "parts" (parts . true)}}</div>{{end}}
@@ -96,7 +96,7 @@
         <details class="fcard {{.Severity}}" id="rule-{{.Rule}}" data-rule="{{.Rule}}">
           <summary>
             <span class="dot" aria-hidden="true"></span>
-            <span class="pt">{{.Label}}<small>{{if eq .Severity "error"}}Error{{else}}Warning{{end}}, {{.Rule}}</small></span>
+            <span class="pt">{{.Label}}<small>{{if eq .Severity "error"}}Error{{else}}Warning{{end}}{{if $.Can.analyst}}, {{.Rule}}{{end}}</small></span>
             <span class="pv">{{.Vendors}}</span>
             <span class="pn" data-n>{{len .Findings}}</span>
             <span class="chev" aria-hidden="true"></span>
@@ -174,9 +174,9 @@
       <dl class="kv">
         <div><dt>Site</dt><dd>{{if $p.BaseURL}}{{host $p.BaseURL}}{{else}}from journeys.yaml{{end}}</dd></div>
         <div><dt>Devices</dt><dd>{{if $p.Devices}}{{join $p.Devices ", "}}{{else}}from journeys.yaml{{end}}</dd></div>
-        {{with $s.PlanVersion}}<div><dt>Compared with</dt><dd>{{if $.VersionURL}}<a href="{{$.VersionURL}}"><u>version {{.}}</u></a>{{if $.VersionApproved}}, approved{{else}}, not approved{{end}}{{else}}version {{.}}, no longer kept{{end}}</dd></div>{{end}}
+        {{if .Can.analyst}}{{with $s.PlanVersion}}<div><dt>Compared with</dt><dd>{{if $.VersionURL}}<a href="{{$.VersionURL}}"><u>version {{.}}</u></a>{{if $.VersionApproved}}, approved{{else}}, not approved{{end}}{{else}}version {{.}}, no longer kept{{end}}</dd></div>{{end}}{{end}}
         {{if .HitsByVendor}}<div><dt>Hits</dt><dd>{{.HitsByVendor}}</dd></div>{{end}}
-        {{if .Files}}<div><dt>Files</dt><dd>{{range $i, $f := .Files}}{{if $i}}, {{end}}<a href="/scans/{{$s.ID}}/files/{{$f}}" target="_blank" rel="noopener">{{$f}}</a>{{end}}</dd></div>{{end}}
+        {{if and .Files .Can.analyst}}<div><dt>Files</dt><dd>{{range $i, $f := .Files}}{{if $i}}, {{end}}<a href="/scans/{{$s.ID}}/files/{{$f}}" target="_blank" rel="noopener">{{$f}}</a>{{end}}</dd></div>{{end}}
       </dl>
     </section>
     {{if .HasReport}}<p class="help">The <a href="/scans/{{$s.ID}}/files/report.html" target="_blank" rel="noopener">full report</a> has the timeline, every request and a screenshot per step.</p>{{end}}
