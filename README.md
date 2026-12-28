@@ -432,6 +432,7 @@ What the service does:
 - **Sign in and out.** With an account (email and password, an HttpOnly session that ends on the server too) or with the token of the server, which is never stored in the browser. 12 hours, or 30 days with *keep me signed in*. Five wrong tries lock the sign-in for a minute. Scripts use an API token of a workspace, or the token of the server, as Bearer header.
 - **What needs you first.** The list of projects begins with new problems, then checks that do not run, shops nobody has checked, and problems you know about. The API says the same in `attention`.
 - **A second shop with the same rules.** *Another shop like this* takes over what must be tracked, not what belongs to the first shop: its address, GA4 and ad accounts, what is typed into forms, alert addresses, keys and the permission to order stay behind, and the page lists each of them.
+- **On a server of your own.** One command sets up Ubuntu with HTTPS and a backup every night: [docs/hosting.md](docs/hosting.md), with the steps for Google Cloud.
 - **Backup, upgrade and the way back.** `tagproof-server backup`, `check-backup`, `restore` and `upgrade -dry-run`. A new version tries the change of the database on a copy, counts every row before and after, and keeps the copy: [docs/pilots.md](docs/pilots.md#back-up-restore-upgrade-go-back). What to do when something breaks, and how to end the service for a client: [docs/operations.md](docs/operations.md).
 
 ![Diff against the previous scan](docs/images/server-scan-diff.png)

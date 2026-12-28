@@ -186,6 +186,13 @@ jobs:
       - if: failure()
         run: docker logs tp || true
 
+  hosting:
+    name: Setup of a server (HTTPS, update, backup)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/test-hosting.sh
+
   action:
     name: GitHub Action on the fixed demo shop
     runs-on: ubuntu-latest

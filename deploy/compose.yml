@@ -1,0 +1,31 @@
+# TagProof behind Caddy, which gets and renews the HTTPS certificate. Started by setup.sh, see docs/hosting.md.
+name: tagproof
+services:
+  tagproof:
+    build:
+      context: ..
+      args: { VERSION: "${TAGPROOF_VERSION:-dev}" }
+    image: tagproof
+    init: true
+    restart: unless-stopped
+    env_file: [/etc/tagproof/env]
+    environment: { TAGPROOF_TRUST_PROXY: "1" } # the only way in is through caddy below
+    volumes: ["data:/data"]
+    mem_limit: "${TAGPROOF_MEMORY:-4g}"
+    pids_limit: 2048
+    shm_size: 1g
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: &logs { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: { TAGPROOF_DOMAIN: "${TAGPROOF_DOMAIN:?run setup.sh}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    logging: *logs
+volumes:
+  data: { name: "${TAGPROOF_VOLUME:-tagproof_data}" }
+  caddy: {}

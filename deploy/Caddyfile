@@ -1,0 +1,4 @@
+{$TAGPROOF_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy tagproof:8080
+}
