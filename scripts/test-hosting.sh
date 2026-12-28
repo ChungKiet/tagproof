@@ -25,10 +25,12 @@ if curl -s -m 3 http://localhost:8080/healthz; then fail "reached past the proxy
 [ "$(code https://localhost/signup)" = 404 ]; say "nobody signs up before there is a mail account"
 
 docker exec "$box" node -e 'fetch("https://example.com").then(()=>process.exit(0),()=>process.exit(1))'; say "sites are reached from inside"
-hits() { sudo iptables -nvxL DOCKER-USER | awk '/169.254.169.254/ {print $1}'; }
-before=$(hits)
-docker exec "$box" node -e 'const s=require("net").connect(80,"169.254.169.254");s.on("connect",()=>process.exit(1));s.on("error",()=>process.exit(0));setTimeout(()=>process.exit(0),3000)'
-[ "$(hits)" -gt "$before" ]; say "the metadata of the cloud is out of reach"
+for ip in 169.254.169.254 168.63.129.16; do
+  hits() { sudo iptables -nvxL DOCKER-USER | awk -v ip="$ip" '$0 ~ ip {print $1}'; }
+  before=$(hits)
+  docker exec "$box" node -e 'const s=require("net").connect(80,process.argv[1]);s.on("connect",()=>process.exit(1));s.on("error",()=>process.exit(0));setTimeout(()=>process.exit(0),3000)' "$ip"
+  [ "$(hits)" -gt "$before" ]
+done; say "the metadata of the cloud is out of reach"
 
 web -X POST -H "$auth" https://localhost/api/audits -d '{"url":"https://example.com/"}' >/dev/null
 state() { web -H "$auth" https://localhost/api/audits/1 | jq -r "$1"; }
@@ -53,4 +55,4 @@ sudo bash deploy/setup.sh >/dev/null 2>&1
 
 sudo systemctl restart docker
 [ "$(web https://localhost/healthz)" = ok ]
-sudo iptables -nL DOCKER-USER | grep -q 169.254.169.254; say "all of it is back after a restart"
+sudo iptables -nL DOCKER-USER > rules; grep -q 169.254.169.254 rules; grep -q 168.63.129.16 rules; say "all of it is back after a restart"

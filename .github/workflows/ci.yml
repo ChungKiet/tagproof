@@ -191,6 +191,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - run: bash scripts/test-azure.sh
       - run: bash scripts/test-hosting.sh
 
   action:

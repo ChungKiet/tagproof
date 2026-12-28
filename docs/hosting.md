@@ -4,6 +4,8 @@ One command sets up a server with Ubuntu 24.04: TagProof in a container, HTTPS, 
 4 GB of memory (8 GB is comfortable), 30 GB of disk, a public IPv4 address, and ports 80 and 443 open. CI runs the whole setup
 on x86. On Arm nobody has tried it yet.
 
+No credit card? [Azure for Students](#azure-for-students).
+
 ## Google Cloud
 
 New customers get $300 for 90 days. Then the server stops, unless you upgrade to a paid account. Look up what the machine costs
@@ -34,6 +36,39 @@ gcloud compute ssh tagproof --command="git clone https://github.com/ChungKiet/ta
 
 It ends with the address, made from the IP of the server (`https://34-1-2-3.sslip.io`), and says how to see the token for the
 first sign-in. With any other provider, run the part between the quotes on the server.
+
+## Azure for Students
+
+$100 for 12 months without a credit card, for students with an address of their school. Sign up at
+[azure.microsoft.com/free/students](https://azure.microsoft.com/free/students), open the
+[portal](https://portal.azure.com), start *Cloud Shell* (the `>_` at the top) with *Bash*, and paste:
+
+```bash
+git clone https://github.com/ChungKiet/tagproof
+bash tagproof/deploy/azure.sh
+```
+
+A student account may use a few regions only, and not the same ones for everybody. The script asks which, takes the first that has
+a machine with two processors and 4 GB, and sets everything up.
+
+The $100 do not last 12 months if the machine runs day and night. On 28 December 2026 the list prices of Microsoft were, for a month:
+
+| | Southeast Asia | Central India |
+|---|---|---|
+| machine (`B2als_v2`) | $34.50 | $18.00 |
+| disk (64 GB) and address | about $9 | about $9 |
+| **$100 last** | **about 2 months** | **about 4 months** |
+
+So stop it while nobody uses it. Disk and address go on costing, the machine does not, and the address stays the same:
+
+```bash
+bash tagproof/deploy/azure.sh stop
+bash tagproof/deploy/azure.sh start
+bash tagproof/deploy/azure.sh token    # for the first sign-in
+```
+
+When the $100 are used up, Azure stops everything. Look at *Cost Management* now and then, and copy a backup elsewhere before.
+Where this page says `gcloud compute ssh tagproof`, use `bash tagproof/deploy/azure.sh shell`.
 
 ## Let people in
 
@@ -77,5 +112,5 @@ echo "TAGPROOF_VOLUME='tagproof_moved'" | sudo tee -a /etc/tagproof/env
 sudo bash tagproof/deploy/setup.sh
 ```
 
-When you are done, delete the machine, the address and the firewall rule in the Google Cloud console. Until then they use up the
-credit.
+When you are done, delete the machine, the address and the firewall rule in the Google Cloud console, or the resource groups
+`tagproof-...` in the portal of Azure. Until then they use up the credit.

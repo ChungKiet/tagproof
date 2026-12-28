@@ -43,7 +43,8 @@ if [ "$(swapon --noheadings | wc -l)" = 0 ] && [ ! -e /swapfile ]; then
 fi
 
 # A cloud hands the keys of its machine to whoever asks this address from inside. TagProof opens pages of strangers and
-# refuses private addresses itself; this is the second lock. Port 53 stays open: names are looked up there.
+# refuses private addresses itself; this is the second lock. 168.63.129.16 is the same on Azure. Port 53 stays open: names
+# are looked up there.
 cat > /etc/systemd/system/tagproof-guard.service <<'UNIT'
 [Unit]
 Description=Keep containers away from the metadata of the cloud
@@ -52,7 +53,7 @@ PartOf=docker.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c 'iptables -C DOCKER-USER -d 169.254.169.254 -p tcp ! --dport 53 -j DROP 2>/dev/null || iptables -I DOCKER-USER -d 169.254.169.254 -p tcp ! --dport 53 -j DROP'
+ExecStart=/bin/sh -c 'for ip in 169.254.169.254 168.63.129.16; do iptables -C DOCKER-USER -d $$ip -p tcp ! --dport 53 -j DROP 2>/dev/null || iptables -I DOCKER-USER -d $$ip -p tcp ! --dport 53 -j DROP || exit 1; done'
 [Install]
 WantedBy=docker.service multi-user.target
 UNIT

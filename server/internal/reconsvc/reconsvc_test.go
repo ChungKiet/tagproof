@@ -190,13 +190,13 @@ func TestFetcherRefusesInternalAddresses(t *testing.T) {
 	if err := f.Fetch(context.Background(), "file:///etc/passwd", dst); err == nil {
 		t.Fatal("non-http URL must be refused")
 	}
-	for _, ip := range []string{"127.0.0.1", "10.1.2.3", "192.168.0.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "0.0.0.0", "0.1.2.3", "172.31.255.255", "192.0.0.192", "198.18.0.1", "224.0.0.1", "240.0.0.1", "255.255.255.255",
+	for _, ip := range []string{"127.0.0.1", "10.1.2.3", "192.168.0.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "0.0.0.0", "0.1.2.3", "172.31.255.255", "192.0.0.192", "198.18.0.1", "224.0.0.1", "240.0.0.1", "255.255.255.255", "168.63.129.16",
 		"::", "fe80::1", "::ffff:10.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "2001:db8::1"} {
 		if !reconsvc.Internal(net.ParseIP(ip)) {
 			t.Errorf("%s should count as internal", ip)
 		}
 	}
-	for _, ip := range []string{"8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111"} {
+	for _, ip := range []string{"8.8.8.8", "168.63.129.17", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111"} {
 		if reconsvc.Internal(net.ParseIP(ip)) {
 			t.Errorf("public address %s refused", ip)
 		}
