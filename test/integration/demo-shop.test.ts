@@ -4,6 +4,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { chromium } from 'playwright';
 import { parseJourneys, parsePlan } from '../../src/config.js';
 import { renderHtml } from '../../src/report/html.js';
 import { renderJunit } from '../../src/report/junit.js';
@@ -40,6 +41,31 @@ afterAll(async () => {
 
 const find = (r: ScanReport, rule: string, where: Partial<{ device: string; planEvent: string; journey: string }> = {}) =>
   r.issues.filter((i) => i.rule === rule && Object.entries(where).every(([k, v]) => (i as unknown as Record<string, unknown>)[k] === v));
+
+// The scanner answers tag libraries with stand-ins that set no cookies. The service loads the real ones, so the repaired shop
+// must not even ask for them before the visitor agrees.
+describe('the pixels of the demo shop', () => {
+  it.each([[false, true, true, true], [true, false, false, true]])('repaired: %s', async (repaired, before, refused, accepted) => {
+    const server: Server = await startServer({ port: 0, fixed: repaired });
+    servers.push(server);
+    const browser = await chromium.launch();
+    try {
+      const pixels = async (answer?: string) => {
+        const context = await browser.newContext();
+        const hosts = new Set<string>();
+        await context.route((url) => url.hostname !== new URL(server.url).hostname, (route) => {
+          if (route.request().resourceType() === 'script') hosts.add(new URL(route.request().url()).hostname);
+          return route.abort();
+        });
+        const page = await context.newPage();
+        await page.goto(server.url);
+        if (answer) { hosts.clear(); await page.click(answer); await page.reload(); }
+        return hosts.has('analytics.tiktok.com') || hosts.has('connect.facebook.net');
+      };
+      expect([await pixels(), await pixels('#consent-reject'), await pixels('#consent-accept')]).toEqual([before, refused, accepted]);
+    } finally { await browser.close(); }
+  }, 60_000);
+});
 
 describe('where a problem was seen', () => {
   it('is the step, the cookie choice and the time', () => {

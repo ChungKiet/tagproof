@@ -2,6 +2,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -147,7 +148,24 @@ func (s *Server) Handler() http.Handler {
 	}
 	s.pages = s.guarded(pages, false)
 	mux.Handle("/", s.kindly(s.ui(s.pages)))
-	return securityHeaders(mux)
+	return securityHeaders(wholeBody(mux))
+}
+
+// wholeBody reads a small body before the answer goes out, if the client closes the connection after it. Many scripts do.
+// Otherwise a call that has no use for its body is answered while the body is still on its way, the connection is cut, and
+// the client takes a call that was carried out for a failed one.
+func wholeBody(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Close && r.ContentLength > 0 && r.ContentLength <= 64<<10 {
+			b, err := io.ReadAll(r.Body)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, "the request ended early")
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(b))
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func securityHeaders(h http.Handler) http.Handler {

@@ -24,17 +24,19 @@
 
   // The vendor libraries, as a real install loads them (the scanner answers these requests locally).
   // In GTM mode the container loads instead.
-  if (!GTM) {
-    for (const src of [
-      'https://www.googletagmanager.com/gtag/js?id=' + GA4_ID,
-      'https://connect.facebook.net/en_US/fbevents.js',
-      'https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=' + TIKTOK_ID,
-    ]) {
+  const load = (...srcs) => {
+    for (const src of srcs) {
       const s = document.createElement('script');
       s.async = true;
       s.src = src;
       document.head.appendChild(s);
     }
+  };
+  const loadPixels = () => load('https://connect.facebook.net/en_US/fbevents.js', 'https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=' + TIKTOK_ID);
+  if (!GTM) {
+    load('https://www.googletagmanager.com/gtag/js?id=' + GA4_ID);
+    // BUG (consent): the pixels load whatever the visitor answers, and TikTok's sets its _ttp cookie as soon as it is loaded.
+    if (!FIXED || consent() === 'granted') loadPixels();
   }
 
   function itemString(it) {
@@ -112,7 +114,7 @@
     fetch('/api/track', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
   }
 
-  window.track = { ga4, meta, tiktok, gads, sha256, server, FIXED, GTM, SERVER, consent, consentState };
+  window.track = { ga4, meta, tiktok, gads, sha256, server, FIXED, GTM, SERVER, consent, consentState, loadPixels };
 
   // GTM mode: the consent banner's script (a CMP) restores the visitor's earlier choice before the container loads.
   if (GTM) {

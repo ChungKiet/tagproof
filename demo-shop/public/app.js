@@ -63,7 +63,8 @@
     $('#consent-accept').onclick = () => {
       choose('granted');
       el.remove();
-      if (FIXED) meta('PageView'); // now allowed
+      if (FIXED && !GTM) window.track.loadPixels?.(); // now allowed
+      if (FIXED) meta('PageView');
     };
     $('#consent-reject').onclick = () => { choose('denied'); el.remove(); };
   }

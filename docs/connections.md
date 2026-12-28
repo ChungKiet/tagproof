@@ -9,7 +9,8 @@ who use it sign in and agree, without making a key. Without an app, or if you pr
 **State of this feature.** It was written after the documentation of Shopify and Google and is tested against simulated
 answers. With a key of your own TagProof has read one real development store and its GA4
 property (27 December 2026): both test orders were in GA4, with the same number, the same minute and the same value of the
-goods. The two apps have not been used with a real shop or property yet, and neither has been
+goods. That day they were still *too recent* to judge. On 28 December, with GA4 done, a new comparison settled them: two of two
+received, none missing, repeated or with another value. Two orders show that the way works, not how exact it is with many. The two apps have not been used with a real shop or property yet, and neither has been
 reviewed by Google or Shopify: [what a review needs](platform-review.md). If a connection says something that is not true, use the
 file import and report it.
 
