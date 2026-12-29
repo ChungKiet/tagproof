@@ -64,15 +64,15 @@ def load(db, orders, purchases):
     with open(purchases, newline="", encoding="utf-8-sig") as f:
         text, skipped = f.read().splitlines(True), 0
     while text and (text[0].startswith("#") or not text[0].strip()):
-        for mark in ("# Start date:", "# End date:"):
+        for mark in ("# Start date:", "# End date:", "# Ngày bắt đầu:", "# Ngày kết thúc:"):
             if text[0].startswith(mark):
                 day = when(text[0][len(mark):]).date().isoformat()
-                first, last = (day, last) if "Start" in mark else (first, day)
+                first, last = (day, last) if "Start" in mark or "bắt đầu" in mark else (first, day)
         text.pop(0)
         skipped += 1
     rows = csv.reader(io.StringIO("".join(text)))
     h = next(rows)
-    i, n, v, d = column(h, "transaction id", "transactionid"), column(h, "ecommerce purchases", "purchases", "ecommercepurchases"), column(h, "purchase revenue", "value", "purchaserevenue"), column(h, "timestamp", "date", "time")
+    i, n, v, d = column(h, "transaction id", "transactionid", "id giao dịch"), column(h, "ecommerce purchases", "purchases", "ecommercepurchases", "giao dịch mua hàng thương mại điện tử"), column(h, "purchase revenue", "value", "purchaserevenue", "doanh thu từ giao dịch mua hàng"), column(h, "timestamp", "date", "time")
     for r in rows:
         if any(r):
             db.execute("INSERT INTO hits VALUES(?,?,?,?,?)", (rows.line_num + skipped, r[i].strip().lstrip("#").lower(), when(r[d]).date().isoformat() if d is not None else None,

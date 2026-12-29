@@ -19,6 +19,8 @@ What was tested, and what was not, is in [docs/verification.md](docs/verificatio
 
 ### Changed lately
 
+- **Fixed:** a GA4 report downloaded in Vietnamese was refused, and the days that a report in any language but English
+  covers were not seen ([details](docs/reconciliation-data.md#reports-in-another-language)).
 - **Fixed:** a script that closes its connection after each call could lose the answer of an API call that was carried out,
   and would then send it again. Python's `urllib` does this. Calls without a use for their body were affected, such as
   starting a scan or a comparison.

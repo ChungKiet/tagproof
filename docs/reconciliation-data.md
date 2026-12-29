@@ -91,6 +91,16 @@ An order can only be missing if the file covers its day.
   at least five orders, a whole day, and so little loss on other days that chance cannot explain it. Shorter gaps count
   as ordinary loss.
 
+## Reports in another language
+
+GA4 writes the names of the columns in the language of the person who downloads the report. TagProof knows the English and
+the Vietnamese names. For any other language, choose the columns once in the import with preview; the order number and the
+number of purchases matter most. Without the number of purchases a repeated order looks like a single one. The days the
+report covers are found in every language: the two dates below each other in its heading.
+
+GA4 may also translate `(other)` and `(not set)`. TagProof only knows the English words, so a translated one is listed as a
+purchase that matches no order.
+
 ## Personal data
 
 The comparison needs the id, the time, the amounts, the currency and the status. It does not need a name, an email, a

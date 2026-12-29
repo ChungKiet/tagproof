@@ -107,10 +107,12 @@ func copyKept(w io.Writer, r io.Reader, header []string, keep, ids []int) (email
 		return 0, err
 	}
 	bw := bufio.NewWriter(w)
-	for _, h := range t.Heading {
-		if d := reHeadingDate.FindString(h); d != "" {
-			fmt.Fprintln(bw, d)
-		}
+	from, to := headingDates(t.Heading)
+	if from != "" {
+		fmt.Fprintln(bw, "# Start date: "+from)
+	}
+	if to != "" {
+		fmt.Fprintln(bw, "# End date: "+to)
 	}
 	cw := csv.NewWriter(bw)
 	if err := cw.Write(append(names(header, keep), lineColumn)); err != nil {

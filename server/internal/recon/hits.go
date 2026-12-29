@@ -74,18 +74,50 @@ func (s Span) known() bool { return !s.From.IsZero() && !s.To.IsZero() }
 func (s Span) has(t time.Time) bool { return !t.Before(s.From) && t.Before(s.To) }
 
 var hitAliases = map[string][]string{
-	"id":       {"transaction_id", "order_id", "id", "txn_id", "event_id"},
-	"value":    {"value", "revenue", "purchase_revenue", "gross_purchase_revenue", "amount", "total"},
+	// GA4 writes its reports in the language of the person who downloads them; the last names are the Vietnamese ones.
+	"id":       {"transaction_id", "order_id", "id", "txn_id", "event_id", "id_giao_dịch"},
+	"value":    {"value", "revenue", "purchase_revenue", "gross_purchase_revenue", "amount", "total", "doanh_thu_từ_giao_dịch_mua_hàng"},
 	"currency": {"currency", "currency_code"},
 	"time":     {"timestamp", "event_time", "time", "date", "created_at"},
 	// Rows of the GA4 Data API are totals per transaction id, not single events.
-	"count": {"ecommerce_purchases", "transactions"},
+	"count": {"ecommerce_purchases", "transactions", "giao_dịch_mua_hàng_thương_mại_điện_tử"},
 }
 
 // HitFields are the fields of a file with purchases, the needed one first.
 var HitFields = []string{"id", "value", "currency", "time", "count"}
 
-var reHeadingDate = regexp.MustCompile(`(?i)^#\s*(start|end) date:\s*(\d{8})`)
+var (
+	reHeadingDate = regexp.MustCompile(`(?i)^#\s*(start|end) date:\s*(\d{8})`)
+	reLabelled    = regexp.MustCompile(`^#[^:]*:\s*(\d{8})$`)
+)
+
+// headingDates are the first and last day the heading of a GA4 report names, as 20261231; empty: it does not. In a
+// language other than English they are two days in order on two lines below each other.
+func headingDates(heading []string) (from, to string) {
+	last := ""
+	for _, h := range heading {
+		if m := reHeadingDate.FindStringSubmatch(h); m != nil {
+			if strings.EqualFold(m[1], "start") {
+				from = m[2]
+			} else {
+				to = m[2]
+			}
+			last = ""
+			continue
+		}
+		day := ""
+		if m := reLabelled.FindStringSubmatch(h); m != nil {
+			if _, err := time.Parse("20060102", m[1]); err == nil {
+				day = m[1]
+			}
+		}
+		if last != "" && day >= last {
+			from, to, day = last, day, ""
+		}
+		last = day
+	}
+	return from, to
+}
 
 // ReadPurchases reads the purchases a destination received, one row per event (duplicates included): transaction_id,
 // value, currency, timestamp. With a purchase count (GA4 reports and Data API: ecommercePurchases or transactions) a row
@@ -115,18 +147,12 @@ func ReadPurchases(r io.Reader, destination string, how Reading) (*Purchases, er
 	if zone == nil {
 		zone = time.UTC
 	}
-	for _, h := range t.Heading {
-		m := reHeadingDate.FindStringSubmatch(h)
-		if m == nil {
-			continue
-		}
-		if d, err := time.ParseInLocation("20060102", m[2], zone); err == nil {
-			if strings.EqualFold(m[1], "start") {
-				out.Covers.From = d
-			} else {
-				out.Covers.To = d.AddDate(0, 0, 1).Add(-time.Nanosecond)
-			}
-		}
+	from, to := headingDates(t.Heading)
+	if d, err := time.ParseInLocation("20060102", from, zone); err == nil {
+		out.Covers.From = d
+	}
+	if d, err := time.ParseInLocation("20060102", to, zone); err == nil {
+		out.Covers.To = d.AddDate(0, 0, 1).Add(-time.Nanosecond)
 	}
 	bad := &Unreadable{File: destination}
 	for {

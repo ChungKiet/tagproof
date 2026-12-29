@@ -47,10 +47,23 @@ Two orders placed by hand on 25 and 26 December 2026, on our own development sto
 | Same orders in the Shopify admin | id, goods, shipping and total compared by hand; they agree |
 | Reloading the thank-you page | second order: no other purchase in the 75 seconds after it. Shopify moved on to its order page after three seconds |
 | Google's answer to the request | not recorded. GA4 shows that the stream receives traffic, not yet which events |
-| What GA4 reports, and whether it removes repeats | not checked yet |
-| Shopify Admin API, GA4 Data API, sign-in with Google, Shopify app | built, tried only against simulated answers |
+| What GA4 reports | 29 December: its *Transactions* report, downloaded as a file for 1 to 28 December, lists both orders once each, with the value the browser sent |
+| The same orders three ways | the file, the GA4 Data API and the orders from the Shopify Admin API agree: two of two received, none missing, repeated or with another value (table below) |
+| Whether GA4 removes repeats | not checked: no purchase was sent twice |
+| Sign-in with Google, Shopify app | built, tried only against simulated answers |
 | Google & YouTube app | not tested |
 | A merchant's live store | not tested |
+
+The two orders, with their numbers left out:
+
+| Order | Goods in the shop | Purchase in the browser | GA4 Data API | GA4 report as a file |
+|---|---|---|---|---|
+| A, 25 December | 750.00 USD | 750 | received once, same value | 1 purchase, 750 |
+| B, 26 December | 730.00 USD | 730 | received once, same value | 1 purchase, 730 |
+
+Shipping (7.38 USD each) is not in the value, as Google asks. Two orders show that the way works; they say nothing about how
+much is lost in a busy shop. The file was in Vietnamese, and TagProof could not read it until then: see
+[the data page](reconciliation-data.md#reports-in-another-language).
 
 ## Control set: answers written first
 
