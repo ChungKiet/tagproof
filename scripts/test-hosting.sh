@@ -11,6 +11,11 @@ code() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
 setting() { sudo sed -n "s/^$1='\(.*\)'$/\1/p" /etc/tagproof/env; }
 
 if sudo bash deploy/setup.sh 'https://x/' 2>/dev/null; then fail "took an address for a domain"; fi
+# A fresh CI machine sometimes holds one of the two ports for a moment.
+for _ in $(seq 1 30); do
+  held=$(sudo ss -Htnap '( sport = :80 or sport = :443 )'); [ -n "$held" ] || break
+  echo "waiting for port 80 and 443: $held"; sleep 2
+done
 sudo bash deploy/setup.sh localhost > "$RUNNER_TEMP/out" 2>&1 || fail "setup: $(tail -n 8 "$RUNNER_TEMP/out" | tr '\n' ' ')"
 tail -n 8 "$RUNNER_TEMP/out"
 token=$(setting TAGPROOF_API_TOKEN); auth="Authorization: Bearer $token"
