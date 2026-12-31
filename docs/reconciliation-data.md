@@ -72,6 +72,29 @@ with few users, or answers from a sample, orders without a purchase are listed a
    the money.
 10. **What cannot be decided is shown as undecided,** apart from what is explained and what needs a look.
 
+## Where to look first
+
+A rate says that orders are missing, not where to start. For each tool the comparison looks for places that stand out:
+
+- **Days.** Every run of days is compared with all other days. The run is kept that explains the missing orders best, if two
+  different rates explain them much better than one rate (a likelihood ratio of 10 on the log scale; it is high because every
+  run is tried), and if at least 5 orders more are missing than at the rate of the other days. If one device, browser or
+  channel holds most of the missing orders of these days, it is named.
+- **Devices, browsers, channels.** Those whose 95% interval lies below the rate of the tool and that no other place explains.
+  A tool has about a dozen places, and one of them falls below that interval by chance now and then, so a likelihood ratio of 5
+  is asked for as well. In 80 generated shops nothing that was broken was missed, and 3 places were named for GA4 where chance
+  alone was at work.
+  If the missing orders of such a place are packed into some days, the days are named.
+
+"About 15 more than usual" is the number of missing orders less what would be missing at the rate of the other orders. The
+places overlap: an order from a phone with Safari is in both. Nothing is said if fewer than 5 orders are missing, or if the
+data of the tool is known to be incomplete.
+
+On the page of the comparison, the service adds what it knows from its own checks of the site: scans started by a deploy or by
+a new version of a container or theme from three days before the first day to the day after it, and problems of the same tool
+first seen since then, on a device that visits the shop the way these customers do. **Two things that happen close to each
+other need not have to do with each other.** If no such check exists, the page says that instead of "nothing found".
+
 ## How long a tool may take
 
 An order is not judged while its tool may still be working on it, counted back from the moment the file was made:

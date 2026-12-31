@@ -290,7 +290,14 @@ var page = template.Must(template.New("report").Funcs(template.FuncMap{
 	"first":   func(items []recon.Item) []recon.Item { return items[:min(len(items), 100)] },
 	"num":     func(v int) string { return groupThousands(float64(v)) },
 	"period":  period,
-	"dir":     directionText,
+	"day": func(s string) string {
+		t, err := time.Parse(time.DateOnly, s)
+		if err != nil {
+			return s
+		}
+		return t.Format("2 Jan 2006")
+	},
+	"dir": directionText,
 	"fmtv": func(kind string, v float64) string {
 		if kind == "ratio" {
 			return fmt.Sprintf("%.3f", v)

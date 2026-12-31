@@ -338,3 +338,9 @@ func (s *Store) ScanIncidents(ctx context.Context, scanID int64) (opened, ended 
 	ended, err = scanIncidents(s.read.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE end_scan=? ORDER BY id`, scanID))
 	return opened, ended, err
 }
+
+// IncidentsDuring lists what was wrong on the site at some time between the two: tracking problems only, the oldest first.
+func (s *Store) IncidentsDuring(ctx context.Context, projectID int64, from, to time.Time) ([]Incident, error) {
+	return scanIncidents(s.read.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE project_id=? AND kind=? AND first_at<=? AND (end_at IS NULL OR end_at>=?)
+		ORDER BY first_at, id LIMIT 500`, projectID, KindTracking, unix(to), unix(from)))
+}

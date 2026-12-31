@@ -516,6 +516,7 @@ What it reports, per tool:
 - **Unknown and missing ids:** purchases matching no order, and purchases without an id. If a file has no usable ids, the comparison per order is locked and says what to change; amounts and times are never used to guess.
 - **Currencies and time zones:** sums are kept per currency. If the times of the two files are hours apart, the report says so and compares days with that difference taken out.
 - **Where:** the same by device, browser, channel and day. A segment is flagged only when its 95% Wilson interval lies entirely below the tool's overall rate, and a low segment is marked *explained by* another dimension when its mix there predicts its rate (mobile is low only because most mobile orders come from Safari). So the report names the cause, not every symptom.
+- **Where to look first:** the runs of days and the places with more missing orders than elsewhere, the largest first: how many orders, their value, since when, on which device most of them are, and which lines of your file to follow. In the service the deploys and new problems that TagProof saw around the first day stand next to it. That is a hint, not a proof.
 
 ![Coverage by browser](docs/images/recon-segments.png)
 

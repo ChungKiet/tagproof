@@ -91,6 +91,16 @@ code{font-size:15px}
 <h2>Findings</h2>
 <ul class="findings">{{range .Findings}}<li>{{sev .Severity}}<span class="chip">{{label .Destination}}</span><span>{{.Text}}</span></li>{{else}}<li>No problems found.</li>{{end}}</ul>
 
+{{range $d := .Destinations}}{{if $d.Focus}}
+<h2>Where to look first: {{label $d.Name}}</h2>
+<p class="lead">Places and days where more orders are missing than elsewhere, the largest first. They overlap, so do not add them up. The shop has this money: the orders were not measured.</p>
+<div class="card" role="region" aria-label="Where to look first in {{label $d.Name}}" tabindex="0"><table><thead><tr><th>Where</th><th class="num">Missing</th><th class="num">Order value</th><th>Compared with the rest</th><th>When</th><th>Follow one of these</th></tr></thead><tbody>
+{{range $f := $d.Focus}}<tr><td><b>{{if .Dimension}}{{title .Dimension}}: {{.Value}}{{else}}All orders of these days{{end}}</b>{{with .Mostly}}<br><span class="mute">mostly {{.Dimension}} {{.Value}}: {{num .Missing}} of {{num .Orders}} missing</span>{{end}}</td><td class="num">{{num .Missing}} of {{num .Orders}}</td><td class="num">{{.MissingValue}}</td><td>about {{num .Extra}} more than usual</td>
+<td>{{with .Window}}{{if .Open}}since {{day .From}}{{else if eq .From .To}}on {{day .From}}{{else}}{{day .From}} to {{day .To}}{{end}}{{if $f.Dimension}}<br><span class="mute">{{num .Missing}} of {{num .Orders}} missing then</span>{{end}}{{else}}no run of days stands out{{end}}</td>
+<td>{{if .Lines}}line {{range $i, $l := .Lines}}{{if $i}}, {{end}}{{$l}}{{end}} of the orders file{{else}}see the missing orders below{{end}}</td></tr>{{end}}
+</tbody></table></div>
+<p class="mute">A run that began on one day points to what was changed then: a release, a theme, a tag or the cookie banner. A gap on all days in one browser or device points to its template, or to consent and tracking protection there. This says where, not why: place a test order there, or follow one of the lines with <i>Trace one order</i>.</p>
+{{end}}{{end}}
 <h2>Day by day</h2>
 <p class="lead">A sudden dip that recovers points to a release; a gap that stays points to a browser or consent change.</p>
 {{$.Daily}}

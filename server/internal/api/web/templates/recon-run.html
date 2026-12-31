@@ -36,6 +36,15 @@
     <dl class="kv">{{range $i, $s := .Steps}}<div{{if eq .Text "compared"}} class="sum"{{end}}><dt>{{if not $i}}Orders in all{{else if eq .Text "compared"}}Compared{{else}}less {{.Text}}{{end}}</dt><dd>{{if .Key}}<a href="#{{$t.Name}}-{{.Key}}"><u>{{.N}}</u></a>{{else}}{{.N}}{{end}}</dd></div>{{end}}</dl>
     {{if and .IDColumn .Matched}}<p class="help">Joined on the column "{{.IDColumn}}" of the orders. The amounts were compared with {{basis .Basis}}.</p>{{end}}
   </div>
+  {{if .Look}}<h3 class="cls" id="{{.Name}}-look">Where to look first <span class="muted">more orders are missing here than elsewhere</span></h3>
+  <ol class="look">{{range .Look}}<li>
+    <h4>{{.Where}}: {{.Missing}} of {{.Orders}} orders missing{{with .When}}, {{.}}{{end}}</h4>
+    <p>About {{.Extra}} more than usual, order value {{.MissingValue}}.{{with .Mostly}} Mostly {{.Dimension}} {{.Value}}: {{.Missing}} of {{.Orders}}.{{end}}{{if .Lines}} Lines of the orders file to follow: {{range $i, $l := .Lines}}{{if $i}}, {{end}}{{$l}}{{end}}.{{end}}</p>
+    {{if .Changes}}<p><b>Changed around then.</b></p><ul>{{range .Changes}}<li>{{or .TriggerRef "A deploy"}}, <a href="/scans/{{.ID}}"><u>{{clockin $p.Timezone .QueuedAt}}</u></a></li>{{end}}</ul>{{end}}
+    {{if .Problems}}<p><b>{{if .Window}}New in the checks around then.{{else}}Wrong in the checks in these weeks.{{end}}</b></p><ul>{{range .Problems}}<li>{{.Message}} <span class="muted">({{.Device}}, first seen <a href="/scans/{{.FirstScan}}"><u>{{clockin $p.Timezone .FirstAt}}</u></a>)</span></li>{{end}}</ul>{{end}}
+    <p class="help">{{.Note}}</p>
+  </li>{{end}}</ol>
+  <p class="none muted">These places overlap, so do not add them up.</p>{{end}}
   {{range .Classes}}<h3 class="cls">{{.Title}} <span class="muted">{{.About}}</span></h3>
   {{range .Groups}}<details class="grp" id="{{$t.Name}}-{{.Key}}"><summary><b class="n">{{.Count}}</b><span class="t">{{.Title}}</span>{{if .Value}}<span class="v">{{.Value}}</span>{{end}}</summary>{{template "group" .}}</details>
   {{else}}<p class="none muted">None.</p>{{end}}{{end}}

@@ -49,12 +49,19 @@ th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);verti
 .method{font-size:15px;color:var(--text-secondary)}.method li{margin:4px 0}
 code{font-size:15px}
 .sw-actual{background:var(--series-1)}.sw-band{background:var(--band)}.sw-expected{height:0!important;border-top:2px dashed var(--text-secondary);border-radius:0!important;vertical-align:3px!important}.sw-flag{background:var(--critical)}
+.trace{margin:28px 0;padding:20px 0;border-block:3px solid var(--text-primary);break-inside:avoid;overflow-wrap:anywhere}
+.trace h2{margin:0 0 12px;border:0;padding:0}.trace small{color:var(--text-secondary)}
+.trace ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;gap:18px;padding:0}
+.trace li{display:flex;flex-direction:column;gap:6px;border-top:6px solid #ffd400;padding-top:12px}.trace li:nth-child(2){border-color:#00aeef}.trace li:nth-child(3){border-color:#ec1380}
+.trace strong{font-size:21px}.trace p{margin:12px 0}.trace .decision{padding:12px 16px;border:1px solid var(--line)}
+@media(max-width:700px){.trace ol{grid-template-columns:1fr}}
 </style></head>
 <body><div class="viz-root"><p style="max-width:1200px;margin:0 auto;padding:11px 24px">Example: the orders and purchases in this report are generated. <a href="/demo/orders">Back to the demo</a></p><header class="sign"><div>
 <h1>Orders and tracking, demo shop</h1>
-<p class="lead">9,000 orders, 457,034.04 USD, 2026-09-07 to 2026-11-08, generated 2026-12-27 16:39</p>
+<p class="lead">9,000 orders, 457,034.04 USD, 2026-09-07 to 2026-11-08, generated 2026-12-31 19:55</p>
 
 </div></header><main>
+
 
 
 <h2>What the tools received</h2>
@@ -80,6 +87,27 @@ code{font-size:15px}
 
 <h2>Findings</h2>
 <ul class="findings"><li><span class="sev serious">▲ Serious</span><span class="chip">GA4</span><span>GA4 has no purchase for 1656 of 9000 orders (18.4%), order value 85,086.20 USD.</span></li><li><span class="sev serious">▲ Serious</span><span class="chip">GA4</span><span>GA4 receives only 63.9% of orders with browser = Safari (3536 orders, 95% CI 62.3%–65.4%), against 81.6% overall.</span></li><li><span class="sev serious">▲ Serious</span><span class="chip">GA4</span><span>GA4 records a different value for 76.3% of channel = email orders, against 8.3% overall.</span></li><li><span class="sev serious">▲ Serious</span><span class="chip">GA4</span><span>GA4 received 206 orders more than once (206 extra purchases, value 9,732.62 USD if it counts them again).</span></li><li><span class="sev serious">▲ Serious</span><span class="chip">GA4</span><span>GA4 recorded a different value for 613 orders, compared with the goods without shipping and tax; net difference &#43;3,058.87 USD.</span></li><li><span class="sev serious">▲ Serious</span><span class="chip">Meta</span><span>Meta has no purchase for 1640 of 9000 orders (18.2%), order value 81,386.55 USD.</span></li><li><span class="sev serious">▲ Serious</span><span class="chip">Meta</span><span>Meta receives only 77.0% of orders with browser = Safari (3536 orders, 95% CI 75.6%–78.3%), against 81.8% overall.</span></li><li><span class="sev warning">● Warning</span><span class="chip">GA4</span><span>GA4 received 12 purchases whose transaction id matches no order (e.g. •••-01, •••-02, •••-03): test orders, or an id that is not the order number.</span></li></ul>
+
+
+<h2>Where to look first: GA4</h2>
+<p class="lead">Places and days where more orders are missing than elsewhere, the largest first. They overlap, so do not add them up. The shop has this money: the orders were not measured.</p>
+<div class="card" role="region" aria-label="Where to look first in GA4" tabindex="0"><table><thead><tr><th>Where</th><th class="num">Missing</th><th class="num">Order value</th><th>Compared with the rest</th><th>When</th><th>Follow one of these</th></tr></thead><tbody>
+<tr><td><b>Browser: Safari</b></td><td class="num">1,278 of 3,536</td><td class="num">65,893.18 USD</td><td>about 1,033 more than usual</td>
+<td>25 Oct 2026 to 27 Oct 2026<br><span class="mute">142 of 178 missing then</span></td>
+<td>line 7271, 7231, 7193 of the orders file</td></tr><tr><td><b>All orders of these days</b><br><span class="mute">mostly device mobile: 224 of 245 missing</span></td><td class="num">245 of 454</td><td class="num">12,733.35 USD</td><td>about 170 more than usual</td>
+<td>25 Oct 2026 to 27 Oct 2026</td>
+<td>line 7271, 7197, 7231 of the orders file</td></tr>
+</tbody></table></div>
+<p class="mute">A run that began on one day points to what was changed then: a release, a theme, a tag or the cookie banner. A gap on all days in one browser or device points to its template, or to consent and tracking protection there. This says where, not why: place a test order there, or follow one of the lines with <i>Trace one order</i>.</p>
+
+<h2>Where to look first: Meta</h2>
+<p class="lead">Places and days where more orders are missing than elsewhere, the largest first. They overlap, so do not add them up. The shop has this money: the orders were not measured.</p>
+<div class="card" role="region" aria-label="Where to look first in Meta" tabindex="0"><table><thead><tr><th>Where</th><th class="num">Missing</th><th class="num">Order value</th><th>Compared with the rest</th><th>When</th><th>Follow one of these</th></tr></thead><tbody>
+<tr><td><b>Browser: Safari</b></td><td class="num">814 of 3,536</td><td class="num">40,153.59 USD</td><td>about 279 more than usual</td>
+<td>no run of days stands out</td>
+<td>line 8971, 9013, 9001 of the orders file</td></tr>
+</tbody></table></div>
+<p class="mute">A run that began on one day points to what was changed then: a release, a theme, a tag or the cookie banner. A gap on all days in one browser or device points to its template, or to consent and tracking protection there. This says where, not why: place a test order there, or follow one of the lines with <i>Trace one order</i>.</p>
 
 <h2>Day by day</h2>
 <p class="lead">A sudden dip that recovers points to a release; a gap that stays points to a browser or consent change.</p>

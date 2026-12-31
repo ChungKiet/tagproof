@@ -37,6 +37,7 @@ type toolRow struct {
 	Classes []classRow
 	Changed []groupRow // since the comparison before
 	Squares *orderSquares
+	Look    []lookRow // where most of the missing orders are
 }
 
 // orderSquares draws every compared order as one square, and above maxSquares several orders as one.
@@ -213,7 +214,14 @@ func (s *Server) uiReconRun(w http.ResponseWriter, r *http.Request) {
 		}
 		d["Only"] = only
 	} else if res != nil {
-		d["Result"], d["Tools"] = res, toolRows(run.ID, res)
+		rows := toolRows(run.ID, res)
+		for i := range rows {
+			if rows[i].Look, err = s.look(r.Context(), p.ID, res, rows[i].Destination); err != nil {
+				http.Error(w, "internal error", 500)
+				return
+			}
+		}
+		d["Result"], d["Tools"] = res, rows
 	}
 	s.render(w, "recon-run", d)
 }

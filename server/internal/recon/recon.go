@@ -73,6 +73,7 @@ type Destination struct {
 	ValueGap     Sums `json:"value_gap"`     // sum of (tracked - real) over orders with another amount
 
 	Segments []Segment  `json:"segments"`
+	Focus    []Focus    `json:"focus,omitempty"` // where most of the missing orders are, the largest first
 	Daily    []DayPoint `json:"daily"`
 	Groups   []Group    `json:"groups"`
 	Since    *Since     `json:"since,omitempty"` // the comparison before
@@ -506,8 +507,10 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 	// 5. Order by order.
 	v = d.values(rest, got, opt)
 	t := newTally(dims)
+	rows := make([]placed, 0, len(rest))
 	for _, o := range rest {
 		hs := got[o]
+		rows = append(rows, placed{o, len(hs) == 0})
 		if len(hs) == 0 {
 			d.Missing++
 			d.standings = append(d.standings, standing{o, o.id(x.col), "missing"})
@@ -564,6 +567,7 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 	d.RepeatValue, d.ValueGap = d.RepeatValue.tidy(), d.ValueGap.tidy()
 	d.Match = wilson(d.Matched, d.Orders, opt.Z)
 	t.finish(&d, opt)
+	d.focus(rows, dims)
 	return d
 }
 

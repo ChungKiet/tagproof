@@ -300,11 +300,11 @@ table.reg { width: 100%; border-collapse: collapse; }
 .help { font: 15px/1.45 var(--sans); color: var(--ink-3); margin-top: 7px; }
 .help code { color: var(--ink-2); font-size: 15px; }
 .help.t-red { color: var(--red); }
-input[type=text], input[type=email], input[type=url], input[type=search], input[type=password], input[type=number], input[type=time], select, textarea {
+input[type=text], input[type=email], input[type=url], input[type=search], input[type=password], input[type=number], input[type=time], input[type=datetime-local], select, textarea {
   width: 100%; height: 40px; padding: 0 12px; background: var(--raise); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink);
 }
 input:hover, select:hover, textarea:hover { border-color: var(--ink-3); }
-input:focus, input[type=time]:focus-within, select:focus, textarea:focus { outline: 3px solid #0067D6; outline-offset: 1px; border-color: var(--ink); }
+input:focus, input[type=time]:focus-within, input[type=datetime-local]:focus-within, select:focus, textarea:focus { outline: 3px solid #0067D6; outline-offset: 1px; border-color: var(--ink); }
 input.mono-in { font: 15px var(--mono); }
 input[readonly] { background: var(--sunken); }
 .toggles { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -421,6 +421,7 @@ textarea.code:focus { box-shadow: inset 0 0 0 1px var(--ink); }
 .ways .kv { max-width: 460px; } .ways .kv > div { padding-block: 7px; } .ways .kv .sum { border-top: 1px solid var(--ink); } .ways .kv .sum dt, .ways .kv .sum dd { color: var(--ink); font-weight: 600; } .ways .help { padding: 4px 18px 8px; }
 .cls { padding-top: 16px; padding-bottom: 8px; border-top: 1px solid var(--line); } .cls span { font-weight: 400; margin-left: 6px; }
 .none { padding: 0 18px 14px; }
+.look { margin: 0; padding: 0 18px 10px 40px; display: grid; gap: 16px; } .look li { min-width: 0; overflow-wrap: anywhere; } .look h4 { margin: 0 0 4px; font-size: 16px; font-weight: 600; } .look p { margin: 0 0 4px; max-width: 72ch; } .look ul { margin: 0 0 6px; padding-left: 20px; }
 .grp { border-top: 1px solid var(--line); }
 .grp > summary { cursor: pointer; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 11px 18px; }
 .grp > summary::-webkit-details-marker { display: none; } .grp > summary:hover { background: var(--sunken); }

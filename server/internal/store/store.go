@@ -833,6 +833,24 @@ func (s *Store) ListScans(ctx context.Context, projectID int64, limit int) ([]Sc
 	return out, rows.Err()
 }
 
+// ScansBetween returns the scans asked for between the two times, the oldest first.
+func (s *Store) ScansBetween(ctx context.Context, projectID int64, from, to time.Time) ([]Scan, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? AND queued_at BETWEEN ? AND ? ORDER BY queued_at, id LIMIT 500`, projectID, unix(from), unix(to))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Scan
+	for rows.Next() {
+		sc, err := scanScan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *sc)
+	}
+	return out, rows.Err()
+}
+
 // LatestScan returns the newest scan of a project, or ErrNotFound.
 func (s *Store) LatestScan(ctx context.Context, projectID int64) (*Scan, error) {
 	return scanScan(s.read.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? ORDER BY id DESC LIMIT 1`, projectID))

@@ -19,6 +19,10 @@ What was tested, and what was not, is in [docs/verification.md](docs/verificatio
 
 ### Changed lately
 
+- **New:** *Where to look first* in a comparison: the days, devices, browsers and channels in which more orders are missing than
+  elsewhere, with the number of orders, what they were worth, when it began and which order to follow. The page of the
+  comparison adds what the checks of the site saw around then: a deploy, a new container version, a new problem
+  ([how it is worked out](docs/reconciliation-data.md#where-to-look-first)).
 - **New:** *Trace one order* on the page of a comparison, or `tagproof-recon report --trace-order`: one order in the shop, in
   the browser and in GA4, side by side, with what to check next. The files are read once and not kept.
 - **New:** *Download fix verification* after *Check again*: a sheet for each finding with what was seen before and after, and

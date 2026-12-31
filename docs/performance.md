@@ -46,7 +46,7 @@ All 96 checks and 24 audits came to a result. Every run of a shop found the same
 one broken shop, 36 in the other, none in the repaired ones; audits 12, 5, 3 and 0. The list of projects took 13 to 18 ms
 (95 of 100) meanwhile.
 
-**What was slow, and what was changed.** A check used 6 seconds of processor time in 85 seconds: it was waiting for events
+**What was slow, and what was changed on 27 December.** A check used 6 seconds of processor time in 85 seconds: it was waiting for events
 that come late, which is the point of it. That waiting was not shortened. Instead two visits look at the shop at the same
 time. A visit that places an order is still alone, and so are all visits of a project whose server reports events, because
 those do not say which visit they belong to. Audits were not changed. They are close to their budget, and with four of them
@@ -55,6 +55,34 @@ those do not say which visit they belong to. Audits were not changed. They are c
 **What this does not say.** The demo shops answer from the same machine and at once. A real shop with a slow server, or with
 more journeys, takes longer; *This server* shows the numbers of your own. The code of the change was written before the
 budget was fixed, but measured after it.
+
+### Since 31 December: order steps are watched for 10 seconds
+
+A step that names an order event used to be watched for 5 seconds after the page had settled. An order that is sent again by a
+later script came after that and was not seen. It is watched for 10 seconds now. Measured on 31 December 2026 in the same way and
+on the same laptop, one after the other: before is commit `08acf01`, after is `53b0c6c`. The budget is still the one of
+27 December.
+
+| the demo check | budget | 1 worker | 2 workers | 4 workers |
+|---|---|---|---|---|
+| half of them within | 60 s | 46.8 → 57.6 s | 47.1 → 57.8 s | 48.6 → 57.6 s |
+| 95 of 100 within | 90 s | 52.0 → 62.8 s | 52.0 → 62.7 s | 54.0 → 62.6 s |
+| in an hour | 90 with 2 workers | 73 → 60 | 144 → 120 | 269 → 229 |
+| processor time of one | | 6.5 → 6.8 s | 6.4 → 6.6 s | 7.4 → 7.0 s |
+| most memory of one | 1.5 GB | 1.35 → 1.38 GB | 1.38 → 1.35 GB | 1.35 → 1.35 GB |
+
+| audit of a demo shop | budget | 1 worker | 2 workers | 4 workers |
+|---|---|---|---|---|
+| half of them within | | 60.0 → 61.1 s | 60.5 → 60.2 s | 62.2 → 61.2 s |
+| the slowest of four | 120 s | 118.0 → **126.8 s** | **122.0** → **121.7 s** | **125.4** → **123.4 s** |
+
+- All 96 checks and 24 audits came to a result, and every shop gave the same findings before and after. The demo shops have no
+  order that comes that late; the control set has one.
+- **A check takes 11 seconds longer.** It stays within its budget, with 2 seconds to spare for the middle one. That is the price
+  of seeing a late repeat.
+- **The slowest audit is over its budget of 120 seconds**, by 2 to 7 seconds, and two of three were before this change as well. Audits
+  were not touched by it. The budget stays, and this is open.
+- `late_events_ms` in the journeys file sets the time for all steps, if a project has to be faster.
 
 ## More at once than it can do
 
@@ -78,9 +106,9 @@ What is told when a check runs into `-scan-timeout`, and that its browsers are c
 Memory decides, not the processor. Plan 1.5 GB for each `-workers` and 3 GB for each `-audit-workers` if strangers may audit
 (a page can be made to be huge), and 0.5 GB for the rest. On the machine above:
 
-- 2 workers do 145 demo checks in an hour: 200 shops in an hour and a half, 500 shops in three and a half.
+- 2 workers do 120 demo checks in an hour: 200 shops in an hour and three quarters, 500 shops in a little over four.
 - A check costs *price of the server in a month ÷ 730 ÷ checks in an hour*, if the server is busy all the time. At 20 a month and
-  145 an hour that is 0.19 for 1000 checks. A server that checks 200 shops once a day costs the same 20 and does 6000 checks,
+  120 an hour that is 0.23 for 1000 checks. A server that checks 200 shops once a day costs the same 20 and does 6000 checks,
   so 3.33 for 1000: the empty hours are the cost. The 20 is an example, not an offer of anybody.
 
 ## Measure it yourself
