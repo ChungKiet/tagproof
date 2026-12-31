@@ -131,6 +131,18 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 			return errors.New("refusing to listen on a public address without TAGPROOF_API_TOKEN")
 		}
 	}
+	var free *api.FreeAudit
+	if os.Getenv("TAGPROOF_FREE_AUDIT") == "1" {
+		if token == "" || ao.allowPrivate || reconPrivate || ao.signup || ao.workers != 1 {
+			return errors.New("free audits require an API token, one audit worker, no signup and no private networks")
+		}
+		var err error
+		free, err = api.NewFreeAudit(publicURL, os.Getenv("TAGPROOF_TURNSTILE_SITE_KEY"), os.Getenv("TAGPROOF_TURNSTILE_SECRET"), os.Getenv("TAGPROOF_AUDIT_HOSTS"))
+		if err != nil {
+			return err
+		}
+		ao.public = true
+	}
 	if _, err := os.Stat(cli); err != nil {
 		return fmt.Errorf("TagProof CLI not found at %s (run `npm run build` in the repo root, or pass -cli): %w", cli, err)
 	}
@@ -276,7 +288,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	srv := &http.Server{
 		Addr: addr,
 		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
-			PublicAudit: ao.public, SignUp: ao.signup, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy,
+			FreeAudit: free, PublicAudit: ao.public, SignUp: ao.signup, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy,
 			Vault: secrets, Dial: dialer.Dial, GoogleApp: google, Shops: shops, Contact: contact, KeepDays: keepDays, Limits: limits, Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute, // order exports can be large

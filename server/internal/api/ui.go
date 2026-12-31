@@ -415,7 +415,7 @@ const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 's
 // page fills what every page needs.
 func (s *Server) page(r *http.Request, title, stop string) map[string]any {
 	theme := themeOf(r)
-	d := map[string]any{"MailReady": s.MailReady, "Title": title, "Stop": stop, "Auth": s.Token != "", "SignUp": s.SignUp && s.Token != "", "Flash": flash(r), "Version": s.version(),
+	d := map[string]any{"FreeAudit": s.FreeAudit != nil, "MailReady": s.MailReady, "Title": title, "Stop": stop, "Auth": s.Token != "", "SignUp": s.SignUp && s.Token != "", "Flash": flash(r), "Version": s.version(),
 		"Theme": theme, "NextTheme": nextTheme(theme), "Path": r.URL.RequestURI(), "Requests": 0}
 	a := accessOf(r)
 	if stop == "" || a == nil {
@@ -463,7 +463,12 @@ func (s *Server) render(w http.ResponseWriter, name string, data map[string]any)
 // renderCode sends the headers before the status: set after it, they are lost.
 func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data map[string]any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", csp)
+	policy := csp
+	if name == "public" && s.FreeAudit != nil {
+		policy = strings.Replace(csp, "script-src 'self'", "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com", 1)
+		w.Header().Set("Referrer-Policy", "no-referrer")
+	}
+	w.Header().Set("Content-Security-Policy", policy)
 	w.Header().Set("Cache-Control", "no-store")
 	r, _ := data["request"].(*http.Request)
 	if r == nil || can(r.Context(), operator) {

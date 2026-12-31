@@ -28,8 +28,8 @@ then TagProof measures it in the files or leaves the comparison out. It does not
 
 A purchase has to mean the same whether it came in a file or was asked for over an interface. Both are read into the same
 fields, and two sets of made-up transactions, each written down both ways, are held to the same result
-(`server/internal/recon/api_test.go`). The code that signs in to Shopify and Google does not exist yet: this is the
-translation of their answers.
+(`server/internal/recon/api_test.go`). The [connections guide](connections.md) distinguishes the private credentials
+tested on a development store and a GA4 property from the public sign-in flows tested with simulated services.
 
 | Field | Shopify CSV | Shopify Admin API (GraphQL `Order`) | GA4 CSV | GA4 Data API |
 | --- | --- | --- | --- | --- |

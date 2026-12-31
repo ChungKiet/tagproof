@@ -56,6 +56,8 @@
   <h1>What TagProof stores</h1>
   <p class="lede">TagProof checks whether a shop measures its sales correctly. This page says what this server ({{.Host}}) stores for that, what for, and how to delete it.</p>
   <section class="prose pub-text">
+    {{if .FreeAudit}}<h2>Free website audits</h2>
+    <p>Cloudflare Turnstile checks your browser before a scan. We store the submitted URLs, a keyed identifier of your network for rate limiting and the report. Anyone with the report link can read it. The link expires 24 hours after submission. The server removes expired audits during cleanup. Avoid private information in URLs.</p>{{end}}
     <h2>From Shopify</h2>
     <p>If the owner of a shop connects it, TagProof reads its <b>orders</b>: their numbers, time, status, amounts, currency, payment method and sales channel, and the name, time zone and currency of the shop. It does not ask for names, emails, phone numbers, addresses or products.</p>
     <p>They are compared with the purchases in Google Analytics, to find orders that were not measured. Nothing else is done with them, and nothing in the shop is changed.</p>

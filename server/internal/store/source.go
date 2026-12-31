@@ -253,7 +253,12 @@ func (s *Store) DropDrafts(ctx context.Context, before time.Time) error {
 
 // AskConnection lets the next load begin at once.
 func (s *Store) AskConnection(ctx context.Context, projectID int64, slot string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE connections SET asked=1, next_at=? WHERE project_id=? AND slot=? AND draft=0`, unix(time.Now()), projectID, slot)
+	return s.AskConnectionAt(ctx, projectID, slot, time.Now())
+}
+
+// AskConnectionAt uses the same clock as the caller that polls DueConnections.
+func (s *Store) AskConnectionAt(ctx context.Context, projectID int64, slot string, at time.Time) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE connections SET asked=1, next_at=? WHERE project_id=? AND slot=? AND draft=0`, unix(at), projectID, slot)
 	if err != nil {
 		return err
 	}

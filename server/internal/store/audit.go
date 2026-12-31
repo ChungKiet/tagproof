@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS audits (
 );
 CREATE INDEX IF NOT EXISTS audits_queue ON audits(status, id);
 CREATE UNIQUE INDEX IF NOT EXISTS audits_share ON audits(share_token) WHERE share_token != '';
+CREATE TABLE IF NOT EXISTS free_audits (
+  audit_id INTEGER PRIMARY KEY REFERENCES audits(id) ON DELETE CASCADE,
+  visitor TEXT NOT NULL,
+  expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS free_audits_visitor ON free_audits(visitor,expires);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
@@ -72,7 +78,7 @@ type Audit struct {
 	RequestedAt  *time.Time `json:"requested_at,omitempty"`
 
 	ShareToken string `json:"-"`
-	// ShareUntil is when the share link ends; nil for a visitor's audit, which is deleted as a whole.
+	// ShareUntil is when the share link ends; nil for a standard visitor audit, set for free audits.
 	ShareUntil *time.Time `json:"share_until,omitempty"`
 	// OwnerKey is known to the browser that started a public audit. The link alone only shows the report.
 	OwnerKey   string     `json:"-"`
@@ -201,6 +207,47 @@ func (s *Store) EnqueuePublicAudit(ctx context.Context, url, product string, max
 	return a, err
 }
 
+var ErrFreeAuditLimit = errors.New("free audit quota reached")
+
+// EnqueueFreeAudit charges only successfully queued jobs. The same transaction
+// checks the rolling quota, reserves a queue position and sets link expiry.
+func (s *Store) EnqueueFreeAudit(ctx context.Context, url, product string, maxWaiting int, once string, recheckOf int64, visitor string, now time.Time) (*Audit, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if once != "" {
+		a, err := scanAudit(tx.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND share_token!='' AND once=? AND url=? AND product=? AND share_until>?`, once, url, product, unix(now)))
+		if !errors.Is(err, ErrNotFound) {
+			return a, err
+		}
+	}
+	var taken, waiting int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM free_audits WHERE visitor=? AND expires>?`, visitor, unix(now)).Scan(&taken); err != nil {
+		return nil, err
+	}
+	if taken >= 2 {
+		return nil, ErrFreeAuditLimit
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM audits WHERE public=1 AND status=?`, AuditQueued).Scan(&waiting); err != nil {
+		return nil, err
+	}
+	if waiting >= maxWaiting {
+		return nil, ErrQueueFull
+	}
+	expiry := unix(now.Add(24 * time.Hour))
+	a, err := scanAudit(tx.QueryRowContext(ctx, `INSERT INTO audits (url,status,public,share_token,queued_at,product,once,recheck_of,owner_key,share_until)
+ VALUES(?,?,1,?,?,?,?,?,?,?) RETURNING `+auditCols, url, AuditQueued, NewToken(), unix(now), product, once, recheckOf, NewToken(), expiry))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO free_audits(audit_id,visitor,expires) VALUES(?,?,?)`, a.ID, visitor, expiry); err != nil {
+		return nil, err
+	}
+	return a, tx.Commit()
+}
+
 // PublicAuditOnce finds the audit that this very form already started.
 func (s *Store) PublicAuditOnce(ctx context.Context, url, product, once string) (*Audit, error) {
 	if once == "" {
@@ -213,7 +260,7 @@ func (s *Store) PublicAuditOnce(ctx context.Context, url, product, once string) 
 // the least running goes first.
 func (s *Store) ClaimAudit(ctx context.Context) (*Audit, error) {
 	return scanAudit(s.db.QueryRowContext(ctx,
-		`UPDATE audits SET status=?, started_at=?, progress=0, stage='Starting the browser' WHERE id = (SELECT q.id FROM audits q WHERE q.status=? AND `+mayRun("q.workspace_id")+` ORDER BY q.public, `+busy("q.workspace_id")+`, q.id LIMIT 1) RETURNING `+auditCols,
+		`UPDATE audits SET status=?, started_at=?, progress=0, stage='Starting the browser' WHERE id = (SELECT q.id FROM audits q WHERE q.status=? AND NOT EXISTS (SELECT 1 FROM free_audits WHERE audit_id=q.id AND expires<=?2) AND `+mayRun("q.workspace_id")+` ORDER BY q.public, `+busy("q.workspace_id")+`, q.id LIMIT 1) RETURNING `+auditCols,
 		AuditRunning, unix(time.Now()), AuditQueued))
 }
 
@@ -239,7 +286,7 @@ func (s *Store) AuditDuration(ctx context.Context) (time.Duration, error) {
 // RecentPublicAudit finds a finished public audit of the same address and product that is younger than since. Not one
 // that is compared with an earlier audit: that is between its visitor and the site.
 func (s *Store) RecentPublicAudit(ctx context.Context, url, product string, since time.Time) (*Audit, error) {
-	return scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status=? AND rtrim(url, '/')=rtrim(?, '/') AND product=? AND recheck_of=0 AND finished_at > ?
+	return scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status=? AND rtrim(url, '/')=rtrim(?, '/') AND product=? AND recheck_of=0 AND id NOT IN (SELECT audit_id FROM free_audits) AND finished_at > ?
 		ORDER BY finished_at DESC LIMIT 1`, AuditDone, url, product, unix(since)))
 }
 
@@ -345,10 +392,10 @@ func (s *Store) AuditsAhead(ctx context.Context, a *Audit) (int, error) {
 // A link that still works is kept and only gets the new end; one that is over or was turned off never works again.
 func (s *Store) ShareAudit(ctx context.Context, id int64, until *time.Time) (*Audit, error) {
 	if until == nil {
-		return scanAudit(s.db.QueryRowContext(ctx, `UPDATE audits SET share_token='', share_until=NULL WHERE id=?`+inScope(ctx, "workspace_id")+` RETURNING `+auditCols, id))
+		return scanAudit(s.db.QueryRowContext(ctx, `UPDATE audits SET share_token='', share_until=CASE WHEN id IN (SELECT audit_id FROM free_audits) THEN share_until END WHERE id=?`+inScope(ctx, "workspace_id")+` RETURNING `+auditCols, id))
 	}
 	return scanAudit(s.db.QueryRowContext(ctx, `UPDATE audits SET share_until=?1,
-		share_token=CASE WHEN share_token != '' AND coalesce(share_until, ?2) >= ?2 THEN share_token ELSE ?3 END WHERE id=?4`+inScope(ctx, "workspace_id")+` RETURNING `+auditCols,
+		share_token=CASE WHEN share_token != '' AND coalesce(share_until, ?2) >= ?2 THEN share_token ELSE ?3 END WHERE id=?4 AND id NOT IN (SELECT audit_id FROM free_audits)`+inScope(ctx, "workspace_id")+` RETURNING `+auditCols,
 		unix(*until), unix(time.Now()), NewToken(), id))
 }
 
@@ -393,9 +440,9 @@ func (s *Store) DeleteAudit(ctx context.Context, id int64) (string, error) {
 	return dir, s.forget(ctx)
 }
 
-// OldPublicAudits lists finished public audits older than the given time, to delete them.
-func (s *Store) OldPublicAudits(ctx context.Context, before time.Time) ([]Audit, error) {
-	return s.audits(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND status IN (?,?) AND finished_at < ? LIMIT 100`, AuditDone, AuditError, unix(before))
+// OldPublicAudits includes expired free reports and abandoned requests, but never an active worker.
+func (s *Store) OldPublicAudits(ctx context.Context, before, now time.Time) ([]Audit, error) {
+	return s.audits(ctx, `SELECT `+auditCols+` FROM audits WHERE public=1 AND ((status IN (?,?) AND finished_at < ?) OR (status!=? AND id IN (SELECT audit_id FROM free_audits WHERE expires<=?))) LIMIT 100`, AuditDone, AuditError, unix(before), AuditRunning, unix(now))
 }
 
 // RecoverInterruptedAudits puts audits left running by a stopped server back in the queue: somebody is waiting for

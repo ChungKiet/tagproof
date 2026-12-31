@@ -83,7 +83,7 @@ func (r *Runner) process(ctx context.Context, a *store.Audit, end *string, used 
 	}
 	log.Info("audit started", "site", site)
 	started := time.Now()
-	job := scanner.AuditJob{URL: a.URL, Product: a.Product, OutDir: dir, AllowPrivate: r.AllowPrivate && !a.Public, TestLead: a.TestLead && !a.Public}
+	job := scanner.AuditJob{URL: a.URL, Product: a.Product, OutDir: dir, NoScreenshots: a.Public, SameOrigin: a.Public && a.ShareUntil != nil, AllowPrivate: r.AllowPrivate && !a.Public, TestLead: a.TestLead && !a.Public}
 	if a.RecheckOf != 0 {
 		job.Compare = r.earlier(ctx, a.RecheckOf)
 		if job.Compare == "" {
@@ -174,7 +174,7 @@ func (r *Runner) Prune(ctx context.Context, now time.Time) error {
 	if keep == 0 {
 		keep = 30 * 24 * time.Hour
 	}
-	old, err := r.Store.OldPublicAudits(ctx, now.Add(-keep))
+	old, err := r.Store.OldPublicAudits(ctx, now.Add(-keep), now)
 	if err != nil {
 		return err
 	}
@@ -196,7 +196,7 @@ func (r *Runner) Loop(ctx context.Context) {
 	}
 	var pruned time.Time
 	for ctx.Err() == nil {
-		if now := time.Now(); now.Sub(pruned) > time.Hour {
+		if now := time.Now(); now.Sub(pruned) >= time.Minute {
 			pruned = now
 			if err := r.Prune(ctx, now); err != nil && ctx.Err() == nil {
 				r.Log.Error("removing old audits", "err", err)

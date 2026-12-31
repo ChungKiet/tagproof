@@ -155,10 +155,10 @@ export const JourneyFileSchema = z.object({
   /** Wait after each step so late hits are attributed to it. */
   settle_ms: z.number().default(800),
   /**
-   * An event a step expects may come this much later before it is called missing (slow tag managers). A step that names
-   * an order event, in `expect` or `expect_none`, always keeps the page open this long, to see the order sent again.
+   * Override both default windows, including with zero. Steps that name an order event in expect or expect_none
+   * watch for repeats for 10 seconds. Other steps wait up to 5 seconds for missing events.
    */
-  late_events_ms: z.number().nonnegative().default(5000),
+  late_events_ms: z.number().nonnegative().optional(),
   /** Answer tracking requests locally instead of sending them to Google / Meta. */
   block_vendor_requests: z.boolean().default(true),
   /**

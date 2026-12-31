@@ -10,6 +10,7 @@ import (
 )
 
 type Options struct {
+	Trace *TraceRequest `json:"-"`
 	// Orders with these statuses are left out (cancelled, test orders...). Case-insensitive.
 	ExcludeStatuses []string
 	// From/To limit orders to [From, To) when set.
@@ -35,7 +36,8 @@ func DefaultOptions() Options {
 
 // Destination is what one tool received of the orders.
 type Destination struct {
-	Name string `json:"name"`
+	Trace *OrderTrace `json:"trace,omitempty"`
+	Name  string      `json:"name"`
 
 	// Steps lead from the orders in the file to Orders, the denominator of every share.
 	Steps []Step `json:"steps"`
@@ -375,6 +377,10 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 	// 1. By id, and by nothing else.
 	got := map[*Order][]Hit{}
 	maybe := map[*Order]string{}
+	var v valuesOf
+	if opt.Trace != nil && strings.EqualFold(name, "ga4") {
+		defer func() { d.Trace = l.trace(opt.Trace, &d, p, x, got, maybe, v) }()
+	}
 	var alone []Hit // no single order
 	for _, h := range p.List {
 		if h.TxnID == "" {
@@ -498,7 +504,7 @@ func (l *ledger) compare(name string, p *Purchases, dims []string, opt Options) 
 	d.steps("", "compared", d.Orders)
 
 	// 5. Order by order.
-	v := d.values(rest, got, opt)
+	v = d.values(rest, got, opt)
 	t := newTally(dims)
 	for _, o := range rest {
 		hs := got[o]

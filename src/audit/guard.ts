@@ -125,10 +125,11 @@ export async function startGuardProxy(maxBytes = MAX_CONNECTION_BYTES): Promise<
 }
 
 /** GET a text file (robots.txt, sitemap) with the same rule, following at most 5 redirects. Null on any failure. */
-export async function guardedFetchText(raw: string, maxBytes = 10 * 1024 * 1024): Promise<string | null> {
+export async function guardedFetchText(raw: string, maxBytes = 10 * 1024 * 1024, restrictOrigin?: string): Promise<string | null> {
   try {
     let url = new URL(raw);
     for (let hop = 0; hop <= 5; hop++) {
+      if (restrictOrigin && url.origin !== restrictOrigin) return null;
       if (!/^https?:$/.test(url.protocol)) return null;
       const address = await resolvePublic(url.hostname);
       const mod = url.protocol === 'https:' ? https : http;

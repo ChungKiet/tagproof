@@ -88,6 +88,8 @@ program
   .option('--form-page <url>', 'page with the contact form, if the audit picks none or the wrong one')
   .option('--accept <selector>', 'CSS selector of the banner\'s accept button, if it is not found')
   .option('--reject <selector>', 'CSS selector of the banner\'s reject button, if it is not found')
+  .option('--same-origin', 'keep audit page navigation on the original storefront (Chromium)')
+  .option('--no-screenshots', 'omit page pictures from this audit and its exported reports')
   .option('--no-funnel', 'do not put a product in the cart')
   .option('--allow-private', 'allow localhost and private networks (your own staging site)')
   .option('--settle <ms>', 'wait after each step; GA4 sends events up to 5 seconds late', '5500')
@@ -103,7 +105,7 @@ program
     const before = o.compare ? await earlier(o.compare) : undefined;
     let last = 0;
     const { report, files } = await audit({
-      url, outDir, devices: String(o.devices).split(',').map((s: string) => s.trim()).filter(Boolean), maxPages: num(o.maxPages, 'max-pages'), funnel: o.funnel,
+      url, sameOrigin: o.sameOrigin, outDir: o.screenshots ? outDir : undefined, devices: String(o.devices).split(',').map((s: string) => s.trim()).filter(Boolean), maxPages: num(o.maxPages, 'max-pages'), funnel: o.funnel,
       accept: o.accept, reject: o.reject, product: o.product ?? before?.product?.path, compareWith: before, allowPrivate: o.allowPrivate, settleMs: num(o.settle, 'settle'), stubLibraries: o.stubLibraries, headed: o.headed,
       testLead: o.testLead, formPage: o.formPage,
       onSeen: (fact) => console.log(o.progressJson ? JSON.stringify({ seen: fact }) : dim(`       ${fact}`)),

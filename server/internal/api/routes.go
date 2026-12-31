@@ -152,6 +152,7 @@ func (s *Server) uiRoutes() []route {
 		{viewer, "GET /scans/{id}/files/{file...}", s.reportFile, ""},
 		{viewer, "GET /projects/{id}/recon", s.uiRecon, ""},
 		{analyst, "POST /projects/{id}/recon", s.uiSaveRecon, "changed the sources of real orders"},
+		{analyst, "POST /projects/{id}/recon/trace", s.uiTrace, ""},
 		{analyst, "POST /projects/{id}/recon/run", s.uiStartRecon, "compared real orders"},
 		{analyst, "GET /projects/{id}/recon/import", s.uiImportCompare, ""},
 		{analyst, "GET /projects/{id}/recon/import-tool", s.uiImportTool, ""},

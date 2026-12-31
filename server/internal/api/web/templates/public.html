@@ -21,7 +21,12 @@
     </div>
     {{with .Error}}<p class="help t-red" id="audit-err" role="alert">{{.}}</p>{{end}}
     {{template "productpick" .}}
-    <p class="small">Free. No account. Usually 1 to 3 minutes. No order is placed and no form is sent.</p>
+    {{if .TurnstileKey}}
+    <label class="check" style="margin-top:14px"><input type="checkbox" name="authorized" value="yes" required>I own this site or have permission to audit it.</label>
+    <p class="small">Use the final approved HTTPS address after any redirects. Two audits per network every 24 hours. The link expires 24 hours after submission. No order is placed or form sent.</p>
+    <div class="cf-turnstile" style="margin-top:12px" data-sitekey="{{.TurnstileKey}}" data-action="free_audit" data-size="flexible"></div>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    {{else}}<p class="small">Free. No account. Usually 1 to 3 minutes. No order is placed and no form is sent.</p>{{end}}
   </form></div>
   {{template "apart"}}
   </section>
@@ -83,7 +88,7 @@
 {{define "sharedwait"}}{{template "pubtop" .}}
   <h1>{{host .Audit.URL}}</h1>
   {{if .Audit.Active}}{{template "auditwait" .}}
-  <p class="muted">Keep this address: it is the only way back to your report{{if .Audit.Public}}, which is kept for 30 days{{end}}.</p>
+  <p class="muted">Keep this address: it is the only way back to your report{{if .Audit.Public}}, which is kept for {{if .Audit.ShareUntil}}24 hours from submission{{else}}30 days{{end}}{{end}}.</p>
   {{else}}<section class="panel verdict-card"><div class="panel-b"><span class="gate-pill gate-error">Could not run</span><p class="vc-say">{{.Audit.Message}}</p>{{if .PublicAudit}}<p style="margin-top:14px"><a class="btn" href="/audit?url={{.Audit.URL}}{{with .Audit.Product}}&amp;product={{.}}{{end}}">Try again</a></p>{{end}}{{with .Audit.Parts}}<h2 class="parts-h">How far it got</h2>{{template "parts" (parts . false)}}{{end}}</div></section>{{end}}
 {{template "pubbottom" .}}{{end}}
 {{define "apart"}}<div>

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { renderAuditHtml, renderAuditMarkdown, type Branding } from './report.js';
 import { printOnePage, renderOnePage } from './one-page.js';
+import { renderVerification } from './verification.js';
 import type { AuditReport } from './types.js';
 import { lineDiff } from '../util.js';
 
@@ -35,6 +36,7 @@ export async function writeAudit(report: AuditReport, files: { journeys: string;
   const html = renderAuditHtml(report, branding);
   await put('audit.json', JSON.stringify(report, null, 2));
   await put('audit.html', html);
+  if (report.compared) await put('verification.html', renderVerification(report));
   await put('audit.md', renderAuditMarkdown(report));
   if (files) {
     for (const [name, data] of [['journeys', files.journeys], ['tracking-plan', files.plan]]) {

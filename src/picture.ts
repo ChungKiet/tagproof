@@ -1,6 +1,6 @@
 /**
- * A picture of the page for a report, with personal data covered. The page itself is not changed: a site could react
- * to that. What cannot be looked through (a frame that does not answer) is covered as a whole.
+ * A picture of the page for a report, with personal data covered. Only the screenshot gets temporary styles.
+ * What cannot be looked through (a frame that does not answer) is covered as a whole.
  */
 import { writeFile } from 'node:fs/promises';
 import type { BrowserContext, Frame, Page } from 'playwright';
@@ -34,6 +34,12 @@ function readPieces(): Piece[] {
       }
       const e = n as HTMLElement;
       if (e.shadowRoot) walk(e.shadowRoot);
+      // Pixels have no text nodes we can inspect. Cover their boxes even if page CSS overrides the capture style.
+      if (e.matches('canvas,img,video,svg,object,embed,iframe,frame,input[type=image]')) {
+        const boxes = [...e.getClientRects()].filter(seen).map(box);
+        if (boxes.length) out.push({ text: '', block: -1, field: true, boxes });
+        continue;
+      }
       if (e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement) {
         const text = e instanceof HTMLSelectElement ? e.selectedOptions[0]?.text ?? '' : e.value, r = e.getBoundingClientRect();
         if (!text || !seen(r) || /^(checkbox|radio|range|color|image|hidden)$/.test(e.type)) continue;
@@ -97,7 +103,15 @@ export async function takePicture(page: Page, context: BrowserContext, file: str
   try {
     // Looked at before and after: the page may move while the picture is taken.
     const before = await privateBoxes(page, isPrivate);
-    const picture = await page.screenshot(jpeg ? { scale: 'css' } : {});
+    // Playwright also applies this temporary stylesheet in shadow roots and child frames.
+    const picture = await page.screenshot({
+      scale: jpeg ? 'css' : 'device',
+      style: `
+        canvas,img,video,svg,object,embed,iframe,frame,input[type=image] { opacity: 0 !important; }
+        *, *::before, *::after { background-image: none !important; list-style-image: none !important; }
+        *::before, *::after { visibility: hidden !important; }
+      `,
+    });
     const boxes = [...before, ...await privateBoxes(page, isPrivate)];
     const width = await page.evaluate(() => innerWidth);
     await writeFile(file, boxes.length || jpeg ? await cover(context, picture, boxes, width, jpeg) : picture);

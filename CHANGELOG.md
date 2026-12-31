@@ -19,6 +19,18 @@ What was tested, and what was not, is in [docs/verification.md](docs/verificatio
 
 ### Changed lately
 
+- **New:** *Trace one order* on the page of a comparison, or `tagproof-recon report --trace-order`: one order in the shop, in
+  the browser and in GA4, side by side, with what to check next. The files are read once and not kept.
+- **New:** *Download fix verification* after *Check again*: a sheet for each finding with what was seen before and after, and
+  room for a person to accept the fix. It can only be accepted when both checks can be compared.
+- **New:** free audits for approved websites, with a limit for each visitor and links that end after 24 hours. Off unless
+  you turn it on ([docs/demo-preview.md](docs/demo-preview.md#optional-free-checks-for-approved-sites)).
+- **Changed:** a step that names an order event is watched for 10 seconds instead of 5, to see an order sent again. Such steps
+  take longer. `late_events_ms` still sets the time for all steps.
+- **Changed:** a report opened with a share link has no pictures of the pages, and an audit by a visitor takes none. Pictures
+  in other reports cover images, video and canvas. `tagproof audit --no-screenshots` leaves them out.
+- **Changed:** a finding of an audit is only *fixed* when the new visit made the same cookie choice on the same website and saw
+  the event once.
 - **Fixed:** a GA4 report downloaded in Vietnamese was refused, and the days that a report in any language but English
   covers were not seen ([details](docs/reconciliation-data.md#reports-in-another-language)).
 - **Fixed:** a script that closes its connection after each call could lose the answer of an API call that was carried out,

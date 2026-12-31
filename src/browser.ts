@@ -4,6 +4,21 @@
  */
 import { chromium, type Browser, type BrowserContext, type LaunchOptions, type Page, type Request, type Response } from 'playwright';
 
+/** Keep the main document on the approved origin, including HTTP redirect hops.
+ * Embedded vendor resources still use the standard audit network policy. */
+export async function restrictNavigation(page: Page, origin: string): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  const { frameTree } = await session.send('Page.getFrameTree');
+  session.on('Fetch.requestPaused', ({ requestId, request, frameId }) => {
+    const allowed = frameId !== frameTree.frame.id || (URL.canParse(request.url) && new URL(request.url).origin === origin);
+    const action = allowed
+      ? session.send('Fetch.continueRequest', { requestId })
+      : session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+    void action.catch(() => { /* page closed */ });
+  });
+  await session.send('Fetch.enable', { patterns: [{ resourceType: 'Document', requestStage: 'Request' }] });
+}
+
 export interface LaunchSettings {
   /** Send all browser traffic through this proxy (the audit's private-network guard). */
   proxy?: string;

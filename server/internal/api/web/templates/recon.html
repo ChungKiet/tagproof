@@ -25,6 +25,24 @@
     {{with .Busy}}<div class="banner"><p><b>Reconciliation #{{.ID}} is {{.Status}}.</b> This page refreshes on its own.</p></div>{{end}}
     {{with .Error}}<div class="banner bad" role="alert"><p>{{.}}</p></div>{{end}}
 
+    {{if .Can.analyst}}
+    <details class="panel" id="trace">
+      <summary class="panel-h"><b>Trace one order</b><span class="meta">Store / Browser / GA4</span></summary>
+      <form class="fields" method="post" action="/projects/{{$p.ID}}/recon/trace" enctype="multipart/form-data">
+        <p>Use exports for the same dates and GA4 property. This one-off check does not replace saved sources. Limit 16 MiB total.</p>
+        <div class="fields-2">
+          <div><label class="label" for="trace-id">Order ID or number</label><input id="trace-id" type="text" class="mono-in" name="order" required maxlength="128" autocomplete="off"></div>
+          <div><label class="label" for="trace-at">GA4 exported at (UTC)</label><input id="trace-at" type="datetime-local" name="exported" required></div>
+        </div>
+        <div><label class="label" for="trace-orders">Store orders CSV</label><input id="trace-orders" type="file" name="orders" required accept=".csv"></div>
+        <div><label class="label" for="trace-ga4">GA4 transactions CSV</label><input id="trace-ga4" type="file" name="ga4" required accept=".csv"></div>
+        <div><label class="label" for="trace-browser">Browser purchases (optional)</label><input id="trace-browser" type="file" name="browser" accept=".csv,.json">
+        <p class="help">Use a TagProof scan report.json or GA4 purchases from one stream with CSV columns transaction_id,value,currency,timestamp. Remove personal data before uploading.</p></div>
+        <div class="form-actions"><button class="btn btn-ink" type="submit">Trace order</button></div>
+      </form>
+    </details>
+    {{end}}
+
     {{if .Conns}}
     <section class="panel" id="connections">
       <div class="panel-h"><h2>How fresh the data is</h2><span class="meta">loaded by itself every 6 hours</span></div>

@@ -248,7 +248,7 @@ func (s *Server) followable(w http.ResponseWriter, r *http.Request) *store.Audit
 }
 
 func (s *Server) canAsk(a *store.Audit) bool {
-	return s.PublicAudit && a.Public && a.Done() && slices.Contains(s.auditView(a).Files, "journeys.yaml") && slices.Contains(s.auditView(a).Files, "tracking-plan.yaml")
+	return s.PublicAudit && s.FreeAudit == nil && a.Public && a.Done() && slices.Contains(s.auditView(a).Files, "journeys.yaml") && slices.Contains(s.auditView(a).Files, "tracking-plan.yaml")
 }
 
 func (s *Server) renderAsk(w http.ResponseWriter, r *http.Request, code int, a *store.Audit, email, note string, err error) {

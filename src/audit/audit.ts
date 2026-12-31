@@ -28,6 +28,7 @@ import type { Part } from '../types.js';
 import type { AuditReport, StepAction, VisitSummary } from './types.js';
 
 export interface AuditOptions {
+  sameOrigin?: boolean;
   url: string;
   /** Directory for step screenshots; none are taken without it. */
   outDir?: string;
@@ -124,6 +125,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
   const part = (id: string, state: Part['state'], note?: string, name?: string) => { names[id] = name ?? names[id]; o.onPart?.({ id, name: names[id], state, ...(note ? { note: hide(note) } : {}) }); };
   let start = parseSiteUrl(o.url);
   const asked = start.hostname;
+  const restrictOrigin = o.sameOrigin ? start.origin : undefined;
   let guard: GuardProxy | undefined;
   if (!o.allowPrivate) {
     try { await resolvePublic(start.hostname); } catch (err) {
@@ -139,7 +141,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const devices = o.devices?.length ? o.devices : ['desktop-chrome', 'android'];
     const session = async (device: string, extra: Partial<SessionOptions> = {}) => {
       const s = await Session.open(pool, device, {
-        baseUrl: start.origin, blockHits: true, vendorScripts: o.stubLibraries ? 'stub' : 'load', settleMs, clickThroughOverlays: true,
+        baseUrl: start.origin, restrictOrigin, blockHits: true, vendorScripts: o.stubLibraries ? 'stub' : 'load', settleMs, clickThroughOverlays: true,
         recordTrackers: true, stranger: true, watch: true, deadline: started + BUDGET_MS, userAgentSuffix: USER_AGENT_SUFFIX, ...extra,
       });
       open.push(s);
@@ -162,7 +164,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     first.page.on('response', (r) => { if (r.request().isNavigationRequest() && r.frame() === first.page.mainFrame() && (r.status() < 300 || r.status() >= 400)) status = r.status(); });
     const refuse: Visit = { session: first, steps: [], roles: [], reached: new Set(), addConfirmed: false };
     let res = await step(refuse, 'home', { name: 'Open the start page', goto: pathOf(start) }, shots('refuse'));
-    if (!res.ok && start.protocol === 'https:' && !/^https:/i.test(o.url.trim()) && /ERR_(CONNECTION|SSL|CERT|TUNNEL|EMPTY)/.test(res.error ?? '')) {
+    if (!restrictOrigin && !res.ok && start.protocol === 'https:' && !/^https:/i.test(o.url.trim()) && /ERR_(CONNECTION|SSL|CERT|TUNNEL|EMPTY)/.test(res.error ?? '')) {
       // Typed without a scheme and there is no HTTPS: try plain HTTP.
       start = new URL(start.href.replace(/^https:/, 'http:'));
       refuse.steps.length = 0; refuse.roles.length = 0;
@@ -170,6 +172,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
       res = await step(refuse, 'home', { name: 'Open the start page', goto: start.href }, shots('refuse'));
     }
     if (!res.ok) {
+      if (restrictOrigin && /BLOCKED_BY_CLIENT/.test(res.error ?? '')) throw new AuditError('Use the final approved website address. This check cannot follow a redirect to a different site.');
       if (guard?.refused.size) throw new AuditError(`${[...guard.refused][0]} is a private or local address and cannot be audited.`);
       throw new AuditError(friendly(res.error ?? 'unknown error', start.hostname));
     }
@@ -188,6 +191,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     start.hash = '';
     if (!/^https?:$/.test(start.protocol)) throw new AuditError(`${o.url} did not open a web page.`);
     if (/\/password\/?$/.test(start.pathname) && (home.platform === 'Shopify' || await first.page.locator('form[action$="/password"]').count().catch(() => 0))) throw new AuditError('The shop is protected by a password. Remove the password page, or audit it after launch.');
+    if (restrictOrigin && start.origin !== restrictOrigin) throw new AuditError('The final storefront address must match the approved address.');
     const movedTo = start.hostname.replace(/^www\./, '') !== asked.replace(/^www\./, '') ? start.hostname : null;
     refuse.steps[0].goto = pathOf(start);
     const chosen = o.product ? productPathOf(o.product.trim(), start, asked) : undefined;
@@ -208,7 +212,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     // ---- 2. The other pages, and a product ----
     const sameSite = [...new Set(home.links.map((l) => normalizeUrl(l.href, start.origin)).filter((x): x is string => !!x))]
       .map((x) => pathOf(new URL(x))).filter((p) => p !== pathOf(start) && !CRAWL_EXCLUDE.test(p));
-    const fetchText = guard ? guardedFetchText : undefined;
+    const fetchText = guard ? (url: string) => guardedFetchText(url, undefined, restrictOrigin) : undefined;
     let crawled: CrawlResult | undefined;
     const maxPages = o.maxPages ?? 15;
     progress(18, banner ? `Cookie banner found${banner.cmp ? ` (${banner.cmp})` : ''}. Looking for products` : 'No cookie banner found. Looking for products');
@@ -216,7 +220,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     part('banner', 'done', banner ? 'Found' : 'None seen');
     if (maxPages > 0) part('pages', 'running');
     const crawling = maxPages < 1 ? Promise.resolve() : crawl({
-      url: start.href, maxPages, perTemplate: 2, maxDepth: 3, concurrency: 3, settleMs: Math.min(settleMs, 4000), device: 'desktop-chrome',
+      url: start.href, restrictOrigin, maxPages, perTemplate: 2, maxDepth: 3, concurrency: 3, settleMs: Math.min(settleMs, 4000), device: 'desktop-chrome',
       consentClick: banner?.accept?.selector, sitemap: true, stubLibraries: o.stubLibraries, proxy: guard?.url, fetchText,
       // The pages of the earlier audit first, so that the same ones are compared.
       first: o.compareWith?.pages.opened?.filter((u) => !u.includes('***')),

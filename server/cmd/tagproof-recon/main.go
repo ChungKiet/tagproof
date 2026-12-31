@@ -63,20 +63,24 @@ func main() {
 }
 
 type inputs struct {
-	orders  string
-	tracked multi
-	daily   string
-	exclude string
-	from    string
-	to      string
-	title   string
-	out     string
-	ratios  string
-	zone    string
-	items   int
+	traceID, browser, ga4At string
+	orders                  string
+	tracked                 multi
+	daily                   string
+	exclude                 string
+	from                    string
+	to                      string
+	title                   string
+	out                     string
+	ratios                  string
+	zone                    string
+	items                   int
 }
 
 func (in *inputs) flags(fs *flag.FlagSet) {
+	fs.StringVar(&in.ga4At, "ga4-exported-at", "", "GA4 export timestamp (RFC3339), defaults to the last modification time of the GA4 file")
+	fs.StringVar(&in.traceID, "trace-order", "", "trace one shop ID through the GA4 comparison")
+	fs.StringVar(&in.browser, "browser-purchases", "", "optional browser GA4 purchase CSV or TagProof scan report.json")
 	fs.StringVar(&in.orders, "orders", "", "orders CSV (Shopify/WooCommerce export or any CSV with order id, date, total)")
 	fs.Var(&in.tracked, "tracked", "name=file with the purchases a tool recorded; repeatable. .jsonl/.json = GA4 BigQuery export, otherwise CSV (transaction_id, value, currency, timestamp)")
 	fs.StringVar(&in.daily, "daily", "", "daily event counts CSV (date, event, count); default: derived from a GA4 export")
@@ -94,7 +98,7 @@ func build(in inputs) (reconreport.Report, error) {
 	if err != nil {
 		return reconreport.Report{}, fmt.Errorf("unknown time zone %q (write it like Asia/Ho_Chi_Minh)", in.zone)
 	}
-	r := reconrun.Inputs{Orders: in.orders, Reading: recon.Reading{Zone: zone}, MaxItems: in.items, Daily: in.daily, Exclude: in.exclude, Title: in.title, Ratios: in.ratios}
+	r := reconrun.Inputs{TraceID: in.traceID, Browser: in.browser, Orders: in.orders, Reading: recon.Reading{Zone: zone}, MaxItems: in.items, Daily: in.daily, Exclude: in.exclude, Title: in.title, Ratios: in.ratios}
 	for _, t := range in.tracked {
 		name, file, ok := strings.Cut(t, "=")
 		if !ok || name == "" || file == "" {
@@ -103,6 +107,12 @@ func build(in inputs) (reconreport.Report, error) {
 		tr := reconrun.Tracked{Name: name, File: file, Reading: recon.Reading{Zone: zone}}
 		if st, err := os.Stat(file); err == nil {
 			tr.MadeAt = st.ModTime()
+		}
+		if name == "ga4" && in.ga4At != "" {
+			tr.MadeAt, err = time.Parse(time.RFC3339, in.ga4At)
+			if err != nil || tr.MadeAt.IsZero() || tr.MadeAt.After(time.Now()) {
+				return reconreport.Report{}, fmt.Errorf("--ga4-exported-at requires a past RFC3339 timestamp")
+			}
 		}
 		r.Tracked = append(r.Tracked, tr)
 	}

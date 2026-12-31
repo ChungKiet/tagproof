@@ -100,9 +100,22 @@ export const COMPARED: { key: 'fixed' | 'open' | 'fresh' | 'unsure'; label: stri
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 export const comparedLine = (c: Compared) => `Since ${day(c.at)}: ${c.fixed.length} fixed, ${c.open.length} still there, ${c.fresh.length} new, ${c.unsure.length} cannot be compared.`;
 
+function observation(n: number | null | undefined): string {
+  return n === undefined ? '' : n === null ? 'Not measured' : n === 1 ? '1 event' : String(n) + ' events';
+}
+
+export function evidence(f: ComparedFinding): string {
+  const v = f.verification;
+  if (!v) return '';
+  return `<p class="mono">Rule · ${esc(f.id)}</p>
+    ${v.observations.map((s) => `<p><b>${esc(s.device)} · ${esc(s.step)}</b> · Original consent · ${esc(s.consent)}
+    ${s.previous !== undefined ? `<br>Before · ${observation(s.previous)} &nbsp; → &nbsp; Retest · ${observation(s.current)}` : ''}</p>`).join('')}
+    <p><b>Original recommendation</b><br>${esc(v.fix)}</p>`;
+}
+
 function compared(c?: Compared): string {
   if (!c) return '';
-  const row = (f: ComparedFinding) => `<li>${esc(f.title)}${f.why ? `<div class="muted">${esc(f.why.replace(/^./, (x) => x.toUpperCase()))}.</div>` : ''}</li>`;
+  const row = (f: ComparedFinding) => `<li>${esc(f.title)}${f.why ? `<div class="muted">${esc(f.why.replace(/^./, (x) => x.toUpperCase()))}.</div>` : ''}${f.verification ? `<details class="verification"><summary>Verification evidence</summary>${evidence(f)}</details>` : ''}</li>`;
   return `<section id="compared"><h2>Since the audit of ${esc(day(c.at))}</h2>${COMPARED.map((g) => `<div class="cmp"><p><span class="tag ${g.tone}">${g.label}</span> <b>${c[g.key].length}</b>${g.text && c[g.key].length ? ` <span class="muted">${g.text}</span>` : ''}</p>${c[g.key].length ? `<ul>${c[g.key].map(row).join('')}</ul>` : ''}</div>`).join('')}${c.notes.map((n) => `<p class="muted">${esc(n)}</p>`).join('')}</section>`;
 }
 
@@ -141,6 +154,7 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   footer { margin-top:48px; padding-top:14px; border-top:1px solid var(--line); font-size:15px; color:var(--muted); }
   table.seen { font-size:15px; } table.seen td, table.seen th { padding-block:6px; } table.seen .mono { overflow-wrap:anywhere; }
   .ticket pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:6px 0 0; padding:12px 14px; background:var(--soft); font:15px/1.5 ${MONO}; }
+  .verification { padding-block:6px; } .verification p { margin:6px 0; } .verification summary { cursor:pointer; font-weight:700; }
   .cmp { border-top:1px solid var(--line); padding:10px 0; } .cmp ul { margin-top:4px; padding-left:18px; }
   .sample { display:flex; flex-wrap:wrap; gap:4px 20px; padding-block:11px; } .sample strong { margin-right:auto; }
   ${SHEET_CSS}

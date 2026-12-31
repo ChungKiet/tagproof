@@ -24,7 +24,7 @@ h1{font-size:clamp(38px,5vw,66px);line-height:.98;font-weight:900;letter-spacing
 .tile.hero b{font-size:44px;line-height:1.1;font-weight:900;letter-spacing:-.02em}a.tile{color:inherit;text-decoration:none}a.tile span{text-decoration:underline;text-underline-offset:2px}
 .steps{color:var(--text-secondary);margin:10px 0 0}.steps b{color:var(--text-primary)}a{color:inherit}
 details.group{border-top:1px solid var(--line)}details.group summary{cursor:pointer;padding:12px 0;font-weight:600}details.group summary .mute{font-weight:400}details.group p{margin:0 0 10px}details.group .card{margin:0 0 10px;border-radius:0}
-ul.findings{list-style:none;padding:0;margin:8px 0 0}
+ul.findings{list-style:none;padding:0;margin:8px 0 0}ul.findings span{min-width:0;overflow-wrap:anywhere}
 ul.findings li{padding:11px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:110px 90px 1fr;gap:8px;align-items:baseline}ul.findings li:last-child{border-bottom:1px solid var(--line)}
 .sev{font-size:15px;font-weight:650;white-space:nowrap}.sev.critical{color:var(--text-critical)}.sev.serious{color:var(--text-serious)}.sev.warning{color:var(--text-warning)}
 .chip{font-size:15px;color:var(--text-secondary)}
@@ -51,6 +51,12 @@ th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);verti
 .method{font-size:15px;color:var(--text-secondary)}.method li{margin:4px 0}
 code{font-size:15px}
 .sw-actual{background:var(--series-1)}.sw-band{background:var(--band)}.sw-expected{height:0!important;border-top:2px dashed var(--text-secondary);border-radius:0!important;vertical-align:3px!important}.sw-flag{background:var(--critical)}
+.trace{margin:28px 0;padding:20px 0;border-block:3px solid var(--text-primary);break-inside:avoid;overflow-wrap:anywhere}
+.trace h2{margin:0 0 12px;border:0;padding:0}.trace small{color:var(--text-secondary)}
+.trace ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;gap:18px;padding:0}
+.trace li{display:flex;flex-direction:column;gap:6px;border-top:6px solid #ffd400;padding-top:12px}.trace li:nth-child(2){border-color:#00aeef}.trace li:nth-child(3){border-color:#ec1380}
+.trace strong{font-size:21px}.trace p{margin:12px 0}.trace .decision{padding:12px 16px;border:1px solid var(--line)}
+@media(max-width:700px){.trace ol{grid-template-columns:1fr}}
 </style></head>
 <body><div class="viz-root"><header class="sign"><div>
 <h1>{{.R.Title}}</h1>
@@ -59,6 +65,18 @@ code{font-size:15px}
 </div></header><main>
 
 {{with .R.Recon}}
+{{range .Destinations}}{{with .Trace}}
+<section class="trace" id="order-trace" aria-label="Order trace">
+<small>ORDER TRACE &nbsp; / &nbsp; {{.Order}}</small>
+<h2>What happened to this purchase?</h2>
+{{if .Steps}}<ol>{{range .Steps}}
+<li><b>{{.Source}}</b><strong>{{.Status}}</strong>{{if .Value}}<span>{{.Value}}</span>{{end}}
+{{if .Time}}<small>{{.Time}}</small>{{end}}<span>{{.Detail}}</span></li>
+{{end}}</ol>{{end}}
+<p class="decision"><b>{{.State}}</b> · {{.Next}}</p>
+<small>{{if .Freshness}}{{.Freshness}}<br>{{end}}Times in UTC where available. Captured requests are attempts. Only the GA4 source shows recorded purchases.</small>
+</section>
+{{end}}{{end}}
 <h2>What the tools received</h2>
 <p class="lead">Every order of the shop, looked up by its id in what each tool recorded. An order without a purchase there is a gap in tracking, not lost money. Each number leads to its orders.</p>
 {{range $i, $d := .Destinations}}<div class="dest"><h3><i style="{{swatch $i}}"></i>{{label $d.Name}}</h3>

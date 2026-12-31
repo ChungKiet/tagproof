@@ -1,7 +1,7 @@
 import { devices as pwDevices, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, type Page, type Request, type Route } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { isBotCheck, launchChromium, launchOptions, moveMouse, onDocument, tagClock, watchPage, type LaunchSettings, type Watch, type WatchLimits } from './browser.js';
+import { restrictNavigation, isBotCheck, launchChromium, launchOptions, moveMouse, onDocument, tagClock, watchPage, type LaunchSettings, type Watch, type WatchLimits } from './browser.js';
 import { cookieOwner, trackerOf, unknownReceiver } from './audit/trackers.js';
 import type { JourneyDef, JourneyFile, Plan, PlanEventDef, StepDef } from './config.js';
 import { isPlanned, stepLabel, valueChecks } from './config.js';
@@ -171,6 +171,7 @@ export class BrowserPool {
 }
 
 export interface SessionOptions {
+  restrictOrigin?: string;
   baseUrl: string;
   /** Answer tracking hits locally (true) or let them reach the vendors. */
   blockHits: boolean;
@@ -241,7 +242,7 @@ export class Session {
     s.browserName = profile.browser;
     const browser = await pool.get(profile.browser);
     const ua = o.userAgentSuffix && profile.options.userAgent ? { userAgent: `${profile.options.userAgent} ${o.userAgentSuffix}` } : {};
-    s.context = await browser.newContext({ ...profile.options, ...ua, ignoreHTTPSErrors: true });
+    s.context = await browser.newContext({ ...profile.options, ...ua, ignoreHTTPSErrors: !o.restrictOrigin, ...(o.restrictOrigin ? { serviceWorkers: 'block' as const } : {}) });
     try { await s.capture(); } catch (err) { await s.context.close(); throw err; }
     return s;
   }
@@ -322,6 +323,7 @@ export class Session {
     await context.addInitScript(DATALAYER_HOOK);
     this.clock = tagClock(context);
     this.page = await context.newPage();
+    if (o.restrictOrigin) await restrictNavigation(this.page, o.restrictOrigin);
     if (o.watch) this.watching = watchPage(context, this.page, o.watch === true ? {} : o.watch);
     onNewDocument(this.page, () => { this.doc++; });
     this.page.on('request', (r) => { try { if (r.isNavigationRequest() && r.frame() === this.page.mainFrame()) this.answersForm = r.method() !== 'GET'; } catch { /* no frame yet */ } });
@@ -506,8 +508,8 @@ export class Session {
 const isOrder = (e: PlanEventDef) => e.destination === 'gads' || standsForOrder(e);
 
 /** The events a step expects, by what they look like on the wire, and whether it must (not) send an order. */
-function awaitedBy(step: StepDef, plan: Plan | undefined, forMs: number): AwaitedEvents | undefined {
-  if (!plan || !forMs) return undefined;
+function awaitedBy(step: StepDef, plan: Plan | undefined, forMs?: number): AwaitedEvents | undefined {
+  if (!plan || forMs === 0) return undefined;
   const named = [...step.expect.map((x) => (typeof x === 'string' ? x : x.event)), ...step.expect_none];
   const repeats = plan.events.some((e) => named.includes(e.id) && isOrder(e));
   if (!step.expect.length && !repeats) return undefined;
@@ -515,7 +517,7 @@ function awaitedBy(step: StepDef, plan: Plan | undefined, forMs: number): Awaite
     const def = plan.events.find((e) => e.id === (typeof x === 'string' ? x : x.event));
     return def ? [{ destination: def.destination, event: def.event, tracking_id: def.tracking_id, min: typeof x === 'string' ? 1 : x.min }] : [];
   });
-  return { events, forMs, repeats };
+  return { events, forMs: forMs ?? (repeats ? 10_000 : 5_000), repeats };
 }
 
 export async function runJourney(

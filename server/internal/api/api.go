@@ -46,6 +46,7 @@ type Server struct {
 
 	// PublicAudit lets anyone with the address of this server audit a site at /audit, without signing in.
 	PublicAudit bool
+	FreeAudit   *FreeAudit
 	// SignUp lets anyone make an account with a workspace of its own. It needs Token.
 	SignUp bool
 	// AuditWorkers is how many audits run at once, to tell people how long they will wait.
@@ -103,6 +104,7 @@ func (s *Server) Handler() http.Handler {
 
 	// Public parts of the UI: assets and the sign-in page.
 	mux.HandleFunc("GET /static/", s.staticFile)
+	mux.HandleFunc("GET /audit/status", s.freeAuditStatus)
 	mux.HandleFunc("GET /audit", s.publicAuditForm)
 	mux.HandleFunc("GET /audit/example", s.exampleAudit)
 	mux.HandleFunc("POST /audit", s.publicAuditStart)

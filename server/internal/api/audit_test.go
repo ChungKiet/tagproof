@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -100,6 +102,19 @@ func TestAuditFromTheUI(t *testing.T) {
 	_, list := e.page("/audits")
 	mustContain(t, list, "mine.example", "1 to fix")
 
+	a1, err := e.st.GetAudit(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(a1.ReportDir, "verification.html"), []byte("worksheet"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, page := e.page("/audits/1")
+	mustContain(t, page, "Download fix verification")
+	resp, body = e.page("/audits/1/files/verification.html")
+	if body != "worksheet" || !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment") {
+		t.Fatal(resp.StatusCode, body)
+	}
 	resp, body = e.page("/audits/1/files/audit.html")
 	if resp.StatusCode != 200 || body != "<html>audit report<footer></footer></html>" || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'none'") {
 		t.Fatal(resp.StatusCode, body)
@@ -131,6 +146,38 @@ func TestSharedPageHidesKeysOfTheAddress(t *testing.T) {
 	for _, p := range []string{"/r/" + a.ShareToken + "/", "/r/" + a.ShareToken + "/monitor"} {
 		if _, body := e.anon("GET", p, nil); strings.Contains(body, "SEEDKEY") || strings.Contains(body, "seed.example") {
 			t.Errorf("%s shows the key: %s", p, body)
+		}
+	}
+}
+
+func TestSharedReportOmitsOldPictures(t *testing.T) {
+	for _, public := range []bool{false, true} {
+		e := newAuditEnv(t, func(s *api.Server) { s.PublicAudit = public })
+		if public {
+			e.anon("POST", "/audit", url.Values{"url": {"shop.example"}})
+		} else {
+			e.form("/audits", url.Values{"url": {"shop.example"}}, "")
+		}
+		e.work()
+		if !public {
+			e.form("/audits/1/share", url.Values{"on": {"1"}}, "same-origin")
+		}
+		a, err := e.st.GetAudit(context.Background(), 1)
+		if err != nil || a.ShareToken == "" {
+			t.Fatalf("no shared audit: %v", err)
+		}
+		file := filepath.Join(a.ReportDir, "audit.html")
+		page := `<html><div class="brand"><img src="data:image/png;base64,LOGO"></div><header></header><section class="visits"><img src="data:image/jpeg;base64,SECRET" alt="" loading="lazy">Visit one<img src="data:image/png;base64,SECRET"></section><footer></footer></html>`
+		if err := os.WriteFile(file, []byte(page), 0600); err != nil {
+			t.Fatal(err)
+		}
+		resp, body := e.anon("GET", "/r/"+a.ShareToken+"/", nil)
+		if resp.StatusCode != 200 || strings.Contains(body, "SECRET") {
+			t.Fatal("shared page must omit screenshot bytes", resp.StatusCode)
+		}
+		mustContain(t, body, "LOGO", "Visit one")
+		if raw, err := os.ReadFile(file); err != nil || string(raw) != page {
+			t.Fatal("original report changed")
 		}
 	}
 }

@@ -18,13 +18,15 @@ import (
 
 // AuditJob is one audit of a site from its address.
 type AuditJob struct {
-	URL          string
-	Product      string // address of the product to put in the cart; empty: the audit looks for one
-	OutDir       string // audit.html / audit.json / audit.pdf / journeys.yaml / tracking-plan.yaml go here
-	BrandName    string
-	BrandLogo    string // image file
-	Compare      string // audit.json of an earlier audit of the site, or empty
-	AllowPrivate bool   // let the browser reach localhost and private networks
+	URL           string
+	Product       string // address of the product to put in the cart; empty: the audit looks for one
+	OutDir        string // audit.html / audit.json / audit.pdf / journeys.yaml / tracking-plan.yaml go here
+	BrandName     string
+	BrandLogo     string // image file
+	Compare       string // audit.json of an earlier audit of the site, or empty
+	SameOrigin    bool   // keep page navigation on the approved storefront
+	NoScreenshots bool   // omit page images from visitor reports
+	AllowPrivate  bool   // let the browser reach localhost and private networks
 	// TestLead fills in the site's contact form and sends it once. Only when the owner of the site asked for it.
 	TestLead bool
 	// Seen is called with facts that are certain while the audit still runs.
@@ -186,6 +188,12 @@ func (c *CLI) Audit(ctx context.Context, job AuditJob) (*AuditReport, error) {
 	}
 	if job.BrandLogo != "" {
 		args = append(args, "--brand-logo="+job.BrandLogo)
+	}
+	if job.SameOrigin {
+		args = append(args, "--same-origin")
+	}
+	if job.NoScreenshots {
+		args = append(args, "--no-screenshots")
 	}
 	if job.Product != "" {
 		args = append(args, "--product="+job.Product)

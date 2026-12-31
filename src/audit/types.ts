@@ -73,7 +73,12 @@ export interface VisitSummary {
   stopped?: string;
 }
 
-export interface ComparedFinding { id: string; title: string; severity: Severity; why?: string }
+export interface RetestEvidence {
+  previousVersion: string;
+  observations: { device: string; step: string; consent: string; previous?: number | null; current?: number | null }[];
+  fix: string;
+}
+export interface ComparedFinding { id: string; title: string; severity: Severity; why?: string; verification?: RetestEvidence }
 /** This audit against an earlier one of the same site. */
 export interface Compared {
   /** When the earlier audit ran. */

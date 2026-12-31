@@ -25,14 +25,15 @@ type Tracked struct {
 }
 
 type Inputs struct {
-	Orders  string // orders CSV
-	Reading recon.Reading
-	Loaded  *recon.Orders // from the shop itself, instead of a file
-	Tracked []Tracked     // .jsonl/.json/.ndjson = GA4 BigQuery export, otherwise CSV
-	Daily   string        // daily event counts CSV; default: derived from a GA4 export
-	Exclude string        // order statuses to leave out, comma separated
-	From    time.Time     // only orders on or after (zero: no limit)
-	To      time.Time     // only orders before (zero: no limit)
+	TraceID, Browser string
+	Orders           string // orders CSV
+	Reading          recon.Reading
+	Loaded           *recon.Orders // from the shop itself, instead of a file
+	Tracked          []Tracked     // .jsonl/.json/.ndjson = GA4 BigQuery export, otherwise CSV
+	Daily            string        // daily event counts CSV; default: derived from a GA4 export
+	Exclude          string        // order statuses to leave out, comma separated
+	From             time.Time     // only orders on or after (zero: no limit)
+	To               time.Time     // only orders before (zero: no limit)
 	// WindowDays keeps only the last N days of orders, counted back from the newest order (0: all).
 	WindowDays int
 	Title      string
@@ -56,6 +57,12 @@ func IsGA4Export(file string) bool {
 
 func Build(in Inputs) (reconreport.Report, error) {
 	rep := reconreport.Report{Title: in.Title, Generated: time.Now()}
+	if in.Browser != "" && in.TraceID == "" {
+		return rep, errors.New("browser purchases require --trace-order")
+	}
+	if in.TraceID != "" && (recon.NormID(in.TraceID) == "" || (in.Orders == "" && in.Loaded == nil)) {
+		return rep, errors.New("provide a valid trace ID and shop orders")
+	}
 	if in.Orders == "" && in.Loaded == nil && in.Daily == "" && len(in.Tracked) == 0 {
 		return rep, errors.New("give orders with tracked purchases, and/or daily event counts")
 	}
@@ -132,6 +139,19 @@ func Build(in Inputs) (reconreport.Report, error) {
 			}
 			y, m, d := newest.Date()
 			opt.From = time.Date(y, m, d, 0, 0, 0, 0, newest.Location()).AddDate(0, 0, 1-in.WindowDays)
+		}
+		if in.TraceID != "" {
+			if tools["ga4"] == nil {
+				return rep, errors.New("an order trace requires --tracked ga4=FILE")
+			}
+			opt.Trace = &recon.TraceRequest{ID: in.TraceID}
+			if in.Browser != "" {
+				browser, err := readBrowser(in.Browser, in.Reading)
+				if err != nil {
+					return rep, err
+				}
+				opt.Trace.Browser = browser
+			}
 		}
 		res := recon.Reconcile(orders, tools, names, opt)
 		rep.Recon = &res

@@ -163,7 +163,7 @@ type auditView struct {
 	CanFollow   bool `json:"can_monitor"`
 }
 
-var auditFiles = []string{"audit.html", "summary.pdf", "audit.pdf", "audit.json", "audit.md", "journeys.yaml", "tracking-plan.yaml", "audit.log"}
+var auditFiles = []string{"audit.html", "verification.html", "summary.pdf", "audit.pdf", "audit.json", "audit.md", "journeys.yaml", "tracking-plan.yaml", "audit.log"}
 
 func (s *Server) auditView(a *store.Audit) auditView {
 	v := auditView{Audit: a, PageURL: fmt.Sprintf("%s/audits/%d", s.PublicURL, a.ID), ShareURL: s.shareURL(a)}
@@ -301,6 +301,10 @@ func serveAuditFile(w http.ResponseWriter, r *http.Request, a *store.Audit, name
 	w.Header().Set("Content-Security-Policy", auditReportCSP)
 	switch filepath.Ext(name) {
 	case ".html":
+		if name == "verification.html" {
+			// Keep active worksheets offline. Shared reports keep their script-free policy.
+			w.Header().Set("Content-Disposition", `attachment; filename="verification.html"`)
+		}
 		if name == "audit.html" && themeOf(r) != "system" {
 			page, err := os.ReadFile(filepath.Join(a.ReportDir, name))
 			if err != nil {
@@ -727,6 +731,7 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d := s.page(r, "Audit of "+host(a.URL), "audits")
 	d["Audit"], d["Gate"], d["Areas"], d["Error"] = v, gateOfAudit(*a), auditAreaRows(a.Areas), actErr
 	d["HasSummary"] = slices.Contains(v.Files, "summary.pdf")
+	d["HasVerification"] = slices.Contains(v.Files, "verification.html")
 	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
 	d["HasLog"] = slices.Contains(v.Files, "audit.log")
 	d["Report"] = v.report
@@ -1004,6 +1009,9 @@ func (s *Server) visitor(r *http.Request) string {
 func (s *Server) renderPublicAudit(w http.ResponseWriter, r *http.Request, code int, typed auditStart) {
 	d := s.page(r, "Free tracking and cookie consent audit", "")
 	typed.into(d)
+	if s.FreeAudit != nil {
+		d["TurnstileKey"] = s.FreeAudit.siteKey
+	}
 	d["Fresh"] = r.FormValue("fresh") == "1"
 	if demo, err := loadDemo(); err == nil {
 		m := auditSheet(&demo.audit)
@@ -1041,6 +1049,10 @@ func (s *Server) publicAuditStart(w http.ResponseWriter, r *http.Request) {
 	if len(once) > 64 {
 		once = ""
 	}
+	if s.FreeAudit != nil {
+		s.startFreeAudit(w, r, in, u, product, once)
+		return
+	}
 	if a, err := s.Store.PublicAuditOnce(r.Context(), u, product, once); err == nil {
 		s.toOwnAudit(w, r, a)
 		return
@@ -1076,7 +1088,11 @@ const ownerCookie = "tagproof_own"
 // report; this browser also holds the key, which lets it ask for daily checks and see what it asked.
 func (s *Server) toOwnAudit(w http.ResponseWriter, r *http.Request, a *store.Audit) {
 	page := "/r/" + a.ShareToken + "/"
-	http.SetCookie(w, &http.Cookie{Name: ownerCookie, Value: a.OwnerKey, Path: page, MaxAge: int(sessionLong.Seconds()),
+	lifetime := sessionLong
+	if a.Public && a.ShareUntil != nil {
+		lifetime = time.Until(*a.ShareUntil)
+	}
+	http.SetCookie(w, &http.Cookie{Name: ownerCookie, Value: a.OwnerKey, Path: page, MaxAge: max(1, int(lifetime.Seconds())),
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || strings.HasPrefix(s.PublicURL, "https://")})
 	http.Redirect(w, r, page, http.StatusSeeOther)
 }
@@ -1142,11 +1158,7 @@ func (s *Server) sharedAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.Done() {
-		if a.Public && s.PublicAudit {
-			s.publicReport(w, r, a)
-			return
-		}
-		serveAuditFile(w, r, a, "audit.html")
+		s.sharedReport(w, r, a)
 		return
 	}
 	d := s.page(r, "Audit of "+host(a.URL), "")
@@ -1160,11 +1172,21 @@ func (s *Server) sharedAudit(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "sharedwait", d)
 }
 
-// publicReport adds a way on to the report of a visitor's own audit; the file itself stays as it was written.
-func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.Audit) {
+// TagProof generates the HTML and escapes site text. The brand precedes the
+// header. All images after it are visit screenshots, including in old reports.
+var reportImage = regexp.MustCompile(`(?i)<img\b[^>]*>`)
+
+func (s *Server) sharedReport(w http.ResponseWriter, r *http.Request, a *store.Audit) {
 	page, err := os.ReadFile(filepath.Join(a.ReportDir, "audit.html"))
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+	// Remove the embedded bytes, not just their display. Keep the owner's original.
+	start := max(0, bytes.Index(page, []byte("<header>")))
+	page = append(page[:start], reportImage.ReplaceAll(page[start:], nil)...)
+	if !a.Public || !s.PublicAudit {
+		writeReport(w, r, page)
 		return
 	}
 	again := "/audit?fresh=1&amp;url=" + url.QueryEscape(shareable(a.URL)) + "&amp;since=" + a.ShareToken
@@ -1186,8 +1208,12 @@ func (s *Server) publicReport(w http.ResponseWriter, r *http.Request, a *store.A
 		daily = `<section style="margin-top:40px;padding:20px 24px;border:1px solid var(--line)"><h2 style="margin:0 0 6px">Find out the day it breaks</h2><p style="margin:0 0 16px">` + text +
 			`</p><a href="/r/` + a.ShareToken + `/monitor" style="display:inline-block;padding:10px 18px;border:1px solid currentColor;font-weight:600;text-decoration:none">` + link + `</a></section>`
 	}
+	retention := "30 days"
+	if s.FreeAudit != nil && a.ShareUntil != nil {
+		retention = "24 hours from submission"
+	}
 	// Everything from the audited site is escaped in the report, so the first "<footer>" is its own.
-	page = bytes.Replace(page, []byte("<footer>"), []byte(daily+`<p style="margin-top:40px">Fixed something? <a href="`+again+`">Check this site again</a> and see what is fixed, or <a href="/audit">check another site</a>. This page is kept for 30 days.</p><footer>`), 1)
+	page = bytes.Replace(page, []byte("<footer>"), []byte(daily+`<p style="margin-top:40px">Fixed something? <a href="`+again+`">Check this site again</a> and see what is fixed, or <a href="/audit">check another site</a>. This page is kept for `+retention+`.</p><footer>`), 1)
 	writeReport(w, r, page)
 }
 

@@ -7,7 +7,7 @@
  */
 import type { Browser } from 'playwright';
 import { closingHook } from '../leaving.js';
-import { isBotCheck, launchChromium, moveMouse, onDocument, tagClock, watchPage, type Watch } from '../browser.js';
+import { restrictNavigation, isBotCheck, launchChromium, moveMouse, onDocument, tagClock, watchPage, type Watch } from '../browser.js';
 import { isTrackingUrl, parseRequest } from '../parsers/index.js';
 import { DATALAYER_HOOK, dataLayerToHit, onNewDocument, resolveDevice } from '../runner.js';
 import type { Hit } from '../types.js';
@@ -15,6 +15,7 @@ import { createFrontier, EARLIER, normalizeUrl, readSitemaps, templateOf } from 
 import { isVendorScript, loaderOf, type Loader } from './loaders.js';
 
 export interface CrawlOptions {
+  restrictOrigin?: string;
   url: string;
   maxPages: number;
   perTemplate: number;
@@ -120,7 +121,7 @@ async function visit(browser: Browser, url: string, o: CrawlOptions, usual?: str
 async function visitPage(browser: Browser, url: string, o: CrawlOptions, usual: string[] = []): Promise<Omit<PageVisit, 'template' | 'depth' | 'source'> & { found: string[] }> {
   const profile = resolveDevice(o.device);
   const context = await browser.newContext({
-    ...profile.options, ignoreHTTPSErrors: true,
+    ...profile.options, ignoreHTTPSErrors: !o.restrictOrigin, ...(o.restrictOrigin ? { serviceWorkers: 'block' as const } : {}),
     ...(o.userAgentSuffix ? { userAgent: `${profile.options.userAgent} ${o.userAgentSuffix}` } : {}),
   });
   const t0 = Date.now();
@@ -164,6 +165,7 @@ async function visitPage(browser: Browser, url: string, o: CrawlOptions, usual: 
 
   const clock = tagClock(context);
   const page = await context.newPage();
+  if (o.restrictOrigin) await restrictNavigation(page, o.restrictOrigin);
   const watch: Watch | undefined = o.contain ? watchPage(context, page) : undefined;
   onNewDocument(page, () => { docs++; });
   page.on('request', (req) => {

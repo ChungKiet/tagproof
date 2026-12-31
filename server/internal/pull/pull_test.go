@@ -423,8 +423,24 @@ func TestAccessTakenAway(t *testing.T) {
 	}
 	// Given back, and asked for by hand.
 	l.api.Set(func(a *fakeapi.API) { a.GA4 = nil })
-	if err := l.st.AskConnection(t.Context(), l.id, "tracked-ga4"); err != nil {
+	if err := l.st.AskConnectionAt(t.Context(), l.id, "tracked-ga4", l.now); err != nil {
 		t.Fatal(err)
+	}
+	// Use the injected clock on either side of the millisecond boundary.
+	for _, delta := range []time.Duration{-time.Millisecond, 0, time.Millisecond} {
+		due, err := l.st.DueConnections(t.Context(), l.now.Add(delta))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, item := range due {
+			if item.Slot == "tracked-ga4" {
+				found = true
+			}
+		}
+		if found != (delta >= 0) {
+			t.Fatalf("requested connection at %v: due=%v", delta, found)
+		}
 	}
 	// As long as a file is compared instead, nothing is loaded.
 	if _, err := l.run.RunDue(t.Context()); err != nil {
@@ -436,7 +452,7 @@ func TestAccessTakenAway(t *testing.T) {
 	if err := l.st.SaveReconConfig(t.Context(), &store.ReconConfig{ProjectID: l.id, WindowDays: 63, Sources: []store.ReconSource{{Role: "tracked", Name: "ga4", Live: true}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.st.AskConnection(t.Context(), l.id, "tracked-ga4"); err != nil {
+	if err := l.st.AskConnectionAt(t.Context(), l.id, "tracked-ga4", l.now); err != nil {
 		t.Fatal(err)
 	}
 	if worked, err := l.run.RunDue(t.Context()); !worked || err != nil {

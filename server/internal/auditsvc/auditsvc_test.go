@@ -44,13 +44,16 @@ func TestRun(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	job := aud.Jobs[0]
-	if !job.AllowPrivate || job.BrandName != "My Agency" || filepath.Base(job.BrandLogo) != "logo.png" {
+	if job.NoScreenshots || !job.AllowPrivate || job.BrandName != "My Agency" || filepath.Base(job.BrandLogo) != "logo.png" {
 		t.Fatalf("job: %+v", job)
 	}
 
 	// Visitors never reach private networks, and see no server details when something breaks.
 	aud.During, aud.Err = nil, errors.New(`spawn C:\secret\node failed`)
 	_, _ = r.RunNext(ctx)
+	if !aud.Jobs[1].NoScreenshots {
+		t.Fatal("public audits must omit screenshots")
+	}
 	if aud.Jobs[1].AllowPrivate {
 		t.Fatal("a visitor's audit may not reach private addresses")
 	}
@@ -66,6 +69,37 @@ func TestRun(t *testing.T) {
 	}
 	if ok, _ := r.RunNext(ctx); ok {
 		t.Fatal("queue should be empty")
+	}
+}
+
+func TestFreeAuditCleanup(t *testing.T) {
+	ctx := context.Background()
+	r, aud := setup(t)
+	now := time.Now()
+	a, err := r.Store.EnqueueFreeAudit(ctx, "https://shop.example", "", 10, "a", 0, "visitor", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := r.RunNext(ctx); !ok || err != nil {
+		t.Fatal(err)
+	}
+	if !aud.Jobs[0].SameOrigin || !aud.Jobs[0].NoScreenshots || aud.Jobs[0].AllowPrivate {
+		t.Fatal("visitor audit policy missing")
+	}
+	if err := r.Prune(ctx, now.Add(23*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(Dir(r.DataDir, a.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Prune(ctx, now.Add(24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(Dir(r.DataDir, a.ID)); !os.IsNotExist(err) {
+		t.Fatal("expired files")
+	}
+	if _, err := r.Store.GetAudit(ctx, a.ID); err == nil {
+		t.Fatal("expired row")
 	}
 }
 

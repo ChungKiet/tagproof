@@ -2,6 +2,8 @@
  * Made-up personal data and keys are put where shops leak them, then every command runs as a person runs it. Nothing of
  * them may be left in anything it writes or prints. Needs `npm run build` first.
  */
+import { takePicture } from '../../src/picture.js';
+import { hide } from '../../src/hide.js';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -82,6 +84,32 @@ journeys:
 `;
 
 describe('seeded personal data and keys', () => {
+  it('covers pixels from canvas, images and CSS, including open shadow roots', async () => {
+    const p = await browser.newPage();
+    try {
+      await p.setContent('<canvas width="320" height="60"></canvas><div id="shadow"></div><div id="bg" style="width:320px;height:60px"></div>');
+      await p.evaluate(async () => {
+        const c = document.querySelector('canvas')!;
+        const g = c.getContext('2d')!;
+        g.font = 'bold 26px sans-serif';
+        g.fillStyle = '#f0f';
+        g.fillText('test@example.invalid', 10, 35);
+        const img = new Image();
+        img.src = c.toDataURL();
+        document.querySelector('#shadow')!.attachShadow({ mode: 'open' }).append(img);
+        await img.decode();
+        document.getElementById('bg')!.style.backgroundImage = 'url(' + img.src + ')';
+      });
+      for (const ext of ['png', 'jpg']) {
+        const file = path.join(dir, 'media.' + ext);
+        await p.screenshot({ path: file });
+        expect(await shown(file)).toBeGreaterThan(100);
+        expect(await takePicture(p, p.context(), file, (t) => hide(t) !== t)).toBe(true);
+        expect(await shown(file)).toBe(0);
+      }
+    } finally { await p.close(); }
+  });
+
   it('stay out of everything a scan writes and prints', async () => {
     const [plan, journeys, out] = ['plan.yaml', 'journeys.yaml', 'run'].map((n) => path.join(dir, n));
     await writeFile(plan, PLAN);
@@ -108,6 +136,17 @@ describe('seeded personal data and keys', () => {
     expect(kept).toEqual(['urlToken']);
     expect(await readFile(path.join(out, 'journeys.yaml'), 'utf8')).toMatch(/^# Keep this file to yourself: .*token/);
     for (const p of files.filter(isPicture)) expect(await shown(p), path.basename(p)).toBe(0);
+  }, 180_000);
+
+  it('omits screenshots from the public audit files, including the HTML used for PDF', async () => {
+    const out = path.join(dir, 'public');
+    const { said } = await cli('audit', site.url, '-o', out, '--allow-private', '--stub-libraries',
+      '--settle', '300', '--max-pages', '2', '--pdf', '--no-screenshots');
+    const files = await filesOf(out);
+    expect(files.map((f) => path.basename(f)), said).toEqual(expect.arrayContaining(['audit.json', 'audit.html', 'audit.pdf']));
+    expect(files.filter(isPicture)).toEqual([]);
+    expect(await readFile(path.join(out, 'audit.json'), 'utf8')).not.toContain('"screenshot":');
+    expect(await readFile(path.join(out, 'audit.html'), 'utf8')).not.toMatch(/data:image\/(png|jpeg);base64,/);
   }, 180_000);
 
   it('stay out of a crawl', async () => {

@@ -1,0 +1,21 @@
+{{define "trace"}}{{template "top" .}}
+<header class="head">
+  <div><div class="crumbs"><a href="/projects/{{.Project.ID}}/recon">{{.Project.Name}} / reconciliation</a></div>
+  <h1>Order trace {{.Trace.Order}}</h1></div>
+  <a class="btn" href="/projects/{{.Project.ID}}/recon#trace">Trace another order</a>
+</header>
+<div class="content"><div class="stack">
+{{with .Trace}}
+  <div class="banner"><p><b>{{.State}}</b> · {{.Next}}</p></div>
+  {{if .Freshness}}<p class="muted">{{.Freshness}}</p>{{end}}
+  {{range .Steps}}
+  <section class="panel">
+    <div class="panel-h"><h2>{{.Source}}</h2><b>{{.Status}}</b></div>
+    <div class="panel-b">{{if .Value}}<b>{{.Value}}</b> {{end}}{{if .Time}}<span class="mono">{{.Time}}</span>{{end}}
+    <p>{{.Detail}}</p></div>
+  </section>
+  {{end}}
+{{end}}
+<p class="muted">Times are shown in UTC when known. Browser requests show sending attempts. The GA4 export shows what was recorded. This check does not change your project sources.</p>
+</div></div>
+{{template "bottom" .}}{{end}}
