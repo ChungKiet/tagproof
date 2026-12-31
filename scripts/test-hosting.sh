@@ -48,7 +48,7 @@ printf 'smtp.example.com\n\nann\npa$$ "w#rd\nqa@example.com\n' | sudo bash deplo
 [ "$(setting TAGPROOF_API_TOKEN)" = "$token" ]
 [ "$(state .status)" = done ]; say "an update keeps the token and the data"
 [ "$(docker exec "$box" printenv TAGPROOF_SMTP_PASSWORD)" = 'pa$$ "w#rd' ]; say "the password of the mail account arrives as it was typed"
-web https://localhost/signup | grep -q 'Create an account'; say "with a mail account people can sign up"
+web https://localhost/signup > signup.html; grep -q 'Create an account' signup.html; say "with a mail account people can sign up"
 
 # The move of docs/hosting.md: the backup goes into a new volume, the old one stays as it is.
 sudo find /var/backups/tagproof -name 'tagproof-*.tar.gz' -exec cp {} backup.tar.gz \;
