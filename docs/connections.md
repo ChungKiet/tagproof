@@ -140,6 +140,24 @@ days. If a source is two days behind, or needs you, the comparison reports that 
 - Loading has nothing to do with scans of the website. The comparison runs when you say, or on its own schedule, and
   takes what is there.
 
+### Interface or file
+
+Both ways were tried on our development store and its GA4 property for 1 to 28 December 2026, with the two test orders
+described in [verification](verification.md). Measured on 31 December 2026 from a home connection in Vietnam.
+
+| | Shopify Admin API | Shopify file | GA4 Data API | GA4 file |
+|---|---|---|---|---|
+| Orders found by their full id | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| Difference in value | none | none | none | none |
+| First load | 59 days in 25 to 26 s | read in under 1 ms | 61 days in 27 to 45 s | read in under 1 ms |
+| Later loads | 1.3 to 1.4 s, nothing new | a person exports it again | 2.6 to 2.9 s, the last 3 days again | a person exports it again |
+| Says which days it covers | yes, day by day | no | yes, day by day | yes, in its first lines |
+| Reaches back | about 60 days with the usual permission | what you choose | what the property keeps | what you choose |
+
+First loads ask for one day at a time, so the time grows with the days. A shop with many orders needs more pages for each
+day: that was not measured. The time a person needs to export a file was not measured either. The server writes the days and the
+time of each load to its log (`source loaded`).
+
 ## Keys
 
 These hold for keys you made and for the access an app was given.

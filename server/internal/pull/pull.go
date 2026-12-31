@@ -215,7 +215,9 @@ func (r *Runner) Load(ctx context.Context, c *store.Connection) error {
 	if mine, err := r.Store.BeginLoad(ctx, c.ID, start); err != nil || !mine {
 		return err
 	}
-	err := r.load(ctx, c, start)
+	began := time.Now()
+	got, err := r.load(ctx, c, start)
+	took := time.Since(began).Round(time.Millisecond)
 	if ctx.Err() != nil {
 		return ctx.Err() // the server stops: the next start goes on
 	}
@@ -252,56 +254,60 @@ func (r *Runner) Load(ctx context.Context, c *store.Connection) error {
 		return errors.Join(err, e)
 	}
 	if isFault {
-		r.Log.Warn("source not loaded", "project", c.ProjectID, "source", c.Slot, "why", f.Kind)
+		r.Log.Warn("source not loaded", "project", c.ProjectID, "source", c.Slot, "why", f.Kind, "days", got, "took", took)
 		return nil
+	}
+	if err == nil {
+		r.Log.Info("source loaded", "project", c.ProjectID, "source", c.Slot, "days", got, "took", took)
 	}
 	return err
 }
 
-func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time) error {
+// load says how many days it asked for and stored.
+func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time) (stored int, _ error) {
 	secret, err := r.Vault.Open(c.Secret, Owner(c.ProjectID, c.Slot))
 	if err != nil {
-		return &Fault{Kind: Refused, Text: "The stored key cannot be read, because the key file of this server is another one. Connect again."}
+		return stored, &Fault{Kind: Refused, Text: "The stored key cannot be read, because the key file of this server is another one. Connect again."}
 	}
 	src, err := r.Dial(c.Kind, c.Account, secret)
 	if err != nil {
-		return err
+		return stored, err
 	}
 	about, err := src.About(ctx)
 	if err != nil {
-		return err
+		return stored, err
 	}
 	zone, err := time.LoadLocation(about.Zone)
 	if err != nil {
-		return fault(Unusable, "The time zone %s is not known.", said(about.Zone))
+		return stored, fault(Unusable, "The time zone %s is not known.", said(about.Zone))
 	}
 	c.Currency, c.Reach, c.Extra = about.Currency, about.Reach, joined(about.Extra)
 	if c.Via != store.ViaGoogle { // who signed in has seen its real name; the report has none
 		c.Name = about.Name
 	}
 	if err := r.Store.SetSourceZone(ctx, c, about.Zone); err != nil {
-		return err
+		return stored, err
 	}
 	n, err := r.window(ctx, c)
 	if err != nil {
-		return err
+		return stored, err
 	}
 	want := days(zone, start, n)
 	if c.ChangesAt != nil {
 		since := c.ChangesAt.Add(-overlap)
 		changed, err := src.Changed(ctx, since, want[len(want)-1].From)
 		if err != nil {
-			return err
+			return stored, err
 		}
 		if err := r.Store.ChangedDays(ctx, c.ID, changed, start); err != nil {
-			return err
+			return stored, err
 		}
 	} else if err := r.Store.ChangedDays(ctx, c.ID, nil, start); err != nil { // all days are loaded after this moment
-		return err
+		return stored, err
 	}
 	known, err := r.Store.SourceDays(ctx, c.ID, false)
 	if err != nil {
-		return err
+		return stored, err
 	}
 	has := map[string]store.SourceDay{}
 	for _, d := range known {
@@ -309,7 +315,7 @@ func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time)
 	}
 	forgotten, err := r.Store.ForgottenIn(ctx, c.ProjectID)
 	if err != nil {
-		return err
+		return stored, err
 	}
 	var bad *Fault
 	failed, row := 0, 0
@@ -323,7 +329,7 @@ func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time)
 		if err == nil && len(forgotten) > 0 {
 			n, e := without(c.Kind, got.Pages, r.Vault, forgotten)
 			if e != nil {
-				return e
+				return stored, e
 			}
 			got.Count = max(0, got.Count-n)
 		}
@@ -335,7 +341,7 @@ func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time)
 			if i >= kept { // the older ones are gone as well. What was loaded of them while they were there stays
 				c.Reach = i
 				if err := r.Store.EndOfSource(ctx, c, d.Name()); err != nil {
-					return err
+					return stored, err
 				}
 				r.Log.Info("the source goes back no further", "project", c.ProjectID, "source", c.Slot, "day", d.Name(), "said", f.Text)
 				break
@@ -343,32 +349,33 @@ func (r *Runner) load(ctx context.Context, c *store.Connection, start time.Time)
 			f = fault(Unusable, "%s It should keep the last two months.", f.Text)
 		}
 		if err != nil && (!isFault || f.Kind != Unusable) {
-			return err // the same would happen to the next day
+			return stored, err // the same would happen to the next day
 		}
 		if isFault {
 			if err := r.Store.NoteDay(ctx, c.ID, store.SourceDay{Day: d.Name(), From: d.From, To: d.To, Note: f.Text}); err != nil {
-				return err
+				return stored, err
 			}
 			bad = f
 			failed++
 			if row++; row >= giveUp {
-				return fault(Unusable, "%d days in a row could not be used. The last one, %s: %s", row, d.Name(), f.Text)
+				return stored, fault(Unusable, "%d days in a row could not be used. The last one, %s: %s", row, d.Name(), f.Text)
 			}
 			continue
 		}
 		row = 0
 		pages, err := pack(got.Pages)
 		if err != nil {
-			return err
+			return stored, err
 		}
 		if err := r.Store.SaveDay(ctx, c.ID, store.SourceDay{Day: d.Name(), From: d.From, To: d.To, LoadedAt: &at, Count: got.Count, Incomplete: got.Incomplete, Pages: pages}); err != nil {
-			return err
+			return stored, err
 		}
+		stored++
 	}
 	if failed > 0 {
-		return fault(Unusable, "%d of %d days could not be used. One of them: %s", failed, len(want), bad.Text)
+		return stored, fault(Unusable, "%d of %d days could not be used. One of them: %s", failed, len(want), bad.Text)
 	}
-	return nil
+	return stored, nil
 }
 
 // final says whether a day that was loaded then stays as it is, unless the shop says that an order changed.
