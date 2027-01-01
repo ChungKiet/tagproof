@@ -158,7 +158,14 @@ func (s *Server) uiAllProblems(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.SortStableFunc(shops, func(a, b shopProblems) int { return a.Rows[0].FirstAt.Compare(b.Rows[0].FirstAt) })
+	focus := r.URL.Query().Get("focus")
+	if focus != "errors" && focus != "repeat" {
+		focus = ""
+	}
+	alerts := alertOverview(shops, focus)
+	shops = alerts.Shops
 	d := s.page(r, "Open problems", "problems")
+	d["Alerts"], d["Focus"] = alerts, focus
 	d["Shops"], d["Who"], d["Count"], d["Team"], d["Me"], d["Full"] = shops, who, count, team, me, len(open) == maxIncidents
 	s.render(w, "allproblems", d)
 }

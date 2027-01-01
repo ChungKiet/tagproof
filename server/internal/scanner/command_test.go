@@ -21,7 +21,7 @@ func script(t *testing.T, js string) string {
 
 // Browsers that open strangers' pages get what a program needs to start, and none of the server's secrets.
 func TestCLIGetsNoSecrets(t *testing.T) {
-	for _, name := range []string{"TAGPROOF_API_TOKEN", "TAGPROOF_SMTP_PASSWORD", "TAGPROOF_MAIL_SECRET", "TAGPROOF_LOGIN_GOOGLE_SECRET", "TAGPROOF_SMTP_USER", "TAGPROOF_NOTIFY", "AWS_SECRET_ACCESS_KEY", "DATABASE_URL", "HTTPS_PROXY", "NODE_OPTIONS", "SOMETHING_NEW"} {
+	for _, name := range []string{"TAGPROOF_API_TOKEN", "TAGPROOF_SMTP_PASSWORD", "TAGPROOF_MAIL_SECRET", "TAGPROOF_FRONT_SECRET", "TAGPROOF_LOGIN_GOOGLE_SECRET", "TAGPROOF_SMTP_USER", "TAGPROOF_NOTIFY", "AWS_SECRET_ACCESS_KEY", "DATABASE_URL", "HTTPS_PROXY", "NODE_OPTIONS", "SOMETHING_NEW"} {
 		value := "--title=very-secret" // valid as NODE_OPTIONS too
 		t.Setenv(name, value)
 	}

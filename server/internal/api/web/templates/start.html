@@ -5,6 +5,7 @@
       </div>
 </header>
 <div class="content">
+{{if or .NewShop .Latest}}{{template "nextcheck" .}}{{end}}
 <nav class="check-index" aria-label="Jump to a check">
   <a href="#website">Website audit<span>Site address</span></a>
   <a href="#release">Test a release<span>Plan and permission</span></a>

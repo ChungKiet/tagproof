@@ -35,6 +35,7 @@ import (
 )
 
 type Server struct {
+	LookupTXT txtQuery // defaults to the system resolver
 	Store     *store.Store
 	Scanner   scanner.Scanner
 	Token     string // if set, required for the API (Bearer) and the UI (sign-in page, or Basic auth for scripts)
@@ -55,6 +56,8 @@ type Server struct {
 	AuditAllowPrivate bool
 	// TrustProxy reads the visitor's address from the last X-Forwarded-For entry (set by your reverse proxy).
 	TrustProxy bool
+	// Front is the secret of the front with the public address (see front.go). Empty: there is none.
+	Front string
 
 	// Vault seals the keys of connected shops and accounts, Dial reaches them. Without them nothing can be connected.
 	Vault *vault.Vault
@@ -155,7 +158,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	s.pages = s.guarded(pages, false)
 	mux.Handle("/", s.kindly(s.ui(s.pages)))
-	return securityHeaders(wholeBody(mux))
+	return securityHeaders(s.behindFront(wholeBody(mux)))
 }
 
 // wholeBody reads a small body before the answer goes out, if the client closes the connection after it. Many scripts do.

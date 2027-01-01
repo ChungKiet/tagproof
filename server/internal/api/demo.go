@@ -142,6 +142,7 @@ func (s *Server) demoPage(w http.ResponseWriter, r *http.Request, step int, titl
 		return
 	}
 	p := s.page(r, title, "")
+	p["FromStart"] = r.URL.Query().Get("from") == "start"
 	p["Step"], p["PublicAudit"], p["Shop"] = step, s.PublicAudit, demoShop
 	p["Audit"], p["Orders"], p["Recon"], p["Sheet"] = &d.audit, d.orders, d.recon, auditSheet(&d.audit)
 	if fill != nil {
@@ -165,6 +166,9 @@ func (s *Server) demoReport(w http.ResponseWriter, r *http.Request) {
 		m := auditSheet(&d.audit)
 		m.Linked = true
 		p["Sheet"] = m
+		p["Health"] = trackingHealth(areas)
+		p["Investigate"] = investigate(&d.audit)
+		p["Sample"] = true
 		p["Report"], p["Areas"], p["Improve"] = &d.audit, auditAreaRows(areas), sum.Warnings-sum.Checks
 	})
 }

@@ -1,0 +1,24 @@
+{{define "domainproof"}}{{with .DomainProof}}
+<details id="domain" class="panel"{{if $.DomainOpen}} open{{end}}>
+  <summary class="panel-h"><b>Website ownership</b><span class="meta">{{if .Verified}}DNS verified · {{.Host}}{{else if .Host}}Verify {{.Host}}{{else}}Site URL needed{{end}}</span></summary>
+  <div class="panel-b stack">
+    {{if .Host}}
+    <p>Confirm control of <b>{{.Host}}</b> with a DNS TXT record. Verification lasts 30 days and applies only to this host. It does not grant permission to scan or place orders.</p>
+    {{if .Token}}
+      <p>Add this TXT record at your DNS provider. If it adds the zone automatically, enter only the part before the zone name.</p>
+      <div class="proof-txt">Name<br><code>{{.Name}}</code><br>Value<br><code>{{.Value}}</code></div>
+      {{if .Verified}}<p>Record matched on {{.When}}. Leave it in place for future checks.</p>
+      {{else if eq .Result "matched"}}<p>Verification expired. Check the record again.</p>
+      {{else if eq .Result "unavailable"}}<p>DNS was unavailable. Try checking again shortly.</p>
+      {{else if eq .Result "missing"}}<p>No matching record found. Check both fields and allow time for DNS changes.</p>{{end}}
+    {{end}}
+    <form class="actions" method="post" action="/projects/{{$.Project.ID}}/ownership">
+      <input type="hidden" name="host" value="{{.Host}}">
+      <input type="hidden" name="token" value="{{.Token}}">
+      {{if .Token}}<button class="btn btn-ink" name="action" value="check">Check TXT record</button>{{end}}
+      <button class="btn" name="action" value="generate">{{if .Token}}Replace record and reset status{{else}}Generate TXT record{{end}}</button>
+    </form>
+    {{else}}<p>Set the project’s Site URL to a public domain in project settings to verify ownership.</p>{{end}}
+  </div>
+</details>
+{{end}}{{end}}

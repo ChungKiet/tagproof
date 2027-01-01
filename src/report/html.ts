@@ -1,4 +1,5 @@
 import type { Hit, Issue, RunResult, ScanReport, ServerHit } from '../types.js';
+import { metaEvidence } from './meta.js';
 import { notDone } from '../scan.js';
 import { MONO, REPORT_CSS } from '../look.js';
 import { VENDOR_SHORT } from '../vendors.js';
@@ -119,6 +120,7 @@ function runSection(run: RunResult, issues: Issue[]): string {
       ${errors ? `<span class="pill error">${errors} error${errors > 1 ? 's' : ''}</span>` : ''}
       ${warnings ? `<span class="pill warning">${warnings} warning${warnings > 1 ? 's' : ''}</span>` : ''}
     </summary>
+    ${metaEvidence(run)}
     <ol class="steps">${steps}</ol>
   </details>`;
 }

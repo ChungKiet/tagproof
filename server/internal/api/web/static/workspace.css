@@ -1,3 +1,36 @@
+@media(max-width:520px){#workspace-links.stops{padding-inline:10px;flex-wrap:wrap;justify-content:space-around}#workspace-links .stop{padding-inline:6px;font-size:14px}}
+.source-step,.alert-center{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-block:16px;border-block-start:1px solid var(--hair)}
+.alert-center nav{display:flex;flex-wrap:wrap;gap:6px}
+.alert-center nav a{padding:10px 12px;border:1px solid var(--ink)}
+.alert-center a[aria-current]{background:var(--ink);color:var(--paper)}
+.alert-center h2{font-size:24px;margin:0 0 6px}
+.source-step .form-actions{margin:0}
+.source-step:first-of-type{margin-top:14px}
+/* Getting started and audit evidence */
+.nextcheck,.th-panel{border-block:2px solid var(--ink);margin:0 0 34px;overflow-wrap:anywhere}
+.nextcheck,.th-main{display:grid;align-items:center;gap:20px 36px;padding:22px 0}
+.nextcheck{grid-template-columns:minmax(0,1fr) auto}
+.guide-kicker,.th-number h2{font:700 13px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.045em}
+.nextcheck h2{font:850 clamp(22px,2.5vw,33px)/1.15 var(--sans);margin:8px 0;letter-spacing:-.025em}
+.nextcheck p,.th-panel p{color:var(--t2);line-height:1.5;max-width:72ch;margin:6px 0}
+.guide-actions{display:grid;text-align:center;gap:12px;font-weight:600}
+.th-main{grid-template-columns:minmax(205px,28%) minmax(0,1fr)}
+.th-number{border-left:6px solid var(--ink);padding-left:18px;display:grid;gap:6px}
+.th-number h2,.th-clues h3{margin:0}
+.th-number strong{font:900 clamp(48px,5vw,70px)/1 var(--sans);letter-spacing:-.04em}
+.th-number small{font:650 20px/1 var(--sans);letter-spacing:0;color:var(--t2)}
+.th-number span,.th-past li span{font-size:14px;color:var(--t2)}
+.th-counts{display:flex;gap:10px 24px;flex-wrap:wrap;align-items:baseline}
+.th-counts b{font-size:26px;letter-spacing:-.03em}
+.th-panel summary{font-weight:750;cursor:pointer;padding:12px 0}
+.th-body summary{padding:6px 0;text-decoration:underline;text-underline-offset:3px}
+.th-past,.th-clues{border-top:1px solid var(--hair)}
+.th-past ol{list-style:none;margin:10px 0;padding:0}
+.th-past li{display:grid;grid-template-columns:2fr 1.6fr 1fr 1fr;gap:6px 16px;border-top:1px solid var(--hair);padding:12px 0;font-variant-numeric:tabular-nums}
+.th-clues>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px;margin:16px 0 22px}
+.th-clues section{background:var(--tint);padding:16px}
+.th-clues strong{display:block;font:650 15px/1.5 var(--mono);margin:6px 0}
+@media(max-width:700px){.nextcheck,.th-main{grid-template-columns:minmax(0,1fr)}.th-past li{grid-template-columns:1fr 1fr}.th-counts{gap:6px 14px}.th-counts b{font-size:22px}}
 /* TagProof workspace: the bar, the answer of a page, the table with the sheet, and rules instead of boxes below it.
    The squares themselves are in sheet.css. What each part is for: docs/ui/DESIGN.md */
 
@@ -290,3 +323,8 @@ details.fold[open] > summary::after, .pg[open] > summary::after { rotate: 225deg
 }
 @media (prefers-reduced-motion: reduce) { .fl, .fl i, .fl::after { transition: none; } .complete .fl.given, .plate .solid { animation: none; } }
 @media (max-width: 480px) { .pub-h { gap: 0 8px; } .pub-h .pub-r { gap: 0 14px; flex-wrap: nowrap; } }
+
+#domain { margin-bottom: 1rem; }
+#domain summary { cursor: pointer; flex-wrap: wrap; overflow-wrap: anywhere; }
+#domain .proof-txt { overflow-wrap: anywhere; line-height: 1.7; }
+#domain .proof-txt code { user-select: all; }

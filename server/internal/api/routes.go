@@ -122,6 +122,7 @@ func (s *Server) uiRoutes() []route {
 		{analyst, "GET /projects/new", s.uiNewProject, ""},
 		{analyst, "POST /projects/new", s.uiCreateProject, "created a project"},
 		{viewer, "GET /projects/{id}", s.uiProject, ""},
+		{owner, "POST /projects/{id}/ownership", s.uiOwnership, "updated domain verification"},
 		{analyst, "GET /projects/{id}/settings", s.uiSettings, ""},
 		{analyst, "POST /projects/{id}/settings", s.uiSaveSettings, "changed the settings"},
 		{owner, "POST /projects/{id}/delete", s.uiDeleteProject, "deleted a project"},

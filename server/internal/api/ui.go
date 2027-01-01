@@ -747,6 +747,12 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	byAttention(rows, func(x projectRow) (attention, string) { return x.Need, x.Name })
 	d := s.page(r, "Projects", "projects")
 	d["Unchecked"] = unchecked
+	if len(rows) == 0 && can(ctx, analyst) {
+		s.allowance(r, d)
+		if a, err := s.Store.LatestPrivateAudit(ctx); err == nil {
+			d["Latest"] = a
+		}
+	}
 	d["Rows"], d["Activity"], d["Blocked"], d["OpenErrors"] = rows, activity, blocked, openErrors
 	d["LastScan"], d["NextRun"] = lastScan, nextRun
 	d["Week"] = map[string]int{"Scans": scans7, "Blocked": blocked7, "Passed": passed7, "Deploys": deploys7}
@@ -899,6 +905,12 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 	}
 	d := s.page(r, p.Name, "projects")
 	d["Preview"], d["Client"] = client && preview, client
+	if !client && can(ctx, owner) {
+		if raw, err := s.Store.Setting(ctx, proofKey(p.ID)); err == nil {
+			d["DomainProof"] = readProof(raw, proofHost(p.BaseURL))
+			d["DomainOpen"] = r.URL.Query().Get("domain") == "1"
+		}
+	}
 	var latest, busy, waiting *store.Scan
 	var done []*store.Scan
 	for i := range scans {

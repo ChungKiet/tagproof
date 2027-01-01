@@ -386,6 +386,22 @@ func (s *Store) ListAudits(ctx context.Context, limit int) ([]Audit, error) {
 	return s.audits(ctx, `SELECT `+auditCols+` FROM audits WHERE 1=1`+inScope(ctx, "workspace_id")+` ORDER BY id DESC LIMIT ?`, limit)
 }
 
+// LatestPrivateAudit selects one workspace report even after a burst of public submissions.
+func (s *Store) LatestPrivateAudit(ctx context.Context) (*Audit, error) {
+	return scanAudit(s.read.QueryRowContext(ctx, `SELECT `+auditCols+` FROM audits WHERE public=0`+inScope(ctx, "workspace_id")+` ORDER BY id DESC LIMIT 1`))
+}
+
+// AuditHistory limits the comparison to the same workspace, requested URL,
+// product selection and lead test. A public visit never becomes workspace history.
+func (s *Store) AuditHistory(ctx context.Context, a *Audit) ([]Audit, error) {
+	if a.Public || !a.Done() {
+		return nil, nil
+	}
+	return s.audits(ctx, `SELECT `+auditCols+` FROM audits
+ WHERE workspace_id=? AND public=0 AND status=? AND url=? AND product=? AND test_lead=? AND id<=?`+inScope(ctx, "workspace_id")+`
+ ORDER BY id DESC LIMIT 6`, a.WorkspaceID, AuditDone, a.URL, a.Product, a.TestLead, a.ID)
+}
+
 // AuditsAhead counts the audits that will run before this queued one.
 func (s *Store) AuditsAhead(ctx context.Context, a *Audit) (int, error) {
 	var n int

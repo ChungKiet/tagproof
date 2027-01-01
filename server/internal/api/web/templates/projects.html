@@ -1,7 +1,7 @@
 {{define "projects"}}{{template "top" .}}
 <header class="head">
   <div>
-    <h1>{{if not .Rows}}Check your first shop{{else if .Urgent}}{{if .Can.analyst}}{{len .Todos}} {{plural (len .Todos) "thing needs" "things need"}} you today{{else if eq (len .Rows) 1}}Your shop needs a look{{else}}{{.Urgent}} of your {{len .Rows}} shops {{plural .Urgent "needs" "need"}} a look{{end}}{{else if .Gaps}}Nothing new found, but not everything was checked{{else if .Blocked}}Nothing new broke{{else}}{{if eq (len .Rows) 1}}Your shop{{else}}Every shop{{end}} passed its last check{{end}}</h1>
+    <h1>{{if not .Rows}}{{if .Latest}}Your latest check{{else}}Check your first shop{{end}}{{else if .Urgent}}{{if .Can.analyst}}{{len .Todos}} {{plural (len .Todos) "thing needs" "things need"}} you today{{else if eq (len .Rows) 1}}Your shop needs a look{{else}}{{.Urgent}} of your {{len .Rows}} shops {{plural .Urgent "needs" "need"}} a look{{end}}{{else if .Gaps}}Nothing new found, but not everything was checked{{else if .Blocked}}Nothing new broke{{else}}{{if eq (len .Rows) 1}}Your shop{{else}}Every shop{{end}} passed its last check{{end}}</h1>
     <div class="sub">{{if .LastScan}}<span>Last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>Next one {{clock .NextRun}}</span>{{else if .Rows}}<span>No scan is planned</span>{{end}}{{if not .Rows}}<span>Type its address. You get a list of what to fix, with proof.</span>{{end}}</div>
   </div>
   <div class="head-side">
@@ -12,6 +12,7 @@
 <div class="content{{if not .Rows}} first-project{{end}}">
 {{if .Rows}}{{with .Trouble}}<div class="banner banner-amber"><p><b>This server needs you.</b> {{.}} Until then, checks may be missing.</p><a class="btn btn-sm" href="/server">See what to do</a></div>{{end}}{{end}}
 {{if not .Rows}}
+  {{if .Can.analyst}}{{template "nextcheck" .}}{{end}}
   <div class="first-audit">
     {{template "auditbox" .}}
   </div>

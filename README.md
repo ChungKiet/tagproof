@@ -387,6 +387,8 @@ docker run -d --init --memory 4g --pids-limit 2048 --shm-size 1g --cap-drop ALL 
   -v tagproof-data:/data tagproof tagproof-server -public-url https://audit.example.com
 ```
 
+Does your host give the server an address nobody can remember? `deploy/front` is a Cloudflare Worker (free plan) that shows it under another one. Give both the same `TAGPROOF_FRONT_SECRET` (32 characters or more) and set `-public-url` to the new address; people with the old address are sent there.
+
 Audits also turn on Chromium's own sandbox where the system allows it. Docker's default rules do not; add `--security-opt seccomp=seccomp_profile.json` with the [profile from Playwright](https://playwright.dev/docs/docker) to allow it.
 
 Or create projects from scripts with the API, from the same two YAML files:

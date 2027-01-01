@@ -574,6 +574,7 @@ func (s *Server) renderRecon(w http.ResponseWriter, r *http.Request, p *store.Pr
 		return
 	}
 	d["CanConnect"] = s.Vault != nil && s.Dial != nil
+	d["SourcesGuide"] = connectionGuide(rows, d["Conns"].([]connRow), s.Shops != nil, s.GoogleApp != nil)
 	for _, c := range d["Conns"].([]connRow) {
 		if c.State == "loading" {
 			d["SoftRefresh"] = 10

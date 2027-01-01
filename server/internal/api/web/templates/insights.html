@@ -1,0 +1,57 @@
+{{define "nextcheck"}}
+<section class="nextcheck" aria-label="Suggested next step">
+  {{with .Latest}}
+  <div>
+    <span class="guide-kicker">Latest audit · {{host .URL}}</span>
+    <h2>{{if .Active}}Your check is in progress{{else if not .Done}}Review the interrupted check{{else if .Errors}}Review {{.Errors}} {{plural .Errors "problem" "problems"}} before you retest{{else if .Warnings}}Review the points that need a closer look{{else}}Review what the audit covered{{end}}</h2>
+    <p>{{if .Active}}You can leave this page and come back to the same run.{{else if .Done}}Open the evidence before starting another audit. Reading a report uses no credits.{{else}}Open the run to see what stopped it and how to try again.{{end}}</p>
+  </div>
+  <a class="btn btn-ink" href="/audits/{{.ID}}">{{if .Active}}Follow progress{{else}}Open latest check{{end}}</a>
+  {{else}}
+  <div><span class="guide-kicker">Getting started · Sample shop</span>
+    <h2>See a missing cart event on mobile</h2>
+    <p>Follow a shopper from the product page to checkout. Explore the report without using an audit or connecting a store.</p>
+  </div>
+  <div class="guide-actions"><a class="btn btn-ink" href="/demo/report?from=start#tracking-health">Explore sample audit</a>
+    <a href="/demo/orders?from=start"><u>Compare sample orders</u></a></div>
+  {{end}}
+</section>
+{{end}}
+
+{{define "tracking-insights"}}
+{{with .Health}}
+<section id="tracking-health" class="th-panel" aria-labelledby="th-title">
+  <div class="th-main">
+    <div class="th-number">
+      <h2 id="th-title">Tracking health {{if $.Sample}}· Sample{{end}}</h2>
+      {{if .Checked}}<strong>{{.Points}}<small> / 100</small></strong>{{else}}<b>Insufficient coverage</b>{{end}}
+      <span>{{.Checked}} of {{.Total}} areas scored</span>
+    </div>
+    <div class="th-body">
+      {{if .Checked}}
+      <div class="th-counts"><span><b>{{.Passed}}</b> Passed</span><span><b>{{.Improve}}</b> Review</span><span><b>{{.Failed}}</b> Fix</span></div>
+      {{end}}
+      {{if .Omitted}}<p><b>Excluded</b> · {{join .Omitted ", "}}</p>{{end}}
+      <details><summary>How this score works</summary>
+      <p>Each area contributes equally. A pass earns 100, a warning earns 50 and a failure earns 0. The score is their rounded average. Incomplete and skipped areas are excluded.</p>
+      <p>This covers observed browser behavior only. Check purchase records separately to confirm what analytics received.</p></details>
+    </div>
+  </div>
+  {{with $.History}}
+  <details class="th-past"><summary>Audit history · {{.Change}}</summary>
+    <p>Up to six completed audits of this address with the same product setting and enquiry option. Browser coverage can vary. Use Check again to verify a fix.</p>
+    <ol>{{range .Rows}}
+    <li><a href="/audits/{{.ID}}"><u>{{.Date}} UTC</u></a><span>{{.Errors}} to fix · {{.Warnings}} to review</span>
+    <span>{{.Score.Checked}} areas</span><strong>{{if .Score.Checked}}{{.Score.Points}} / 100{{else}}Unscored{{end}}</strong></li>
+    {{end}}</ol>
+  </details>
+  {{end}}
+  {{with $.Investigate}}
+  <details class="th-clues"{{if $.Sample}} open{{end}}><summary>Where to investigate · {{len .}} device {{plural (len .) "difference" "differences"}}</summary>
+    <p>These counts point to checks you can run. The cause still needs confirmation.</p>
+    <div>{{range .}}<section><h3>{{.Title}}</h3><strong>{{.Proof}}</strong><p>{{.Check}}</p></section>{{end}}</div>
+  </details>
+  {{end}}
+</section>
+{{end}}
+{{end}}

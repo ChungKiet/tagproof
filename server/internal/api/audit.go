@@ -778,6 +778,17 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d := s.page(r, "Audit of "+host(a.URL), "audits")
 	d["Audit"], d["Gate"], d["Areas"], d["Error"] = v, gateOfAudit(*a), auditAreaRows(a.Areas), actErr
 	d["HasSummary"] = slices.Contains(v.Files, "summary.pdf")
+	if a.Done() {
+		d["Health"] = trackingHealth(a.Areas)
+		d["Investigate"] = investigate(v.report)
+		if past, err := s.Store.AuditHistory(r.Context(), a); err == nil {
+			if len(past) > 1 {
+				d["History"] = historyFor(past)
+			}
+		} else {
+			s.Log.Warn("load audit history", "audit", a.ID, "err", err)
+		}
+	}
 	d["HasVerification"] = slices.Contains(v.Files, "verification.html")
 	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
 	d["HasLog"] = slices.Contains(v.Files, "audit.log")

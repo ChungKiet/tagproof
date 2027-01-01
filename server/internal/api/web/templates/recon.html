@@ -26,6 +26,18 @@
     {{with .Error}}<div class="banner bad" role="alert"><p>{{.}}</p></div>{{end}}
 
     {{if .Can.analyst}}
+    <details class="panel" id="source-guide"{{if not .Ready}} open{{end}}>
+      <summary class="panel-h"><b>Set up order comparison</b></summary>
+      <div class="panel-b"><p>Use the same store, reporting dates and currency. Signing in to TagProof does not grant access to Analytics.</p>
+      {{range .SourcesGuide}}
+      <div class="source-step"><div><b>{{.Label}}</b><p class="muted">{{.Status}}</p></div>
+      <div class="form-actions">
+        {{if and $.Can.owner $.CanConnect}}<a class="btn btn-sm" href="/projects/{{$p.ID}}/recon/connect/{{.Slot}}">{{.Action}}</a>{{end}}
+        <a class="btn btn-sm" href="/projects/{{$p.ID}}/recon/import/{{.Slot}}">Import {{.File}} CSV</a>
+      </div></div>{{end}}
+      <p class="help">Review the store or property before confirming access. Once both sources have data, choose Run now and inspect unmatched IDs.</p>
+      </div>
+    </details>
     <details class="panel" id="trace">
       <summary class="panel-h"><b>Trace one order</b><span class="meta">Store / Browser / GA4</span></summary>
       <form class="fields" method="post" action="/projects/{{$p.ID}}/recon/trace" enctype="multipart/form-data">

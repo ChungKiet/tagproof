@@ -26,9 +26,19 @@
   <a href="/problems?who=nobody"{{if eq .Who "nobody"}} class="on" aria-current="page"{{end}}>Nobody's <span class="c">{{index .Count "nobody"}}</span></a>
 </nav>{{end}}
 <div class="content"><div class="stack">
+  {{with .Alerts}}
+  <section class="alert-center" aria-label="Alert center">
+    <div><h2>Alert center</h2><p class="muted">{{.Affected}} projects with open problems · Recurring problems can also be errors.</p></div>
+    <nav aria-label="Filter open problems">
+      <a href="/problems?who={{$.Who}}"{{if not $.Focus}} aria-current="page"{{end}}><b>{{.All}}</b> All</a>
+      <a href="/problems?who={{$.Who}}&amp;focus=errors"{{if eq $.Focus "errors"}} aria-current="page"{{end}}><b>{{.Errors}}</b> Errors</a>
+      <a href="/problems?who={{$.Who}}&amp;focus=repeat"{{if eq $.Focus "repeat"}} aria-current="page"{{end}}><b>{{.Repeat}}</b> Recurring</a>
+    </nav>
+  </section>
+  {{end}}
   {{if .Full}}<div class="banner banner-amber"><p>There are more. This page shows the 500 that are open longest.</p></div>{{end}}
-  {{range .Shops}}<section class="panel"><div class="panel-h"><h2><a href="/projects/{{.Project.ID}}/problems">{{.Project.Name}}</a></h2><span class="meta">{{len .Rows}}</span></div>
+  {{range .Shops}}<section class="panel"><div class="panel-h"><h2><a href="/projects/{{.Project.ID}}/problems">{{.Project.Name}}</a></h2><span class="meta">{{len .Rows}} shown · {{.ErrorCount}} errors · {{.RecurringCount}} recurring</span></div>
     {{template "problemgroups" .Groups}}</section>
-  {{else}}<section class="panel"><div class="panel-b muted">{{if eq .Who "me"}}Nothing is waiting for you.{{else if eq .Who "nobody"}}Somebody looks after every open problem.{{else}}No problem is open. A project that was never checked says so in the list of projects.{{end}}</div></section>{{end}}
+  {{else}}<section class="panel"><div class="panel-b muted">{{if .Focus}}No open problems match this filter.{{else if eq .Who "me"}}Nothing is waiting for you.{{else if eq .Who "nobody"}}Somebody looks after every open problem.{{else}}No problem is open. A project that was never checked says so in the list of projects.{{end}}</div></section>{{end}}
 </div></div>
 {{template "bottom" .}}{{end}}

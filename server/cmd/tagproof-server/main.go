@@ -202,6 +202,10 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	if err != nil {
 		return err
 	}
+	front := os.Getenv("TAGPROOF_FRONT_SECRET")
+	if front != "" && (len(front) < 32 || publicURL == "") {
+		return errors.New("TAGPROOF_FRONT_SECRET needs 32 characters or more, and -public-url (TAGPROOF_PUBLIC_URL) with the address of the front")
+	}
 	googleIn, err := signInApp(os.Getenv, token, publicURL)
 	if err != nil {
 		return err
@@ -295,7 +299,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	srv := &http.Server{
 		Addr: addr,
 		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
-			FreeAudit: free, PublicAudit: ao.public, SignUp: ao.signup, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy,
+			FreeAudit: free, PublicAudit: ao.public, SignUp: ao.signup, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy, Front: front,
 			Vault: secrets, Dial: dialer.Dial, GoogleApp: google, GoogleIn: googleIn, Shops: shops, Contact: contact, KeepDays: keepDays, Limits: limits, Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute, // order exports can be large

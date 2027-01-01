@@ -22,6 +22,7 @@
 {{template "shopproof" .}}
 
 <div class="content">
+{{template "domainproof" .}}
 <div class="cols-2">
   <div class="stack">
     {{with .Busy}}<div class="banner"><p><b>Scan #{{.ID}} is {{.Status}}.</b> This page refreshes on its own.</p><a class="btn btn-sm" href="/scans/{{.ID}}">Watch scan #{{.ID}}</a></div>{{end}}

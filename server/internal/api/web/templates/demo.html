@@ -1,15 +1,17 @@
 {{define "demotop"}}{{template "head" .}}<body>
 <div class="pub wide">
-  <header class="pub-h"><a class="brand" href="/"><span class="logo">{{template "icon" "logo"}}</span>TagProof</a><span class="pub-r">{{template "themetoggle" .}}{{if .Auth}}<a href="/login">Sign in</a>{{end}}</span></header>
+  <header class="pub-h"><a class="brand" href="/"><span class="logo">{{template "icon" "logo"}}</span>TagProof</a><span class="pub-r">{{template "themetoggle" .}}{{if .FromStart}}<a href="/start">Back to workspace</a>{{else if .Auth}}<a href="/login">Sign in</a>{{end}}</span></header>
   <main>
   {{if .Step}}<nav class="demo-nav" aria-label="Demo">
-    <a href="/demo/report"{{if eq .Step 1}} aria-current="page"{{end}}><b>1</b>The report</a>
-    <a href="/demo/monitoring"{{if eq .Step 2}} aria-current="page"{{end}}><b>2</b>Every day</a>
-    <a href="/demo/orders"{{if eq .Step 3}} aria-current="page"{{end}}><b>3</b>Sample orders</a>
+    <a href="/demo/report{{if .FromStart}}?from=start{{end}}"{{if eq .Step 1}} aria-current="page"{{end}}><b>1</b>The report</a>
+    <a href="/demo/monitoring{{if .FromStart}}?from=start{{end}}"{{if eq .Step 2}} aria-current="page"{{end}}><b>2</b>Every day</a>
+    <a href="/demo/orders{{if .FromStart}}?from=start{{end}}"{{if eq .Step 3}} aria-current="page"{{end}}><b>3</b>Sample orders</a>
   </nav>{{end}}{{end}}
 
 {{define "demoown"}}<section class="panel demo-own"><div class="panel-b">
-  {{if .PublicAudit}}<div><b>Now your own site</b><p class="muted">Type the address and get the report of part 1. Free, no account. No order is placed and no form is sent.</p></div>
+  {{if .FromStart}}<div><b>Ready to check your site?</b><p class="muted">Return to your workspace to start an audit.</p></div>
+  <a class="btn btn-go" href="/start">Back to workspace</a>
+  {{else if .PublicAudit}}<div><b>Now your own site</b><p class="muted">Type the address and get the report of part 1. Free, no account. No order is placed and no form is sent.</p></div>
   <a class="btn btn-go" href="/audit">Check my shop</a>
   {{else}}<div><b>Run it for your own site</b><p class="muted">TagProof is open source. The guide shows how to start it.</p></div>
   <a class="btn btn-go" href="https://github.com/ChungKiet/tagproof" rel="noopener">Open the guide</a>{{end}}
@@ -43,13 +45,14 @@
   <p class="lede">Sample report of <span class="demo-site">{{.Shop}}</span>, on a computer and a phone</p>
   <p class="say">{{$s.Errors}} proven {{plural $s.Errors "problem" "problems"}} to fix{{if .Improve}} and {{.Improve}} {{plural .Improve "thing" "things"}} to improve{{end}}.{{if $s.Checks}} {{$s.Checks}} {{plural $s.Checks "point needs" "points need"}} a look from you.{{end}}</p>
   {{with .Sheet}}{{template "proof" (proof . "What each tool was told" "" "")}}{{end}}
+  {{template "tracking-insights" .}}
   <section id="findings" class="wide"><h2 class="h2">What to do, in order</h2>
     {{template "auditfindings" (issues .Audit.Findings .Sheet)}}
   </section>
   <details class="panel coverage more" open><summary class="panel-h"><h2>Every part of the check</h2></summary>{{template "auditareas" .Areas}}</details>
   {{with .Audit.Limits}}<details class="panel more" id="limits"><summary class="panel-h"><h2>What was not checked</h2></summary><div class="panel-b"><ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul></div></details>{{end}}
   <p class="muted">All this comes from the address alone: the browser belongs to TagProof, so it can read every message the page sends to the tracking tools. No order was placed, so nothing is said here about the purchase.</p>
-  <div class="demo-next"><a class="btn" href="/audit/example">{{template "icon" "external"}}Read-only report with screenshots</a><a class="btn btn-ink" href="/demo/monitoring">Next: every day</a></div>
+  <div class="demo-next"><a class="btn" href="/audit/example">{{template "icon" "external"}}Read-only report with screenshots</a><a class="btn btn-ink" href="/demo/monitoring{{if .FromStart}}?from=start{{end}}">Next: every day</a></div>
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-monitoring"}}{{template "demotop" .}}
@@ -95,7 +98,7 @@
     </table></div>
   </section>
   <p class="muted">The scans with and without problems are real runs on the sample shop. The dates around them are made up. The named change is the first suspect, not a proof.</p>
-  <div class="demo-next"><a class="btn" href="/demo/scan-report">{{template "icon" "external"}}Full scan report</a><a class="btn btn-ink" href="/demo/orders">Next: sample orders</a></div>
+  <div class="demo-next"><a class="btn" href="/demo/scan-report">{{template "icon" "external"}}Full scan report</a><a class="btn btn-ink" href="/demo/orders{{if .FromStart}}?from=start{{end}}">Next: sample orders</a></div>
 {{template "pubbottom" .}}{{end}}
 
 {{define "demo-orders"}}{{template "demotop" .}}

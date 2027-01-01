@@ -52,6 +52,7 @@
 {{with .Sheet}}{{template "proof" (proof . "What each tool was told" "" "")}}{{end}}
 <div class="content">
 {{with .Error}}<div class="banner banner-amber" role="alert"><p>{{.}}</p></div>{{end}}
+{{if $a.Done}}{{template "tracking-insights" .}}{{end}}
 {{if and $a.Done $a.Findings}}<section id="findings" style="margin-bottom:56px"><h2 class="h2">What to do, in order</h2>{{template "auditfindings" (issues $a.Findings .Sheet)}}</section>{{end}}
 {{if $a.Active}}{{template "auditwait" .}}{{end}}
 <div class="cols-2">

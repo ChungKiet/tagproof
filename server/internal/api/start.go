@@ -41,6 +41,14 @@ func (s *Server) startPage(w http.ResponseWriter, r *http.Request, code int, typ
 	d := s.page(r, "What do you want to check?", "new")
 	d["Projects"], d["MoreProjects"], d["Audits"] = projects[:min(show, len(projects))], len(projects) > show, audits
 	d["Plans"] = plans
+	if len(all) > 0 && !all[0].Public {
+		d["Latest"] = &all[0]
+	} else if len(all) > 0 {
+		if a, err := s.Store.LatestPrivateAudit(r.Context()); err == nil {
+			d["Latest"] = a
+		}
+	}
+	d["NewShop"] = len(projects) == 0
 	s.allowance(r, d)
 	typed.into(d)
 	s.renderCode(w, code, "start", d)
