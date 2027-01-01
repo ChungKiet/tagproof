@@ -30,6 +30,34 @@ func TestSourceGuide(t *testing.T) {
 		t.Fatal(steps)
 	}
 }
+
+func TestGuideWaitingForSync(t *testing.T) {
+	last := time.Date(2027, 1, 1, 5, 30, 0, 0, time.FixedZone("UTC+7", 7*60*60))
+	for _, tc := range []struct {
+		state string
+		gaps  []string
+		want  string
+	}{
+		{"working", nil, "Loaded 2026-12-27 to 2026-12-29"},
+		{"waiting", nil, "Waiting for sync · Saved records from 2026-12-27 to 2026-12-29 · Last success 31 Dec 2026 22:30 UTC"},
+		{"waiting", []string{"2026-12-28"}, "Incomplete dates · review gaps"},
+		{"loading", nil, "Loading records"},
+		{"needs_you", nil, "Check access before comparing"},
+	} {
+		for i, slot := range []string{"orders", "tracked-ga4"} {
+			c := connRow{Slot: slot, State: tc.state, From: "2026-12-27", To: "2026-12-29", Days: 3, Missing: tc.gaps, DoneAt: &last}
+			got := connectionGuide([]reconSourceRow{{Slot: slot, Live: true}}, []connRow{c}, true, true)[i]
+			if got.Status != tc.want {
+				t.Errorf("%s %s got %q, want %q", slot, tc.state, got.Status, tc.want)
+			}
+		}
+	}
+	empty := connectionGuide(nil, []connRow{{Slot: "orders", State: "waiting"}}, false, false)
+	if empty[0].Status != "Waiting for sync" {
+		t.Fatal("invented prior data", empty)
+	}
+}
+
 func TestAlertFocus(t *testing.T) {
 	var a, b, c problemRow
 	a.Times, a.Severity = 2, "error"

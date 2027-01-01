@@ -42,7 +42,15 @@ func connectionGuide(rows []reconSourceRow, conns []connRow, shopApp, googleApp 
 				s.Status = "Loading records"
 			case len(c.Missing) > 0:
 				s.Status = "Incomplete dates · review gaps"
-			case c.Days > 0:
+			case c.State == "waiting":
+				s.Status = "Waiting for sync"
+				if c.Days > 0 && c.From != "" && c.To != "" {
+					s.Status += " · Saved records from " + c.From + " to " + c.To
+				}
+				if c.DoneAt != nil && !c.DoneAt.IsZero() {
+					s.Status += " · Last success " + c.DoneAt.UTC().Format("02 Jan 2006 15:04 UTC")
+				}
+			case c.State == "working" && c.Days > 0:
 				s.Status = "Loaded " + c.From + " to " + c.To
 			default:
 				s.Status = "Waiting for first complete load"

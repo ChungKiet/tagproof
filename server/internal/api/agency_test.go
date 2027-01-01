@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"net/http"
 	"net/url"
 	"strings"
 	"tagproof/server/internal/pull/fakeapi"
@@ -22,6 +23,39 @@ func TestAgencyBoundaries(t *testing.T) {
 		if show {
 			mustContain(t, body, "Across 2 shops", "Compare recent scans", "/scans/1", "No comparable pair")
 		}
+	}
+}
+
+func TestGuideAfterGA4Quota(t *testing.T) {
+	a := withApps(t)
+	b := a.browser("south owner")
+	const path = "/projects/1/recon"
+	b.answer(b.to(gaAt+"/google", nil), "allow")
+	b.to(gaAt+"/property", url.Values{"property": {fakeapi.Property}})
+	b.confirm(gaAt)
+	a.loadAll()
+	before, days := a.source(1, "tracked-ga4")
+	if before == nil || before.DoneAt == nil || len(days) == 0 {
+		t.Fatal("need saved days before the retry")
+	}
+	a.fake.Set(func(api *fakeapi.API) {
+		api.GA4 = func(_ int, _ string, w http.ResponseWriter) bool {
+			fakeapi.Google(w, 429, "RESOURCE_EXHAUSTED", "Exhausted property tokens per hour.")
+			return true
+		}
+	})
+	b.to(gaAt+"/load", nil)
+	a.loadAll()
+	b.page(path, "Waiting for sync", "Saved records from", "Last success", before.DoneAt.UTC().Format("02 Jan 2006 15:04 UTC"))
+	after, saved := a.source(1, "tracked-ga4")
+	if after == nil || after.DoneAt == nil || !after.DoneAt.Equal(*before.DoneAt) || len(saved) != len(days) {
+		t.Fatal("quota error changed saved data or last success")
+	}
+	a.fake.Set(func(api *fakeapi.API) { api.GA4 = nil })
+	b.to(gaAt+"/load", nil)
+	a.loadAll()
+	if strings.Contains(b.page(path, "Loaded "), "Waiting for sync") {
+		t.Fatal("source still marked waiting after recovery")
 	}
 }
 
