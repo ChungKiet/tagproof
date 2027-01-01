@@ -28,7 +28,7 @@ func TestFromGoogleToHistory(t *testing.T) {
 	ann.want(303, "POST", "/audits/1/recheck", nil)
 	e.work()
 	report, _ := ann.want(200, "GET", "/audits/2", nil)
-	mustContain(t, report, "Tracking health", "Audit history", "/audits/1")
+	mustContain(t, report, "Tracking health", "Audit history", "/audits/1", "Tracking health over time", "/audits/1#tracking-health")
 	as(g, fakeapi.Who{Subject: "1008", Email: "different@shop.example"})
 	other := person(e)
 	other.want(303, "GET", other.toGoogle(g, nil, "allow"), nil)

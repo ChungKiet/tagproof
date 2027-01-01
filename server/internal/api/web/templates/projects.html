@@ -23,6 +23,7 @@
     <a href="/projects/new"><b>Set up a project yourself</b><span>Your own visits and events, from a template or YAML.</span></a>
   </div>
 {{else}}
+{{if and .Can.analyst (gt (len .Rows) 1)}}{{template "agency-summary" .}}{{end}}
 {{if .Can.analyst}}{{with .Todos}}<section aria-labelledby="todo-h" style="margin-bottom:56px">
   <h2 class="sr-h" id="todo-h">Needs you</h2>
   <ol class="todos">{{range .}}<li class="todo-{{.Level}}">{{if .N}}<b class="todo-n" aria-hidden="true">{{.N}}</b>{{else}}<span class="ptw">{{template "patch" .Patch}}{{if .Patch.Bad}}{{template "ring"}}{{end}}</span>{{end}}<div><h3>{{.Title}}</h3><p><b class="todo-k">{{.Kind}}.</b> {{.Why}}.</p></div><a class="btn" href="{{.Href}}">{{.Do}}<span class="sr-only">: {{.Title}}</span></a></li>{{end}}</ol>

@@ -167,7 +167,8 @@ func (s *Server) demoReport(w http.ResponseWriter, r *http.Request) {
 		m.Linked = true
 		p["Sheet"] = m
 		p["Health"] = trackingHealth(areas)
-		p["Investigate"] = investigate(&d.audit)
+		clues := investigate(&d.audit)
+		p["Investigate"], p["Causes"] = clues, causes(clues)
 		p["Sample"] = true
 		p["Report"], p["Areas"], p["Improve"] = &d.audit, auditAreaRows(areas), sum.Warnings-sum.Checks
 	})

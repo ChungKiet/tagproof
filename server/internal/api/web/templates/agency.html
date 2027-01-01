@@ -1,0 +1,28 @@
+{{define "agency-summary"}}
+<section class="agency-summary" aria-labelledby="agency-title">
+  <div class="agency-row">
+    <div><span class="guide-kicker">Agency dashboard</span><h2 id="agency-title">Across {{len .Rows}} shops</h2></div>
+    <a class="btn btn-sm" href="/problems">Open alert center</a>
+  </div>
+  <div class="agency-stats">
+    <span><b>{{.Passing}}</b> Passed</span>
+    <span><b>{{.Blocked}}</b> Blocked</span>
+    <span><b>{{.Unchecked}}</b> No clear result</span>
+    <span><b>{{.Week.Deploys}}</b> Deploy scans · 7 days</span>
+  </div>
+  <details>
+    <summary>Compare recent scans</summary>
+    <p class="muted">Up to eight scans per shop, oldest first. Changes compare the last two completed results only when the same settings and order permissions applied.</p>
+    <div class="agency-key"><span>✓ Passed</span><span>× Failed</span><span>? Incomplete or error</span><span>… Pending</span></div>
+    {{range .Rows}}
+    <div class="agency-shop">
+      <a href="/projects/{{.ID}}"><strong>{{.Name}}</strong></a>
+      <div class="agency-strip">
+        {{range .RecentBars}}<a class="bar-{{.Class}}" href="/scans/{{.ID}}" aria-label="{{.Title}}" title="{{.Title}}">{{if eq .Class "f"}}×{{else if eq .Class "e"}}?{{else if eq .Class "n"}}…{{else}}✓{{end}}</a>{{else}}<span class="muted">No scans yet</span>{{end}}
+      </div>
+      <span>{{.ErrorChange}}</span>
+      <a href="/projects/{{.ID}}/problems"><u>Problems</u><span class="sr-only"> for {{.Name}}</span></a>
+    </div>{{end}}
+  </details>
+</section>
+{{end}}

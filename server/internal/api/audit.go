@@ -780,7 +780,8 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d["HasSummary"] = slices.Contains(v.Files, "summary.pdf")
 	if a.Done() {
 		d["Health"] = trackingHealth(a.Areas)
-		d["Investigate"] = investigate(v.report)
+		clues := investigate(v.report)
+		d["Investigate"], d["Causes"] = clues, causes(clues)
 		if past, err := s.Store.AuditHistory(r.Context(), a); err == nil {
 			if len(past) > 1 {
 				d["History"] = historyFor(past)

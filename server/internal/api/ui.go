@@ -676,7 +676,9 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 			if latestDone == nil {
 				latestDone = &scans[i]
 			} else {
-				row.Delta, row.HasDelta = latestDone.Errors-scans[i].Errors, true
+				if row.Latest == latestDone && comparableScans(latestDone, &scans[i]) {
+					row.Delta, row.HasDelta = latestDone.Errors-scans[i].Errors, true
+				}
 				break
 			}
 		}
@@ -777,6 +779,28 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	d["WallSteps"] = wallSteps
 	d["Passing"], d["Urgent"], d["Gaps"] = len(rows)-blocked-unchecked, urgent, gaps(rows)
 	s.render(w, "projects", d)
+}
+
+// A running scan, an incomplete visit or a change of plan cannot count as a fix.
+func comparableScans(a, b *store.Scan) bool {
+	complete := func(sc *store.Scan) bool { return sc.Status == store.StatusPassed || sc.Status == store.StatusFailed }
+	return complete(a) && complete(b) && a.Setup != "" && a.Setup == b.Setup && a.AllowOrders == b.AllowOrders && a.ProjectID == b.ProjectID
+}
+
+func (p projectRow) RecentBars() []stripBar {
+	return p.Strip[max(0, len(p.Strip)-8):]
+}
+func (p projectRow) ErrorChange() string {
+	if !p.HasDelta {
+		return "No comparable pair"
+	}
+	if p.Delta == 0 {
+		return "No change in errors"
+	}
+	if p.Delta < 0 {
+		return fmt.Sprintf("%d fewer %s", -p.Delta, plural(-p.Delta, "error", "errors"))
+	}
+	return fmt.Sprintf("%d more %s", p.Delta, plural(p.Delta, "error", "errors"))
 }
 
 // ---------- project ----------

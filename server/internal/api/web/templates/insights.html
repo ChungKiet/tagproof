@@ -39,6 +39,23 @@
   </div>
   {{with $.History}}
   <details class="th-past"><summary>Audit history · {{.Change}}</summary>
+    <figure class="score-trend">
+      <figcaption><b>Tracking health over time</b><span>Oldest to latest · out of 100</span></figcaption>
+      <div class="score-bars">{{range .Bars}}
+        <a href="/audits/{{.ID}}#tracking-health" class="{{if not .Comparable}}other-scope{{end}}" title="{{.Date}} UTC · {{.Score.Checked}} areas">
+          <span class="sr-only">{{.Date}} UTC, {{.Score.Checked}} areas, score </span>
+          <b>{{if .Score.Checked}}{{.Score.Points}}{{else}}—{{end}}</b>
+          <svg aria-hidden="true" viewBox="0 0 40 100" preserveAspectRatio="none">
+            <rect width="40" height="100" class="score-base"></rect>
+            {{if .Score.Checked}}<rect y="{{.Top}}" width="40" height="{{.Score.Points}}" fill="currentColor"></rect>{{end}}
+          </svg>
+          <span>#{{.ID}}</span>
+          {{if not .Comparable}}<small>{{if .Score.Checked}}Scope differs{{else}}Unscored{{end}}</small>{{end}}
+        </a>
+      {{end}}</div>
+      {{with .Improved}}<p><b>Improved since last audit</b> · {{join . ", "}}</p>{{end}}
+      {{with .Declined}}<p><b>Needs attention</b> · {{join . ", "}}</p>{{end}}
+    </figure>
     <p>Up to six completed audits of this address with the same product setting and enquiry option. Browser coverage can vary. Use Check again to verify a fix.</p>
     <ol>{{range .Rows}}
     <li><a href="/audits/{{.ID}}"><u>{{.Date}} UTC</u></a><span>{{.Errors}} to fix · {{.Warnings}} to review</span>
@@ -48,6 +65,10 @@
   {{end}}
   {{with $.Investigate}}
   <details class="th-clues"{{if $.Sample}} open{{end}}><summary>Where to investigate · {{len .}} device {{plural (len .) "difference" "differences"}}</summary>
+    {{range $.Causes}}<aside class="cause-hint">
+      <span class="guide-kicker">Possible shared cause</span>
+      <h3>{{.Title}}</h3><p>{{.Evidence}}</p><p>{{.Test}}</p><p>{{.Next}}</p>
+    </aside>{{end}}
     <p>These counts point to checks you can run. The cause still needs confirmation.</p>
     <div>{{range .}}<section><h3>{{.Title}}</h3><strong>{{.Proof}}</strong><p>{{.Check}}</p></section>{{end}}</div>
   </details>

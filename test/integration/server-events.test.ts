@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseJourneys, parsePlan } from '../../src/config.js';
 import { scan } from '../../src/scan.js';
+import { metaPurchases } from '../../src/report/meta.js';
+import { renderHtml } from '../../src/report/html.js';
 import { ServerSink } from '../../src/server/sink.js';
 import type { ScanReport } from '../../src/types.js';
 // @ts-expect-error plain JS module
@@ -48,6 +50,18 @@ describe('server-side events, fixed shop', () => {
     expect(fixed.runs.find((r) => r.journey === 'Browse with cookies rejected')!.serverHits).toEqual([]);
     expect(fixed.server).toMatchObject({ events: 3, unknownRequests: [] });
   });
+});
+
+it('reports one matching Meta purchase only after the shop fix', () => {
+  const proof = (r: ScanReport) => {
+    const run = r.runs.find((x) => x.journey === 'Purchase with cookies accepted')!;
+    return metaPurchases(run.hits, run.serverHits);
+  };
+  // The broken confirmation page sends Purchase again on reload.
+  expect(proof(broken)).toMatchObject({ browser: 2, server: 2, paired: 0, missingId: 2, unmatched: 2 });
+  expect(proof(fixed)).toMatchObject({ paired: 1, different: 0, unknown: 0, repeated: 0 });
+  expect(renderHtml(fixed)).toContain('One-to-one ID pairs <b>1</b>');
+  expect(renderHtml(broken)).toContain('One-to-one ID pairs <b>0</b>');
 });
 
 describe('server-side events, broken shop', () => {
