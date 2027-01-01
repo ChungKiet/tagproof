@@ -3,6 +3,7 @@
  * again and again by a real server with real browsers, with one worker and with more. Run it before and after a change:
  *   node scripts/measure.mjs [server binary] [--workers 1,2,4] [--rounds 3] [--audits 4] [--out now.json] [--against before.json]
  *                            [--price 20]   what the machine costs in a month, to say what a check costs
+ * Use --rounds 0 for an audit-only run on the same four shops.
  * It fails if a run did not come to a result, if two runs of one shop found different things, or if --against found others.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -52,21 +53,23 @@ try {
         const wall = (performance.now() - t) / 1000, k = (await api('/api/health?days=1')).runs.find((x) => x.kind === kind);
         return { kind, workers, n: ids.length, done: k.done, wall, hour: ids.length / wall * 3600, wait: k.wait, took: k.took, cpu: k.cpu, memory: k.memory_max_bytes, ends: k.ends };
       };
-      const scans = [];
-      let scan;
-      for (let r = 0, t = performance.now(); r < rounds; r++) {
-        scan = await line('scan', async () => { const ids = []; for (const p of projects) ids.push((await api(`/api/projects/${p}/scans`, {})).scan.id); return ids; },
-          async (ids) => (await Promise.all(ids.map((id) => api(`/api/scans/${id}`)))).every((s) => (s.scan ?? s).finished_at));
-        scans.push(...projects);
-        scan.wall = (performance.now() - t) / 1000;
+      if (rounds > 0) {
+        const scans = [];
+        let scan;
+        for (let r = 0, t = performance.now(); r < rounds; r++) {
+          scan = await line('scan', async () => { const ids = []; for (const p of projects) ids.push((await api(`/api/projects/${p}/scans`, {})).scan.id); return ids; },
+            async (ids) => (await Promise.all(ids.map((id) => api(`/api/scans/${id}`)))).every((s) => (s.scan ?? s).finished_at));
+          scans.push(...projects);
+          scan.wall = (performance.now() - t) / 1000;
+        }
+        scan.n = scans.length; scan.hour = scan.n / scan.wall * 3600;
+        for (const [i, p] of projects.entries()) for (const s of await api(`/api/projects/${p}/scans`)) {
+          const d = await api(`/api/scans/${s.id}`);
+          note(`check of ${SHOPS[i % SHOPS.length][0]}`, { status: s.status, runs: (d.scan ?? d).runs, findings: (d.issues ?? d.findings ?? []).map((f) => [f.severity, f.rule, f.journey, f.device, f.message.replace(/127\.0\.0\.1:\d+/g, 'shop')].join(' | ')).sort() });
+        }
+        scan.disk = await size(path.join(data, 'reports')) / scan.n;
+        result.runs.push(scan);
       }
-      scan.n = scans.length; scan.hour = scan.n / scan.wall * 3600;
-      for (const [i, p] of projects.entries()) for (const s of await api(`/api/projects/${p}/scans`)) {
-        const d = await api(`/api/scans/${s.id}`);
-        note(`check of ${SHOPS[i % SHOPS.length][0]}`, { status: s.status, runs: (d.scan ?? d).runs, findings: (d.issues ?? d.findings ?? []).map((f) => [f.severity, f.rule, f.journey, f.device, f.message.replace(/127\.0\.0\.1:\d+/g, 'shop')].join(' | ')).sort() });
-      }
-      scan.disk = await size(path.join(data, 'reports')) / scan.n;
-      result.runs.push(scan);
       if (audits) {
         const audit = await line('audit', async () => { const ids = []; for (let i = 0; i < audits; i++) ids.push((await api('/api/audits', { url: `http://127.0.0.1:${SHOP + i % SHOPS.length}/` })).id); return ids; },
           async (ids) => (await Promise.all(ids.map((id) => api(`/api/audits/${id}`)))).every((a) => a.finished_at));
