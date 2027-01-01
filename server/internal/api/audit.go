@@ -45,6 +45,16 @@ const (
 
 var reScheme = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://`)
 
+// noEndDot takes the dots off the end of the host, as in "shop.com." copied from the end of a sentence, and returns the
+// host. Servers refuse such a name, or send other content for it.
+func noEndDot(u *url.URL) string {
+	h := u.Hostname()
+	if bare := strings.TrimRight(h, "."); bare != h && strings.HasPrefix(u.Host, h) { // not inside the brackets of an IPv6 address
+		u.Host = bare + strings.TrimPrefix(u.Host, h)
+	}
+	return u.Hostname()
+}
+
 // siteURL accepts what people type ("shop.com") and returns the address to audit.
 // The CLI checks again, after resolving the name; this gives the answer before anything is queued.
 func siteURL(raw string, allowPrivate bool) (string, error) {
@@ -63,7 +73,7 @@ func siteURL(raw string, allowPrivate bool) (string, error) {
 		raw = "https://" + raw
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" {
+	if err != nil || noEndDot(u) == "" {
 		return "", bad
 	}
 	u.Scheme = strings.ToLower(u.Scheme)
@@ -73,7 +83,7 @@ func siteURL(raw string, allowPrivate bool) (string, error) {
 	if u.User != nil {
 		return "", errors.New("Leave the user name and password out of the address.")
 	}
-	h := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	h := strings.ToLower(u.Hostname())
 	ip, ipErr := netip.ParseAddr(h)
 	private := h == "localhost" || strings.HasSuffix(h, ".localhost") || (ipErr == nil && !reconsvc.Public(ip))
 	if private && !allowPrivate {
@@ -105,7 +115,7 @@ func productURL(raw, site string) (string, error) {
 		raw = base.Scheme + "://" + strings.TrimPrefix(raw, "//")
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" || u.User != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) {
+	if err != nil || noEndDot(u) == "" || u.User != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) {
 		return "", bad
 	}
 	bare := func(h string) string { return strings.TrimPrefix(strings.ToLower(h), "www.") }
