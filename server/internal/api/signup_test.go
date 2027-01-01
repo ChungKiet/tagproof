@@ -119,7 +119,7 @@ func TestSignupWithoutMail(t *testing.T) {
 		t.Error("reads the audits of others")
 	}
 	ws, err := e.st.GetWorkspace(context.Background(), 2)
-	if err != nil || ws.Name != "ann.example" || ws.MaxRunning != 1 || ws.MaxWaiting == 0 {
+	if err != nil || ws.Name != "ann.example" || ws.MaxRunning != 1 || ws.MaxWaiting == 0 || ws.MaxDaily != 5 {
 		t.Fatalf("%+v %v", ws, err)
 	}
 	ann.want(303, "GET", "/signup", nil) // is in already
@@ -183,7 +183,7 @@ func TestSignupProvesTheAddress(t *testing.T) {
 	if again != first {
 		t.Error("the page tells who has an account")
 	}
-	if _, text = lastMail(t, mails, 2); signupLinkRe.MatchString(text) || !strings.Contains(text, "account already") {
+	if _, text = lastMail(t, mails, 2); signupLinkRe.MatchString(text) || !strings.Contains(text, "already have a TagProof account") {
 		t.Fatal(text)
 	}
 }

@@ -14,11 +14,21 @@ const SelfMade = "self_made"
 const (
 	selfRunning = 1
 	selfWaiting = 3
+	selfDaily   = 5 // audits within 24 hours
 )
 
 // SignUp makes an account, a workspace of its own and the membership as owner, all or nothing. ErrKnown: the address has an
 // account already.
 func (s *Store) SignUp(ctx context.Context, email, hash, workspace string) (*User, *Workspace, error) {
+	return s.signUp(ctx, email, hash, "", workspace)
+}
+
+// SignUpGoogle is SignUp for somebody who comes with a Google account. They have no password.
+func (s *Store) SignUpGoogle(ctx context.Context, email, subject, workspace string) (*User, *Workspace, error) {
+	return s.signUp(ctx, email, "", subject, workspace)
+}
+
+func (s *Store) signUp(ctx context.Context, email, hash, google, workspace string) (*User, *Workspace, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, err
@@ -32,7 +42,7 @@ func (s *Store) SignUp(ctx context.Context, email, hash, workspace string) (*Use
 	if err != nil {
 		return nil, nil, err
 	}
-	ws, err := scanWorkspace(tx.QueryRowContext(ctx, `INSERT INTO workspaces (name, max_running, max_waiting, created_at) VALUES (?,?,?,?) RETURNING `+workspaceCols, workspace, selfRunning, selfWaiting, now))
+	ws, err := scanWorkspace(tx.QueryRowContext(ctx, `INSERT INTO workspaces (name, max_running, max_waiting, max_daily, created_at) VALUES (?,?,?,?,?) RETURNING `+workspaceCols, workspace, selfRunning, selfWaiting, selfDaily, now))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -41,6 +51,11 @@ func (s *Store) SignUp(ctx context.Context, email, hash, workspace string) (*Use
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?,'1')`, ofWorkspace(In(ctx, ws.ID), SelfMade)); err != nil {
 		return nil, nil, err
+	}
+	if google != "" {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO google_logins (subject, user_id, added_at) VALUES (?,?,?)`, google, u.ID, now); err != nil {
+			return nil, nil, err
+		}
 	}
 	return u, ws, tx.Commit()
 }

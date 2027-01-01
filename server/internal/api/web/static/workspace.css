@@ -268,6 +268,8 @@ details.fold[open] > summary::after, .pg[open] > summary::after { rotate: 225deg
 .door .wrong { color: var(--pen); font-weight: 600; font-size: 15px; line-height: 1.4; } .door input[aria-invalid=true] { border-color: var(--pen); box-shadow: inset 0 0 0 1px var(--pen); }
 .secret { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; } .secret button { min-width: 72px; padding: 0 14px; border: 2px solid var(--ink); border-left: 0; border-radius: 0; background: var(--paper); color: var(--ink); font: 600 15px/1 var(--sans); cursor: pointer; }
 .secret input:focus-visible { position: relative; z-index: 1; } .door .wrong:not([hidden]) + .small { display: none; }
+.google-door .btn { width: 100%; max-width: 440px; gap: 12px; background: #fff; border: 1px solid #747775; color: #1f1f1f; } .google-door .btn svg { display: block; width: 20px; height: 20px; flex: none; } .google-door .btn:hover { background: #f2f2f2; } .login:not(.door) .google-door .btn { max-width: 420px; }
+.door-or { display: flex; align-items: center; gap: 14px; max-width: 440px; margin: 0; font-size: 15px; color: var(--t2); } .door-or::before, .door-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); } .login:not(.door) .door-or { max-width: 420px; }
 .door-aside { max-width: 32em; padding-top: 20px; border-top: 2px solid var(--ink); display: grid; gap: 14px; justify-items: start; } .door-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .plate { --size: clamp(150px, 23vw, 350px); position: relative; isolation: isolate; overflow: hidden; border-left: 2px solid var(--ink); }
 .fl, .plate .solid { position: absolute; left: calc(50% - var(--size) / 2); top: calc(50% - var(--size) / 2); width: var(--size); height: var(--size); }

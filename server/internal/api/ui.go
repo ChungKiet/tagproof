@@ -415,7 +415,7 @@ const csp = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 's
 // page fills what every page needs.
 func (s *Server) page(r *http.Request, title, stop string) map[string]any {
 	theme := themeOf(r)
-	d := map[string]any{"FreeAudit": s.FreeAudit != nil, "MailReady": s.MailReady, "Title": title, "Stop": stop, "Auth": s.Token != "", "SignUp": s.SignUp && s.Token != "", "Flash": flash(r), "Version": s.version(),
+	d := map[string]any{"FreeAudit": s.FreeAudit != nil, "MailReady": s.MailReady, "Title": title, "Stop": stop, "Auth": s.Token != "", "SignUp": s.SignUp && s.Token != "", "GoogleIn": s.googleOn(), "Flash": flash(r), "Version": s.version(),
 		"Theme": theme, "NextTheme": nextTheme(theme), "Path": r.URL.RequestURI(), "Requests": 0}
 	a := accessOf(r)
 	if stop == "" || a == nil {
@@ -467,6 +467,9 @@ func (s *Server) renderCode(w http.ResponseWriter, code int, name string, data m
 	if name == "public" && s.FreeAudit != nil {
 		policy = strings.Replace(csp, "script-src 'self'", "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com", 1)
 		w.Header().Set("Referrer-Policy", "no-referrer")
+	}
+	if (name == "login" || name == "signup") && s.googleOn() { // the form of the button ends up there
+		policy = strings.Replace(policy, "form-action 'self'", "form-action 'self' "+s.GoogleIn.Origin(), 1)
 	}
 	w.Header().Set("Content-Security-Policy", policy)
 	w.Header().Set("Cache-Control", "no-store")

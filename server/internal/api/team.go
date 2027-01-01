@@ -92,8 +92,9 @@ func (s *Server) uiInvite(w http.ResponseWriter, r *http.Request) {
 	link := s.PublicURL + "/invite/" + token
 	made := &madeNow{What: "Invitation for " + email, Value: link, Note: "It works once, for seven days. Send it to them yourself: this server cannot send email."}
 	if s.MailReady {
-		err := s.mail(r.Context(), email, fmt.Sprintf("%s invites you to %s on TagProof\n\nOpen this link within seven days:\n%s", a.who(), a.Workspace.Name, link),
-			"You get this because somebody typed your address on "+host(s.PublicURL)+". If you do not know them, do nothing.")
+		err := s.mail(r.Context(), email, &alert.Letter{Title: fmt.Sprintf("%s invites you to %s", a.who(), a.Workspace.Name),
+			Lines: []string{"TagProof checks whether a shop's tracking works. In this workspace you see the same results as the rest of the team."}, Button: "Accept the invitation", URL: link,
+			Note: "This link works once, for seven days.", Foot: "You get this because " + a.who() + " typed your address on " + host(s.PublicURL) + ". If you do not know them, you can ignore this email."})
 		if made.Note = "It was sent by email. It works once, for seven days."; err != nil {
 			s.Log.Warn("invitation not sent", "err", err)
 			made.Note = "The email could not be sent. Give them this link yourself. It works once, for seven days."
@@ -255,11 +256,15 @@ func (s *Server) uiSaveWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	running, err1 := strconv.Atoi(strings.TrimSpace(r.PostFormValue("max_running")))
 	waiting, err2 := strconv.Atoi(strings.TrimSpace(r.PostFormValue("max_waiting")))
-	if errors.Join(err1, err2) != nil || running < 0 || waiting < 0 || running > 1000 || waiting > 100000 {
+	daily, err3 := ws.MaxDaily, error(nil)
+	if v := strings.TrimSpace(r.PostFormValue("max_daily")); v != "" { // scripts from before do not send it
+		daily, err3 = strconv.Atoi(v)
+	}
+	if errors.Join(err1, err2, err3) != nil || running < 0 || waiting < 0 || daily < 0 || daily > 100000 || running > 1000 || waiting > 100000 {
 		s.workspacesPage(w, r, 400, nil, "A limit is a number. 0 means no limit.")
 		return
 	}
-	ws.MaxRunning, ws.MaxWaiting = running, waiting
+	ws.MaxRunning, ws.MaxWaiting, ws.MaxDaily = running, waiting, daily
 	if err := s.Store.SaveWorkspace(r.Context(), ws); err != nil {
 		s.broken(w, "workspace", err)
 		return

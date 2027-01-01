@@ -484,9 +484,18 @@ For email alerts, set these environment variables (any provider with SMTP works;
 | `TAGPROOF_SMTP_PORT` | `587` (default, STARTTLS) or `465` (TLS) |
 | `TAGPROOF_SMTP_USER`, `TAGPROOF_SMTP_PASSWORD` | sign-in |
 | `TAGPROOF_SMTP_FROM` | sender, for example `TagProof <alerts@example.com>`; default is the user |
+
+Some hosts close the mail ports. There a message can leave over HTTPS, through a script in a Gmail account of its own (free, 100 recipients a day; the steps are in `deploy/gmail-relay.gs`):
+
+| Variable | Meaning |
+| --- | --- |
+| `TAGPROOF_MAIL_URL` | the https address of the script; used in place of `TAGPROOF_SMTP_HOST` |
+| `TAGPROOF_MAIL_SECRET` | the same secret as in the script, 16 characters or more |
 | `TAGPROOF_NOTIFY` | who is told when a visitor asks for daily checks: email addresses or a webhook URL |
 
 `TAGPROOF_SECRET_KEY` (at least 32 random characters) encrypts the keys of connected shops and GA4 properties. Without it the server makes `secret.key` in the data directory: [docs/connections.md](docs/connections.md#keys).
+
+To let people sign in to TagProof itself with **Continue with Google**, make an OAuth client of the type *Web application* with the redirect address `https://your-server/login/google/back` and set `TAGPROOF_LOGIN_GOOGLE_ID` and `TAGPROOF_LOGIN_GOOGLE_SECRET`. Google proves the address, so with `-signup` no mail server is needed. It asks only for the address of the account; keep it in another Google project than the one for Google Analytics below, which asks for more.
 
 To let people connect with *Sign in with Google* and a Shopify app instead of keys they make, register both once and set `TAGPROOF_GOOGLE_CLIENT_ID`, `TAGPROOF_GOOGLE_CLIENT_SECRET`, `TAGPROOF_SHOPIFY_CLIENT_ID`, `TAGPROOF_SHOPIFY_CLIENT_SECRET` and `TAGPROOF_CONTACT`: [docs/connections.md](docs/connections.md#set-it-up-on-your-server). TagProof has no reviewed app of its own yet: [what a review needs](docs/platform-review.md). What a server stores is on its page `/privacy`.
 

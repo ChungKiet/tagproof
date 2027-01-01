@@ -66,6 +66,10 @@ func (s *Server) userByPassword(ctx context.Context, email, password string) (*s
 		passwordOK(password, nobody())
 		return nil, nil
 	}
+	if err == nil && u.Password == "" { // came with Google; it takes as long as for others
+		passwordOK(password, nobody())
+		return nil, nil
+	}
 	if err != nil || !passwordOK(password, u.Password) {
 		return nil, err
 	}
@@ -78,8 +82,8 @@ func (s *Server) broken(w http.ResponseWriter, what string, err error) {
 }
 
 // mail sends a message about an account. It is no alert: nobody can take themselves off it.
-func (s *Server) mail(ctx context.Context, to, text, foot string) error {
-	return s.Notifier.Send(ctx, alert.MailTarget(to), &alert.Event{Kind: "account", Status: "account", Text: text, Foot: foot})
+func (s *Server) mail(ctx context.Context, to string, l *alert.Letter) error {
+	return s.Notifier.Send(ctx, alert.MailTarget(to), &alert.Event{Kind: "account", Status: "account", Text: l.Text(), Foot: l.Foot, Letter: l})
 }
 
 // form reads a posted form of a public page. false: it was answered already.
@@ -136,8 +140,9 @@ func (s *Server) sendReset(ctx context.Context, email string) {
 		token, err = s.Store.NewReset(ctx, u.ID, time.Now().Add(resetFor))
 	}
 	if err == nil {
-		err = s.mail(ctx, u.Email, "Set a new password for TagProof\n\nOpen this link within an hour:\n"+s.PublicURL+"/reset/"+token,
-			"Somebody asked for a new password for this address on "+host(s.PublicURL)+". If it was not you, do nothing: the old one still works.")
+		err = s.mail(ctx, u.Email, &alert.Letter{Title: "Set a new TagProof password", Lines: []string{"Your current password keeps working until you choose a new one."},
+			Button: "Choose a new password", URL: s.PublicURL + "/reset/" + token, Note: "This link works for one hour.",
+			Foot: "Somebody asked for a new password for this address on " + host(s.PublicURL) + ". If it was not you, you can ignore this email."})
 	}
 	if err != nil {
 		s.Log.Error("link for a new password not sent", "err", err)

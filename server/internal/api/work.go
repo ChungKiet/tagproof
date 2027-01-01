@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"tagproof/server/internal/alert"
 	"tagproof/server/internal/store"
 )
 
@@ -211,7 +212,8 @@ func (s *Server) assign(r *http.Request, sub store.Subject, what string, user in
 		if sub.Project != 0 {
 			link = fmt.Sprintf("%s/projects/%d/problems", s.PublicURL, sub.Project)
 		}
-		if err := s.mail(r.Context(), u.Email, fmt.Sprintf("%s asks you to look after %s in %s\n\n%s", a.who(), what, a.Workspace.Name, link), "You get this because you are a member of this workspace."); err != nil {
+		if err := s.mail(r.Context(), u.Email, &alert.Letter{Title: fmt.Sprintf("%s asks you to look after %s", a.who(), what),
+			Lines: []string{"Workspace: " + a.Workspace.Name}, Button: "Open it in TagProof", URL: link, Foot: "You get this because you are a member of this workspace."}); err != nil {
 			s.Log.Warn("message about a task not sent", "err", err)
 		}
 	}

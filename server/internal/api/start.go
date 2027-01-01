@@ -41,6 +41,7 @@ func (s *Server) startPage(w http.ResponseWriter, r *http.Request, code int, typ
 	d := s.page(r, "What do you want to check?", "new")
 	d["Projects"], d["MoreProjects"], d["Audits"] = projects[:min(show, len(projects))], len(projects) > show, audits
 	d["Plans"] = plans
+	s.allowance(r, d)
 	typed.into(d)
 	s.renderCode(w, code, "start", d)
 }

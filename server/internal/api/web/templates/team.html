@@ -67,6 +67,7 @@
         <div class="fields-2">
           <div><label class="label" for="run-{{.ID}}">Scans and audits at once</label><input id="run-{{.ID}}" name="max_running" type="text" inputmode="numeric" class="mono-in" value="{{.MaxRunning}}"></div>
           <div><label class="label" for="wait-{{.ID}}">Audits in the queue</label><input id="wait-{{.ID}}" name="max_waiting" type="text" inputmode="numeric" class="mono-in" value="{{.MaxWaiting}}"></div>
+          <div><label class="label" for="day-{{.ID}}">Audits in 24 hours</label><input id="day-{{.ID}}" name="max_daily" type="text" inputmode="numeric" class="mono-in" value="{{.MaxDaily}}"></div>
         </div>
         <div><button class="btn" type="submit">Save the limits<span class="sr-only"> of {{.Name}}</span></button><p class="help">0 means no limit. Workspaces take turns either way.</p></div></form>
       {{if ne .ID $.First}}<details class="del panel-b"><summary>End the service for {{.Name}}</summary><form method="post" action="/server/workspaces/delete" style="margin-top:10px"><input type="hidden" name="id" value="{{.ID}}">

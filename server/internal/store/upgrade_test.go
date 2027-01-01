@@ -278,3 +278,42 @@ func TestUpgradeFromVersion3(t *testing.T) {
 	same(t, "upgrade", was, dump(t, file, was))
 	same(t, "backup", was, dump(t, u.Backup, was))
 }
+
+// Nobody gets a limit by the upgrade, and accounts from before can come with Google afterwards.
+func TestUpgradeFromVersion4(t *testing.T) {
+	ctx := context.Background()
+	file := oldDatabase(t)
+	st, err := store.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _, err := st.SignUp(ctx, "ann@ann.example", "hash", "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	db := raw(t, file)
+	for _, q := range []string{`DROP TABLE google_logins`, `DROP TABLE audit_starts`, `ALTER TABLE workspaces DROP COLUMN max_daily`, `PRAGMA user_version=4`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	was := dump(t, file, nil)
+	st, up, err := store.OpenUpgraded(file)
+	if err != nil || up == nil || up.From != 4 || up.To != store.Version || up.Backup == "" {
+		t.Fatalf("%+v %v", up, err)
+	}
+	if a, err := st.Allowance(ctx, store.FirstWorkspace, time.Now()); err != nil || a.Max != 0 {
+		t.Errorf("%+v %v", a, err)
+	}
+	if err := st.LinkGoogle(ctx, u.ID, "1001"); err != nil {
+		t.Error(err)
+	}
+	if got, err := st.UserByGoogle(ctx, "1001"); err != nil || got.ID != u.ID {
+		t.Error(got, err)
+	}
+	st.Close()
+	same(t, "upgrade", was, dump(t, file, was))
+	same(t, "backup", was, dump(t, up.Backup, was))
+}

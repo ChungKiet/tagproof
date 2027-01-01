@@ -89,6 +89,7 @@ type Workspace struct {
 	Name       string    `json:"name"`
 	MaxRunning int       `json:"max_running"`
 	MaxWaiting int       `json:"max_waiting"`
+	MaxDaily   int       `json:"max_daily"` // audits within 24 hours
 	CreatedAt  time.Time `json:"created_at"`
 }
 
@@ -155,15 +156,22 @@ func (s *Store) room(ctx context.Context, workspace int64) error {
 	if err == nil && full {
 		return ErrWorkspaceFull
 	}
+	if err != nil {
+		return err
+	}
+	a, err := s.Allowance(ctx, workspace, time.Now())
+	if err == nil && a.Max > 0 && a.Left == 0 {
+		return &ErrDayFull{a}
+	}
 	return err
 }
 
-const workspaceCols = `id, name, max_running, max_waiting, created_at`
+const workspaceCols = `id, name, max_running, max_waiting, max_daily, created_at`
 
 func scanWorkspace(row interface{ Scan(...any) error }) (*Workspace, error) {
 	var w Workspace
 	var at int64
-	err := row.Scan(&w.ID, &w.Name, &w.MaxRunning, &w.MaxWaiting, &at)
+	err := row.Scan(&w.ID, &w.Name, &w.MaxRunning, &w.MaxWaiting, &w.MaxDaily, &at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -196,7 +204,7 @@ func (s *Store) CreateWorkspace(ctx context.Context, name string) (*Workspace, e
 }
 
 func (s *Store) SaveWorkspace(ctx context.Context, w *Workspace) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE workspaces SET name=?, max_running=?, max_waiting=? WHERE id=?`, w.Name, w.MaxRunning, w.MaxWaiting, w.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE workspaces SET name=?, max_running=?, max_waiting=?, max_daily=? WHERE id=?`, w.Name, w.MaxRunning, w.MaxWaiting, w.MaxDaily, w.ID)
 	return oneRow(res, err)
 }
 

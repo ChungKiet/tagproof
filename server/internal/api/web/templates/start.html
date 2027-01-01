@@ -19,7 +19,7 @@
       <input type="hidden" name="from" value="start">
       <label class="label" for="start-url">Website address</label>
       <div class="start-row"><input id="start-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="start-err" autofocus{{end}}><button class="btn btn-go" type="submit">Start the audit</button></div>
-      {{with .Error}}<p class="help t-red" id="start-err" role="alert">{{.}}</p>{{end}}
+      {{with .Error}}<p class="help t-red" id="start-err" role="alert">{{.}}</p>{{else}}{{with .Allowance}}<p class="help">{{.}}</p>{{end}}{{end}}
       {{template "productpick" .}}
       <p class="help" style="margin-top:14px"><a href="/demo/report"><u>View a sample report</u></a></p>
     </form>

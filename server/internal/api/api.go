@@ -62,7 +62,10 @@ type Server struct {
 	// GoogleApp lets people sign in with Google instead of making a key, Shops is the app of this server at Shopify. Either
 	// is nil unless whoever runs the server registered one.
 	GoogleApp *pull.GoogleApp
-	Shops     *pull.Shops
+	// GoogleIn is another app at Google, for signing in to TagProof itself. It asks for nothing but the address, so Google
+	// does not hold it up with a review.
+	GoogleIn *pull.GoogleApp
+	Shops    *pull.Shops
 	// Contact is who answers questions about data, on the public page about it.
 	Contact string
 	// KeepDays is after how many days results are deleted, 0: never by themselves.
@@ -130,6 +133,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /hooks/shopify", s.shopHook)
 	mux.HandleFunc("GET /login", s.uiLogin)
 	mux.HandleFunc("POST /login", s.uiLoginPost)
+	mux.HandleFunc("POST /login/google", s.uiGoogleIn)
+	mux.HandleFunc("GET "+googleInBack, s.uiGoogleInBack)
 	mux.HandleFunc("POST /logout", s.uiLogout)
 	mux.HandleFunc("GET /forgot", s.uiForgot)
 	mux.HandleFunc("POST /forgot", s.uiForgotPost)
@@ -206,7 +211,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	if errors.Is(err, store.ErrWorkspaceFull) {
+	var day *store.ErrDayFull
+	if errors.Is(err, store.ErrWorkspaceFull) || errors.As(err, &day) {
 		writeErr(w, http.StatusTooManyRequests, err.Error())
 		return
 	}

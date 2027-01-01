@@ -179,6 +179,10 @@ func (s *Server) hasUsers(r *http.Request) bool {
 }
 
 func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	s.renderLoginWith(w, r, status, msg, nil)
+}
+
+func (s *Server) renderLoginWith(w http.ResponseWriter, r *http.Request, status int, msg string, more map[string]any) {
 	d := s.page(r, "Sign in", "")
 	d["PublicAudit"] = s.PublicAudit
 	d["Next"], d["Error"], d["Host"] = safeNext(r.FormValue("next")), msg, host(s.PublicURL)
@@ -188,6 +192,13 @@ func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int,
 		d["Notice"] = "Signed out."
 	case "deleted":
 		d["Notice"] = "Your account is deleted, with everything that was only yours."
+	}
+	var known googleKnown
+	if more == nil && r.Method == http.MethodPost && s.googleOn() && s.readSigned(r, googleLink, &known) && time.Now().Unix() < known.Until {
+		d["Linking"] = known.Email // the password was wrong, and it is still about that
+	}
+	for k, v := range more {
+		d[k] = v
 	}
 	s.renderCode(w, status, "login", d)
 }
@@ -247,6 +258,7 @@ func (s *Server) uiLoginPost(w http.ResponseWriter, r *http.Request) {
 			s.broken(w, "sign in", err)
 			return
 		}
+		s.linkGoogle(w, r, u)
 	} else {
 		val, exp := s.newSession(keep, now)
 		s.sessionCookie(w, r, val, exp, keep)

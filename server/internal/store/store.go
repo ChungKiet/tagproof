@@ -300,6 +300,7 @@ func addColumns(db *sql.DB) error {
 		{"audits", "workspace_id", "INTEGER NOT NULL DEFAULT 1 REFERENCES workspaces(id)"},
 		{"audits", "approved_by", "TEXT NOT NULL DEFAULT ''"},
 		{"audits", "approved_at", "INTEGER"},
+		{"workspaces", "max_daily", "INTEGER NOT NULL DEFAULT 0"}, // audits within 24 hours, 0: no limit
 	} {
 		var n int
 		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.name).Scan(&n); err != nil {

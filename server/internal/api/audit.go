@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -400,6 +401,48 @@ func (s *Server) apiStartAudit(w http.ResponseWriter, r *http.Request) {
 
 var errFull = errors.New("Too many audits of this workspace are waiting. Try again when some are done.")
 
+// full says why no more audits can start now, or nil when err is something else.
+func full(err error) error {
+	var day *store.ErrDayFull
+	switch {
+	case errors.Is(err, store.ErrWorkspaceFull):
+		return errFull
+	case errors.As(err, &day):
+		return fmt.Errorf("You have used all %d audits of the last 24 hours. You can start the next one in %s.", day.Max, wait(time.Until(day.Next)))
+	}
+	return nil
+}
+
+// wait says how long something takes, in words: where the reader's clock stands is not known.
+func wait(d time.Duration) string {
+	n, unit := int(math.Ceil(d.Minutes())), "minute"
+	if n > 90 {
+		n, unit = int(math.Ceil(d.Hours())), "hour"
+	}
+	if n = max(n, 1); n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s", n, unit)
+}
+
+// allowance puts on a page what is left of the audits of a day.
+func (s *Server) allowance(r *http.Request, d map[string]any) {
+	a := accessOf(r)
+	if a == nil || a.Workspace == nil || a.Workspace.MaxDaily == 0 {
+		return
+	}
+	left, err := s.Store.Allowance(r.Context(), a.Workspace.ID, time.Now())
+	if err != nil {
+		s.Log.Warn("audits left", "err", err)
+		return
+	}
+	text := fmt.Sprintf("%d of %d audits left. Each one comes back 24 hours after it started.", left.Left, left.Max)
+	if left.Left == 0 {
+		text = fmt.Sprintf("No audit left. The next one is free in %s.", wait(time.Until(left.Next)))
+	}
+	d["Allowance"] = text
+}
+
 var errNoRecheck = errors.New("only a finished audit can be checked again")
 
 func (s *Server) apiRecheckAudit(w http.ResponseWriter, r *http.Request) {
@@ -440,8 +483,8 @@ func (s *Server) uiRecheckAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next, _, err := s.Store.EnqueueRecheck(r.Context(), a)
-	if errors.Is(err, store.ErrWorkspaceFull) {
-		s.auditPage(w, r, http.StatusTooManyRequests, errFull)
+	if why := full(err); why != nil {
+		s.auditPage(w, r, http.StatusTooManyRequests, why)
 		return
 	}
 	if err != nil {
@@ -654,6 +697,7 @@ func (s *Server) auditsPage(w http.ResponseWriter, r *http.Request, code int, ty
 		return
 	}
 	d := s.page(r, "Audits", "audits")
+	s.allowance(r, d)
 	for i := range as {
 		readOnly(r.Context(), &as[i])
 	}
@@ -701,9 +745,12 @@ func (s *Server) uiStartAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, _, err := s.Store.EnqueueOwnAudit(r.Context(), u, product, lead)
-	if errors.Is(err, store.ErrWorkspaceFull) {
-		in.Err = errFull
-		s.auditsPage(w, r, http.StatusTooManyRequests, in)
+	if in.Err = full(err); in.Err != nil {
+		if r.PostFormValue("from") == "start" {
+			s.startPage(w, r, http.StatusTooManyRequests, in)
+		} else {
+			s.auditsPage(w, r, http.StatusTooManyRequests, in)
+		}
 		return
 	}
 	if err != nil {

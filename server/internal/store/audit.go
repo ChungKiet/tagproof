@@ -165,6 +165,9 @@ func (s *Store) EnqueueOwnAudit(ctx context.Context, url, product string, testLe
 		return nil, false, err
 	}
 	a, err = scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at, test_lead, product, workspace_id) VALUES (?,?,?,?,?,?) RETURNING `+auditCols, url, AuditQueued, unix(time.Now()), testLead, product, home(ctx)))
+	if err == nil {
+		err = s.noteStart(ctx, a)
+	}
 	return a, err == nil, err
 }
 
@@ -181,6 +184,9 @@ func (s *Store) EnqueueRecheck(ctx context.Context, base *Audit) (*Audit, bool, 
 	a, err = scanAudit(s.db.QueryRowContext(ctx, `INSERT INTO audits (url, status, queued_at, product, recheck_of, workspace_id) SELECT ?1,?2,?3,?4,?5,?7
 		WHERE NOT EXISTS (SELECT 1 FROM audits WHERE recheck_of=?5 AND public=0 AND status IN (?2,?6)) RETURNING `+auditCols,
 		base.URL, AuditQueued, unix(time.Now()), base.Product, base.ID, AuditRunning, base.WorkspaceID))
+	if err == nil {
+		err = s.noteStart(ctx, a)
+	}
 	if !errors.Is(err, ErrNotFound) {
 		return a, err == nil, err
 	}

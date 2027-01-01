@@ -74,12 +74,14 @@
     <p class="lede">It was used, or a day has passed. If you chose a password already, sign in.</p>
     <div class="door-row"><a class="btn btn-go" href="/login">Sign in</a><a class="btn" href="/signup">Start again</a></div>
     {{else}}<h1>{{if .Confirmed}}Choose a password{{else}}Create an account{{end}}</h1>
-    <p class="lede">{{if .Confirmed}}For {{.Email}}. The first check of {{host .Site}} starts right after.{{else if .AskPassword}}Three fields, and the first check of your shop starts by itself.{{else}}Two fields now, a password after the mail. Then the first check of your shop starts by itself.{{end}}</p>
+    <p class="lede">{{if .OnlyGoogle}}Choose your Google account and you are in. No password, no mail to wait for.{{else if .Confirmed}}For {{.Email}}. The first check of {{host .Site}} starts right after.{{else if .GoogleIn}}With Google you are in at once. With your email you get a link first.{{else if .AskPassword}}Three fields, and the first check of your shop starts by itself.{{else}}Two fields now, a password after the mail. Then the first check of your shop starts by itself.{{end}}</p>
+    {{if and .GoogleIn (not .Confirmed)}}{{template "google-door" (dict "Next" "" "Site" .Site)}}{{end}}
+    {{if not .OnlyGoogle}}{{if and .GoogleIn (not .Confirmed)}}<p class="door-or">or with your email</p>{{end}}
     <form class="door-form" method="post" data-door>
       {{if .Confirmed}}<input type="hidden" name="username" autocomplete="username" value="{{.Email}}">
       {{else}}<div>
         <label for="email">Your email</label>
-        <input id="email" name="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required maxlength="254" value="{{.Email}}"{{if not (or .SiteError .Error)}} autofocus{{end}}{{if .EmailError}} aria-invalid="true" aria-describedby="email-err"{{end}}>
+        <input id="email" name="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required maxlength="254" value="{{.Email}}"{{if not (or .SiteError .Error .GoogleIn)}} autofocus{{end}}{{if .EmailError}} aria-invalid="true" aria-describedby="email-err"{{end}}>
         <p class="wrong" id="email-err" role="alert"{{if not .EmailError}} hidden{{end}}>{{.EmailError}}{{if .Known}} <a href="/login"><u>Sign in</u></a>{{end}}</p>
       </div>
       <div>
@@ -94,7 +96,7 @@
         <p class="small" id="password-help">At least 10 characters. A few words in a row are fine.</p>
       </div>{{end}}
       <div><button class="btn btn-go{{if .AskPassword}} long{{end}}" type="submit">{{if .AskPassword}}Create the account and check my shop{{else}}Send me the link{{end}}</button></div>
-    </form>
+    </form>{{end}}
     <p class="small">The check looks at your shop like a customer. It never places an order and sends no form. <a href="/privacy"><u>What is stored</u></a></p>
     {{if not .Confirmed}}<p>You have an account? <a href="/login"><u>Sign in</u></a></p>{{end}}{{end}}
   </main>
@@ -119,22 +121,25 @@
         <div><label class="label" for="name">How others see you</label><input id="name" name="name" type="text" maxlength="80" autocomplete="name" value="{{.Name}}" placeholder="{{.Email}}"></div>
         <div><button class="btn" type="submit">Save</button></div>
       </form></section>
-    <section class="panel"><div class="panel-h"><h2>Password</h2></div>
+    {{if not .Password}}<section class="panel"><div class="panel-h"><h2>Sign-in</h2></div>
+      <div class="panel-b"><p>You sign in with your Google account. There is no password here.{{if $.MailReady}} <a href="/forgot"><u>Ask for a link to set one as well</u></a>{{end}}</p></div></section>
+    {{else}}<section class="panel"><div class="panel-h"><h2>Password</h2></div>
       <form class="fields" method="post" action="/account/password">
         <input type="hidden" name="username" autocomplete="username" value="{{.Email}}">
         <div><label class="label" for="old">The one you have now</label><input id="old" name="old" type="password" autocomplete="current-password" required></div>
         <div><label class="label" for="password">New password</label><input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200" aria-describedby="new-help"><p class="help" id="new-help">At least 10 characters. A few words in a row are fine. Other devices are signed out.</p></div>
         <div><button class="btn" type="submit">Change the password</button></div>
-      </form></section>
+      </form></section>{{end}}
     {{else}}<section class="panel"><div class="panel-b"><p>This is no account: everybody with the token does the same things under the same name, in every workspace. Invite yourself on the <a href="/team"><u>Team page</u></a> to have one.</p></div></section>{{end}}
   </div>
   <aside class="stack">
     <section class="panel"><div class="panel-h"><h2>Workspaces</h2></div>
       <ul class="list">{{range .Places}}<li class="pb"><b>{{.Name}}</b> <span class="tag">{{.Role}}</span>{{if ne .ID $.Workspace.ID}}<form method="post" action="/workspace" style="margin-top:8px"><input type="hidden" name="id" value="{{.ID}}"><button class="btn btn-sm" type="submit">Go there<span class="sr-only">: {{.Name}}</span></button></form>{{else}}<p class="help">You are here</p>{{end}}</li>{{end}}</ul></section>
-    {{if .User}}<section class="panel"><div class="panel-h"><h2>Other devices</h2></div><div class="panel-b"><p>Lost a phone, or used a computer that is not yours?</p><form method="post" action="/account/sessions" style="margin-top:12px"><button class="btn" type="submit">Sign out everywhere else</button></form></div></section>
+    {{if .User}}<section class="panel"><div class="panel-h"><h2>Other devices</h2></div>
+      <div class="panel-b"><p>Lost a phone, or used a computer that is not yours?</p><form method="post" action="/account/sessions" style="margin-top:12px"><button class="btn" type="submit">Sign out everywhere else</button></form></div></section>
     <details class="panel"><summary class="panel-h"><h2>Delete the account</h2></summary><div class="panel-b">
       <p>Workspaces that only you are in go with it: shops, reports, keys and history. This cannot be undone.</p>
-      <form method="post" action="/account/delete" style="margin-top:12px"><input type="hidden" name="username" autocomplete="username" value="{{.User.Email}}"><label class="label" for="bye">Your password</label><input id="bye" name="password" type="password" autocomplete="current-password" required><button class="btn" type="submit" style="margin-top:12px">Delete my account</button></form></div></details>{{end}}
+      <form method="post" action="/account/delete" style="margin-top:12px"><input type="hidden" name="username" autocomplete="username" value="{{.User.Email}}">{{if .User.Password}}<label class="label" for="bye">Your password</label><input id="bye" name="password" type="password" autocomplete="current-password" required>{{else}}<label class="label" for="bye">Type your email address to confirm</label><input id="bye" name="email" type="email" autocomplete="off" required>{{end}}<button class="btn" type="submit" style="margin-top:12px">Delete my account</button></form></div></details>{{end}}
   </aside>
 </div></div>
 {{template "bottom" .}}{{end}}

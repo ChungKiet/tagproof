@@ -19,6 +19,25 @@ func TestKeepDaysFromTheEnvironment(t *testing.T) {
 	}
 }
 
+func TestSignInApp(t *testing.T) {
+	for _, c := range []struct{ id, secret, token, url, want string }{
+		{"", "", "", "", ""},
+		{"i", "s", "t", "https://tp.example.com", ""},
+		{"i", "s", "t", "http://localhost:8080", ""},
+		{"i", "", "t", "https://tp.example.com", "belong together"},
+		{"i", "s", "", "https://tp.example.com", "TAGPROOF_API_TOKEN"},
+		{"i", "s", "t", "http://tp.example.com", "https"},
+		{"i", "s", "t", "", "https"},
+	} {
+		app, err := signInApp(func(k string) string {
+			return map[string]string{"TAGPROOF_LOGIN_GOOGLE_ID": c.id, "TAGPROOF_LOGIN_GOOGLE_SECRET": c.secret}[k]
+		}, c.token, c.url)
+		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) || (app != nil) != (c.id != "" && c.want == "") {
+			t.Errorf("%+v: %v %v", c, app, err)
+		}
+	}
+}
+
 func TestOpenTo(t *testing.T) {
 	for _, c := range []struct {
 		signup        bool

@@ -247,7 +247,7 @@ func (s *Store) RoleIn(ctx context.Context, workspace, user int64) (Role, error)
 }
 
 func (s *Store) Memberships(ctx context.Context, user int64) (out []Membership, err error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT w.id, w.name, w.max_running, w.max_waiting, w.created_at, m.role FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=? ORDER BY w.name COLLATE NOCASE, w.id`, user)
+	rows, err := s.read.QueryContext(ctx, `SELECT w.id, w.name, w.max_running, w.max_waiting, w.max_daily, w.created_at, m.role FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=? ORDER BY w.name COLLATE NOCASE, w.id`, user)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +255,7 @@ func (s *Store) Memberships(ctx context.Context, user int64) (out []Membership, 
 	for rows.Next() {
 		var m Membership
 		var at int64
-		if err := rows.Scan(&m.ID, &m.Name, &m.MaxRunning, &m.MaxWaiting, &at, &m.Role); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.MaxRunning, &m.MaxWaiting, &m.MaxDaily, &at, &m.Role); err != nil {
 			return nil, err
 		}
 		m.CreatedAt = time.UnixMilli(at).UTC()
@@ -541,6 +541,7 @@ func (s *Store) DropExpired(ctx context.Context, now time.Time) error {
 		`DELETE FROM sessions WHERE expires_at<=?`: now,
 		`DELETE FROM resets WHERE expires_at<=?`:   now,
 		`DELETE FROM invites WHERE expires_at<=?`:  now.Add(-7 * 24 * time.Hour),
+		`DELETE FROM audit_starts WHERE at<=?`:     now.Add(-2 * allowanceTime),
 	} {
 		if _, err := s.db.ExecContext(ctx, q, unix(before)); err != nil {
 			return err

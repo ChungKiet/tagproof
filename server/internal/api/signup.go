@@ -61,7 +61,7 @@ func (s *Server) readSignupLink(token string, now time.Time) (in signupAsk, ok b
 func (s *Server) signupPage(w http.ResponseWriter, r *http.Request, code int, more map[string]any) {
 	d := s.page(r, "Create an account", "")
 	d["Email"], d["Site"] = r.PostFormValue("email"), clip(r.FormValue("url"), 2000)
-	d["AskPassword"] = !s.MailReady
+	d["AskPassword"], d["OnlyGoogle"] = !s.MailReady, s.onlyGoogle()
 	for k, v := range more {
 		d[k] = v
 	}
@@ -81,7 +81,9 @@ func films(d map[string]any) []film {
 	email := film{"email", "Your email", "to send you the link", false}
 	site := film{"site", "Your website", "to check it first", false}
 	password := film{"password", "Your password", "after the mail", false}
-	if is("AskPassword") {
+	if is("OnlyGoogle") {
+		email.Text, site.Text, password.Text = "comes from Google", "asked right after", "none needed"
+	} else if is("AskPassword") {
 		password.Text = fmt.Sprintf("0 of %d characters", passwordMin)
 		if !is("Confirmed") {
 			email.Text = "to sign in with"
@@ -146,6 +148,10 @@ func (s *Server) uiSignupPost(w http.ResponseWriter, r *http.Request) {
 	if s.closed(w, r) || !s.form(w, r) {
 		return
 	}
+	if s.onlyGoogle() { // no mail could prove the address
+		http.Error(w, "accounts are made with Google here", http.StatusForbidden)
+		return
+	}
 	if r.PostFormValue("back") != "" { // from "look into your inbox", to correct the address
 		s.signupPage(w, r, 200, nil)
 		return
@@ -187,15 +193,20 @@ func (s *Server) uiSignupPost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) sendSignup(ctx context.Context, email, site string) {
-	text := "Create your TagProof account\n\nOpen this link within a day and choose a password:\n" + s.PublicURL + "/signup/" + s.signupLink(signupAsk{email, site, time.Now().Add(signupFor).Unix()})
+	// The site stays out of it: anybody can type one, and send it to an address that is not theirs.
+	l := &alert.Letter{Title: "Finish your TagProof account", Lines: []string{"Choose a password and you are in. We start checking your site right after that."},
+		Button: "Choose a password", URL: s.PublicURL + "/signup/" + s.signupLink(signupAsk{email, site, time.Now().Add(signupFor).Unix()}), Note: "This link works for 24 hours.",
+		Foot: "Somebody typed this address on " + host(s.PublicURL) + " to make an account. If it was not you, you can ignore this email. Nothing is stored."}
 	switch _, err := s.Store.UserByEmail(ctx, email); {
 	case err == nil:
-		text = "You have a TagProof account already\n\nSign in with this address:\n" + s.PublicURL + "/login\n\nForgot the password?\n" + s.PublicURL + "/forgot"
+		l = &alert.Letter{Title: "You already have a TagProof account", Lines: []string{"Sign in with this email address."}, Button: "Sign in", URL: s.PublicURL + "/login",
+			More: []alert.Link{{Say: "Forgot your password?", URL: s.PublicURL + "/forgot"}},
+			Foot: "Somebody typed this address on " + host(s.PublicURL) + " to make an account. If it was not you, you can ignore this email. Nothing has changed."}
 	case !errors.Is(err, store.ErrNotFound):
 		s.Log.Error("link for a new account not sent", "err", err)
 		return
 	}
-	if err := s.mail(ctx, email, text, "Somebody typed this address on "+host(s.PublicURL)+" to make an account. If it was not you, do nothing: nothing is stored."); err != nil {
+	if err := s.mail(ctx, email, l); err != nil {
 		s.Log.Error("link for a new account not sent", "err", err)
 	}
 }
@@ -238,24 +249,37 @@ func (s *Server) uiSignupConfirmPost(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// makeAccount signs the new person in and starts the first check of their site.
+// makeAccount makes the account of somebody who chose a password.
 func (s *Server) makeAccount(w http.ResponseWriter, r *http.Request, email, site string, known func(msg string)) {
 	u, ws, err := s.Store.SignUp(r.Context(), email, hashPassword(r.PostFormValue("password")), cleanName(host(site)))
 	if errors.Is(err, store.ErrKnown) {
 		known("There is an account for this address already.")
 		return
 	}
-	if err == nil {
-		err = s.signIn(w, r, u, false)
-	}
 	if err != nil {
 		s.broken(w, "create account", err)
+		return
+	}
+	s.welcome(w, r, u, ws, site, "")
+}
+
+// welcome signs somebody in whose account was made just now, and starts the first check if their site is known.
+func (s *Server) welcome(w http.ResponseWriter, r *http.Request, u *store.User, ws *store.Workspace, site, next string) {
+	if err := s.signIn(w, r, u, false); err != nil {
+		s.broken(w, "sign in", err)
 		return
 	}
 	s.choose(w, r, ws.ID)
 	in := store.In(r.Context(), ws.ID)
 	if err := s.Store.Note(in, ws.ID, 0, 0, u.Called(), "made this workspace"); err != nil {
 		s.Log.Error("note", "err", err)
+	}
+	if site == "" {
+		if next = safeNext(next); next == "/" {
+			next = "/start"
+		}
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return
 	}
 	a, _, err := s.Store.EnqueueOwnAudit(in, site, "", false)
 	if err != nil { // the account is there; the check can be started by hand
@@ -308,7 +332,12 @@ func (s *Server) uiDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		s.accountPage(w, r, http.StatusTooManyRequests, fmt.Sprintf("Too many wrong passwords. Try again in %d seconds.", int(wait.Seconds())+1))
 		return
 	}
-	if !passwordOK(r.PostFormValue("password"), u.Password) {
+	if u.Password == "" { // came with Google
+		if !strings.EqualFold(strings.TrimSpace(r.PostFormValue("email")), u.Email) {
+			s.accountPage(w, r, 400, "That was not your email address. Nothing was deleted.")
+			return
+		}
+	} else if !passwordOK(r.PostFormValue("password"), u.Password) {
 		s.attempts.fail(key, time.Now())
 		s.accountPage(w, r, 400, "The password was not right. Nothing was deleted.")
 		return

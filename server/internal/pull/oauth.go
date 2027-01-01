@@ -55,6 +55,7 @@ type googleGrant struct {
 	Access  string `json:"access_token"`
 	Refresh string `json:"refresh_token"`
 	Scope   string `json:"scope"`
+	ID      string `json:"id_token"`
 	Error   string `json:"error"`
 }
 

@@ -30,6 +30,7 @@ const (
 type grant struct {
 	back, scope string
 	shop        string
+	nonce       string
 }
 
 type oauth struct {
@@ -43,10 +44,18 @@ type oauth struct {
 	AdminOff     bool // the interface that lists the properties is not switched on
 	AppScopes    string
 	Exchanges    int
+	Who          Who // who signs in to TagProof
+}
+
+// Who is a Google account.
+type Who struct {
+	Subject, Email string
+	Unconfirmed    bool
+	Change         func(map[string]any) // spoils what Google says about it
 }
 
 func newOauth() oauth {
-	return oauth{codes: map[string]grant{}, refresh: map[string]string{}, renews: map[string]bool{}, AppScopes: "read_orders", expiry: time.Hour}
+	return oauth{codes: map[string]grant{}, refresh: map[string]string{}, renews: map[string]bool{}, AppScopes: "read_orders", expiry: time.Hour, Who: Who{Subject: "1001", Email: "ann@gmail.example"}}
 }
 
 // EndGoogle ends every sign-in with Google, as when a person takes the access back.
@@ -79,11 +88,23 @@ func (a *API) answer(path string, q url.Values, how string) (string, error) {
 		if how != "allow" {
 			return "", nil // Shopify keeps the person; nothing comes back
 		}
-		a.codes[code] = grant{q.Get("redirect_uri"), q.Get("scope"), Shop}
+		a.codes[code] = grant{back: q.Get("redirect_uri"), scope: q.Get("scope"), shop: Shop}
 		back.Set("code", code)
 		back.Set("shop", Shop)
 		back.Set("host", "fake")
 		return q.Get("redirect_uri") + "?" + Sign(back, time.Now()).Encode(), nil
+	}
+	if q.Get("scope") == "openid email" {
+		if q.Get("response_type") != "code" || q.Get("nonce") == "" || q.Get("prompt") != "select_account" {
+			return "", fmt.Errorf("not as documented: %v", q)
+		}
+		if how == "deny" {
+			back.Set("error", "access_denied")
+		} else {
+			a.codes[code] = grant{back: q.Get("redirect_uri"), scope: "openid email", nonce: q.Get("nonce")}
+			back.Set("code", code)
+		}
+		return q.Get("redirect_uri") + "?" + back.Encode(), nil
 	}
 	if q.Get("access_type") != "offline" || q.Get("prompt") != "consent" || q.Get("response_type") != "code" || q.Get("scope") != analytics {
 		return "", fmt.Errorf("not as documented: %v", q)
@@ -170,6 +191,16 @@ func (a *API) personToken(w http.ResponseWriter, r *http.Request) {
 		delete(a.codes, f.Get("code"))
 		if !ok || g.back != f.Get("redirect_uri") || g.shop != "" {
 			refuse(w, 400, "invalid_grant")
+			return
+		}
+		if g.nonce != "" {
+			c := map[string]any{"iss": "https://accounts.google.com", "aud": AppID, "sub": a.Who.Subject, "email": a.Who.Email, "email_verified": !a.Who.Unconfirmed, "nonce": g.nonce, "exp": time.Now().Add(time.Hour).Unix()}
+			if a.Who.Change != nil {
+				a.Who.Change(c)
+			}
+			b, _ := json.Marshal(c)
+			out["id_token"], out["access_token"], out["scope"] = "e30."+base64.RawURLEncoding.EncodeToString(b)+".c2ln", "sign-in-only", g.scope
+			json.NewEncoder(w).Encode(out)
 			return
 		}
 		scope = g.scope

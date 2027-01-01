@@ -40,6 +40,8 @@ type Event struct {
 	StopURL string `json:"-"`
 	// Foot ends an email that is no alert, such as an invitation: why the reader gets it.
 	Foot string `json:"-"`
+	// Letter is set for such an email; Text says the same.
+	Letter *Letter `json:"-"`
 }
 
 // Outcome is what the worker knows after a scan.

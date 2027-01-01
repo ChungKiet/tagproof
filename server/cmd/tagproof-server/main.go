@@ -116,7 +116,7 @@ func openTo(signup bool, token, publicURL string, mail, private bool) error {
 		return err
 	}
 	if ip := net.ParseIP(u.Hostname()); !mail && u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return errors.New(cannot + "needs a mail server (TAGPROOF_SMTP_HOST) to check addresses, except on this machine alone")
+		return errors.New(cannot + "needs a mail server (TAGPROOF_SMTP_HOST or TAGPROOF_MAIL_URL) or the sign-in with Google (TAGPROOF_LOGIN_GOOGLE_ID) to check addresses, except on this machine alone")
 	}
 	return nil
 }
@@ -202,7 +202,14 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 	if err != nil {
 		return err
 	}
-	if err := openTo(ao.signup, token, publicURL, mailer != nil, ao.allowPrivate || reconPrivate); err != nil {
+	googleIn, err := signInApp(os.Getenv, token, publicURL)
+	if err != nil {
+		return err
+	}
+	if googleIn != nil {
+		googleIn.Base = os.Getenv("TAGPROOF_TEST_GOOGLE")
+	}
+	if err := openTo(ao.signup, token, publicURL, mailer != nil || googleIn != nil, ao.allowPrivate || reconPrivate); err != nil {
 		return err
 	}
 	sender := alert.Sender{Mail: mailer}
@@ -289,7 +296,7 @@ func run(log *slog.Logger, addr, dataDir, cli, node string, workers int, timeout
 		Addr: addr,
 		Handler: (&api.Server{Store: st, Scanner: sc, Token: token, PublicURL: publicURL, Version: version, Log: log, Ingest: hub, DataDir: dataDir,
 			FreeAudit: free, PublicAudit: ao.public, SignUp: ao.signup, AuditWorkers: ao.workers, AuditAllowPrivate: ao.allowPrivate, TrustProxy: ao.trustProxy,
-			Vault: secrets, Dial: dialer.Dial, GoogleApp: google, Shops: shops, Contact: contact, KeepDays: keepDays, Limits: limits, Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
+			Vault: secrets, Dial: dialer.Dial, GoogleApp: google, GoogleIn: googleIn, Shops: shops, Contact: contact, KeepDays: keepDays, Limits: limits, Notifier: sender, MailReady: mailer != nil, NotifyTo: notifyTo}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute, // order exports can be large
 		IdleTimeout:       2 * time.Minute,
@@ -331,6 +338,25 @@ func tellOwners(st *store.Store, sender alert.Sender, otherwise string, log *slo
 			log.Warn("message about a shop not sent", "err", err)
 		}
 	}
+}
+
+// signInApp reads the app at Google with which people sign in to TagProof. It is not the one for Google Analytics: that one
+// asks for more, and as long as Google has not reviewed it only people on a list get through.
+func signInApp(get func(string) string, token, publicURL string) (*pull.GoogleApp, error) {
+	id, secret := strings.TrimSpace(get("TAGPROOF_LOGIN_GOOGLE_ID")), strings.TrimSpace(get("TAGPROOF_LOGIN_GOOGLE_SECRET"))
+	if id == "" && secret == "" {
+		return nil, nil
+	}
+	if id == "" || secret == "" {
+		return nil, errors.New("TAGPROOF_LOGIN_GOOGLE_ID and TAGPROOF_LOGIN_GOOGLE_SECRET belong together: set both or neither")
+	}
+	if token == "" {
+		return nil, errors.New("the sign-in with Google needs TAGPROOF_API_TOKEN: without it everybody is let in anyway")
+	}
+	if u, err := url.Parse(publicURL); err != nil || u.Host == "" || u.Scheme != "https" && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" {
+		return nil, errors.New("Google sends people back only to an https address: set -public-url (TAGPROOF_PUBLIC_URL)")
+	}
+	return &pull.GoogleApp{ID: id, Secret: secret}, nil
 }
 
 // apps reads the apps that whoever runs this server registered at Google and Shopify, so that people can connect without

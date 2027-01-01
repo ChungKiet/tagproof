@@ -4,17 +4,21 @@
     <div class="login-theme">{{template "themetoggle" .}}</div>
     <a class="brand" href="/"><span class="logo">{{template "icon" "logo"}}</span>TagProof</a>
     <div><h1>Sign in</h1>{{with .Host}}<p class="muted" style="margin-top:10px">{{.}}</p>{{end}}</div>
+    {{with .Notice}}<div class="banner banner-green" role="status"><p><b>{{.}}</b></p></div>{{end}}
+    {{with .GoogleError}}<div class="banner bad" role="alert"><p>{{.}}</p></div>{{end}}
+    {{with .Linking}}<div class="banner" role="status"><p><b>There is an account for {{.}} already.</b> Type its password once. After that, Google is enough.</p></div>
+    {{else}}{{if .GoogleIn}}{{template "google-door" (dict "Next" .Next "Site" "")}}
+    <p class="door-or">or with your password</p>{{end}}{{end}}
     <form class="login-form" method="post" action="/login">
-      {{with .Notice}}<div class="banner banner-green" role="status"><p><b>{{.}}</b></p></div>{{end}}
       <input type="hidden" name="next" value="{{.Next}}">
       {{if .People}}
       <div>
         <label class="label" for="email">Email</label>
-        <input id="email" name="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" value="{{.Email}}"{{if not .ByToken}} autofocus{{end}}{{if and .Error (not .ByToken)}} aria-invalid="true" aria-describedby="login-err"{{end}}>
+        <input id="email" name="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" value="{{.Email}}"{{if not (or .ByToken .Linking)}} autofocus{{end}}{{if and .Error (not .ByToken)}} aria-invalid="true" aria-describedby="login-err"{{end}}>
       </div>
       <div>
         <label class="label" for="password">Password</label>
-        <div class="pw"><input id="password" name="password" type="password" autocomplete="current-password"{{if and .Error (not .ByToken)}} aria-invalid="true" aria-describedby="login-err"{{end}}>
+        <div class="pw"><input id="password" name="password" type="password" autocomplete="current-password"{{if .Linking}} autofocus{{end}}{{if and .Error (not .ByToken)}} aria-invalid="true" aria-describedby="login-err"{{end}}>
           <button type="button" data-reveal="#password" aria-label="Show password">{{template "icon" "eye"}}</button></div>
         {{if not .ByToken}}{{with .Error}}<p class="help t-red" id="login-err" role="alert">{{.}}</p>{{end}}{{end}}
         <p class="help"><a href="/forgot"><u>I forgot my password</u></a></p>

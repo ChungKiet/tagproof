@@ -6,7 +6,7 @@ import (
 	"errors"
 	"io"
 	"mime"
-	"mime/quotedprintable"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
@@ -57,13 +57,31 @@ func TestEmailAlert(t *testing.T) {
 	if b, _ := json.Marshal(ev); strings.Contains(string(b), "s3cret") {
 		t.Fatal("a webhook gets the link of a reader")
 	}
-	if sub, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); !strings.HasPrefix(sub, "❌ shop") || strings.Contains(sub, "http") {
+	if sub, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); !strings.HasPrefix(sub, "shop") || strings.Contains(sub, "http") {
 		t.Fatalf("subject: %q", sub)
 	}
-	b, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
+	kind, par, _ := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if kind != "multipart/alternative" {
+		t.Fatal(kind)
+	}
+	parts := multipart.NewReader(msg.Body, par["boundary"])
+	read := func(want string) string { // NextPart decodes quoted-printable
+		p, err := parts.NextPart()
+		if err != nil || !strings.HasPrefix(p.Header.Get("Content-Type"), want) {
+			t.Fatal(want, err)
+		}
+		b, _ := io.ReadAll(p)
+		return string(b)
+	}
+	b, page := read("text/plain"), read("text/html")
 	for _, w := range []string{"First scan after: GTM-X version 2", "- GA4 \"purchase\" was sent 2 times.", "https://tp.example.com/scans/7", "asks for a sign-in", "To stop these messages: https://tp.example.com/stop/s3cret"} {
-		if !strings.Contains(string(b), w) {
+		if !strings.Contains(b, w) {
 			t.Errorf("body lacks %q:\n%s", w, b)
+		}
+	}
+	for _, w := range []string{"First scan after: GTM-X version 2", "GA4 &#34;purchase&#34; was sent 2 times.", `href="https://tp.example.com/scans/7"`, "asks for a sign-in", `href="https://tp.example.com/stop/s3cret"`} {
+		if !strings.Contains(page, w) {
+			t.Errorf("page lacks %q:\n%s", w, page)
 		}
 	}
 
@@ -101,5 +119,60 @@ func TestMailerFromEnv(t *testing.T) {
 	t.Setenv("TAGPROOF_SMTP_USER", "a@example.com")
 	if m, err := alert.MailerFromEnv(); err != nil || m.Port != "587" || m.From != "a@example.com" {
 		t.Fatal(m, err)
+	}
+}
+
+func TestMailThroughAWebAddress(t *testing.T) {
+	var got map[string]string
+	say, posts := "ok", 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /send", func(w http.ResponseWriter, r *http.Request) {
+		posts++
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		http.Redirect(w, r, "/said", http.StatusFound)
+	})
+	mux.HandleFunc("GET /said", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, say) })
+	mux.HandleFunc("POST /away", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/send", http.StatusTemporaryRedirect)
+	})
+	srv := httptest.NewTLSServer(mux)
+	defer srv.Close()
+	m := &alert.Mailer{URL: srv.URL + "/send", Secret: "a secret of this server", Client: srv.Client()}
+	s := alert.Sender{Mail: m}
+	ev := &alert.Event{Kind: "account", DeliveryID: "one", Letter: &alert.Letter{Title: "Finish <your> account", Button: "Go", URL: "https://tp.example.com/signup/x", Foot: "Why"}}
+	ev.Text, ev.Foot = ev.Letter.Text(), ev.Letter.Foot
+	if err := s.Send(context.Background(), alert.MailTarget("a@x.com"), ev); err != nil {
+		t.Fatal(err)
+	}
+	if got["secret"] != m.Secret || got["id"] != "one" || got["to"] != "a@x.com" || got["subject"] != "Finish <your> account" ||
+		!strings.Contains(got["text"], "https://tp.example.com/signup/x") || !strings.Contains(got["html"], "Finish &lt;your&gt; account") {
+		t.Fatalf("%v", got)
+	}
+	say = "error: Service invoked too many times for one day"
+	if err := s.Send(context.Background(), alert.MailTarget("a@x.com"), ev); err == nil || !strings.Contains(err.Error(), "too many times") {
+		t.Fatal(err)
+	}
+	say = "<!doctype html><title>Sign in</title>" // 200, and nothing was sent
+	if err := s.Send(context.Background(), alert.MailTarget("a@x.com"), ev); err == nil {
+		t.Fatal("a page counts as sent")
+	}
+	m.URL, posts = srv.URL+"/away", 0
+	if err := s.Send(context.Background(), alert.MailTarget("a@x.com"), ev); err == nil || posts != 0 || strings.Contains(err.Error(), srv.URL) {
+		t.Fatal("the secret went on to another address:", err)
+	}
+}
+
+func TestMailAddressFromEnv(t *testing.T) {
+	t.Setenv("TAGPROOF_SMTP_HOST", "")
+	for _, c := range []struct {
+		url, secret, host string
+		ok                bool
+	}{{"https://x.example/s", "0123456789abcdef", "", true}, {"http://x.example/s", "0123456789abcdef", "", false}, {"https://x.example/s", "short", "", false}, {"https://x.example/s", "0123456789abcdef", "smtp.example.com", false}} {
+		t.Setenv("TAGPROOF_MAIL_URL", c.url)
+		t.Setenv("TAGPROOF_MAIL_SECRET", c.secret)
+		t.Setenv("TAGPROOF_SMTP_HOST", c.host)
+		if m, err := alert.MailerFromEnv(); (err == nil && m != nil) != c.ok {
+			t.Errorf("%+v: %v %v", c, m, err)
+		}
 	}
 }
