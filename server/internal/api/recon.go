@@ -573,6 +573,7 @@ func (s *Server) renderRecon(w http.ResponseWriter, r *http.Request, p *store.Pr
 		http.Error(w, "internal error", 500)
 		return
 	}
+	d["Readiness"] = checkPeriod(d["Conns"].([]connRow), r.URL.Query(), time.Now())
 	d["CanConnect"] = s.Vault != nil && s.Dial != nil
 	d["SourcesGuide"] = connectionGuide(rows, d["Conns"].([]connRow), s.Shops != nil, s.GoogleApp != nil)
 	for _, c := range d["Conns"].([]connRow) {

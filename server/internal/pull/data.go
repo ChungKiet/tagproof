@@ -134,9 +134,18 @@ func coverage(loaded []store.SourceDay, why map[string]string, name string, befo
 	return all, gaps
 }
 
+// LoadedDay holds only the metadata needed to check daily coverage. A zero count
+// is meaningful. An absent date has no successful load.
+type LoadedDay struct {
+	From, To                 time.Time
+	Count                    int
+	Final, Incomplete, Retry bool
+}
+
 // Freshness is how far a source has come.
 type Freshness struct {
-	First, Last string // the days that are there
+	Calendar    map[string]LoadedDay `json:"-"`
+	First, Last string               // the days that are there
 	Loaded      int
 	Missing     []string // days in between, and after the last one, that are not there
 	Count       int      // orders or purchases
@@ -155,7 +164,7 @@ func State(ctx context.Context, st *store.Store, c *store.Connection, now time.T
 	if err != nil {
 		return f, err
 	}
-	has := map[string]bool{}
+	f.Calendar = make(map[string]LoadedDay, len(all))
 	for _, d := range all {
 		if d.LoadedAt == nil {
 			continue
@@ -163,10 +172,12 @@ func State(ctx context.Context, st *store.Store, c *store.Connection, now time.T
 		if f.First == "" {
 			f.First = d.Day
 		}
-		f.Last, has[d.Day] = d.Day, true
+		f.Last = d.Day
+		settled := final(c.Kind, Span{d.From, d.To}, *d.LoadedAt)
+		f.Calendar[d.Day] = LoadedDay{From: d.From, To: d.To, Count: d.Count, Final: settled, Incomplete: d.Incomplete != "", Retry: d.Stale || d.Note != ""}
 		f.Loaded++
 		f.Count += d.Count
-		f.Waiting = f.Waiting || !final(c.Kind, Span{d.From, d.To}, *d.LoadedAt)
+		f.Waiting = f.Waiting || !settled
 	}
 	zone, err := time.LoadLocation(c.Zone)
 	if err != nil {
@@ -178,7 +189,7 @@ func State(ctx context.Context, st *store.Store, c *store.Connection, now time.T
 			if d.Name() < f.First {
 				break
 			}
-			if !has[d.Name()] {
+			if _, ok := f.Calendar[d.Name()]; !ok {
 				f.Missing = append(f.Missing, d.Name())
 				if d.Name() > f.Last {
 					behind++

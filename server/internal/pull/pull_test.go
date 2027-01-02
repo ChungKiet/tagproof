@@ -516,11 +516,27 @@ func TestTenDaysInTheMiddle(t *testing.T) {
 	if err != nil || len(f.Missing) != 10 || f.Missing[0] != first || f.Missing[9] != last || f.Late != "" {
 		t.Fatalf("%+v %v", f, err)
 	}
+	for _, date := range f.Missing {
+		if _, ok := f.Calendar[date]; ok {
+			t.Fatalf("unloaded date %s in preview", date)
+		}
+	}
+	if empty, ok := f.Calendar["2026-12-08"]; !ok || !empty.Final || empty.Count != 0 || empty.Incomplete || empty.Retry {
+		t.Fatalf("expected settled empty day: %+v", empty)
+	}
+	if f.Calendar["2026-12-19"].Final {
+		t.Fatal("GA4 day still changing")
+	}
 	// Later they do come, and only they and the last days are asked for.
 	l.api.Set(func(a *fakeapi.API) { a.GA4, a.GA4Requests = nil, nil })
 	l.ok("tracked-ga4")
 	if d, _ = l.compare(); d.Missing != 20 || d.NotCompared != 0 || len(l.api.GA4Requests) != 1+10+3 {
 		t.Fatalf("missing %d, not compared %d, %d requests", d.Missing, d.NotCompared, len(l.api.GA4Requests))
+	}
+
+	f, err = pull.State(t.Context(), l.st, l.conn("tracked-ga4"), l.now)
+	if err != nil || len(f.Calendar) != 63 || !f.Calendar[first].Final || !f.Calendar[last].Final {
+		t.Fatalf("calendar after backfill: %d days, %v", len(f.Calendar), err)
 	}
 
 	// The same hole in the orders: purchases of those days are not called unknown.

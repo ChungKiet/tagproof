@@ -63,7 +63,9 @@ func TestSelfServiceSourcesTogether(t *testing.T) {
 	a := withApps(t)
 	b := a.browser("south owner")
 	const path = "/projects/1/recon"
-	b.page(path, "Install Shopify app", "Choose GA4 property")
+	if strings.Contains(b.page(path, "Install Shopify app", "Choose GA4 property"), "Data readiness") {
+		t.Fatal("preview requires two live sources")
+	}
 	a.install(b)
 	b.answer(b.to(gaAt+"/google", nil), "allow")
 	b.to(gaAt+"/property", url.Values{"property": {fakeapi.Property}})
@@ -75,11 +77,15 @@ func TestSelfServiceSourcesTogether(t *testing.T) {
 			t.Fatalf("no data from %s", slot)
 		}
 	}
-	b.page(path, "Manage orders", "Manage GA4", "Loaded ")
+	b.page(path, "Manage orders", "Manage GA4", "Loaded ", "Data readiness", "full days in common")
+	_, dates := a.source(1, "tracked-ga4")
+	first := dates[0].Day
+	b.page(path+"?from="+first+"&to="+first, "/ 1</strong>", "Coverage by date")
+	b.page(path+"?from=bad", "Choose a start and end date")
 	a.fake.EndGoogle()
 	b.to(gaAt+"/load", nil)
 	a.loadAll()
-	b.page(path, "Check access before comparing", "Manage orders")
+	b.page(path, "Check access before comparing", "Manage orders", "Restore access to GA4")
 	if c, _ := a.source(1, "orders"); c.State != store.SourceOK {
 		t.Fatal("GA4 loss affected Shopify")
 	}

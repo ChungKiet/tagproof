@@ -28,6 +28,7 @@ func connectURL(projectID int64, slot string) string {
 
 // connRow is a connection as the pages and the API show it.
 type connRow struct {
+	calendar                                  map[string]pull.LoadedDay
 	Slot, Kind, Name, Account, Zone, Currency string
 	Via                                       string // store.ViaKey, ViaGoogle, ViaInstall
 	State                                     string // working | loading | waiting | needs_you | unused
@@ -87,7 +88,7 @@ func (s *Server) connRow(ctx context.Context, cfg *store.ReconConfig, c *store.C
 	if err != nil {
 		return connRow{}, err
 	}
-	row := connRow{Slot: c.Slot, Kind: c.Kind, Via: c.Via, Name: c.Name, Account: c.Account, Zone: c.Zone, Currency: c.Currency, Message: c.Message, From: f.First, To: f.Last,
+	row := connRow{calendar: f.Calendar, Slot: c.Slot, Kind: c.Kind, Via: c.Via, Name: c.Name, Account: c.Account, Zone: c.Zone, Currency: c.Currency, Message: c.Message, From: f.First, To: f.Last,
 		Days: f.Loaded, Count: f.Count, Missing: f.Missing, Extra: extraOf(c), Reach: c.Reach, DoneAt: c.DoneAt, NextAt: c.NextAt}
 	used := false
 	for _, x := range cfg.Sources {

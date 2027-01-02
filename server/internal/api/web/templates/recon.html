@@ -38,6 +38,35 @@
       <p class="help">Review the store or property before confirming access. Once both sources have data, choose Run now and inspect unmatched IDs.</p>
       </div>
     </details>
+    {{with .Readiness}}
+    <section class="panel" id="readiness" aria-labelledby="coverage-title">
+      <div class="panel-h"><h2 id="coverage-title">Data readiness</h2><span class="meta">Shopify / GA4</span></div>
+      <div class="panel-b">
+        <form class="period-form" method="get" action="/projects/{{$p.ID}}/recon#readiness">
+          <label>From<input type="date" name="from" value="{{.From}}" required></label>
+          <label>Through<input type="date" name="to" value="{{.To}}" required></label>
+          <button class="btn btn-ink" type="submit">Check dates</button>
+        </form>
+        <p class="help">Preview only. Run now uses the <a href="#window_days"><u>saved order window</u></a>.</p>
+        {{if .Error}}<p class="t-red" role="alert">{{.Error}}</p>{{else}}
+        <div class="period-result">
+          <strong>{{.Ready}} / {{.Total}}</strong> full days in common
+          <div class="period-strip" aria-hidden="true">{{range .Ranges}}<span class="{{if .Ready}}shared{{end}}" style="flex-grow:{{.Days}}"></span>{{end}}</div>
+          <p>{{if .Empty}}{{.Empty}} {{plural .Empty "day has" "days have"}} zero Shopify orders. {{end}}Gaps stay outside this count. Individual matches are checked during a run.</p>
+        </div>
+        {{range .Warnings}}<p class="period-note">{{.}}</p>{{end}}
+        <details{{if and (ne .Ready .Total) (le (len .Ranges) 6)}} open{{end}}>
+          <summary>Coverage by date</summary>
+          <ul>{{range .Ranges}}<li><b>{{.From}}{{if ne .From .To}} – {{.To}}{{end}}</b><span>{{.Reason}}</span></li>{{end}}</ul>
+        </details>
+        <div class="period-sources">{{range .Sources}}
+          <div><b>{{.Who}}</b> · {{.Zone}} · {{or .Currency "currency unknown"}}<br>Last complete load {{with .DoneAt}}{{clockin $p.Timezone .}}{{else}}pending{{end}}</div>
+        {{end}}</div>
+        <p class="help">GA4 days count after a successful load at least 72 hours after the day closes.{{if .Retry}} Use Load now for gaps within your sync window.{{end}} <a href="#connections"><u>Review source loads</u></a></p>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
     <details class="panel" id="trace">
       <summary class="panel-h"><b>Trace one order</b><span class="meta">Store / Browser / GA4</span></summary>
       <form class="fields" method="post" action="/projects/{{$p.ID}}/recon/trace" enctype="multipart/form-data">
