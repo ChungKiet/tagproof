@@ -304,7 +304,7 @@ input[type=text], input[type=email], input[type=url], input[type=search], input[
   width: 100%; height: 40px; padding: 0 12px; background: var(--raise); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink);
 }
 input:hover, select:hover, textarea:hover { border-color: var(--ink-3); }
-input:focus, input[type=time]:focus-within, input[type=datetime-local]:focus-within, select:focus, textarea:focus { outline: 3px solid #0067D6; outline-offset: 1px; border-color: var(--ink); }
+input:focus, input[type=date]:focus-within, input[type=time]:focus-within, input[type=datetime-local]:focus-within, select:focus, textarea:focus { outline: 3px solid #0067D6; outline-offset: 1px; border-color: var(--ink); }
 input.mono-in { font: 15px var(--mono); }
 input[readonly] { background: var(--sunken); }
 .toggles { display: flex; flex-wrap: wrap; gap: 6px; }
