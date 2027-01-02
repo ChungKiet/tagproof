@@ -11,7 +11,7 @@
       x.target.classList.remove('hold'); seen.unobserve(x.target);
       setTimeout(() => x.target.classList.remove('print'), 4000); // so that it is not printed again when it changes
     }), { rootMargin: '0px 0px -120px' });
-    $$('.print').forEach((el) => { el.classList.add('hold'); seen.observe(el); });
+    $$('.print, .ink').forEach((el) => { el.classList.add('hold'); seen.observe(el); });
   }
 
   // Two buttons of which one is pressed.
@@ -212,9 +212,17 @@
   $$('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
     const el = document.querySelector(btn.dataset.copy);
     if (!el) return;
-    try { await navigator.clipboard.writeText(el.value || el.textContent); } catch { el.select?.(); document.execCommand?.('copy'); }
+    let copied = false;
+    try { await navigator.clipboard.writeText(el.value || el.textContent); copied = true; }
+    catch {
+      if (el.select) {
+        el.focus();
+        el.select();
+        try { copied = document.execCommand?.('copy'); } catch { /* leave the text selected */ }
+      }
+    }
     const old = btn.textContent;
-    btn.textContent = 'Copied';
+    btn.textContent = copied ? 'Copied' : 'Select and copy manually';
     setTimeout(() => { btn.textContent = old; }, 1500);
   }));
 

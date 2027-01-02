@@ -1,3 +1,5 @@
+{{define "glance"}}{{$h := health .}}<span class="glance"><b>{{if $h.Scored}}{{$h.Points}}<span class="sr-only"> of 100</span>{{else}}–<span class="sr-only">no score</span>{{end}}</b><span aria-hidden="true">{{range arearows .}}<span title="{{.Name}}: {{.Label}}">{{areamark .Class}}</span>{{end}}</span><span class="sr-only">{{range arearows .}}{{.Name}}: {{.Label}}. {{end}}</span></span>{{end}}
+
 {{define "auditbox"}}
 <section class="panel auditbox" id="audit">
   <form method="post" action="/audits">
@@ -18,30 +20,31 @@
 <header class="head">
   <div>
     <h1>Reports</h1>
-    <div class="sub"><span>One-time checks of any site, yours or a client's</span></div>
+    <div class="sub"><span>{{if .Can.analyst}}One-time checks of any site, yours or a client's{{else}}Open a report to read it or to keep a copy{{end}}</span></div>
   </div>
 </header>
 <div class="content">
-{{template "auditbox" .}}
+{{if .Can.analyst}}{{template "auditbox" .}}{{end}}
 <div class="cols-2">
   <div class="stack">
     <section class="panel">
       <div class="panel-h"><h2>Results</h2></div>
       {{if .Audits}}
-      <div class="table-wrap"><table class="t">
-        <thead><tr><th>Result</th><th>Site</th><th>When</th><th>Link</th></tr></thead>
+      <div class="table-wrap"><table class="t reports">
+        <thead><tr><th>Result</th><th>Site</th><th>Tracking health</th><th>When</th>{{if $.Can.analyst}}<th>Link</th>{{end}}</tr></thead>
         <tbody>{{range .Audits}}<tr>
           <td>{{template "gatepill" (auditgate .)}}</td>
           <td class="pcell"><div class="name"><a href="/audits/{{.ID}}">{{host .URL}}</a></div>{{if .Asked}}<div class="s"><span class="tag tag-amber">wants daily checks</span></div>{{else if .Public}}<div class="s">asked for by a visitor</div>{{end}}</td>
+          <td>{{if .Done}}{{template "glance" .Areas}}{{else}}<span class="muted">–</span>{{end}}</td>
           <td class="mono muted">{{ago (ptr .QueuedAt)}}</td>
-          <td class="muted">{{if and .ShareToken (.ShareEnded now)}}link ended{{else if and .ShareToken .Done}}<a href="/r/{{.ShareToken}}/" target="_blank" rel="noopener"><u>shared report</u></a>{{else}}–{{end}}</td>
+          {{if $.Can.analyst}}<td class="muted">{{if and .ShareToken (.ShareEnded now)}}link ended{{else if and .ShareToken .Done}}<a href="/r/{{.ShareToken}}/" target="_blank" rel="noopener"><u>shared report</u></a>{{else}}–{{end}}</td>{{end}}
         </tr>{{end}}</tbody>
       </table></div>
-      {{else}}<div class="empty"><h3>No audits yet</h3><p>Type an address above to get the first report.</p></div>{{end}}
+      {{else}}<div class="empty"><h3>No audits yet</h3><p>{{if .Can.analyst}}Type an address above to get the first report.{{else}}Your team has not run one yet. <a href="/demo/report"><u>Read a sample report</u></a>.{{end}}</p></div>{{end}}
     </section>
   </div>
   <aside class="stack">
-    <section class="panel">
+    {{if .Can.owner}}<section class="panel">
       <div class="panel-h"><h2>Your name on reports</h2></div>
       <form class="fields" method="post" action="/audits/branding" enctype="multipart/form-data">
         <div><label class="label" for="brand-name">Name</label><input id="brand-name" type="text" name="brand_name" maxlength="80" value="{{.BrandName}}" placeholder="Your company"></div>
@@ -53,8 +56,8 @@
         </div>
         <div><button class="btn" type="submit">Save</button></div>
       </form>
-    </section>
-    {{if .PublicAudit}}<section class="panel">
+    </section>{{end}}
+    {{if and .PublicAudit .Can.analyst}}<section class="panel">
       <div class="panel-h"><h2>Public audit page</h2></div>
       <div class="panel-b"><p>Visitors can start an audit at <a href="/audit"><u>{{.PublicURL}}/audit</u></a>. {{if .FreeAudit}}Only approved websites are accepted. Free reports expire 24 hours after submission.{{else}}Their audits are listed here and deleted after 30 days. Under their report they can ask you for daily checks.{{end}}</p></div>
     </section>{{end}}

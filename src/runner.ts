@@ -171,6 +171,7 @@ export class BrowserPool {
 }
 
 export interface SessionOptions {
+  blockServiceWorkers?: boolean;
   restrictOrigin?: string;
   baseUrl: string;
   /** Answer tracking hits locally (true) or let them reach the vendors. */
@@ -242,7 +243,7 @@ export class Session {
     s.browserName = profile.browser;
     const browser = await pool.get(profile.browser);
     const ua = o.userAgentSuffix && profile.options.userAgent ? { userAgent: `${profile.options.userAgent} ${o.userAgentSuffix}` } : {};
-    s.context = await browser.newContext({ ...profile.options, ...ua, ignoreHTTPSErrors: !o.restrictOrigin, ...(o.restrictOrigin ? { serviceWorkers: 'block' as const } : {}) });
+    s.context = await browser.newContext({ ...profile.options, ...ua, ignoreHTTPSErrors: !o.restrictOrigin, ...(o.restrictOrigin || o.blockServiceWorkers ? { serviceWorkers: 'block' as const } : {}) });
     try { await s.capture(); } catch (err) { await s.context.close(); throw err; }
     return s;
   }

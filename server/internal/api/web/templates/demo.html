@@ -49,7 +49,6 @@
   <section id="findings" class="wide"><h2 class="h2">What to do, in order</h2>
     {{template "auditfindings" (issues .Audit.Findings .Sheet)}}
   </section>
-  <details class="panel coverage more" open><summary class="panel-h"><h2>Every part of the check</h2></summary>{{template "auditareas" .Areas}}</details>
   {{with .Audit.Limits}}<details class="panel more" id="limits"><summary class="panel-h"><h2>What was not checked</h2></summary><div class="panel-b"><ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul></div></details>{{end}}
   <p class="muted">All this comes from the address alone: the browser belongs to TagProof, so it can read every message the page sends to the tracking tools. No order was placed, so nothing is said here about the purchase.</p>
   <div class="demo-next"><a class="btn" href="/audit/example">{{template "icon" "external"}}Read-only report with screenshots</a><a class="btn btn-ink" href="/demo/monitoring{{if .FromStart}}?from=start{{end}}">Next: every day</a></div>

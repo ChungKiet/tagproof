@@ -6,6 +6,7 @@ import { VENDOR_NAME } from '../vendors.js';
 import { LOGO, MONO, SANS, SIGN, TOKENS } from '../look.js';
 import { auditSheet, GUIDE, keyHtml, repairHtml, sheetHtml, type Sheet } from '../sheet.js';
 import { SHEET_CSS } from '../sheet-css.js';
+import { MOTION_CSS, SCORE_CSS, scoreboard, untracked } from './score.js';
 
 export interface Branding {
   /** Shown instead of TagProof at the top. */
@@ -25,11 +26,13 @@ export const hostOf = (r: AuditReport) => new URL(r.url).hostname.replace(/^www\
 const toolName = (key: string) => (VENDOR_NAME as Record<string, string>)[key] ?? trackerName(key);
 
 export function verdict(r: AuditReport): { tone: 'bad' | 'warn' | 'good'; title: string; text: string } {
-  const { errors, checks } = r.summary;
+  const { errors, checks } = r.summary, nothing = untracked(r);
+  if (nothing && !errors) return { tone: 'warn', title: nothing.title, text: 'So there was nothing to check for mistakes, and no score is given. If your team measures another way, or wants no tracking, nothing has to change.' };
   const warnings = r.summary.warnings - checks;
   const look = checks ? `${plural(checks, 'point')} ${checks > 1 ? 'need' : 'needs'} a look from you.` : '';
   if (errors) return { tone: 'bad', title: `${plural(errors, 'problem')} to fix`, text: `${warnings ? `And ${plural(warnings, 'thing')} to improve. ` : ''}${look ? `${look} ` : ''}Start with number 1: the list is in order of importance.` };
   if (warnings || checks) return { tone: 'warn', title: 'No proven problem to fix', text: [warnings ? `${plural(warnings, 'thing')} could be better.` : '', look, r.summary.complete ? '' : 'Not everything could be checked: see "What was not checked".'].filter(Boolean).join(' ') };
+  if (r.profile?.buttons.some(b => b.status !== 'seen')) return { tone: 'warn', title: 'Review button tracking', text: 'Some clicks could not be linked to an analytics event. Confirm them before relying on conversion counts.' };
   if (!r.summary.complete) return { tone: 'warn', title: 'Not fully checked', text: 'No problem in the part that was checked, but the site did not let the audit do everything. What is missing is listed under "What was not checked".' };
   return { tone: 'good', title: 'No problem found', text: 'Everything that was checked works as it should.' };
 }
@@ -56,13 +59,45 @@ function finding(f: AuditFinding, n: number, sheet: Sheet | null): string {
       <p>${esc(f.what)}</p>
       <dl><dt>Why it matters</dt><dd>${esc(f.impact)}</dd>${check ? `<dt>Check first</dt><dd><strong>${esc(f.verify)}</strong></dd><dt>If it is true</dt>` : '<dt>How to fix it</dt>'}<dd>${esc(f.fix)}</dd></dl>
       ${repairHtml(sheet, f.id)}
-      ${f.evidence.length ? `<details><summary>Evidence (${f.evidence.length})${check ? '' : ' and how to see it yourself'}</summary><ul>${f.evidence.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>${seen(f)}${check ? '' : `<p class="see">${esc(f.verify)}</p>`}<p class="see muted">Rule: <span class="mono">${esc(f.id)}</span></p></details>` : ''}
+      ${f.evidence.length ? `<details class="ev"><summary>Evidence (${f.evidence.length})${check ? '' : ' and how to see it yourself'}</summary><ul>${f.evidence.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>${seen(f)}${check ? '' : `<p class="see">${esc(f.verify)}</p>`}<p class="see muted">Rule: <span class="mono">${esc(f.id)}</span></p></details>` : ''}
       ${f.ticket ? `<details class="ticket"><summary>Text for a ticket</summary><pre>${esc(f.ticket)}</pre></details>` : ''}
     </div>
   </article>`;
 }
 
 const RESULT = { measured: ['measured', 'good'], not_measured: ['not measured', 'bad'], not_tested: ['not tested', 'none'] } as const;
+const buttonStatus = { seen: 'Click event seen', review: 'Check the event', unseen: 'No matching click event seen', untested: 'Not tested' };
+
+// Combine matching observations, keeping a separate row if devices disagree.
+export function buttonRows(r: AuditReport) {
+  const rows = new Map<string, { label: string; suggested: string; result: string; detail: string; devices: string[] }>();
+  for (const b of r.profile?.buttons ?? []) {
+    const key = JSON.stringify([b.label, b.suggested, b.status, b.detail]);
+    const row = rows.get(key) ?? { label: b.label, suggested: b.suggested, result: buttonStatus[b.status], detail: b.status === 'unseen' ? '' : b.detail, devices: [] };
+    row.devices.push(b.device);
+    rows.set(key, row);
+  }
+  return [...rows.values()];
+}
+
+/** Each button with the devices it was seen on and a name to start with. */
+export function buttonPlan(r: AuditReport) {
+  return [...new Map(buttonRows(r).map((b) => [b.label, b])).values()].map((b) => ({ ...b, devices: buttonRows(r).filter((x) => x.label === b.label).flatMap((x) => x.devices) }));
+}
+
+function buttonReport(r: AuditReport): string {
+  if (!r.profile?.buttons.length) return '';
+  const row = (b: ReturnType<typeof buttonRows>[number], result: string) => `<tr><td><strong>${esc(b.label)}</strong><div class="muted">${esc(list([...new Set(b.devices)]))}</div></td><td><code>${esc(b.suggested)}</code></td>${result}</tr>`;
+  const table = (heads: string[], rows: string) => `<div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table><thead><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  // Without a tool every line would say the same: nobody was told. What helps is what to measure.
+  if (untracked(r)) return `<section class="button-report"><h2>What to measure first</h2>
+    <p class="muted">These buttons on the start page lead to a customer, and no tool learns of a click. If you add one, start with them. The names are suggestions.</p>
+    ${table(['Button', 'Name for the event'], buttonPlan(r).map((b) => row(b, '')).join(''))}</section>`;
+  return `<section class="button-report"><h2>What happens when visitors click?</h2>
+    <p class="muted">Selected buttons on the start page. The suggested names are examples. Check missing events against your analytics and server records. A click alone cannot confirm a successful conversion.</p>
+    ${table(['Button', 'Suggested event', 'Result'], buttonRows(r).map((b) => row(b, `<td><b>${esc(b.result)}</b>${b.detail ? `<div class="muted">${esc(b.detail)}</div>` : ''}</td>`)).join(''))}</section>`;
+}
+
 function leads(r: AuditReport): string {
   if (!r.leads.length) return '';
   return `<section><h2>From visitor to enquiry</h2><p class="muted">The ways to get in touch that the audit found, and whether a tool learns when somebody uses them.</p>
@@ -122,8 +157,8 @@ function compared(c?: Compared): string {
 export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   const v = verdict(r), sheet = auditSheet(r);
   const proven = r.findings.filter((f) => f.certainty === 'confirmed'), open = r.findings.filter((f) => f.certainty === 'check');
-  const first = proven[0] ?? open[0];
-  const at = (id: string) => { const n = [...proven, ...open].findIndex((f) => f.id === id); return n < 0 ? undefined : `#finding-${n + 1}`; };
+  const ranked = [...proven, ...open], first = ranked[0];
+  const at = (id: string) => { const n = ranked.findIndex((f) => f.id === id); return n < 0 ? undefined : `#finding-${n + 1}`; };
   const priority = first?.certainty === 'check' ? 'Verify first' : first?.severity === 'error' ? 'Fix first' : 'Improve first';
   const date = new Date(r.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   return `<!DOCTYPE html>
@@ -138,15 +173,18 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   .pdf { margin-left:auto; font-weight:600; font-size:15px; display:flex; flex-wrap:wrap; gap:4px 20px; }
   h1 { font-size:19px; line-height:26px; font-weight:600; margin:0 0 14px; overflow-wrap:anywhere; } .say { display:block; font-size:clamp(38px,5vw,66px); line-height:.98; font-weight:900; letter-spacing:-.028em; text-wrap:balance; } .verdict p { max-width:36em; margin-top:20px; font-size:19px; line-height:1.42; color:var(--muted); }
   section { margin-top:44px; border-top:2px solid var(--ink); padding-top:12px; } h2 { font-size:clamp(25px,2.3vw,31px); line-height:1.1; font-weight:800; letter-spacing:-.017em; margin:4px 0 14px; } h3 { font-size:17px; line-height:24px; overflow-wrap:anywhere; } .finding h3 { font-size:22px; line-height:1.2; font-weight:800; letter-spacing:-.01em; }
-  .first { margin-top:36px; } .priority { display:block; color:inherit; text-decoration:none; } .priority b { display:block; font-size:19px; line-height:27px; } .priority em { font-style:normal; color:var(--route); text-decoration:underline; }
+  .first { margin-top:36px; } .priority { display:block; color:inherit; text-decoration:none; } .priority b { display:block; font-size:19px; line-height:27px; }
   .scope { margin-top:12px; padding-top:11px; border-top:1px solid var(--line); display:grid; grid-template-columns:120px minmax(0,1fr); gap:0 16px; }
-  .areas > div { display:grid; grid-template-columns:180px minmax(0,1fr) auto; gap:0 20px; padding:10px 0; border-top:1px solid var(--line); } .areas > div:last-child { border-bottom:1px solid var(--line); } .areas h3 { font-size:15px; }
+  ${SCORE_CSS} header .score { margin-top:36px; padding-top:22px; border-top:2px solid var(--ink); }
+  .tops { list-style:none; padding:0; counter-reset:t; } .tops li { counter-increment:t; display:grid; grid-template-columns:34px minmax(0,1fr); gap:2px 10px; padding:12px 0; border-top:1px solid var(--line); break-inside:avoid; } .tops li::before { content:counter(t); font-size:22px; line-height:27px; font-weight:900; } .tops span { grid-column:2; color:var(--muted); } .tops a { text-decoration:underline; text-decoration-thickness:1px; }
+  .who dl { grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px 32px; margin:0; } .who dt { font-weight:800; font-size:17px; }
   .tag { font-weight:700; } .tag.bad,td.bad { color:var(--bad); } .tag.warn,td.warn { color:var(--warn); } .tag.good,td.good { color:var(--good); } .tag.none,td.none { color:var(--muted); } td:is(.bad,.warn,.good) { font-weight:700; }
   .finding { display:grid; grid-template-columns:34px minmax(0,1fr); gap:0 10px; border-top:1px solid var(--line); padding:18px 0 20px; break-inside:avoid; scroll-margin-top:16px; } .finding:target h3 { text-decoration:underline; text-underline-offset:4px; }
   .finding .n { font-size:22px; line-height:1.2; font-weight:900; } .finding p { max-width:76ch; margin-top:8px; } .finding .see { font-size:15px; } .kind { color:var(--muted); font-size:15px; }
   dl { display:grid; grid-template-columns:120px minmax(0,1fr); gap:6px 16px; margin:12px 0 10px; } dt { font-weight:600; }
   details summary { cursor:pointer; font-weight:600; font-size:15px; padding:3px 0; } .finding ul { padding-left:18px; margin-top:6px; color:var(--muted); font-size:15px; overflow-wrap:anywhere; }
   .scroll { overflow-x:auto; margin-top:8px; } table { width:100%; border-collapse:collapse; } th,td { text-align:left; padding:9px 16px 9px 0; border-bottom:1px solid var(--line); vertical-align:top; } th { font-size:15px; font-weight:600; color:var(--muted); }
+  .button-report { break-inside:avoid; } code { font:15px/1.5 ${MONO}; }
   .limits { padding-left:20px; } .limits li { margin-bottom:6px; }
   .visit { border-top:1px solid var(--line); padding:8px 0; } .visit:last-child { border-bottom:1px solid var(--line); } .visit summary { font-size:15px; font-weight:400; } .visit ol { list-style:none; padding:0; margin-top:8px; } .visit li { padding:10px 0; border-top:1px solid var(--line); break-inside:avoid; }
   .step { display:flex; gap:14px; } .step > div { min-width:0; } .step img { width:120px; max-height:150px; object-fit:cover; object-position:top; border:1px solid var(--line); flex:none; } .url { overflow-wrap:anywhere; }
@@ -161,28 +199,39 @@ export function renderAuditHtml(r: AuditReport, b: Branding = {}): string {
   .table { background:var(--table); padding:34px 0 56px; -webkit-print-color-adjust:exact; print-color-adjust:exact; } .table-h { display:flex; flex-wrap:wrap; gap:14px 26px; align-items:center; justify-content:space-between; margin-bottom:44px; } .table h2 { margin:0; } .table details { margin-top:44px; } .table + main > .first { margin-top:44px; }
   .then { display:grid; grid-template-columns:auto auto minmax(0,1fr); gap:20px 40px; align-items:center; margin:20px 0; padding:26px 28px; background:var(--soft); break-inside:avoid; } .then figure { margin:0; } .then figcaption { font-weight:700; margin-top:18px; } .finding .then p { margin:0; max-width:27em; } .then .pt { --s:64px; }
   @media (max-width:640px) { main, .in, .sample { padding-inline:18px; } header .in { padding-block:28px 26px; } .brand { flex-wrap:wrap; } .pdf { width:100%; margin:0 0 14px; } .then { grid-template-columns:auto auto; justify-content:start; } .then p { grid-column:1 / -1; } .table { padding-block:26px 32px; } .table-h { margin-bottom:24px; } .sample strong { width:100%; }
-    section { margin-top:36px; } .first h2 { margin-bottom:2px; } .priority b { font-size:17px; line-height:23px; } .scope { margin-top:8px; padding-top:8px; line-height:21px; } dl, .scope { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } .finding { grid-template-columns:24px minmax(0,1fr); } .areas > div { grid-template-columns:minmax(0,1fr) auto; } .areas .tag { grid-column:2; grid-row:1; } .areas p { grid-column:1 / -1; } }
-  @media print { .pdf, section > details:not([open],.visit) { display:none; } main, .in { max-width:none; padding-inline:0; } header .in { padding-block:22px 20px; } main { padding:0; } .bar { margin-top:-6px; } .say { font-size:44px; } .table { padding:18px 22px 24px; margin:0 0 30px; break-inside:avoid; } .table-h { margin-bottom:34px; } .pr.wide { display:table; } .pr.tall { display:none; } .pr { --s:50px; } .pr th { font-size:12px; overflow-wrap:normal; padding-right:6px; } .pr tbody th { font-size:11.5px; } .pr :is(small,.wd) { font-size:11.5px; } .pr :is(.cut,.out) { padding-left:12px; } .pr td { padding-right:8px; } .sheet { margin:0 22px; padding:18px 14px; } .sheet::before { content:""; } .guide { grid-template-columns:1fr 1fr; margin-top:22px; padding-top:16px; } .guide li { font-size:12.5px; } .guide .pt { --s:28px; } h2 { break-after:avoid; } .finding { break-inside:auto; } .finding :is(h3,dl,tr,li), .kind { break-inside:avoid; } .finding h3, .kind { break-after:avoid; } }
+    section { margin-top:36px; } .first h2 { margin-bottom:2px; } .priority b { font-size:17px; line-height:23px; } .scope { margin-top:8px; padding-top:8px; line-height:21px; } dl, .scope, .who dl { grid-template-columns:1fr; gap:2px; } .who dl { gap:10px; } dd { margin-bottom:8px; } .finding { grid-template-columns:24px minmax(0,1fr); } }
+  @media print { .pdf, section > details:not([open],.visit) { display:none; } main, .in { max-width:none; padding-inline:0; } header .in { padding-block:22px 20px; } main { padding:0; } .bar { margin-top:-6px; } .say { font-size:44px; } .table { padding:18px 22px 24px; margin:0 0 30px; break-inside:avoid; } .table-h { margin-bottom:34px; } .pr.wide { display:table; } .pr.tall { display:none; } .pr { --s:50px; } .pr th { font-size:12px; overflow-wrap:normal; padding-right:6px; } .pr tbody th { font-size:11.5px; } .pr :is(small,.wd) { font-size:11.5px; } .pr :is(.cut,.out) { padding-left:12px; } .pr td { padding-right:8px; } .sheet { margin:0 22px; padding:18px 14px; } .sheet::before { content:""; } .guide { grid-template-columns:1fr 1fr; margin-top:22px; padding-top:16px; } .guide li { font-size:12.5px; } .guide .pt { --s:28px; } h2 { break-after:avoid; } tr { break-inside:avoid; } p { break-inside:avoid; } h2 + .muted { break-after:avoid; } .scroll + .muted { break-before:avoid; } }
+  @media print { body { font-size:14px; } .verdict p { font-size:16px; margin-top:12px; } h2 { font-size:22px; } .finding h3 { font-size:18px; } .finding .n, .tops li::before { font-size:18px; line-height:22px; } .priority b { font-size:16px; line-height:22px; } .kind, .finding .see, th { font-size:13px; } .mono, code { font-size:12.5px; } dl, .scope { grid-template-columns:104px minmax(0,1fr); } .finding { padding:13px 0 14px; } .tops li { padding:9px 0; }
+    .first + .table { margin-top:30px; } header .score { margin-top:18px; padding-top:14px; gap:12px 26px; grid-template-columns:190px minmax(0,1fr); } .sc-n { gap:12px; } .sc-n strong { font-size:38px; } .sc-n small { font-size:13px; } .sc-n span, .sc-a small { font-size:11.5px; } .ht { width:74px; height:74px; } .sc-a { gap:0 16px; font-size:13px; } .sc-a li { padding:7px 0; gap:9px; } .mk { width:21px; height:21px; }
+    .who { break-inside:avoid; } .finding > div > :is(p,dl) { margin-block:6px; } section { margin-top:30px; } .then { padding:16px 20px; margin:12px 0 6px; } .then .pt { --s:48px; }
+    .appendix h3 { margin-top:18px; break-after:avoid; } .appendix details { margin-top:4px; } .appendix summary { display:none; } .appendix { font-size:13.5px; } .appendix :is(table.seen,li,.see,.mono,.see) { font-size:12.5px !important; } .appendix ul { break-after:avoid; padding-left:18px; margin:4px 0; color:var(--muted); } }
+  ${MOTION_CSS}
   @page { size:A4; margin:14mm; }
 </style></head><body>
 <div class="bar"><div class="in"><div class="brand">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name ?? '')}">` : ''}${!b.logo && !b.name ? LOGO : ''}${!b.logo || b.name ? `<span>${esc(b.name ?? 'TagProof')}</span>` : ''}${b.pdf ? '<span class="pdf"><a href="summary.pdf">One page (PDF)</a><a href="audit.pdf">Everything (PDF)</a></span>' : ''}</div></div></div>
 <header><div class="in">
   <h1>Tracking audit of ${esc(hostOf(r))}</h1>
   <div class="verdict ${v.tone}"><strong class="say">${esc(v.title)}</strong><p>${esc(v.text)}</p></div>
-  <p class="muted" style="margin-top:10px">${esc(date)}, ${plural(r.pages.visited, 'page')} checked${r.platform ? ` on ${esc(r.platform)}` : ''}, seen on a ${r.devices.map(esc).join(' and a ')}</p>
+  <p class="muted" style="margin-top:10px">${esc(date)}, ${plural(r.pages.visited, 'page')} checked${r.platform ? ` on ${esc(r.platform)}` : ''}, seen on a ${r.devices.map(esc).join(' and a ')}.${r.profile ? ` Likely site type: <b>${esc(r.profile.type)}</b>.` : ''}</p>
+  ${scoreboard(r)}
 </div></header>
 ${sheet ? `<div class="table"><div class="in"><div class="table-h"><h2>What each tool was told</h2>${keyHtml(sheet, esc)}</div><div class="sheet">${sheetHtml(sheet, esc, at)}${GUIDE}</div>${eventNames(r)}</div></div>` : ''}
 <main>
-<section class="first">${first ? `<h2>${priority}</h2><a class="priority" href="#finding-1"><b>${esc(first.title)}</b><em>See the proof and the repair</em></a>` : '<h2>What comes next</h2>'}
+<section class="first">${first ? `<h2>${priority}</h2><ol class="tops">${ranked.slice(0, 3).map((f, i) => `<li><a class="priority" href="#finding-${i + 1}"><b>${esc(f.title)}</b></a><span>${esc(f.impact)}</span></li>`).join('')}</ol>${ranked.length > 3 ? `<p class="scope"><b>And then</b><span><a href="#todo">${ranked.length - 3} more, in order</a></span></p>` : ''}` : '<h2>What comes next</h2>'}
   ${r.summary.next ? `<p class="scope"><b>Do next</b><span>${esc(r.summary.next)}</span></p>` : ''}
   <p class="scope"><b>Not checked</b><span>${esc(list(r.summary.notChecked ?? ['purchases', 'what your tools counted']).replace(/^./, (x) => x.toUpperCase()))}. This audit sees browser activity only. <a href="#limits">See limits</a></span></p>
 </section>
 ${compared(r.compared)}
-<section><h2>Every part of the check</h2><div class="areas">${r.areas.map((a) => `<div><h3>${esc(AREAS[a.area].name)}</h3><p class="muted">${esc(a.note)}</p><span class="tag ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span></div>`).join('')}</div></section>
-${proven.length ? `<section><h2>What to do, in order</h2><p class="muted" style="margin-bottom:12px">Proven: the audit recorded each of these.</p>${proven.map((f, i) => finding(f, i + 1, sheet)).join('')}</section>` : ''}
-${open.length ? `<section><h2>Worth a look</h2><p class="muted" style="margin-bottom:12px">Signs, not proof: something the audit cannot see from a browser could explain them. Each says how to find out.</p>${open.map((f, i) => finding(f, proven.length + i + 1, sheet)).join('')}</section>` : ''}
+<section class="who"><h2>Who needs which part</h2><dl>
+  <div><dt>You decide</dt><dd>Everything up to here: the result, the parts of the check and what comes first.</dd></div>
+  <div><dt>You repair</dt><dd>${first ? '<a href="#todo">What to do, in order</a>: each point with its reason, the repair and the proof.' : 'There is nothing to repair in the part that was checked.'}</dd></div>
+  <div><dt>You verify</dt><dd><a href="#tools">The tools that were seen</a> and <a href="#limits">what was not checked</a>, before you rely on the result.</dd></div>
+</dl></section>
+${proven.length ? `<section id="todo"><h2>What to do, in order</h2><p class="muted" style="margin-bottom:12px">Proven: the audit recorded each of these.</p>${proven.map((f, i) => finding(f, i + 1, sheet)).join('')}</section>` : ''}
+${open.length ? `<section${proven.length ? '' : ' id="todo"'}><h2>Worth a look</h2><p class="muted" style="margin-bottom:12px">Signs, not proof: something the audit cannot see from a browser could explain them. Each says how to find out.</p>${open.map((f, i) => finding(f, proven.length + i + 1, sheet)).join('')}</section>` : ''}
+${buttonReport(r)}
 ${leads(r)}
-<section><h2>Tools on this site</h2>${r.tools.length ? `<div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table><thead><tr><th>Tool</th><th>Account</th></tr></thead><tbody>${r.tools.map((t) => `<tr><td>${esc(t.name)}</td><td class="mono">${t.ids.length ? esc(t.ids.join(', ')) : '<span class="muted">not shown in its requests</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No analytics or advertising tool was seen.</p>'}
+<section id="tools"><h2>Tools on this site</h2>${r.tools.length ? `<div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways on a small screen"><table><thead><tr><th>Tool</th><th>Account</th></tr></thead><tbody>${r.tools.map((t) => `<tr><td>${esc(t.name)}</td><td class="mono">${t.ids.length ? esc(t.ids.join(', ')) : '<span class="muted">not shown in its requests</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No analytics or advertising tool was seen.</p>'}
 <p class="muted" style="margin-top:10px">${r.banner.found ? `Cookie banner: ${esc(r.banner.cmp ?? 'found, tool not recognised')}${r.banner.reject ? '' : ', without a reject button'}.` : 'Cookie banner: none seen.'}</p></section>
 <section id="limits"><h2>What was not checked</h2><ul class="limits">${r.limits.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>
 ${visits(r, b.screenshots)}
@@ -197,6 +246,11 @@ export function renderAuditMarkdown(r: AuditReport): string {
   const out = [`# Tracking audit of ${hostOf(r)}`, '', `**${v.title}.** ${v.text}`, '', ...(r.summary.next ? [`**Do next:** ${md(r.summary.next)}`, ''] : []), `**Not checked:** ${md(list(r.summary.notChecked ?? ['purchases', 'what your tools counted']))}.`, '', ...(r.compared ? [`**${comparedLine(r.compared)}**`, '', ...COMPARED.flatMap((g) => r.compared![g.key].map((f) => `- ${g.label}: ${md(f.title)}${f.why ? ` (${md(f.why)})` : ''}`)), ''] : []), '| Area | Result | |', '|---|---|---|',
     ...r.areas.map((a) => `| ${AREAS[a.area].name} | ${STATUS[a.status][0]} | ${md(a.note)} |`), ''];
   r.findings.forEach((f, i) => out.push(`## ${i + 1}. ${md(f.title)}`, '', `*${f.severity === 'error' ? 'Fix' : f.certainty === 'check' ? 'Check' : 'Improve'} · ${AREAS[f.area].name}*`, '', md(f.what), '', `**Why it matters:** ${md(f.impact)}`, '', ...(f.certainty === 'check' ? [`**Check first:** ${md(f.verify)}`, ''] : []), `**${f.certainty === 'check' ? 'If it is true' : 'How to fix it'}:** ${md(f.fix)}`, '', ...f.evidence.map((e) => `- ${md(e)}`), ...(f.seen ?? []).map((s) => `- Seen at ${s.n ? `step ${s.n}, ` : ''}"${md(s.step)}" (${md(s.visit)}, ${md(s.device)}; cookies: ${md(s.consent.toLowerCase())}${s.at ? `; ${clock(s.at)}` : ''})`), `- Rule: \`${f.id}\``, ''));
+  if (r.profile) {
+    out.push('## Likely site type', '', md(r.profile.type) + ' · ' + md(r.profile.reason), '');
+    if (r.profile.buttons.length) out.push('## Button checks', '', ...buttonRows(r).map(b =>
+      '- ' + [b.label, list(b.devices), b.result, b.detail, 'Suggested event ' + b.suggested].filter(Boolean).map(md).join(' · ')), '');
+  }
   out.push('## What was not checked', '', ...r.limits.map((l) => `- ${md(l)}`), '');
   return out.join('\n');
 }

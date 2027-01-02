@@ -2,6 +2,7 @@
  * Finds a shop's path to purchase without being told: a product page, its add-to-cart button, the cart and the
  * checkout button. It stops when checkout opens: no form is ever filled in and no order button is ever clicked.
  */
+import { detectButtons, type Button } from './actions.js';
 import { pause } from '../browser.js';
 import type { StepDef } from '../config.js';
 import { fillForm, findContactLink, formSelector, holdContactLinks, readLeads, submitSelector, watchForThanks, type LeadForm } from './leads.js';
@@ -183,6 +184,7 @@ export interface Visit {
   addConfirmed: boolean;
   stopped?: string;
   leads?: LeadVisit;
+  buttons?: Button[];
 }
 
 /** What a visit learned about the ways to get in touch. */
@@ -249,6 +251,7 @@ export async function walk(session: Session, o: FunnelOptions): Promise<Visit> {
   }
   if (!o.productPath) {
     if (o.leads) {
+      v.buttons = await detectButtons(session.page, session.device);
       const at = o.leads.contactPath;
       if (at) await noteLeads(v);
       if (!at || (await go('contact', { name: 'Open the contact page', goto: at })).ok) await tryLeads(v, go, o.leads.tryEmptyForm);

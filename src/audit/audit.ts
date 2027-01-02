@@ -19,6 +19,7 @@ import { compare } from './compare.js';
 import { hide, hider, hideStep, hideUrl, privateIn } from '../hide.js';
 import { cartLink, facts, scoutProduct, sendTestLead, step, walk, type Visit } from './funnel.js';
 import { guardedFetchText, PrivateAddressError, resolvePublic, startGuardProxy, type GuardProxy } from './guard.js';
+import { siteProfile, probeButtons } from './actions.js';
 import { contactPath } from './leads.js';
 import { SHOP_VENDORS } from './events.js';
 import { monitorFiles } from './monitor.js';
@@ -292,6 +293,19 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
         if (gaps(swapped).filter((c) => c.device === label).length < gaps(visits).filter((c) => c.device === label).length) visits[i] = again;
       }));
     }
+    // A separate, sealed visit keeps exploratory clicks out of the normal journeys.
+    const byDevice = visits.map((v, i) => (v.buttons ?? []).map(b => ({ ...b, device: deviceLabel(devices[i]) })));
+    const buttons = byDevice.flat();
+    const buttonHits = (await Promise.all(visits.map(async (v, i) => {
+      const found = byDevice[i];
+      if (!found.length || Date.now() - started > BUDGET_MS * 0.8 || (banner && !v.reached.has('accept'))) return [];
+      part('buttons-' + i, 'running', undefined, 'Check buttons on a ' + deviceLabel(devices[i]));
+      const isolated = await session(devices[i], { clickThroughOverlays: false, blockServiceWorkers: true }).catch(() => null);
+      if (!isolated) { part('buttons-' + i, 'stopped'); return []; }
+      const hits = await probeButtons(isolated, found, pathOf(start), accept?.selector, Math.min(settleMs, 5500));
+      part('buttons-' + i, found.every(b => b.status === 'untested') ? 'stopped' : 'done');
+      return hits;
+    }))).flat();
     const lead = await testing;
     if (lead) part('enquiry', lead.stopped ? 'stopped' : 'done', lead.stopped);
     await refusing;
@@ -304,7 +318,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const leadData = lead && asData(lead, 'computer');
     const refuseData = asData(refuse, 'computer');
     const crawlInput = crawled ? { result: crawled, audit: auditCrawl(crawled, { consentRequired: !!banner?.accept }) } : undefined;
-    const a = analyse({ origin: start.origin, banner, visits: visitData, refuse: refuseData, lead: leadData, repeated, crawl: crawlInput, isShop, productFound: !!productPath, chosenProduct: chosen, price, policyBlocked: ([[refuse, refuseData], ...visits.map((v, i) => [v, visitData[i]]), ...(lead ? [[lead, leadData]] : [])] as [Visit, VisitData][]).flatMap(([v, visit]) => v.session.policyBlocked.map((b) => ({ ...b, visit }))), crawlFailed: maxPages > 0 && !crawled?.pages.some((p) => !p.error),
+    const a = analyse({ buttonHits, buttons, origin: start.origin, banner, visits: visitData, refuse: refuseData, lead: leadData, repeated, crawl: crawlInput, isShop, productFound: !!productPath, chosenProduct: chosen, price, policyBlocked: ([[refuse, refuseData], ...visits.map((v, i) => [v, visitData[i]]), ...(lead ? [[lead, leadData]] : [])] as [Visit, VisitData][]).flatMap(([v, visit]) => v.session.policyBlocked.map((b) => ({ ...b, visit }))), crawlFailed: maxPages > 0 && !crawled?.pages.some((p) => !p.error),
       unknown: [...new Set(refuse.session.unknown.filter((x) => refuse.roles[x.stepIndex] === 'home').map((x) => x.host))].sort() });
     if (crawled?.cutShort) a.limits.push(crawled.pages.some((p) => /bot check/.test(p.error ?? '')) ? 'The site started to ask for a bot check, so the audit stopped opening more of its pages.' : `The site answers slowly, so only ${crawled.pages.length} of its pages were opened.`);
     if (movedTo) a.limits.unshift(`${asked} forwards visitors to ${movedTo}, so ${movedTo} was checked.`);
@@ -325,7 +339,7 @@ export async function audit(o: AuditOptions): Promise<{ report: AuditReport; fil
     const raw: AuditReport = {
       tool: { name: 'tagproof', version: VERSION },
       url: start.href, origin: start.origin, title: home.title, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started,
-      platform: home.platform, isShop, product: productPath ? { path: productPath, chosen: !!chosen } : null,
+      platform: home.platform, isShop, profile: siteProfile(isShop, buttons, a.leads), product: productPath ? { path: productPath, chosen: !!chosen } : null,
       banner: { found: !!banner, cmp: banner?.cmp ?? null, accept: banner?.accept?.selector ?? null, reject: banner?.reject?.selector ?? null, acceptText: banner?.accept?.text ?? null, rejectText: banner?.reject?.text ?? null },
       tools: a.tools, findings: a.findings, areas: a.areas, matrix: a.matrix, leads: a.leads, devices: visitData.map((v) => v.label),
       visits: [...visitData.map((v, i) => summary(v, visitName({ banner }, 'walk'), visits[i].steps)), summary(refuseData, visitName({ banner }, 'refuse'), refuse.steps), ...(leadData ? [summary(leadData, visitName({ banner }, 'lead'))] : [])],

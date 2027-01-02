@@ -46,8 +46,10 @@ try {
     assert.doesNotMatch(await page.locator('body').innerText(), /Missing revenue:|Real orders/);
     await page.goto('/audit/example');
     await capture('example');
-    // The answer and the start of the picture, which says itself what was not looked at, are on the first screen.
-    assert.ok(await page.locator('.table-h').first().evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
+    // The answer and the score are on the first screen, on a wide one the start of the picture too. On a phone the picture
+    // follows soon.
+    assert.ok(await page.locator('.sc-n').evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
+    assert.ok(await page.locator('.table-h').first().evaluate((el, wide) => el.getBoundingClientRect().bottom < innerHeight * (wide ? 1 : 1.5), width > 720));
     assert.match(await page.locator('.pr:visible').innerText(), /not checked/);
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       colorScheme === 'dark' ? 'rgb(23, 23, 23)' : 'rgb(255, 255, 255)');

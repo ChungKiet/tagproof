@@ -30,6 +30,8 @@ export interface VisitData {
 }
 
 export interface AnalysisInput {
+  buttonHits?: Hit[];
+  buttons?: import('./actions.js').Button[];
   origin: string;
   banner: { cmp: string | null; accept: { text: string } | null; reject: { text: string } | null } | null;
   /** Visits that accept cookies (or have no banner to accept). */
@@ -165,6 +167,7 @@ function toolsOf(input: AnalysisInput): AuditTool[] {
     for (const h of v.run.hits) if (isVendor(h)) add(h.destination, nameOf(h), h.trackingId, 1);
     for (const t of v.run.trackers ?? []) add(t.key, trackerName(t.key), undefined, 1);
   }
+  for (const h of input.buttonHits ?? []) if (isVendor(h)) add(h.destination, nameOf(h), h.trackingId, 1);
   const order = ['gtm', 'ga4', 'gads', 'meta', 'tiktok'];
   return [...tools.values()].sort((a, b) => (order.indexOf(a.key) + 1 || 99) - (order.indexOf(b.key) + 1 || 99) || a.name.localeCompare(b.name));
 }
@@ -346,7 +349,7 @@ export function analyse(input: AnalysisInput): Analysis {
   const loaders = crawl?.result.pages.flatMap((p) => p.loaders) ?? [];
   const accepted = !banner?.accept || visits.some((v) => v.roles.includes('accept') && v.reached.has('accept'));
   const otherTrackers = all.some((v) => v.run.trackers?.length);
-  if (!everyHit.some(isVendor)) {
+  if (!everyHit.some(isVendor) && !input.buttonHits?.some(isVendor)) {
     const loaded = uniq(loaders.map((l) => `${LOADER_NAME[l.kind]}${l.id ? ` ${l.id}` : ''}`));
     if (loaded.length && accepted) {
       add({
@@ -365,14 +368,14 @@ export function analyse(input: AnalysisInput): Analysis {
         id: 'no-tracking', area: 'pages', severity: 'warning',
         title: ownStats ? 'Only Shopify\'s own statistics are active' : 'No analytics or ad tracking was found',
         what: `No ${ownStats ? 'other' : 'known'} analytics or advertising tool runs on the pages that were checked.`,
-        impact: 'You cannot see where visitors come from or which ads lead to sales.',
+        impact: 'Without another measurement source, it may be hard to tell which visits lead to a customer action.',
         fix: 'If you want these numbers, install Google Analytics 4, for example through Google Tag Manager.',
         at: homes(visits),
-        evidence: [`${crawl?.result.pages.length ?? visits[0]?.run.steps.length ?? 0} page(s) checked`],
-        check: 'Ask whoever built the site. A tool TagProof does not know, or one that runs only on your server, is not seen.',
+        evidence: [`Pages checked: ${crawl?.result.pages.length ?? visits[0]?.run.steps.length ?? 0}`],
+        check: 'Check whether your team uses server analytics or another tool. If the site intentionally avoids tracking, no change is needed.',
       });
     }
-  } else if (accepted) {
+  } else if (accepted && everyHit.some(isVendor)) {
     const dead = uniq(loaders.filter((l) => l.id && ((l.kind === 'gtag' && l.id.startsWith('G-') && !active.includes('ga4')) || (l.kind === 'meta' && !active.includes('meta')) || (l.kind === 'tiktok' && !active.includes('tiktok'))))
       .map((l) => `${LOADER_NAME[l.kind]} ${l.id}`));
     if (dead.length) {
@@ -810,7 +813,7 @@ export function analyse(input: AnalysisInput): Analysis {
   }
 
   // ---------- What was not checked ----------
-  limits.unshift('Purchases were not checked: the audit never places an order. To check them, place a test order yourself with the TagProof browser extension open.');
+  if (input.isShop) limits.unshift('Purchases were not checked: the audit never places an order. To check them, place a test order yourself with the TagProof browser extension open.');
   if (input.isShop && !input.productFound && input.chosenProduct) limits.push(`The product you chose (${input.chosenProduct}) could not be put in the cart, so shop events were not checked. It may be sold out, or the address may not be a product page. Choose another one.`);
   else if (input.isShop && !input.productFound) limits.push('No product page with a working add-to-cart button was found, so shop events were not checked. Give the audit a product address to check them.');
   for (const [text, vs] of group(visits.filter((v) => v.stopped), (v) => v.stopped!)) limits.push(`${text} (${vs.map((v) => v.label).join(', ')}).`);
@@ -818,7 +821,8 @@ export function analyse(input: AnalysisInput): Analysis {
     const unsure = visits.filter((v) => v.reached.has('add_to_cart') && !v.addConfirmed && !v.stopped);
     if (unsure.length) limits.push(`It could not be confirmed that the product reached the cart (${unsure.map((v) => v.label).join(', ')}).`);
   }
-  if (!test) limits.push('No form was filled in or sent, so enquiries and personal data from forms were not checked. On your own site, ask for a test enquiry to check them.');
+  if (input.buttons?.length) limits.push('Button checks cover selected actions on the start page. A click does not prove a completed registration, enquiry or booking. Later events and server tracking may be missed.');
+  if (!test && forms.length) limits.push('No form was filled in or sent, so enquiries and personal data from forms were not checked. On your own site, ask for a test enquiry to check them.');
   limits.push('The site was seen from the place where the audit ran. A cookie banner can behave differently in other countries.');
   const unknown = input.unknown ?? [];
   if (unknown.length) limits.push(`Before any choice, the start page also contacted servers TagProof does not know: ${unknown.slice(0, 8).join(', ')}${unknown.length > 8 ? ` and ${unknown.length - 8} more` : ''}. Whether they track visitors was not judged; ask whoever added them.`);
@@ -832,25 +836,31 @@ export function analyse(input: AnalysisInput): Analysis {
   const stops = visits.filter((v) => v.stopped);
   const halted = !input.isShop ? '' : stops.length ? `${stops[0].stopped!.replace(/^./, (c) => c.toLowerCase())} (${stops.map((v) => v.label).join(', ')})` : !input.productFound ? 'no product that can be put in the cart was found' : '';
   const complete = !input.crawlFailed && !(active.length && halted);
+  // Without a tool nothing was measured, so nothing may be called right because of that.
+  const untracked = findings.some((f) => f.id === 'no-tracking');
   const areas = (Object.keys(AREAS) as Area[]).map((area): AreaResult => {
     const own = findings.filter((f) => f.area === area);
     const errors = own.filter((f) => f.severity === 'error').length;
     if (errors) return { area, status: 'fail', note: `${errors} problem${errors > 1 ? 's' : ''}` };
+    if (untracked && area === 'pages') return { area, status: 'warning', note: NO_TRACKING };
     if (own.length) return { area, status: 'warning', note: `${own.length} thing${own.length > 1 ? 's' : ''} to improve` };
     if (area === 'shop' && active.length && halted) return { area, status: 'partial', note: `Not checked to the end: ${halted}` };
     if (area === 'pages' && input.crawlFailed) return { area, status: 'partial', note: 'The other pages could not be opened' };
     if (area === 'shop' && !shopChecked) return { area, status: 'skipped', note: !input.isShop ? 'Not an online shop' : !active.length ? 'No tool to check' : 'Not checked' };
-    if (area === 'leads' && !leads.some((l) => l.result !== 'not_tested')) return { area, status: 'skipped', note: leads.length ? `Found, but not tested: ${list(leads.map((l) => l.name.toLowerCase()))}` : input.isShop ? 'Online shop: the checkout was tested instead' : 'No phone link, chat link or form was found' };
+    if (area === 'leads' && !leads.some((l) => l.result !== 'not_tested')) return { area, status: 'skipped', note: leads.length ? `Found, but not tested: ${list(leads.map((l) => l.name.toLowerCase()))}` : input.isShop ? 'Online shop: the checkout was tested instead' : input.buttons?.length ? 'Button clicks are shown separately from enquiries.' : 'No phone link, chat link or form was found' };
     if (area === 'quality' && !active.length) return { area, status: 'skipped', note: 'No events to check' };
     if (area === 'consent' && banner && !tools.some((t) => t.key !== 'gtm') && !homeCookies.length) return { area, status: 'skipped', note: 'Banner found, but no known tracking tool that has to wait for it' };
-    if (area === 'consent' && !banner) return { area, status: 'pass', note: 'No banner, and no known tracking tool runs' };
+    if (area === 'consent' && !banner && input.buttonHits?.some(isVendor)) return { area, status: 'partial', note: 'A button sent an event. No banner appeared during the visit.' };
+    if (area === 'leads' && untracked) return { area, status: 'skipped', note: 'No tool is there to learn of a call or a message' };
+    if (area === 'leads' && leads.some((l) => l.result === 'not_measured')) return { area, status: 'partial', note: 'A click was tried and no tool was told, but the tools may not have been allowed to run' };
+    if (area === 'consent' && !banner) return { area, status: untracked ? 'skipped' : 'pass', note: 'No banner, and no known tracking tool runs' };
     if (area === 'consent' && refusedAt(refuse) < 0) return { area, status: 'pass', note: 'Tags wait for the choice' };
     if (area === 'privacy') return { area, status: 'pass', note: 'No email address in any page address or request' };
     if (area === 'pages' && !crawl) return { area, status: 'skipped', note: 'Not checked' };
     return { area, status: 'pass', note: area === 'consent' ? 'Tags wait for the choice and respect a refusal' : area === 'leads' ? 'What was tested is measured' : area === 'shop' ? 'All checked steps are tracked' : area === 'pages' ? `Same tracking on ${crawl!.result.pages.length} pages` : 'No problem found' };
   });
   const notChecked = [
-    'purchases', 'what your tools counted',
+    ...(input.isShop ? ['purchases'] : []), ...(input.buttons?.length ? ['completed conversions'] : []), 'what your tools counted',
     ...(active.length && halted ? ['the way to the checkout'] : []),
     ...(input.crawlFailed ? ['the other pages'] : []),
     ...(banner && refusedAt(refuse) < 0 ? ['what happens after a refusal'] : []),
@@ -861,9 +871,13 @@ export function analyse(input: AnalysisInput): Analysis {
     : top ? top.verify
       : input.crawlFailed ? 'Run the audit again later: the other pages of the site did not open.'
         : active.length && halted ? (input.productFound ? 'Look at the step where the audit stopped, then audit the site again.' : 'Audit the site again with the address of a product that is in stock.')
+          : input.buttons?.some(b => b.status !== 'seen') ? 'Review the button checks with the person who manages analytics. Confirm each event on a test visit.'
           : 'Nothing to fix. Check it every day, so that you hear of it when it breaks.';
   return { findings, areas, matrix, leads, tools, limits, complete, notChecked, next };
 }
+
+/** Also read by the server, which gives no score then (insights.go). */
+const NO_TRACKING = 'No tracking was found';
 
 const order = (a: Area) => ['consent', 'privacy', 'shop', 'leads', 'quality', 'pages'].indexOf(a);
 

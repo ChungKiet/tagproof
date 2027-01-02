@@ -38,7 +38,7 @@ function located(r: AuditReport) {
     }
   }
   expect(r.summary.next).toBeTruthy();
-  expect(r.summary.notChecked).toContain('purchases');
+  expect(r.summary.notChecked?.includes('purchases')).toBe(r.isShop);
 }
 const ids = (r: AuditReport) => r.findings.map((f) => f.id).sort();
 const area = (r: AuditReport, a: string) => r.areas.find((x) => x.area === a)!.status;

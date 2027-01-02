@@ -1,6 +1,9 @@
 package api
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestProblemsOfOneKindAreOneGroup(t *testing.T) {
 	row := func(label, tool string) problemRow {
@@ -42,5 +45,21 @@ func TestAnOldPassIsNotAllWell(t *testing.T) {
 		if got := gaps(c.rows); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
+	}
+}
+
+func TestTheMostSeriousProblemIsTheHeadline(t *testing.T) {
+	row := func(rule, severity string) problemRow {
+		x := problemRow{Label: rule}
+		x.Rule, x.Severity = rule, severity
+		return x
+	}
+	got := groupProblems([]problemRow{row("unplanned_event", "warning"), row("wrong_type", "error"), row("missing_event", "error"), row("consent_violation", "error")})
+	var order []string
+	for _, g := range got {
+		order = append(order, g.Label)
+	}
+	if want := "[consent_violation wrong_type missing_event unplanned_event]"; fmt.Sprint(order) != want {
+		t.Errorf("%v, want %s", order, want)
 	}
 }

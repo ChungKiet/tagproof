@@ -95,7 +95,7 @@ func TestAuditFromTheUI(t *testing.T) {
 
 	e.work()
 	_, body = e.page("/audits/1")
-	mustContain(t, body, "1 to fix", "Google Analytics runs before consent", "Cookie consent", "Check daily", "Create a share link", "Payment was not tested.", "1 problem to fix", "1 point needs a look", "Look in GA4 first", "From visitor to enquiry", "No tool was told", "&lt;b&gt;fix&lt;/b&gt;", "Shopify")
+	mustContain(t, body, "1 problem to fix", "Google Analytics runs before consent", "Cookie consent", "Check daily", "Create a share link", "Payment was not tested.", "1 problem to fix", "1 point needs a look", "Look in GA4 first", "From visitor to enquiry", "No tool was told", "&lt;b&gt;fix&lt;/b&gt;", "Shopify")
 	if strings.Contains(body, `http-equiv="refresh"`) {
 		t.Error("a finished audit must not refresh")
 	}
@@ -110,7 +110,7 @@ func TestAuditFromTheUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, page := e.page("/audits/1")
-	mustContain(t, page, "Download fix verification")
+	mustContain(t, page, "Fix verification")
 	resp, body = e.page("/audits/1/files/verification.html")
 	if body != "worksheet" || !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment") {
 		t.Fatal(resp.StatusCode, body)

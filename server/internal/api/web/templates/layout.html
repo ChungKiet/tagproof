@@ -80,7 +80,7 @@
 {{define "shopproof"}}{{with .Sheet}}<section class="table {{if $.Client}}{{else}}tint{{end}}" id="sheet"><div class="table-h"><h2 class="h2">What each tool was told</h2>{{template "sheettools" .}}<p class="s" data-run-name role="status">{{with $.LastDone}}The check of {{clock .FinishedAt}}.{{end}}</p></div>
 <div class="sheet"><div data-sheet-at>{{template "sheet" .}}</div>{{template "guide"}}</div>{{template "sheetruns" $}}</section>{{end}}{{end}}
 
-{{define "mini"}}{{$m := .}}<div class="mini-t{{if not .Bad}} fine{{end}}"><div><table class="mini"><thead><tr><td></td>{{range .Cols}}<th scope="col">{{.Name}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr><th scope="row">{{.Name}}</th>{{range .Cells}}<td><span class="ptw">{{template "patch" .}}{{if .Bad}}{{template "ring"}}{{end}}</span><span class="sr-only">{{.Word}}</span></td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
+{{define "mini"}}{{$m := .}}<div class="mini-t{{if not .Bad}} fine{{end}}"><div><table class="mini"><thead><tr>{{range .Cols}}<th scope="col">{{.Name}}</th>{{end}}</tr></thead>{{range .Rows}}<tbody><tr><th scope="rowgroup" colspan="{{len $m.Cols}}">{{.Name}}</th></tr><tr>{{range .Cells}}<td><span class="ptw">{{template "patch" .}}{{if .Bad}}{{template "ring"}}{{end}}</span><span class="sr-only">{{.Word}}</span></td>{{end}}</tr></tbody>{{end}}</table></div></div>{{end}}
 
 {{define "strip"}}{{if .}}<span class="strip" role="img" aria-label="Latest scans, oldest first: {{range $i, $x := .}}{{if $i}}, {{end}}{{$x.Title}}{{end}}">{{range .}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</span>{{end}}{{end}}
 

@@ -1,8 +1,8 @@
 {{define "projects"}}{{template "top" .}}
 <header class="head">
   <div>
-    <h1>{{if not .Rows}}{{if .Latest}}Your latest check{{else}}Check your first shop{{end}}{{else if .Urgent}}{{if .Can.analyst}}{{len .Todos}} {{plural (len .Todos) "thing needs" "things need"}} you today{{else if eq (len .Rows) 1}}Your shop needs a look{{else}}{{.Urgent}} of your {{len .Rows}} shops {{plural .Urgent "needs" "need"}} a look{{end}}{{else if .Gaps}}Nothing new found, but not everything was checked{{else if .Blocked}}Nothing new broke{{else}}{{if eq (len .Rows) 1}}Your shop{{else}}Every shop{{end}} passed its last check{{end}}</h1>
-    <div class="sub">{{if .LastScan}}<span>Last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>Next one {{clock .NextRun}}</span>{{else if .Rows}}<span>No scan is planned</span>{{end}}{{if not .Rows}}<span>Type its address. You get a list of what to fix, with proof.</span>{{end}}</div>
+    <h1>{{if not .Rows}}{{if .Latest}}Your latest check{{else if .Can.analyst}}Check your first shop{{else}}No shop is here yet{{end}}{{else if .Urgent}}{{if .Can.analyst}}{{len .Todos}} {{plural (len .Todos) "thing needs" "things need"}} you today{{else if eq (len .Rows) 1}}Your shop needs a look{{else}}{{.Urgent}} of your {{len .Rows}} shops {{plural .Urgent "needs" "need"}} a look{{end}}{{else if .Gaps}}Nothing new found, but not everything was checked{{else if .Blocked}}Nothing new broke{{else}}{{if eq (len .Rows) 1}}Your shop{{else}}Every shop{{end}} passed its last check{{end}}</h1>
+    <div class="sub">{{if .LastScan}}<span>Last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>Next one {{clock .NextRun}}</span>{{else if .Rows}}<span>No scan is planned</span>{{end}}{{if not .Rows}}<span>{{if .Can.analyst}}Type its address. You get a list of what to fix, with proof.{{else}}Your team adds the shops. Reports of single checks are open to you.{{end}}</span>{{end}}</div>
   </div>
   <div class="head-side">
     {{if .Rows}}{{if .Can.analyst}}<form class="quick" method="post" action="/audits"><input type="hidden" name="from" value="start"><label for="quick-url">Check any website</label><div><input id="quick-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required><button class="btn btn-ink" type="submit">Check it</button></div></form>{{end}}{{end}}
@@ -12,7 +12,7 @@
 <div class="content{{if not .Rows}} first-project{{end}}">
 {{if .Rows}}{{with .Trouble}}<div class="banner banner-amber"><p><b>This server needs you.</b> {{.}} Until then, checks may be missing.</p><a class="btn btn-sm" href="/server">See what to do</a></div>{{end}}{{end}}
 {{if not .Rows}}
-  {{if .Can.analyst}}{{template "nextcheck" .}}{{end}}
+  {{template "nextcheck" .}}{{if not .Can.analyst}}{{if .Latest}}<p><a class="btn" href="/audits">All reports</a></p>{{end}}{{else}}
   <div class="first-audit">
     {{template "auditbox" .}}
   </div>
@@ -21,7 +21,7 @@
     <a href="/demo/report"><b>Read a sample report</b><span>What was found in a demo shop, the proof and how to fix it.</span></a>
     <a href="/start"><b>Choose a check</b><span>Compare orders, test a release or check every day.</span></a>
     <a href="/projects/new"><b>Set up a project yourself</b><span>Your own visits and events, from a template or YAML.</span></a>
-  </div>
+  </div>{{end}}
 {{else}}
 {{if and .Can.analyst (gt (len .Rows) 1)}}{{template "agency-summary" .}}{{end}}
 {{if .Can.analyst}}{{with .Todos}}<section aria-labelledby="todo-h" style="margin-bottom:56px">

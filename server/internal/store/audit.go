@@ -402,6 +402,13 @@ func (s *Store) AuditHistory(ctx context.Context, a *Audit) ([]Audit, error) {
  ORDER BY id DESC LIMIT 6`, a.WorkspaceID, AuditDone, a.URL, a.Product, a.TestLead, a.ID)
 }
 
+// Rechecked says whether a later audit was compared with this one.
+func (s *Store) Rechecked(ctx context.Context, id int64) (bool, error) {
+	var n int
+	err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM audits WHERE recheck_of=? AND status=?`+inScope(ctx, "workspace_id"), id, AuditDone).Scan(&n)
+	return n > 0, err
+}
+
 // AuditsAhead counts the audits that will run before this queued one.
 func (s *Store) AuditsAhead(ctx context.Context, a *Audit) (int, error) {
 	var n int

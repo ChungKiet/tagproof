@@ -234,5 +234,22 @@ func groupProblems(rows []problemRow) (out []problemGroup) {
 		}
 		out[i].Rows = append(out[i].Rows, x)
 	}
+	// The first one is the headline on the page of a client: what is most serious, not what was found last.
+	slices.SortStableFunc(out, func(a, b problemGroup) int { return b.weight() - a.weight() })
 	return out
+}
+
+// privacyRules are the problems that can break the law, not only a report.
+var privacyRules = map[string]bool{"consent_violation": true, "server_consent_violation": true, "pii_leak": true, "server_unhashed_pii": true}
+
+func (g problemGroup) weight() (n int) {
+	for _, x := range g.Rows {
+		if privacyRules[x.Rule] {
+			return 2
+		}
+		if x.Severity == "error" {
+			n = 1
+		}
+	}
+	return n
 }

@@ -113,7 +113,7 @@ for (const device of ['desktop-chrome', 'iphone']) {
       if (JSON.stringify(got) !== JSON.stringify({ sent: none ? [] : ['1 add_to_cart'], leaked: 0, issues: none ? ['missing_event 1'] : [], saved: 1 })) wrong[way] = got;
     }
     expect(wrong).toEqual({});
-  });
+  }, 60_000); // one visit for every way to send
 }
 
 it('records it as well when the next page is on another site', async () => {

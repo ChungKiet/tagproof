@@ -24,7 +24,10 @@ The squares are worked out twice, in Go (`internal/api/sheet.go`) for the pages 
 | Viewer (a client) | Their shops in plain words. A shop's page says what is wrong, what that means for them and since when, with the way to the report. No rule names, no files, no messages of the machine, no empty panel for something they may not do |
 | Analyst, owner | One field to check a site, then "Needs you": what broke, what stopped, alerts that are lost or go to nobody, what was given to them, each with one link. Then all projects. "See it as your client" on a project shows the page a viewer gets |
 | Whoever runs the server | Trouble with the server stands above everything else |
-| Who gets a report | The verdict, what to fix first, what was not checked, with the sheet between them |
+| Viewer, on a report | The verdict, one button for the page to keep, the score, how to use the report, the findings |
+| Analyst, on a report | The verdict, "Check again", the score, what changed since the earlier audit, the steps from a finding to a repair |
+| Owner, on a report | The verdict, "Share report", the score, the steps from the report to a result: approve, give, share, keep |
+| Who gets a report | The verdict with the score, the first three things to do, who needs which part. The PDF has all of this on its first page, the findings after it, and the evidence for the person who repairs at the end |
 | Who follows a wrong link | A page that says so and leads back. Programs still get a line of text |
 | On a phone | The same, the navigation in a row that scrolls, the steps running down |
 
@@ -73,6 +76,9 @@ No round corners, no shadows, no gradients, no pills. Buttons have a 2 px edge; 
 - **Sheet** (`.table`, `.sheet`, `.pr`): the squares on a white sheet with trim marks, the key of the inks above and what the squares mean below. Below 760 px the steps run down.
 - **The last checks** (`.runs`): up to eleven, oldest first. Choosing one puts it on the sheet; "Play them in order" goes through them.
 - **Findings** (`.issues.pick`): Fix, Improve, Look at it yourself. On a wide screen the list stays on the left and one finding is open on the right, with the square now and after the repair.
+- **Score** (`.sb`, in a report `.score`): a hundred dots, one for each point, and a mark with its word for every part of the check. Where no tool runs there is no score, and no part is called right because of it.
+- **Steps** (`.steps`): what this reader does next. What is done is read from the work, never ticked by hand.
+- **Since the earlier audit** (`.cmp-4`): how many were fixed, are left, are new or cannot be compared. Long lists are folded.
 - **To do** (`.todos`): the square, what, why, one button.
 - **All shops** (`.wall`): a row for each shop, a pair of squares for each step.
 - **Orders** (`.od`): a square for each order, black when the shop and the tool agree. Above 400 orders one square stands for several, and the page says for how many.
@@ -88,6 +94,9 @@ All of it is inside `prefers-reduced-motion: no-preference`; without it the end 
 - On the sign-in page an ink is laid down with each field that is filled in.
 - The inks of the squares come apart and together with "One by one" and "All together".
 - A ring is drawn when its square comes on the sheet.
+- The dots of a score are printed from the bottom up, and each part of the check gets its mark after them. So does a step that is done.
+- Another finding turns in from the side of the list it was chosen in.
+- From page to page the bar stays, and the black mark goes to where you are now.
 
 Pages, lists and numbers do not arrive, rise or count up.
 

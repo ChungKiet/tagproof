@@ -169,6 +169,7 @@ type auditView struct {
 	Findings    []scanner.AuditFinding `json:"findings,omitempty"`
 	Limits      []string               `json:"limits,omitempty"`
 	Leads       []scanner.AuditLead    `json:"leads,omitempty"`
+	Profile     *scanner.SiteProfile   `json:"profile,omitempty"`
 	Compared    *scanner.Compared      `json:"compared,omitempty"`
 	report      *scanner.AuditReport
 	CanFollow   bool `json:"can_monitor"`
@@ -190,6 +191,7 @@ func (s *Server) auditView(a *store.Audit) auditView {
 		return v
 	}
 	if rep, err := scanner.LoadAudit(filepath.Join(a.ReportDir, "audit.json")); err == nil {
+		v.Profile = rep.Profile
 		v.report, v.Findings, v.Limits, v.Leads, v.Compared = rep, rep.Findings, rep.Limits, rep.Leads, rep.Compared
 		if rep.Platform != nil {
 			v.Platform = *rep.Platform
@@ -662,7 +664,15 @@ type auditAreaRow struct{ Name, Class, Label, Note string }
 
 func auditAreaRows(as []store.AuditArea) []auditAreaRow {
 	var out []auditAreaRow
+	untracked := trackingHealth(as).Untracked
 	for _, a := range as {
+		// Older reports called these right on a site without any tool.
+		if untracked && a.Status == "pass" && (a.Area == "consent" || a.Area == "leads") {
+			a.Status = "skipped"
+			if a.Area == "leads" {
+				a.Note = "No tool is there to learn of a call or a message"
+			}
+		}
 		row := auditAreaRow{Name: cmpOr(auditAreas[a.Area], a.Area), Note: a.Note}
 		switch a.Status {
 		case "pass":
@@ -672,7 +682,7 @@ func auditAreaRows(as []store.AuditArea) []auditAreaRow {
 		case "fail":
 			row.Class, row.Label = "bad", "Fix"
 		case "partial":
-			row.Class, row.Label = "warn", "Not fully checked"
+			row.Class, row.Label = "none", "Not fully checked"
 		default:
 			row.Class, row.Label = "none", "Not checked"
 		}
@@ -788,8 +798,8 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d := s.page(r, "Audit of "+host(a.URL), "audits")
 	d["Audit"], d["Gate"], d["Areas"], d["Error"] = v, gateOfAudit(*a), auditAreaRows(a.Areas), actErr
 	d["HasSummary"] = slices.Contains(v.Files, "summary.pdf")
+	d["Health"] = trackingHealth(a.Areas)
 	if a.Done() {
-		d["Health"] = trackingHealth(a.Areas)
 		clues := investigate(v.report)
 		d["Investigate"], d["Causes"] = clues, causes(clues)
 		if past, err := s.Store.AuditHistory(r.Context(), a); err == nil {
@@ -804,6 +814,10 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
 	d["HasLog"] = slices.Contains(v.Files, "audit.log")
 	d["Report"] = v.report
+	if v.Profile != nil {
+		d["Buttons"] = buttonGroups(v.Profile.Buttons)
+		d["ReviewButtons"] = slices.ContainsFunc(v.Profile.Buttons, func(b scanner.ButtonCheck) bool { return b.Status != "seen" })
+	}
 	if m := auditSheet(v.report); m != nil {
 		m.Fresh, m.Linked = fresh(a.FinishedAt), true
 		d["Sheet"] = m
@@ -812,6 +826,26 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 		if b, err := s.Store.GetAudit(r.Context(), a.RecheckOf); err == nil {
 			d["Earlier"] = b
 		}
+	}
+	if id := cmp.Or(a.ForProject, a.ProjectID); id != 0 {
+		if p, err := s.Store.GetProject(r.Context(), id); err == nil {
+			d["Project"] = p
+		}
+	}
+	box, err := s.boxes(r, 0, a.ID, "")
+	if err != nil {
+		s.broken(w, "audit", err)
+		return
+	}
+	d["Work"], d["Past"] = box(store.Subject{Audit: a.ID}, fmt.Sprintf("/audits/%d", a.ID), "audit", "this audit"), s.past(r, 0, a.ID)
+	if a.Done() {
+		work, _ := d["Work"].(*workBox)
+		p, _ := d["Project"].(*store.Project)
+		again, err := s.Store.Rechecked(r.Context(), a.ID)
+		if err != nil {
+			s.Log.Warn("later audit", "audit", a.ID, "err", err)
+		}
+		d["Steps"] = auditSteps(a, can(r.Context(), owner), work, v.CanFollow, p != nil, again, v.ShareURL != "")
 	}
 	if v.Compared != nil {
 		d["Compared"] = comparedGroups(v.Compared)
@@ -829,17 +863,6 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 			d["Ahead"], d["WaitMinutes"] = s.queueTime(r.Context(), a)
 		}
 	}
-	if id := cmp.Or(a.ForProject, a.ProjectID); id != 0 {
-		if p, err := s.Store.GetProject(r.Context(), id); err == nil {
-			d["Project"] = p
-		}
-	}
-	box, err := s.boxes(r, 0, a.ID, "")
-	if err != nil {
-		s.broken(w, "audit", err)
-		return
-	}
-	d["Work"], d["Past"] = box(store.Subject{Audit: a.ID}, fmt.Sprintf("/audits/%d", a.ID), "audit", "this audit"), s.past(r, 0, a.ID)
 	s.renderCode(w, code, "audit", d)
 }
 

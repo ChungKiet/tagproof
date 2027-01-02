@@ -102,6 +102,8 @@ export interface AuditReport {
   durationMs: number;
   platform: string | null;
   isShop: boolean;
+  /** Absent on older reports. A classification is an estimate based on the start page. */
+  profile?: import('./actions.js').SiteProfile;
   /** Path of the product that was put in the cart, and whether a person picked it. */
   product?: { path: string; chosen: boolean } | null;
   banner: { found: boolean; cmp: string | null; accept: string | null; reject: string | null; acceptText: string | null; rejectText: string | null };

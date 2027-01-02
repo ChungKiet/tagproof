@@ -305,6 +305,10 @@ var funcs = template.FuncMap{
 	"sentence":  func(s string) string { return strings.TrimRight(capital(s), ". ") + "." },
 	"pagepath":  pagePath,
 	"auditgate": gateOfAudit,
+	"halftone":  halftone,
+	"areamark":  areaMark,
+	"health":    trackingHealth,
+	"arearows":  auditAreaRows,
 	"alertsto": func(p any) string {
 		switch p := p.(type) {
 		case *store.Project:

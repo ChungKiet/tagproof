@@ -14,7 +14,7 @@ func TestFromGoogleToHistory(t *testing.T) {
 	start, _ := ann.want(200, "GET", "/start", nil)
 	mustContain(t, start, "Explore sample audit", "Compare sample orders", "5 of 5 audits left")
 	demo, _ := ann.want(200, "GET", "/demo/report?from=start", nil)
-	mustContain(t, demo, "Back to workspace", "Tracking health", "5 of 6 areas scored", "Phone 0 · Computer 1", "How this score works")
+	mustContain(t, demo, "Back to workspace", "Tracking health", "5 of 6 parts scored", "Phone 0 · Computer 1", "How this score works")
 	start, _ = ann.want(200, "GET", "/start", nil)
 	mustContain(t, start, "5 of 5 audits left")
 	ann.want(303, "POST", "/audits", url.Values{"url": {"mine.example"}, "from": {"start"}})

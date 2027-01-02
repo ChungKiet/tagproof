@@ -112,12 +112,29 @@ type AuditCell struct {
 	Count  *int   `json:"count"`
 }
 
+// The scanner records click observations separately from verified conversions.
+type ButtonCheck struct {
+	Kind      string `json:"kind"`
+	Label     string `json:"label"`
+	Device    string `json:"device"`
+	Suggested string `json:"suggested"`
+	Status    string `json:"status"`
+	Detail    string `json:"detail"`
+}
+
+type SiteProfile struct {
+	Type    string        `json:"type"`
+	Reason  string        `json:"reason"`
+	Buttons []ButtonCheck `json:"buttons"`
+}
+
 // AuditReport is the part of audit.json the service uses.
 type AuditReport struct {
-	URL      string  `json:"url"`
-	Title    string  `json:"title"`
-	Platform *string `json:"platform"`
-	IsShop   bool    `json:"isShop"`
+	Profile  *SiteProfile `json:"profile,omitempty"`
+	URL      string       `json:"url"`
+	Title    string       `json:"title"`
+	Platform *string      `json:"platform"`
+	IsShop   bool         `json:"isShop"`
 	Product  *struct {
 		Path   string `json:"path"`
 		Chosen bool   `json:"chosen"` // picked by a person

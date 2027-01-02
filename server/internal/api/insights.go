@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"html/template"
 	"slices"
 	"sort"
 	"strings"
@@ -15,13 +16,14 @@ import (
 type healthScore struct {
 	Points, Checked, Total, Passed, Improve, Failed int
 	Omitted                                         []string
+	Untracked                                       bool // no tool on the site: nothing to score
 	coverage                                        string
 	results                                         map[string]string
 }
 
 func trackingHealth(areas []store.AuditArea) healthScore {
 	h := healthScore{Total: len(auditAreas)}
-	states := map[string]string{}
+	states, notes := map[string]string{}, map[string]string{}
 	for _, a := range areas {
 		if _, ok := auditAreas[a.Area]; !ok {
 			continue
@@ -30,8 +32,10 @@ func trackingHealth(areas []store.AuditArea) healthScore {
 			states[a.Area] = "conflict"
 			continue
 		}
-		states[a.Area] = a.Status
+		states[a.Area], notes[a.Area] = a.Status, a.Note
 	}
+	// The words of src/audit/findings.ts. Reports from before it had the first ones only said the second.
+	h.Untracked = notes["pages"] == "No tracking was found" || states["pages"] == "warning" && notes["consent"] == "No banner, and no known tracking tool runs"
 	var included []string
 	for key, name := range auditAreas {
 		switch states[key] {
@@ -52,10 +56,44 @@ func trackingHealth(areas []store.AuditArea) healthScore {
 	h.coverage = strings.Join(included, ",")
 	h.results = states
 	h.Checked = len(included)
-	if h.Checked > 0 {
+	if h.Scored() {
 		h.Points = (100*h.Passed + 50*h.Improve + h.Checked/2) / h.Checked
 	}
 	return h
+}
+
+// Scored says whether there is a number. Where no tool runs, the parts that are in order say nothing about tracking.
+func (h healthScore) Scored() bool { return h.Checked > 0 && !h.Untracked }
+
+// halftone draws a score as a hundred dots, one for each point, from the bottom up. Also in src/audit/score.ts.
+func halftone(points int) template.HTML {
+	row := func(b *strings.Builder, n, y int) {
+		for x := range n {
+			fmt.Fprintf(b, "M%d %dh0", x*10+5, 95-y*10)
+		}
+	}
+	var off, on strings.Builder
+	for y := range 10 {
+		row(&off, 10, y)
+		if n := min(10, points-y*10); n > 0 {
+			fmt.Fprintf(&on, `<path class="on" style="--i:%d" d="`, y)
+			row(&on, n, y)
+			on.WriteString(`"/>`)
+		}
+	}
+	return template.HTML(`<svg class="ht" viewBox="0 0 100 100" aria-hidden="true"><path class="off" d="` + off.String() + `"/>` + on.String() + `</svg>`)
+}
+
+var areaMarks = map[string]string{
+	"ok":   `<rect x="1" y="1" width="26" height="26" fill="currentColor"/><path class="in" d="m8 14.5 4.2 4.2L20.5 10"/>`,
+	"warn": `<path d="M2 9V2h7M19 2h7v7M26 19v7h-7M9 26H2v-7"/><path d="M14 8v8M14 19.5v.5"/>`,
+	"bad":  `<path d="M2 2h24v24H2zM9.5 9.5l9 9M18.5 9.5l-9 9"/>`,
+	"none": `<path stroke-width="1.5" stroke-dasharray="4 3.3" d="M2 2h24v24H2z"/><path d="M10 14h8"/>`,
+}
+
+// areaMark is the sign of one part of the check: filled, an open frame, a red frame, or dashes where nobody looked.
+func areaMark(class string) template.HTML {
+	return template.HTML(`<svg class="mk mk-` + class + `" viewBox="0 0 28 28" aria-hidden="true">` + areaMarks[class] + `</svg>`)
 }
 
 type auditPoint struct {
@@ -97,9 +135,9 @@ func historyFor(list []store.Audit) auditHistory {
 	}
 	last, prior := t.Rows[0].Score, t.Rows[1].Score
 	for _, p := range slices.Backward(t.Rows) {
-		t.Bars = append(t.Bars, scoreBar{p, p.Score.Checked > 0 && p.Score.coverage == last.coverage})
+		t.Bars = append(t.Bars, scoreBar{p, p.Score.Scored() && p.Score.coverage == last.coverage})
 	}
-	if last.Checked > 0 && last.coverage == prior.coverage {
+	if last.Scored() && prior.Scored() && last.coverage == prior.coverage {
 		weight := map[string]int{"pass": 2, "warning": 1, "fail": 0}
 		for key, name := range auditAreas {
 			curr, ok := weight[last.results[key]]
@@ -117,7 +155,7 @@ func historyFor(list []store.Audit) auditHistory {
 		slices.Sort(t.Declined)
 	}
 	switch {
-	case last.Checked == 0 || prior.Checked == 0 || last.coverage != prior.coverage:
+	case !last.Scored() || !prior.Scored() || last.coverage != prior.coverage:
 		t.Change = "Different coverage · scores not compared"
 	case last.Points == prior.Points:
 		t.Change = "Score unchanged"
