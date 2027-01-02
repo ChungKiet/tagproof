@@ -73,7 +73,7 @@ func mustContain(t *testing.T, body string, parts ...string) {
 func TestAuditFromTheUI(t *testing.T) {
 	e := newAuditEnv(t, nil)
 	_, home := e.page("/")
-	mustContain(t, home, "Check a website", `action="/audits"`)
+	mustContain(t, home, "Check your first shop", `action="/audits"`)
 
 	for _, bad := range []string{"", "not a site", "ftp://x.com", "https://user:pw@x.com", "localhost:3000", "http://10.0.0.5/", "http://[::1]/", "169.254.169.254", "shop"} {
 		if resp, _ := e.form("/audits", url.Values{"url": {bad}}, "same-origin"); resp.StatusCode != 400 {

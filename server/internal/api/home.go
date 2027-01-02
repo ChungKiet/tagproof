@@ -26,6 +26,28 @@ type todo struct {
 	Do    string // the words of the link
 	Patch patch  // the square of the shop
 	N     int    // or a number, where it is about several things
+
+	// When the page is opened again and this is no longer on it, Done says so. That is true only once the shop has nothing
+	// of a higher or the same Rank: see "what was done since the last look" in app.js.
+	Key, Done string
+}
+
+func (t todo) Rank() int { return attention{Level: t.Level}.Rank() }
+
+// Rank is higher the sooner somebody should look; 0 when nothing is the matter.
+func (a attention) Rank() int { return len(needOrder) - 1 - slices.Index(needOrder, a.Level) }
+
+// done is what may be said of a shop once its entry is gone.
+func (a attention) done() string {
+	switch {
+	case a.Level == needNew || a.Level == needKnown:
+		return "has no open problem left"
+	case a.Level == needUnchecked:
+		return "was checked"
+	case strings.Contains(a.Why, "orders"):
+		return "loads its orders again"
+	}
+	return "is checked again"
 }
 
 // levelKind and levelDo say in words what a level of attention means and what to do about it.
@@ -61,7 +83,7 @@ func (s *Server) todos(r *http.Request, rows []projectRow, silent []todo, reques
 		if x.Need.Level == needNew || x.Need.Level == needKnown {
 			square = x.Sheet.Worst()
 		}
-		list = append(list, todo{Level: x.Need.Level, Kind: levelKind[x.Need.Level], Title: x.Name, Why: x.Need.Why, Href: x.Need.Href, Do: levelDo[x.Need.Level], Patch: square})
+		list = append(list, todo{Level: x.Need.Level, Kind: levelKind[x.Need.Level], Title: x.Name, Why: x.Need.Why, Href: x.Need.Href, Do: levelDo[x.Need.Level], Patch: square, Key: fmt.Sprintf("shop-%d", x.ID), Done: x.Need.done()})
 	}
 	for _, x := range silent {
 		if urgent && x.Level == needUnchecked {
@@ -70,21 +92,23 @@ func (s *Server) todos(r *http.Request, rows []projectRow, silent []todo, reques
 		}
 		list = append(list, x)
 	}
+	var own []todo
 	if can(r.Context(), analyst) {
-		var own []todo
 		if n := s.mine(r); n > 0 {
-			own = append(own, todo{Level: needNew, Kind: "Given to you", Title: fmt.Sprintf("%d %s", n, plural(n, "problem is", "problems are")+" yours"), Why: "Your team put your name on it", Href: "/problems?who=me", Do: "Open my list", N: n})
+			own = append(own, todo{Level: needNew, Kind: "Given to you", Title: fmt.Sprintf("%d %s", n, plural(n, "problem is", "problems are")+" yours"), Why: "Your team put your name on it", Href: "/problems?who=me", Do: "Open my list", N: n, Key: "mine", Done: "Nothing is left on your list"})
 		}
 		if requests > 0 {
-			own = append(own, todo{Level: needUnchecked, Kind: "Requests", Title: fmt.Sprintf("%d %s for daily checks", requests, plural(requests, "visitor asks", "visitors ask")), Why: "They wait for your answer", Href: "/audits", Do: "Read and answer", N: requests})
+			own = append(own, todo{Level: needUnchecked, Kind: "Requests", Title: fmt.Sprintf("%d %s for daily checks", requests, plural(requests, "visitor asks", "visitors ask")), Why: "They wait for your answer", Href: "/audits", Do: "Read and answer", N: requests, Key: "requests", Done: "No request waits for an answer"})
 		}
-		list = append(own, list...)
 	}
-	if len(list) > maxTodos {
-		more += len(list) - maxTodos
-		list = list[:maxTodos]
+	if room := maxTodos - len(own); len(list) > room { // the list below has the shops, not the reader's own work
+		more += len(list) - room
+		list = list[:room]
 	}
-	return list, more
+	if can(r.Context(), owner) { // who answers for the shops reads of them first, who works on them of their own work
+		return append(list, own...), more
+	}
+	return append(own, list...), more
 }
 
 // silence says whether a shop is watched while nobody would hear of a problem. Nothing on the shop itself shows that.
@@ -93,7 +117,7 @@ func (s *Server) silence(r *http.Request, p *store.Project) []todo {
 		return nil
 	}
 	if len(p.AlertTargets()) == 0 {
-		return []todo{{Level: needUnchecked, Kind: "No alerts", Title: p.Name, Why: "It is checked, but nobody is told when something breaks", Href: fmt.Sprintf("/projects/%d#alerts", p.ID), Do: "Say who is told", Patch: patch{Class: "off"}}}
+		return []todo{{Level: needUnchecked, Kind: "No alerts", Title: p.Name, Why: "It is checked, but nobody is told when something breaks", Href: fmt.Sprintf("/projects/%d#alerts", p.ID), Do: "Say who is told", Patch: patch{Class: "off"}, Key: fmt.Sprintf("alerts-%d", p.ID), Done: "tells somebody when something breaks"}}
 	}
 	var lost []string
 	for _, x := range s.recipients(r, p) {
@@ -104,7 +128,7 @@ func (s *Server) silence(r *http.Request, p *store.Project) []todo {
 	if len(lost) == 0 {
 		return nil
 	}
-	return []todo{{Level: needBroken, Kind: "Alerts are lost", Title: p.Name, Why: "Messages do not reach " + strings.Join(lost, " and "), Href: fmt.Sprintf("/projects/%d/messages", p.ID), Do: "See why", Patch: patch{Class: "off"}}}
+	return []todo{{Level: needBroken, Kind: "Alerts are lost", Title: p.Name, Why: "Messages do not reach " + strings.Join(lost, " and "), Href: fmt.Sprintf("/projects/%d/messages", p.ID), Do: "See why", Patch: patch{Class: "off"}, Key: fmt.Sprintf("alerts-%d", p.ID), Done: "loses no alert any more"}}
 }
 
 // mine counts the open problems the reader looks after.

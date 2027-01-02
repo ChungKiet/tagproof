@@ -12,7 +12,7 @@ import (
 // A client reads in plain words what is wrong, and nothing about how the checks are run.
 func TestClientPage(t *testing.T) {
 	e := newTwo(t)
-	technical := []string{"Automatic checks", "Deploy hook", "hits captured", "Scan history", "Send a test", "Alerts do not reach", "Run scan now", `action="/projects/1/scan"`}
+	technical := []string{"How it is watched", "Who is told", "Deploy hook", "hits captured", "Scan history", "Send a test", "Alerts do not reach", "Run scan now", `action="/projects/1/scan"`}
 
 	_, body := e.ask("south viewer", "GET", "/projects/1", nil)
 	mustContain(t, body, "1 thing is wrong", "A step of your customers is not recorded", "What is wrong", "Earlier checks", `href="/projects/1/problems"`)
@@ -24,7 +24,7 @@ func TestClientPage(t *testing.T) {
 
 	// Who runs the checks has the page for that, and can look at the other one.
 	_, body = e.ask("south analyst", "GET", "/projects/1", nil)
-	mustContain(t, body, "Automatic checks", `href="/projects/1?view=client"`, `action="/projects/1/scan"`)
+	mustContain(t, body, "How it is watched", `href="/projects/1?view=client"`, `action="/projects/1/scan"`)
 	_, body = e.ask("south owner", "GET", "/projects/1?view=client", nil)
 	mustContain(t, body, "This is what somebody sees who may only look", "1 thing is wrong")
 	for _, no := range append(technical, `href="/team"`, `href="/start"`) {
@@ -94,7 +94,7 @@ func TestClientSeesNoEmptyBoxes(t *testing.T) {
 	e := newTwo(t)
 	for at, boxes := range map[string][]string{
 		"/audits/1":         {"Give it to somebody", "What must be tracked", "Keep it that way", "Approve the report"},
-		"/scans/1":          {"Compared with", "block this release"},
+		"/scans/1":          {"Compared with", "Release blocked"},
 		"/projects/1/recon": {"no alerts", "Alerts to"},
 	} {
 		if resp, _ := e.ask("south viewer", "GET", at, nil); resp.StatusCode != 200 {

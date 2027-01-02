@@ -1,3 +1,5 @@
+{{define "where"}}<span class="where">{{.Journey}}, {{.Device}}{{with .Where}}<br>Step {{.N}} of {{.Of}}: {{.Step}}, cookies: {{.Consent}}{{with .URL}}, {{pagepath .}}{{end}}{{with .At}}, {{at .}}{{end}}{{end}}</span>{{end}}
+
 {{define "demotop"}}{{template "head" .}}<body>
 <div class="pub wide">
   <header class="pub-h"><a class="brand" href="/"><span class="logo">{{template "icon" "logo"}}</span>TagProof</a><span class="pub-r">{{template "themetoggle" .}}{{if .FromStart}}<a href="/start">Back to workspace</a>{{else if .Auth}}<a href="/login">Sign in</a>{{end}}</span></header>

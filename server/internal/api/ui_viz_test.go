@@ -2,6 +2,8 @@ package api
 
 import (
 	"fmt"
+	"io/fs"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -46,16 +48,6 @@ func TestDeadbandScalesToTheBusiestScan(t *testing.T) {
 	}
 	if buildDeadband(scans[:2], 30, 960) != nil {
 		t.Fatal("one completed scan is not a trend")
-	}
-}
-
-func TestSquares(t *testing.T) {
-	if s := squaresFor(0, 0, 30); len(s.Cells) != 1 || s.Cells[0] != "o" {
-		t.Fatalf("clean: %+v", s)
-	}
-	s := squaresFor(28, 5, 30)
-	if len(s.Cells) != 30 || s.More != 3 || s.Cells[27] != "e" || s.Cells[29] != "w" {
-		t.Fatalf("capped: %+v", s)
 	}
 }
 
@@ -105,18 +97,52 @@ func TestRegisterComparesRules(t *testing.T) {
 	}
 }
 
-func TestScoreAndMatrixBlocks(t *testing.T) {
-	g := scoreOf([]gateCheck{{Class: "ok"}, {Class: "warn"}, {Class: "ok"}, {Class: "ok"}})
-	if g.Pass != 3 || g.Total != 4 || g.Class != "warn" || g.Dash == "" {
-		t.Fatalf("score = %+v", g)
-	}
-	fs := []diff.Finding{{Rule: "pii_leak", Severity: "error", Journey: "a", Fingerprint: "pii_leak|a|desktop|ga4.page_view"}}
+func TestMatrixCounts(t *testing.T) {
+	fs := []diff.Finding{{Rule: "pii_leak", Severity: "error", Journey: "a", Fingerprint: "pii_leak|a|desktop|ga4.page_view"},
+		{Rule: "unexpected_event", Severity: "warning", Journey: "a", Fingerprint: "unexpected_event|a|desktop|ga4.scroll"}}
 	m := buildMatrix([]string{"a", "b"}, []string{"ga4"}, fs)
-	if m == nil || len(m.Rows) != 2 {
+	if m == nil || len(m.Rows) != 2 || m.Rows[0].Cells[0].Says() != "1 error, 1 warning" || m.Rows[1].Cells[0].Says() != "clean" {
 		t.Fatalf("matrix = %+v", m)
 	}
-	hot, clean := m.Rows[0].Cells[0].Sq, m.Rows[1].Cells[0].Sq
-	if len(hot) != mxSlots || hot[0] != "e" || hot[1] != "n" || clean[0] != "g" {
-		t.Fatalf("blocks hot=%v clean=%v", hot, clean)
+}
+
+// A page that asks for a part nobody defined only fails when somebody opens it.
+func TestTemplatesAreThere(t *testing.T) {
+	var all strings.Builder
+	files, err := fs.Glob(webFS, "web/templates/*.html")
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	for _, f := range files {
+		b, err := webFS.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all.Write(b)
+	}
+	have := map[string]bool{}
+	for _, m := range regexp.MustCompile(`\{\{-?\s*define "([^"]+)"`).FindAllStringSubmatch(all.String(), -1) {
+		have[m[1]] = true
+	}
+	for _, m := range regexp.MustCompile(`\{\{-?\s*template "([^"]+)"`).FindAllStringSubmatch(all.String(), -1) {
+		if !have[m[1]] {
+			t.Errorf("no template %q", m[1])
+		}
+	}
+}
+
+// A scan in which nothing could be opened and nothing was sent passes no check.
+func TestMarksOfABlindScan(t *testing.T) {
+	stuck := []diff.Finding{{Rule: "step_failed", Severity: "error"}}
+	for _, m := range releaseMarks(stuck, 0, true) {
+		if m.Class != "none" || m.Says == "Passed" {
+			t.Errorf("%s: %s %q", m.Label, m.Class, m.Says)
+		}
+	}
+	if m := releaseMarks(stuck, 12, true); m[1].Says != "Passed" {
+		t.Errorf("a scan that saw hits: %+v", m[1])
+	}
+	if m := releaseMarks(nil, 0, false); m[1].Says != "Passed" {
+		t.Errorf("a site that sends nothing: %+v", m[1])
 	}
 }

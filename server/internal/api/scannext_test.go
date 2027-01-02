@@ -19,7 +19,7 @@ func TestScanNext(t *testing.T) {
 		fs    []diff.Finding
 		want  string
 	}{
-		{store.Scan{Status: store.StatusFailed}, []findingGroup{{Rule: "missing_event", Label: "Event missing"}}, step, `Repair "Event missing" first`},
+		{store.Scan{Status: store.StatusFailed}, []findingGroup{{Rule: "missing_event", Label: "Event missing"}}, step, "Repair “Event missing” first"},
 		{store.Scan{Status: store.StatusIncomplete}, []findingGroup{{Rule: diff.StepFailed}}, step, "which step could not run"},
 		{store.Scan{Status: store.StatusIncomplete}, nil, nil, "Do not take this scan for a pass"},
 		{store.Scan{Status: store.StatusPassed, Warnings: 2}, nil, nil, "Nothing blocks the release"},

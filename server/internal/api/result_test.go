@@ -33,7 +33,7 @@ func TestScanAnswer(t *testing.T) {
 		return page
 	}
 	page := run(false)
-	mustContain(t, page, "Do next", "first, then run the scan again", "Not checked", "Purchases: this scan recorded none.", "Step 3 of 5: Pay", "cookies: Accepted", "/thanks?email=***", "10:11:12 UTC", "missing_event")
+	mustContain(t, page, "What to do, in order", "first, then run the scan again", "Not checked", "Purchases: this scan recorded none.", "Step 3 of 5: Pay", "cookies accepted", "/thanks?email=***", "10:11:12 UTC", "missing_event")
 	if strings.Contains(run(true), "this scan recorded none") {
 		t.Error("a purchase was recorded, and the page denies it")
 	}

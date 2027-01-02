@@ -75,7 +75,7 @@ func TestDailyCheckAsksWhereToSendAlerts(t *testing.T) {
 		t.Fatal(resp.StatusCode)
 	}
 	_, body = e.page("/projects/2")
-	mustContain(t, body, "nobody is told", "Save and send a test")
+	mustContain(t, body, "Nobody is told.", "Save and send a test")
 	if resp, _ := e.form("/projects/2/alerts", url.Values{"alert_to": {"https://hooks.example.com/SECRET"}}, "same-origin"); resp.StatusCode != 303 {
 		t.Fatal(resp.StatusCode)
 	}

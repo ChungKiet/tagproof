@@ -168,29 +168,6 @@ func buildDeadband(scans []store.Scan, n, width int) *deadband {
 	return d
 }
 
-// ---------- squares: one small square per problem ----------
-
-type squares struct {
-	Cells []string // e / w / o
-	More  int
-}
-
-// squaresFor draws up to limit squares for errors then warnings; a clean check gets one "o".
-func squaresFor(errs, warns, limit int) squares {
-	var s squares
-	for range min(errs, limit) {
-		s.Cells = append(s.Cells, "e")
-	}
-	for range min(warns, limit-len(s.Cells)) {
-		s.Cells = append(s.Cells, "w")
-	}
-	s.More = errs + warns - len(s.Cells)
-	if errs+warns == 0 {
-		s.Cells = []string{"o"}
-	}
-	return s
-}
-
 func unitText(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one

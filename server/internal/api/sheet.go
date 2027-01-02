@@ -85,7 +85,13 @@ func deviceRow(d string) string {
 	case "":
 		return "One visit"
 	}
-	return capital(strings.ReplaceAll(d, "-", " "))
+	words := strings.Split(d, "-")
+	for i, w := range words {
+		if i == 0 || slices.Contains([]string{"chrome", "firefox", "safari", "edge"}, w) {
+			words[i] = capital(w)
+		}
+	}
+	return strings.Join(words, " ")
 }
 
 func listOf(names []string) string {
@@ -441,7 +447,11 @@ func scanSheet(rep *report.Report) *sheet {
 		for _, i := range rep.Issues {
 			if i.Rule == "consent_violation" && i.Severity == "error" && i.Where != nil && i.Where.Consent == state && (device == "" || i.Device == device) {
 				for _, v := range vendorsOf(diff.Finding{Fingerprint: i.Fingerprint, Message: i.Message}) {
-					if n := inkName(v); !slices.Contains(names, n) {
+					n := inkName(v)
+					if v == "other" && strings.Contains(i.Message, "cookies") {
+						n = "cookies"
+					}
+					if !slices.Contains(names, n) {
 						names = append(names, n)
 					}
 				}
@@ -610,12 +620,6 @@ type cellView struct {
 	I, J   int // its turn when the sheet is printed; its step, for the roller that passes over the steps
 }
 
-// proofView is a sheet on its table: yellow for the owner of a shop, grey on the pages where somebody works.
-type proofView struct {
-	Sheet             *sheet
-	Title, Tone, Note string
-}
-
 func cellOf(m *sheet, p patch, row, col int) cellView {
 	return cellView{p, m.Linked && p.Find != "", row + col, col}
 }
@@ -632,6 +636,20 @@ func examplePatch(class string) patch {
 		p.Inks = []inkMark{{Key: "y"}, {Key: "c", At: 1}, {Key: "m", At: 2}}
 	}
 	return p
+}
+
+// waiting is the sheet before the first check: the moments that will be looked at, and nothing printed yet.
+func waiting() (out []struct {
+	Name  string
+	Patch patch
+}) {
+	for _, x := range [][2]string{{"Cookie answer", "clear"}, {"Refusal", "clear"}, {"Any page", "off"}, {"Product page", "off"}, {"Add to cart", "off"}, {"Checkout", "off"}} {
+		out = append(out, struct {
+			Name  string
+			Patch patch
+		}{x[0], patch{Class: x[1]}})
+	}
+	return out
 }
 
 type issueView struct {

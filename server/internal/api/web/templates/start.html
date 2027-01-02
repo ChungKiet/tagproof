@@ -1,83 +1,74 @@
-{{define "start"}}{{template "top" .}}
-<header class="head">
-  <div>
-    <h1>What do you want to know?</h1>
-      </div>
-</header>
-<div class="content">
-{{if or .NewShop .Latest}}{{template "nextcheck" .}}{{end}}
-<nav class="check-index" aria-label="Jump to a check">
-  <a href="#website">Website audit<span>Site address</span></a>
-  <a href="#release">Test a release<span>Plan and permission</span></a>
-  <a href="#orders">Compare orders<span>Files or connections</span></a>
-  <a href="#daily">Daily checks<span>Completed audit</span></a>
-</nav>
-<div class="starts">
-  <section class="panel start" id="website">
-    <div class="panel-h"><h2>Audit a website</h2></div>
-    <p class="goal-intro">Test desktop and mobile up to checkout. No order is placed.</p>
-    <form class="start-do" method="post" action="/audits">
-      <input type="hidden" name="from" value="start">
-      <label class="label" for="start-url">Website address</label>
-      <div class="start-row"><input id="start-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="start-err" autofocus{{end}}><button class="btn btn-go" type="submit">Start the audit</button></div>
-      {{with .Error}}<p class="help t-red" id="start-err" role="alert">{{.}}</p>{{else}}{{with .Allowance}}<p class="help">{{.}}</p>{{end}}{{end}}
-      {{template "productpick" .}}
-      <p class="help" style="margin-top:14px"><a href="/demo/report"><u>View a sample report</u></a></p>
-    </form>
-    <details class="goal-scope"><summary>What is included and excluded</summary>
-    <dl class="needs">
-      <div><dt>You give</dt><dd>The address of the site. Nothing else.</dd></div>
-      <div><dt>It checks</dt><dd>Cookie choice, page views, product, cart and the way to the checkout, on a computer and a phone. On a site without a shop, the phone number and the contact form.</dd></div>
-      <div class="no"><dt>Not checked</dt><dd>The purchase. The audit stops at the checkout and never orders.</dd></div>
-    </dl>
-    </details>
-  </section>
+{{define "productfield"}}<label for="product-url">Address of the product page, if you want to choose it</label>
+      <input id="product-url" type="text" name="product" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com/products/shirt" value="{{.Product}}"{{if .ProductError}} aria-invalid="true" aria-describedby="product-err"{{end}}>
+      {{with .ProductError}}<p class="bad-p" id="product-err" role="alert">{{.}}</p>{{end}}
+      <p class="small quiet under-p">Empty: the audit looks for one in stock. It is put in the cart and never ordered.</p>{{end}}
 
-  <section class="panel start" id="release">
-    <div class="panel-h"><h2>Test a release</h2></div>
-    <p class="goal-intro">Verify required events before deployment. A test order needs explicit permission.</p>
-    <div class="start-do">{{if .Plans}}<p class="label">Choose an audit to reuse its steps</p>
-      <ul class="start-list">{{range .Plans}}<li><a href="/audits/{{.ID}}/plan">{{host .URL}}</a> <span class="muted small">{{ago .FinishedAt}}</span></li>{{end}}</ul>
-      {{else}}<p>Use a website audit to build your test steps. <a href="#website"><u>Audit the site first</u></a>.</p>{{end}}
-      <p class="help" style="margin-top:12px"><a href="/projects/new"><u>Use a template or bring your own YAML</u></a></p></div>
-    <details class="goal-scope"><summary>What is included and excluded</summary>
-    <dl class="needs">
-      <div><dt>You give</dt><dd>What should happen: the steps of a customer, and the events and values each tool must receive. For a purchase also the owner's permission to place test orders, best on a test copy of the shop.</dd></div>
-      <div><dt>It checks</dt><dd>Every step against your expectations, also whether a purchase is sent twice or with a wrong value.</dd></div>
-      <div class="no"><dt>Not checked</dt><dd>Anything you did not write down, and whether GA4 or Meta counted what was sent.</dd></div>
-    </dl>
-    </details>
-  </section>
+{{/* One row of the seven steps: what a check looks at. */}}
+{{define "looksat"}}<div class="table desk grey{{if eq .Kind "daily"}} pile{{end}}"><div class="rin"><div class="sheet">
+  <table class="pr wide"><thead><tr><td></td>{{range .Cols}}<th scope="col"{{with .Class}} class="{{.}}"{{end}}>{{.Name}}{{with .Note}}<small>{{.}}</small>{{end}}</th>{{end}}</tr></thead>
+    <tbody><tr><th scope="row">It looks at</th>{{range $j, $c := .Cols}}<td{{with .Class}} class="{{.}}"{{end}}><span class="ptw" style="--i:0;--j:{{$j}}">{{template "patch" .Patch}}</span><em class="wd q">{{.Word}}</em></td>{{end}}</tr></tbody></table>
+  <ol class="seven" aria-hidden="true">{{range $j, $c := .Cols}}<li><span class="ptw" style="--i:0;--j:{{$j}}">{{template "patch" .Patch}}</span><span>{{.Name}}{{if ne .Word "not looked at"}}{{with .Word}}<small>{{.}}</small>{{end}}{{end}}</span></li>{{end}}</ol>
+  <div class="roller" aria-hidden="true"><i class="y"></i><i class="c"></i></div></div></div></div>{{end}}
 
-  <section class="panel start" id="orders">
-    <div class="panel-h"><h2>Compare orders with analytics</h2></div>
-    <p class="goal-intro">Match store orders to purchases by transaction ID.</p>
-    <div class="start-do">{{if .Projects}}<p class="label">Choose a project to import files or manage connections</p>
-      <ul class="start-list">{{range .Projects}}<li><a href="/projects/{{.ID}}/recon">{{.Name}}</a></li>{{end}}</ul>{{if .MoreProjects}}<p class="help"><a href="/"><u>All projects</u></a></p>{{end}}
-      {{else}}<p>The files belong to a project, and there is none yet. Audit the site and turn on daily checks, or <a href="/projects/new"><u>create a project</u></a>.</p>{{end}}</div>
-    <details class="goal-scope"><summary>What is included and excluded</summary>
-    <dl class="needs">
-      <div><dt>You give</dt><dd>Two files for the same dates, or read-only Shopify and GA4 connections when available.</dd></div>
-      <div><dt>It checks</dt><dd>Find unmatched orders, duplicate purchases and differences in value or currency.</dd></div>
-      <div class="no"><dt>Not checked</dt><dd>Days outside the shared date range. A missing event does not mean a lost sale.</dd></div>
-    </dl>
-    </details>
-  </section>
+{{define "start"}}{{template "top" .}}{{template "daily-css"}}
+<div class="rep pg-start">
+<header class="rhead rin"><h1 class="say-l">{{template "sayink" "What do you want to know?"}}</h1></header>
+<div class="ask-four" data-checks>
+  <fieldset class="rin four"><legend class="sr-only">What do you want to know?</legend>
+    <label class="one"><input type="radio" name="check" value="website" id="check-website" checked><b>Audit a website</b><span>You only have the address</span></label>
+    <label class="one"><input type="radio" name="check" value="release" id="check-release"><b>Test a release</b><span>You know what must be sent</span></label>
+    <label class="one"><input type="radio" name="check" value="orders" id="check-orders"><b>Compare orders</b><span>You want to know what arrived</span></label>
+    <label class="one"><input type="radio" name="check" value="daily" id="check-daily"><b>Check every day</b><span>It works now and has to stay so</span></label>
+  </fieldset>
 
-  <section class="panel start" id="daily">
-    <div class="panel-h"><h2>Schedule daily checks</h2></div>
-    <p class="goal-intro">Repeat an approved audit and get alerts for new issues. Purchases are excluded.</p>
-    <div class="start-do">{{if .Audits}}<p class="label">Choose a reviewed audit</p>
-      <ul class="start-list">{{range .Audits}}<li><a href="/audits/{{.ID}}#daily">{{host .URL}}</a> <span class="muted small">{{ago .FinishedAt}}, {{if .Errors}}<span class="t-red">{{.Errors}} to fix first</span>{{else}}nothing proven wrong{{end}}</span></li>{{end}}</ul>
-      {{else}}<p>There is no finished audit without a daily check. <a href="#website"><u>Audit the site first</u></a>.</p>{{end}}</div>
-    <details class="goal-scope"><summary>What is included and excluded</summary>
-    <dl class="needs">
-      <div><dt>You give</dt><dd>A finished audit that you have read and approved. Every later check is compared with it.</dd></div>
-      <div><dt>It checks</dt><dd>The visits of that audit, every morning. If you give an email address or a webhook, you get a message when something new breaks.</dd></div>
-      <div class="no"><dt>Not checked</dt><dd>The purchase, as in the audit. Problems that are there today are known and raise no new alert.</dd></div>
-    </dl>
-    </details>
-  </section>
+  <section class="knd" data-kind="website" aria-label="Audit a website">{{template "looksat" (looksat "website")}}
+    <div class="rin kind-b inks"><div class="kind-act">
+      <form method="post" action="/audits"><input type="hidden" name="from" value="start">
+        <label for="start-url">Website address</label>
+        <div class="pairrow"><input id="start-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="start-err" autofocus{{end}}><button class="btn btn-go" type="submit">Start the audit</button></div>
+        {{with .Error}}<p class="bad-p" id="start-err" role="alert">{{.}}</p>{{else}}{{with .Allowance}}<p class="small quiet under-p">{{.}}</p>{{end}}{{end}}
+        <details class="rf"{{if or .Product .ProductError}} open{{end}}><summary>Choose the product yourself</summary><div>{{template "productfield" .}}</div></details>
+        <p class="small"><a href="/demo/report">View a sample report</a></p></form></div>
+      <dl class="says-3">
+        <div><dt>You give</dt><dd>The address of the site. Nothing else.</dd></div>
+        <div><dt>It checks</dt><dd>Cookie choice, page views, product, cart and the way to the checkout, on a computer and a phone. On a site without a shop, the phone number and the contact form.</dd></div>
+        <div><dt>It cannot see</dt><dd>The purchase. The audit stops at the checkout and never orders.</dd></div></dl></div></section>
+
+  <section class="knd" data-kind="release" aria-label="Test a release">{{template "looksat" (looksat "release")}}
+    <div class="rin kind-b inks"><div class="kind-act">
+      {{if .Plans}}<h3>Choose an audit to reuse its steps</h3>
+      <ul class="choose">{{range .Plans}}<li><a href="/audits/{{.ID}}/plan"><b>{{host .URL}}</b> <span>{{ago .FinishedAt}}</span></a></li>{{end}}</ul>
+      {{else}}<h3>Audit the site first</h3><p>A website audit finds the steps, and you say what each tool must receive. <a href="#website">Audit a website</a></p>{{end}}
+      <p class="small"><a href="/projects/new">Use a template or bring your own YAML</a></p></div>
+      <dl class="says-3">
+        <div><dt>You give</dt><dd>What should happen: the steps of a customer, and the events and values each tool must receive. For a purchase also the owner's permission to place test orders, best on a test copy of the shop.</dd></div>
+        <div><dt>It checks</dt><dd>Every step against your expectations, also whether a purchase is sent twice or with a wrong value.</dd></div>
+        <div><dt>It cannot see</dt><dd>Anything you did not write down, and whether GA4 or Meta counted what was sent.</dd></div></dl></div></section>
+
+  <section class="knd" data-kind="orders" aria-label="Compare orders">{{template "looksat" (looksat "orders")}}
+    <div class="rin kind-b inks"><div class="kind-act">
+      {{if .Projects}}<h3>Choose a project to import files or manage connections</h3>
+      <ul class="choose">{{range .Projects}}<li><a href="/projects/{{.ID}}/recon"><b>{{.Name}}</b></a></li>{{end}}</ul>{{if .MoreProjects}}<p class="small"><a href="/">All projects</a></p>{{end}}
+      {{else}}<h3>It needs a project</h3><p>The files belong to a project, and there is none yet. Audit the site and turn on daily checks, or <a href="/projects/new">create a project</a>.</p>{{end}}
+      <p class="small"><a href="/demo/orders?from=start">Compare sample orders</a></p></div>
+      <dl class="says-3">
+        <div><dt>You give</dt><dd>Two files for the same dates, or read-only Shopify and GA4 connections when available.</dd></div>
+        <div><dt>It checks</dt><dd>Orders without a purchase, duplicate purchases and differences in value or currency.</dd></div>
+        <div><dt>It cannot see</dt><dd>Days outside the shared date range. A missing event does not mean a lost sale.</dd></div></dl></div></section>
+
+  <section class="knd" data-kind="daily" aria-label="Check every day">{{template "looksat" (looksat "daily")}}
+    <div class="rin kind-b inks"><div class="kind-act">
+      {{if .Audits}}<h3>Choose a reviewed audit</h3>
+      <ul class="choose">{{range .Audits}}<li><a href="/audits/{{.ID}}#daily"><b>{{host .URL}}</b> <span>{{ago .FinishedAt}}, {{if .Errors}}<b class="redw">{{.Errors}} to fix first</b>{{else}}nothing proven wrong{{end}}</span></a></li>{{end}}</ul>
+      {{else}}<h3>Audit the site first</h3><p>There is no finished audit without a daily check. <a href="#website">Audit a website</a></p>{{end}}</div>
+      <dl class="says-3">
+        <div><dt>You give</dt><dd>A finished audit that you have read and approved. Every later check is compared with it.</dd></div>
+        <div><dt>It checks</dt><dd>The visits of that audit, every morning. If you give an email address or a webhook, you get a message when something new breaks.</dd></div>
+        <div><dt>It cannot see</dt><dd>The purchase, as in the audit. Problems that are there today are known and raise no new alert.</dd></div></dl></div></section>
 </div>
+{{if .Latest}}{{with .Latest}}<div class="rin latest inks"><p>{{if .Active}}<b>Your check of {{host .URL}} is running.</b> You can leave this page and come back to it. <a href="/audits/{{.ID}}">Follow progress</a>
+  {{else if .Done}}<b>You checked {{host .URL}} {{ago (ptr .QueuedAt)}}.</b> {{if .Errors}}It has {{.Errors}} {{plural .Errors "problem" "problems"}}. Read {{plural .Errors "it" "them"}} before you check it again.{{else if .Warnings}}Nothing is proven wrong, and {{.Warnings}} {{plural .Warnings "point needs" "points need"}} a closer look.{{else}}No problem was found in what it checked.{{end}} Reading a report uses no audit. <a href="/audits/{{.ID}}">Open that report</a>
+  {{else}}<b>The check of {{host .URL}} could not finish.</b> Open it to see what stopped it and to try again. <a href="/audits/{{.ID}}">Open that check</a>{{end}}</p></div>{{end}}
+{{else if .NewShop}}<div class="rin latest inks"><p><b>First time here?</b> Follow a shopper from the product page to the checkout in a sample shop, without using an audit or connecting a store. <a href="/demo/report?from=start#tracking-health">Explore the sample audit</a> or <a href="/demo/orders?from=start">compare sample orders</a>.</p></div>{{end}}
 </div>
 {{template "bottom" .}}{{end}}

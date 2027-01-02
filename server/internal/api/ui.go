@@ -59,14 +59,6 @@ func ruleLabel(rule string) string {
 
 var triggerLabels = map[string]string{"manual": "manual", "schedule": "scheduled", "deploy": "deploy", "api": "api"}
 
-func triggerText(sc store.Scan) string {
-	t := cmp.Or(triggerLabels[sc.Trigger], sc.Trigger)
-	if sc.TriggerRef != "" {
-		t += " " + sc.TriggerRef
-	}
-	return t
-}
-
 // vendorOrder is the column order of the problem matrix and the event charts.
 var vendorOrder = []string{"ga4", "meta", "tiktok", "gads", "datalayer"}
 
@@ -228,7 +220,7 @@ func ago(t *time.Time) string {
 	return s + " ago"
 }
 
-// clock is a short timestamp: 09:41 today, "23 Dec 09:41" otherwise.
+// clock is a short timestamp: 09:41 today, "23 Dec, 09:41" otherwise.
 func clock(t *time.Time) string {
 	if t == nil {
 		return "–"
@@ -237,7 +229,7 @@ func clock(t *time.Time) string {
 	if y, m, d := l.Date(); y == time.Now().Year() && m == time.Now().Month() && d == time.Now().Day() {
 		return l.Format("15:04")
 	}
-	return l.Format("2 Jan 15:04")
+	return l.Format("2 Jan, 15:04")
 }
 
 // waits says that a scan is planned for later, so nothing is going on yet.
@@ -284,12 +276,12 @@ func capital(s string) string { return strings.ToUpper(s[:min(1, len(s))]) + s[m
 
 var funcs = template.FuncMap{
 	"cell":      cellOf,
-	"proof":     func(m *sheet, title, tone, note string) proofView { return proofView{m, title, tone, note} },
 	"patchof":   examplePatch,
 	"squareof":  func(class string) patch { return patch{Class: class} },
 	"lower":     strings.ToLower,
 	"partpatch": partPatch,
 	"hasPrefix": strings.HasPrefix,
+	"waiting":   waiting,
 	"orderkey":  store.NewToken,
 	"parts":     partRows,
 	"at":        clockUTC,
@@ -309,14 +301,13 @@ var funcs = template.FuncMap{
 		}
 		return s
 	},
-	"sentence":  func(s string) string { return strings.TrimRight(capital(s), ". ") + "." },
-	"pagepath":  pagePath,
-	"auditgate": gateOfAudit,
-	"halftone":  halftone,
-	"dots":      dots,
-	"areamark":  areaMark,
-	"health":    trackingHealth,
-	"arearows":  auditAreaRows,
+	"sentence": func(s string) string { return strings.TrimRight(capital(s), ". ") + "." },
+	"pagepath": pagePath,
+	"halftone": halftone,
+	"dots":     dots,
+	"areamark": areaMark,
+	"health":   trackingHealth,
+	"arearows": auditAreaRows,
 	"alertsto": func(p any) string {
 		switch p := p.(type) {
 		case *store.Project:
@@ -341,7 +332,7 @@ var funcs = template.FuncMap{
 		if d < time.Minute {
 			return fmt.Sprintf("%ds", int(d.Seconds()))
 		}
-		return d.String()
+		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
 	},
 	"signed": func(n int) string {
 		switch {
@@ -365,9 +356,18 @@ var funcs = template.FuncMap{
 	"upper":       strings.ToUpper,
 	"host":        host,
 	"gate":        gateOf,
-	"trigger":     triggerText,
+	"moment":      moment,
+	"inzone":      func(zone string, t *time.Time) time.Time { return inZone(zone, *t) },
+	"device":      deviceRow,
+	"hundredrows": hundredRows,
+	"initials":    initials,
+	"looksat":     looksAt,
+	"resultof":    func(sc store.Scan, staff bool) string { return resultWord(sc, !staff) },
+	"startedby":   func(sc store.Scan) string { return startedBy(&sc) },
+	"bars":        bars,
+	"span":        spanOf,
+	"hundred":     hundred,
 	"vendor":      vendorLabel,
-	"ruleLabel":   ruleLabel,
 	"plural":      plural,
 	"scheduleFor": scheduleLabel,
 	"zone":        zoneName,
@@ -555,6 +555,11 @@ type stripBar struct {
 	Title string
 }
 
+// Square is the same as a small square: black, framed in red, dashed, or only a dash for what is still on its way.
+func (b stripBar) Square() string {
+	return map[string]string{"f": "none", "e": "off", "n": "na"}[b.Class] + map[bool]string{true: "ok"}[b.Class == ""]
+}
+
 // strip is the run history as tiny bars, oldest first.
 func strip(scans []store.Scan, n int) []stripBar {
 	var out []stripBar
@@ -566,7 +571,7 @@ func strip(scans []store.Scan, n int) []stripBar {
 			continue
 		}
 		c := map[string]string{store.StatusFailed: "f", store.StatusError: "e", store.StatusIncomplete: "e", store.StatusQueued: "n", store.StatusRunning: "n"}[sc.Status]
-		out = append(out, stripBar{c, sc.ID, fmt.Sprintf("#%d, %s, %d errors", sc.ID, gateOf(sc.Status).Short, sc.Errors)})
+		out = append(out, stripBar{c, sc.ID, fmt.Sprintf("Scan #%d, %s", sc.ID, gateOf(sc.Status).Short)})
 	}
 	slices.Reverse(out)
 	return out
@@ -611,15 +616,16 @@ func changeLog(scans []store.Scan, project string, projectID int64, n int) []log
 			}
 		}
 		if sc.Done() {
+			before := false
 			for _, prev := range scans[i+1:] {
-				if prev.Done() {
+				if before = prev.Done(); before {
 					if d := sc.Errors - prev.Errors; d != 0 {
 						e.Delta = funcs["signed"].(func(int) string)(d)
 					}
 					break
 				}
 			}
-			if e.Kind == "hot" && e.Delta == "" {
+			if e.Kind == "hot" && e.Delta == "" && before {
 				e.Kind = "" // still blocked, nothing new: not worth the red
 			}
 		}
@@ -642,6 +648,20 @@ type projectRow struct {
 	Sheet    *sheet         // of the latest finished scan
 	Wall     []wallPair     // the same in the columns all shops share
 	Wrong    []problemGroup // for who may only look
+	Silent   bool           // alerts reach nobody
+	Told     bool           // somebody is to hear of a problem
+	JustIn   bool           // the last check ended while the reader was away for a moment
+}
+
+// Shown is the group of the shop in the list: passed, blocked or unclear.
+func (p projectRow) Shown() string {
+	switch p.Gate.Class {
+	case "passing":
+		return "passed"
+	case "blocked":
+		return "blocked"
+	}
+	return "unclear"
 }
 
 func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
@@ -654,10 +674,8 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	rows := make([]projectRow, 0, len(ps))
 	var silent []todo
 	var activity []logEntry
-	var blocked, unchecked, urgent, scans7, blocked7, passed7, deploys7, openErrors int
+	var blocked, unchecked, urgent, needs, scans7, deploys7, openErrors int
 	var lastScan, nextRun *time.Time
-	var lastDeploy *store.Scan
-	var lastDeployProject string
 	ruleCount, ruleProjects := map[string]int{}, map[string]map[int64]bool{}
 	week := time.Now().Add(-7 * 24 * time.Hour)
 	refresh := false
@@ -699,18 +717,8 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			scans7++
-			switch sc.Status {
-			case store.StatusFailed:
-				blocked7++
-			case store.StatusPassed:
-				passed7++
-			}
 			if sc.Trigger == "deploy" {
 				deploys7++
-				if lastDeploy == nil || sc.QueuedAt.After(lastDeploy.QueuedAt) {
-					c := sc
-					lastDeploy, lastDeployProject = &c, p.Name
-				}
 			}
 		}
 		if latestDone != nil {
@@ -748,8 +756,14 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 		if row.Need.urgent() {
 			urgent++
 		}
+		if row.Need.Level != needNothing {
+			needs++
+		}
+		row.JustIn = latestDone != nil && fresh(latestDone.FinishedAt)
 		if can(ctx, analyst) {
-			silent = append(silent, s.silence(r, &p)...)
+			lost := s.silence(r, &p)
+			row.Silent, row.Told = len(lost) > 0, len(p.AlertTargets()) > 0
+			silent = append(silent, lost...)
 		}
 		activity = append(activity, changeLog(scans, p.Name, p.ID, 8)...)
 		rows = append(rows, row)
@@ -769,10 +783,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	d["Rows"], d["Activity"], d["Blocked"], d["OpenErrors"] = rows, activity, blocked, openErrors
 	d["LastScan"], d["NextRun"] = lastScan, nextRun
-	d["Week"] = map[string]int{"Scans": scans7, "Blocked": blocked7, "Passed": passed7, "Deploys": deploys7}
-	if lastDeploy != nil {
-		d["LastDeploy"], d["LastDeployProject"] = lastDeploy, lastDeployProject
-	}
+	d["Week"] = map[string]int{"Scans": scans7, "Deploys": deploys7}
 	if len(ruleCount) > 0 {
 		top := ""
 		for k, v := range ruleCount {
@@ -789,7 +800,7 @@ func (s *Server) uiProjects(w http.ResponseWriter, r *http.Request) {
 	requests, _ := d["Requests"].(int)
 	d["Todos"], d["MoreTodos"] = s.todos(r, rows, silent, requests)
 	d["WallSteps"] = wallSteps
-	d["Passing"], d["Urgent"], d["Gaps"] = len(rows)-blocked-unchecked, urgent, gaps(rows)
+	d["Passing"], d["Urgent"], d["Needs"], d["Gaps"] = len(rows)-blocked-unchecked, urgent, needs, gaps(rows)
 	s.render(w, "projects", d)
 }
 
@@ -802,29 +813,27 @@ func comparableScans(a, b *store.Scan) bool {
 func (p projectRow) RecentBars() []stripBar {
 	return p.Strip[max(0, len(p.Strip)-8):]
 }
-func (p projectRow) ErrorChange() string {
-	if !p.HasDelta {
-		return "No comparable pair"
+
+// Course says how the last check compares with the one before, when the two may be compared.
+func (p projectRow) Course() string {
+	switch {
+	case !p.HasDelta || p.Delta == 0:
+		return ""
+	case p.Delta < 0:
+		return fmt.Sprintf("%d fewer %s than before", -p.Delta, plural(-p.Delta, "error", "errors"))
 	}
-	if p.Delta == 0 {
-		return "No change in errors"
-	}
-	if p.Delta < 0 {
-		return fmt.Sprintf("%d fewer %s", -p.Delta, plural(-p.Delta, "error", "errors"))
-	}
-	return fmt.Sprintf("%d more %s", p.Delta, plural(p.Delta, "error", "errors"))
+	return fmt.Sprintf("%d more %s than before", p.Delta, plural(p.Delta, "error", "errors"))
 }
 
 // ---------- project ----------
 
 type vendorSeries struct {
-	Key, Label  string
-	Latest      int
-	Delta       int
-	HasDelta    bool
-	Points      string
-	Down        bool
-	PerScanNote string
+	Key, Label string
+	Latest     int
+	Delta      int
+	HasDelta   bool
+	Vals       []int // per scan, oldest first
+	Down       bool
 }
 
 // vendorSeriesFor sums event counts per tool per scan (oldest first) into small multiples.
@@ -855,10 +864,7 @@ func vendorSeriesFor(vols []store.EventVolume) []vendorSeries {
 		for i, id := range scanIDs {
 			vals[i] = per[k][id]
 		}
-		vs := vendorSeries{Key: k, Label: vendorLabel(k), Latest: vals[len(vals)-1]}
-		if len(vals) > 1 { // one scan has no course yet
-			vs.Points = sparkPoints(vals, 72, 24)
-		}
+		vs := vendorSeries{Key: k, Label: vendorLabel(k), Latest: vals[len(vals)-1], Vals: vals}
 		if len(vals) > 1 {
 			vs.Delta, vs.HasDelta = vals[len(vals)-1]-vals[len(vals)-2], true
 			vs.Down = vs.Delta < 0
@@ -873,23 +879,6 @@ func vendorRank(k string) int {
 		return i
 	}
 	return len(vendorOrder)
-}
-
-func sparkPoints(vals []int, w, h int) string {
-	if len(vals) == 0 {
-		return ""
-	}
-	if len(vals) == 1 {
-		vals = []int{vals[0], vals[0]}
-	}
-	top := max(slices.Max(vals), 1)
-	pts := make([]string, len(vals))
-	for i, v := range vals {
-		x := float64(i) * float64(w) / float64(len(vals)-1)
-		y := float64(h-2) - float64(v)*float64(h-4)/float64(top)
-		pts[i] = fmt.Sprintf("%.1f,%.1f", x, y)
-	}
-	return strings.Join(pts, " ")
 }
 
 type journeyStat struct {
@@ -947,7 +936,7 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 			d["DomainOpen"] = r.URL.Query().Get("domain") == "1"
 		}
 	}
-	var latest, busy, waiting *store.Scan
+	var busy, waiting *store.Scan
 	var done []*store.Scan
 	for i := range scans {
 		sc := &scans[i]
@@ -960,51 +949,30 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 		if (sc.Status == store.StatusQueued || sc.Status == store.StatusRunning) && busy == nil {
 			busy = sc
 		}
-		if latest == nil {
-			latest = sc
-		}
 		if sc.Done() {
 			done = append(done, sc)
 		}
 	}
-	gate := gateOf("")
-	if latest != nil {
-		gate = gateOf(latest.Status)
-	}
+	var found []diff.Finding
+	var streak, affected int
 	if len(done) > 0 {
 		last := done[0]
 		d["LastDone"] = last
-		// Streak: since which scan has the gate been in its current state?
-		since := last
-		for _, sc := range done[1:] {
-			if sc.Status != last.Status {
-				break
-			}
-			since = sc
-		}
-		if since != last || len(done) > 1 {
-			d["Since"] = since
-		}
-		streak := 0
 		for _, sc := range done {
 			if sc.Status != last.Status {
 				break
 			}
 			streak++
 		}
-		d["Streak"] = streak
-		if len(done) > 1 {
-			d["HitsDelta"] = last.Hits - done[1].Hits
-		}
 		if fs, err := s.Store.Findings(ctx, last.ID); err == nil {
+			found = fs
 			js := journeyStats(journeyNames(p.Journeys), fs)
-			affected := 0
 			for _, j := range js {
 				if j.Errors > 0 {
 					affected++
 				}
 			}
-			d["JourneyStats"], d["Affected"], d["Undone"] = js, affected, undone(fs)
+			d["JourneyStats"], d["Undone"] = js, undone(fs)
 		}
 		passed := 0
 		for _, sc := range done {
@@ -1035,17 +1003,23 @@ func (s *Server) projectPage(w http.ResponseWriter, r *http.Request, p *store.Pr
 		d["Vendors"] = vendorSeriesFor(vols)
 	}
 	d["Upgrade"], d["OldPlan"] = s.upgradeOf(ctx, p), missesPageViews(p)
-	d["Project"], d["Scans"], d["Latest"], d["Busy"], d["Gate"] = p, scans, latest, busy, gate
+	d["Project"], d["Scans"], d["Busy"] = p, scans, busy
 	d["Waiting"], d["Coming"] = waiting, comingRuns(p, 3)
 	if open, err := s.Store.Incidents(ctx, p.ID, true, maxIncidents); err == nil {
 		d["OpenProblems"] = len(slices.DeleteFunc(problemRows(open), func(x problemRow) bool { return x.Rule == diff.NotChecked }))
 	}
 	if last, ok := d["LastDone"].(*store.Scan); ok {
 		d["Sheet"] = sheetOfScan(last)
-		d["Runs"] = sheetRuns(done)
 	}
+	d["Runs"] = sheetRuns(done)
 	d["Recipients"] = s.recipients(r, p)
-	d["Deadband"] = buildDeadband(scans, 30, 960)
+	if !client {
+		d["Say"] = sayOfShop(p, done, found, streak, affected, len(journeyNames(p.Journeys)))
+		d["Ahead"], d["Over"], d["Later"] = ahead(p, busy, waiting), overTime(done), laterRuns(p, comingRuns(p, 3))
+		if len(done) == 0 {
+			d["First"] = firstSheet(p)
+		}
+	}
 	if can(ctx, analyst) {
 		d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
 	}
@@ -1080,8 +1054,8 @@ func sheetRuns(done []*store.Scan) (out []sheetRun) {
 			out = append(out, sheetRun{*sc, m, false})
 		}
 	}
-	if len(out) < 2 {
-		return nil // one check has no history
+	if len(out) == 0 {
+		return nil
 	}
 	slices.Reverse(out)
 	out[len(out)-1].Last = true

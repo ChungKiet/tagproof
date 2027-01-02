@@ -177,7 +177,7 @@ func TestUICreateProjectViaForm(t *testing.T) {
 		t.Fatalf("create: %d", resp.StatusCode)
 	}
 	_, overview := e.page("/")
-	if !strings.Contains(overview, "No scans yet") || !strings.Contains(overview, "0 of 1 project passed the last scan") || strings.Contains(overview, `class="gate-pill gate-passing"`) {
+	if !strings.Contains(overview, "Never checked") || !strings.Contains(overview, "1 shop has no clear result.") || strings.Contains(overview, `data-status="passed"`) {
 		t.Fatal("an unscanned project must not be shown as passing")
 	}
 	loc := resp.Header.Get("Location")

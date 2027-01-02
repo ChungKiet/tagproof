@@ -181,10 +181,10 @@ func TestRequirementNotCheckedInTheUI(t *testing.T) {
 	if got, _ := e.st.GetScan(ctx, sc.ID); got.Status != store.StatusIncomplete {
 		t.Fatalf("%+v", got)
 	}
-	for _, path := range []string{"/scans/1", "/projects/1"} {
+	for path, say := range map[string]string{"/scans/1": "The checkout was not checked", "/projects/1": "Not everything was checked"} {
 		_, page := e.page(path)
-		mustContain(t, page, "Not fully checked", "1 required event was not checked, because no visit gets to it.")
-		if strings.Contains(page, "Passed</") {
+		mustContain(t, page, say, "1 required event was not checked, because no visit gets to it.")
+		if strings.Contains(page, "Release can go out") || strings.Contains(page, "Every step is told once") {
 			t.Errorf("%s says passed", path)
 		}
 	}

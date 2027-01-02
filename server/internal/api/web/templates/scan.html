@@ -1,185 +1,109 @@
-{{define "where"}}<span class="where">{{.Journey}}, {{.Device}}{{with .Where}}<br>Step {{.N}} of {{.Of}}: {{.Step}}, cookies: {{.Consent}}{{with .URL}}, {{pagepath .}}{{end}}{{with .At}}, {{at .}}{{end}}{{end}}{{with .Why}}<br>{{capital .}}.{{end}}</span>{{end}}
+{{define "casestep"}}{{with .}}Step {{.N}} of {{.Of}}: {{.Step}}, {{template "consent" .Consent}}{{with .URL}}, {{pagepath .}}{{end}}{{with .At}}, {{at .}}{{end}}{{else}}The whole visit{{end}}{{end}}
 
-{{define "scan"}}{{template "top" .}}
-{{$s := .Scan}}{{$p := .Project}}
-<header class="head">
-  <div>
-    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / scan #{{$s.ID}}</div>
-    <h1>Scan #{{$s.ID}}</h1>
-    {{if $s.Done}}<p class="say">{{if eq $s.Status "incomplete"}}{{with .Undone}}{{.}}{{else}}Not everything that is required could be checked.{{end}} No tracking error in the part that was.{{else if and $s.Errors (not .Can.analyst)}}{{with .Kinds}}{{.}} {{plural . "thing was" "things were"}} wrong{{else}}Something was wrong{{end}}, in {{$s.Errors}} {{plural $s.Errors "case" "cases"}}.{{with .Undone}} {{.}}{{end}}{{else if $s.Errors}}{{$s.Errors}} {{plural $s.Errors "problem" "problems"}} block this release{{with .Kinds}}, of {{.}} {{plural . "kind" "kinds"}}{{end}}.{{with .Undone}} {{.}}{{end}}{{else if $s.Warnings}}No blocking problem. {{$s.Warnings}} {{plural $s.Warnings "warning" "warnings"}} to review.{{else}}Every journey sent what the tracking plan expects.{{end}}</p>{{end}}
-    <div class="sub">
-      <span>{{trigger $s}}</span>
-      {{if $s.FinishedAt}}<span>Finished {{clock $s.FinishedAt}}</span><span>Took {{dur $s.StartedAt $s.FinishedAt}}</span>{{else if $s.StartedAt}}<span>Started {{clock $s.StartedAt}}</span>{{else}}<span>Queued {{clock (ptr $s.QueuedAt)}}</span>{{end}}
-      {{if $s.Done}}<span>{{$s.Runs}} journey {{plural $s.Runs "run" "runs"}}, {{$s.Hits}} hits captured</span>{{end}}
-    </div>
-  </div>
-  <div class="head-side">
-    <div class="actions">
-      {{if .HasReport}}<a class="btn" href="/scans/{{$s.ID}}/files/report.html" target="_blank" rel="noopener">{{template "icon" "external"}}Full report</a>{{end}}
-      <form method="post" action="/projects/{{$p.ID}}/scan">{{if $p.PlacesOrder}}<input type="hidden" name="order_key" value="{{orderkey}}"><button class="btn" type="submit" name="order" value="1"{{if .Running}} disabled{{end}}>Run and place one test order</button> {{end}}<button class="btn btn-ink" type="submit"{{if .Running}} disabled{{end}}>{{template "icon" "play"}}Run again{{if $p.PlacesOrder}} without an order{{end}}</button></form>
-    </div>
+{{define "consent"}}cookies {{if eq . "Not answered yet"}}not answered yet{{else}}{{lower .}}{{end}}{{end}}
+
+{{define "kind"}}{{$k := .K}}{{$d := .D}}{{$staff := $d.Can.analyst}}<details class="rcard" name="issue" id="f-{{$k.Rule}}" data-sev="{{$k.Sevs}}"{{if $k.Open}} open{{end}}><summary><span>{{if ne $k.Severity "error"}}<span class="sr-only">Warning: </span>{{end}}{{if $staff}}{{$k.Label}}{{else}}{{index $k.Plain 0}}{{end}} <span class="n-of" data-n>{{len $k.Findings}}</span></span></summary>
+  <article class="issue inks">
+    <p class="at">{{if $staff}}{{with $k.Vendors}}{{.}}. {{end}}{{end}}{{$k.Where}}{{if $k.New}}. <b>{{if eq $k.New (len $k.Findings)}}New{{else}}{{$k.New}} new{{end}} since scan #{{$d.ComparedTo}}</b>{{end}}</p>
+    <h4 class="big">{{if $staff}}{{$k.Label}}{{else}}{{index $k.Plain 0}}{{end}}</h4>
+    {{with $k.Pair}}<div class="duo"><figure><span class="ptw now">{{template "patch" .Now}}{{template "ring"}}</span><figcaption>Now</figcaption></figure>
+      <figure><span class="ptw tobe"><span class="pt {{.Then.Class}}{{if eq .Now.Class "twice"}} again{{end}}" aria-hidden="true">{{$twice := eq .Now.Class "twice"}}{{range .Then.Inks}}<i class="{{.Key}}"></i>{{end}}{{range .Now.Inks}}{{if eq .State (or (and $twice "dbl") "")}}<i class="{{.Key}} was"></i>{{end}}{{end}}</span></span><figcaption>After the repair</figcaption></figure>
+      <p>{{if eq .Then.Class "clear"}}The square has to be empty: nothing is sent until the visitor agrees.{{else}}The square has to turn solid: every tool is told, once.{{end}}</p></div>{{end}}
+    <div class="one-col">{{if $staff}}{{with $k.Hint}}<div><h5>How to fix</h5><p>{{.}}</p></div>{{end}}{{else}}{{with index $k.Plain 1}}<div><h5>What it means</h5><p>{{.}}</p></div>{{end}}{{end}}</div>
+    {{if $staff}}{{with $k.Ticket}}<div class="ticket-tools" hidden><button type="button" class="btn">Copy issue</button><span role="status"></span><textarea readonly hidden aria-label="Issue text to copy" rows="10">{{.}}</textarea></div>{{end}}
+    <div class="cases">{{range $i, $v := $k.Visits}}<details class="rf"{{if and (eq $i 0) (or (le $v.N 2) (not $d.Can.owner))}} open{{end}}><summary>{{if eq .Journey "(all)"}}All visits{{else}}{{.Journey}}{{end}}{{if ne .Journey .Device}} <span>{{device .Device}}, {{.N}} {{plural .N "case" "cases"}}</span>{{end}}</summary><div>
+      {{range .Steps}}{{with .Where}}<p class="step-at">{{template "casestep" .}}</p>{{end}}<ul>{{range .Cases}}<li data-case="{{.Severity}}">{{if ne .Severity "error"}}<b>Warning.</b> {{end}}{{.Message}}{{if and .New (ne $k.New (len $k.Findings))}} <b>New.</b>{{end}}</li>{{end}}</ul>{{end}}</div></details>{{end}}</div>
+    <p class="quiet small">Rule: <code>{{$k.Rule}}</code></p>{{end}}
+  </article></details>{{end}}
+
+{{define "scan"}}{{template "top" .}}{{template "daily-css"}}
+{{$s := .Scan}}{{$p := .Project}}{{$staff := .Can.analyst}}{{$zone := $p.Timezone}}{{$at := printf "/scans/%d" $s.ID}}{{$told := eq $s.Status "passed" "failed" "incomplete"}}
+<div class="rep pg-scan">
+<header class="rhead rin inks">
+  <p class="crumb"><a href="/projects/{{$p.ID}}">{{$p.Name}}</a></p>
+  <p class="rhost">Scan #{{$s.ID}}</p>
+  <h1 class="say-l">{{template "sayink" .Say.Say}}</h1>
+  <div class="head-row">
+    <div class="grow"><p class="rlede">{{.Say.More}}</p>
+      {{if .Ahead}}<p class="rlede gap-t"><b>The server is busy.</b> At most {{.Ahead}} {{plural .Ahead "scan comes" "scans come"}} before this one, about {{.WaitMinutes}} {{plural .WaitMinutes "minute" "minutes"}}.</p>{{end}}
+      {{if and .Running $s.Restarts}}<p class="rlede gap-t">The server restarted, so this scan began again. You do not have to do anything.</p>{{end}}</div>
+    <div class="actions">{{if $staff}}
+      {{if .Waits}}<form method="post" action="{{$at}}/now"><button class="btn btn-go" type="submit">Start now</button></form><form method="post" action="{{$at}}/cancel"><button class="btn" type="submit">Cancel</button></form>
+      {{else if .Running}}<form method="post" action="{{$at}}/cancel"><button class="btn" type="submit">{{if eq $s.Status "queued"}}Cancel{{else}}Stop this scan{{end}}</button></form>
+      {{else}}<form class="actions" method="post" action="/projects/{{$p.ID}}/scan"><button class="btn btn-go" type="submit">Run again{{if $p.PlacesOrder}} without an order{{end}}</button>{{if $p.PlacesOrder}}<input type="hidden" name="order_key" value="{{orderkey}}"><button class="btn" type="submit" name="order" value="1">Run and place one test order</button>{{end}}</form>
+      {{if .HasReport}}<a class="btn" href="{{$at}}/files/report.html" target="_blank" rel="noopener">Full report</a>{{end}}{{if eq $s.Status "error"}}{{if hasPrefix $s.Message "invalid configuration"}}<a class="btn" href="/projects/{{$p.ID}}/settings">Edit the project</a>{{end}}{{if .Files}}<a class="btn" href="{{$at}}/files/scan.log" target="_blank" rel="noopener">Open scan.log</a>{{end}}{{end}}{{end}}
+    {{else}}<a class="btn btn-go" href="/projects/{{$p.ID}}">Back to the shop</a>{{end}}</div>
   </div>
 </header>
 
-{{with .Sheet}}{{template "proof" (proof . "What is required, on each device" "tint" "")}}{{end}}
-<div class="content">
-<div class="cols-2">
-  <div class="stack">
-  {{if .Waits}}
-    <section class="panel">
-      <div class="panel-h"><h2>Starts {{ago $s.NotBefore}}</h2><span class="meta">{{clockin $p.Timezone $s.NotBefore}}, {{zone $p.Timezone}}</span></div>
-      <div class="panel-b"><p>This project waits {{$p.DeployDelay}} {{plural $p.DeployDelay "minute" "minutes"}} after a deploy. One more deploy before that starts the wait again.</p>
-        <div class="actions" style="margin-top:14px"><form method="post" action="/scans/{{$s.ID}}/now"><button class="btn btn-ink" type="submit">Start now</button></form><form method="post" action="/scans/{{$s.ID}}/cancel"><button class="btn" type="submit">Cancel</button></form></div></div>
-    </section>
-  {{else if .Running}}
-    <section class="panel" data-live>
-      <div class="panel-h"><h2>{{if eq $s.Status "queued"}}Waiting for a worker{{else}}Scanning{{end}}</h2><span class="meta">this page updates by itself</span></div>
-      {{if .Ahead}}<p class="panel-b" style="padding-bottom:0"><b>The server is busy.</b> At most {{.Ahead}} {{plural .Ahead "scan comes" "scans come"}} before this one, about {{.WaitMinutes}} {{plural .WaitMinutes "minute" "minutes"}}. It starts by itself.</p>{{end}}
-      {{if $s.Restarts}}<p class="panel-b muted" style="padding-bottom:0">The server restarted, so this scan began again. You do not have to do anything.</p>{{end}}
-      {{with $s.Parts}}<div class="panel-b" style="padding-bottom:0">{{template "parts" (parts . true)}}</div>{{end}}
-      <div class="panel-b muted">Real browsers are clicking through the project's journeys on each device and recording every tracking request. Results appear here when the scan finishes. You can close this page and come back.</div>
-      <div class="panel-b" style="padding-top:0"><form method="post" action="/scans/{{$s.ID}}/cancel"><button class="btn" type="submit">{{if eq $s.Status "queued"}}Cancel{{else}}Stop this scan{{end}}</button></form>{{if and $s.AllowOrders (eq $s.Status "running")}}<p class="help">Stopping does not undo a test order that was placed already.</p>{{end}}</div>
-    </section>
-  {{else if eq $s.Status "cancelled"}}
-    <div class="banner banner-amber"><p><b>This scan was cancelled.</b> {{$s.Message}} It says nothing about the tracking, and the next scan is compared with the one before it.</p></div>
-    {{with $s.Parts}}<section class="panel"><div class="panel-h"><h2>How far it got</h2></div><div class="panel-b">{{template "parts" (parts . false)}}</div></section>{{end}}
-  {{else if eq $s.Status "error"}}
-    <div class="banner banner-amber"><p><b>The scan could not run.</b> {{$s.Message}}{{if not (hasPrefix $s.Message "invalid configuration")}} Press "Run again" to repeat it from the start.{{else}} <a href="/projects/{{$p.ID}}/settings"><u>Edit the project</u></a>, then run it again.{{end}}</p>{{if .Files}}<a class="btn btn-sm" href="/scans/{{$s.ID}}/files/scan.log" target="_blank" rel="noopener">scan.log</a>{{end}}</div>
-    {{with $s.Parts}}<section class="panel"><div class="panel-h"><h2>How far it got</h2></div><div class="panel-b">{{template "parts" (parts . false)}}</div></section>{{end}}
-  {{else}}
-    <section class="panel verdict-card">
-      <div class="panel-h"><h2>What to do</h2>{{template "gatepill" .Gate}}</div>
-      <div class="panel-b">
-        {{with .Diff}}<p class="vc-diff">
-          <a href="?tab=new#problems" class="{{if .New}}bad{{end}}"><b>{{len .New}}</b> new</a>
-          <a href="?tab=open#problems"><b>{{len .Persisting}}</b> still open</a>
-          <a href="?tab=fixed#problems" class="{{if .Resolved}}ok{{end}}"><b>{{len .Resolved}}</b> fixed</a>
-          {{with .Unverified}}<a href="?tab=unsure#problems"><b>{{len .}}</b> cannot be compared</a>{{end}}
-          <span class="muted">since scan <a href="/scans/{{$.ComparedTo}}">#{{$.ComparedTo}}</a></span>
-        </p>{{end}}
-        {{with .FixFirst}}
-        <div class="fixfirst">
-          <div class="label">Fix first</div>
-          <ol>{{range .}}<li><a href="#rule-{{.Rule}}"><b>{{.Label}}</b></a><span class="ff-n">{{len .Findings}} {{plural (len .Findings) "problem" "problems"}}, {{.Vendors}}</span>{{with .Hint}}<p>{{.}}</p>{{end}}</li>{{end}}</ol>
-        </div>
-        {{end}}
-        <dl class="answer">
-          <div><dt>Do next</dt><dd>{{.Next}}</dd></div>
-          <div><dt>Not checked</dt><dd>{{with .NotChecked}}{{.}} {{end}}What your tools counted: this scan sees what the browser sent.</dd></div>
-        </dl>
-      </div>
-    </section>
+{{if and $staff $told}}{{if eq $s.Status "failed"}}<div class="gatebar shut"><div class="rin"><p><b>Release blocked</b><span>Do not ship this version. At least one required event is wrong.</span></p></div></div>
+{{else if eq $s.Status "passed"}}<div class="gatebar free"><div class="rin"><p><b>Release can go out</b><span>Everything that is required was seen, once, on each device.</span></p></div></div>
+{{else}}<div class="gatebar half"><div class="rin"><p><b>Not a pass</b><span>Something that is required could not be checked.</span></p></div></div>{{end}}{{end}}
 
-    {{with .GateChecks}}
-    <ul class="gchecks" aria-label="Release checks">{{range .}}<li class="{{.Class}}"><span>{{.Label}}</span><b>{{if eq .Class "ok"}}✓{{else if eq .Class "bad"}}✗ {{.Errors}}{{else}}⚠ {{.Warnings}}{{end}}</b></li>{{end}}</ul>
-    {{end}}
+{{if $told}}{{if or .Sheet $staff}}<section class="table desk grey" id="sheet" aria-labelledby="sheet-title"><div class="rin">
+  <div class="desk-h"><h2 id="sheet-title">What is required, on each device</h2>
+    {{with .Sheet}}<div class="key">{{range .Tools}}<span><i class="{{.Key}}"></i>{{.Name}}</span>{{end}}</div>
+    {{if gt (len .Tools) 1}}<div class="switch" role="group" aria-label="How the tools are shown" data-apart-switch hidden><button type="button" aria-pressed="true" data-to="no">All together</button><button type="button" aria-pressed="false" data-to="yes">One by one</button></div>{{end}}{{end}}</div>
+  <div class="sheet">{{with .Sheet}}{{template "sheet" .}}{{end}}
+    {{if $staff}}<ul class="eight checked" aria-label="Release checks">{{range $i, $m := .Marks}}<li class="{{.Class}}" style="--i:{{$i}}">{{areamark .Class}}<div>{{if and .Find (or (eq .Class "bad") (eq .Class "warn"))}}<a href="#f-{{.Find}}" data-find="f-{{.Find}}"><b>{{.Label}}</b> <em>{{.Says}}</em></a>{{else}}<b>{{.Label}}</b> <em>{{.Says}}</em>{{end}}</div></li>{{end}}</ul>{{end}}
+    <div class="roller" aria-hidden="true"><i class="y"></i><i class="c"></i></div></div>
+  {{if .Sheet}}{{template "howto"}}{{end}}
+</div></section>{{end}}
+{{else if .Waits}}<section class="table desk grey" aria-labelledby="wait-title"><div class="rin">
+  <div class="desk-h"><h2 id="wait-title">This project waits {{$p.DeployDelay}} {{plural $p.DeployDelay "minute" "minutes"}} after a deploy</h2></div>
+  <div class="sheet">{{.Minutes}}<p class="quiet{{if .Minutes}} gap-t{{end}}">{{if .Minutes}}{{.PerMinute}} {{end}}The tags of a new version need a moment to go live.</p></div>
+</div></section>
+{{else if .Running}}<section class="table desk grey" data-live aria-labelledby="far-title"><div class="rin">
+  <div class="desk-h"><h2 id="far-title">How far it is</h2><p class="quiet">This page updates by itself.</p></div>
+  <div class="sheet">{{with $s.Parts}}{{template "visits" (parts . true)}}{{else}}<p class="quiet">{{if eq $s.Status "queued"}}It starts as soon as a browser is free.{{else}}The browser is starting.{{end}}</p>{{end}}
+    {{if and $s.AllowOrders (eq $s.Status "running") $staff}}<p class="quiet small gap-t">Stopping does not undo a test order that was placed already.</p>{{end}}</div>
+</div></section>
+{{else if $s.Parts}}<section class="table desk grey" aria-labelledby="far-title"><div class="rin">
+  <div class="desk-h"><h2 id="far-title">How far it got</h2></div>
+  <div class="sheet">{{template "visits" (parts $s.Parts false)}}</div>
+</div></section>{{end}}
 
-    {{with .Reasons}}
-    <section class="panel"><div class="panel-h"><h2>Why something was not checked</h2></div>
-      <ul class="list">{{range .}}<li class="row"><span class="mono small">{{.Event}}</span><span>{{.Text}}</span></li>{{end}}</ul>
-    </section>
-    {{end}}
+<div class="rbody rin">
+  {{if and $told (or .Kinds .Mended .Unsure)}}<section id="findings" aria-labelledby="findings-title">
+    <h2 id="findings-title">{{if not .Kinds}}{{if or .LeftOut (not .Mended)}}Since the scan before{{else}}Nothing is wrong any more{{end}}{{else if $staff}}What to do, in order{{else}}What was wrong{{end}}</h2>
+    {{if .Kinds}}<p class="rlede gap-t">{{if $staff}}{{.Next}}{{else}}Your team sees the details and how to repair them.{{end}}</p>{{end}}
+    {{with .Diff}}<p class="since"><span>Since <a href="/scans/{{$.ComparedTo}}">scan #{{$.ComparedTo}}</a>:</span> <span{{if .New}} class="redw"{{end}}><b>{{len .New}}</b> new</span> <span{{if .Persisting}} class="redw"{{end}}><b>{{len .Persisting}}</b> still open</span> <span><b>{{len .Resolved}}</b> fixed</span> <span><b>{{len .Unverified}}</b> cannot be compared</span></p>{{end}}
+    {{with .Mended}}<ul class="mends" aria-label="Fixed since scan #{{$.ComparedTo}}">{{range $i, $m := .}}<li><span class="ptw mended" style="--i:{{$i}}">{{template "patch" .Patch}}{{template "ring"}}</span><span>{{if $staff}}{{.Label}}, {{len .Findings}} {{plural (len .Findings) "case" "cases"}}{{else}}{{index .Plain 0}}{{end}}. <span class="quiet">Fixed: the same step was done again and the problem is gone.</span></span></li>{{end}}</ul>{{end}}
+    {{with .Unsure}}{{if $staff}}<details class="rf"><summary>Show what cannot be compared</summary><div><p class="quiet">Not seen this time, but this scan did not look at the same thing. That is no proof of a repair: keep these tickets open.</p>
+      <ul class="mends">{{range .}}{{$g := .}}{{range .Findings}}<li><span class="ptw">{{template "patch" (patchof "off")}}</span><span><b>{{$g.Label}}.</b> {{.Message}} <span class="quiet">{{.Journey}}, {{device .Device}}{{with .Why}}. {{capital .}}{{end}}.</span></span></li>{{end}}{{end}}</ul></div></details>{{end}}{{end}}
+    {{if .Kinds}}{{if and $staff (gt .Cases 3)}}<div class="sift" data-sift hidden>
+      <label class="find"><span class="sr-only">Search problems</span><input type="search" placeholder="Search problems" data-sift-text></label>
+      <label class="check"><input type="checkbox" checked data-sift-sev="error"><span>Errors</span></label>
+      <label class="check"><input type="checkbox" checked data-sift-sev="warning"><span>Warnings</span></label>
+      <button class="textbtn" type="button" data-open-all aria-pressed="false">Open all</button></div>{{end}}
+    <div class="issues" style="--rows:{{len .Kinds}}">{{range .Kinds}}{{template "kind" (dict "K" . "D" $)}}{{end}}</div>
+    <p class="nothing" hidden>No problem matches the search.</p>{{end}}
+    {{if $staff}}{{if and .Kinds .Matrix}}<details class="rf"><summary>Problems per visit and tool</summary><div class="scroll" tabindex="0" role="region" aria-label="Problems per visit and tool"><table class="seen-t"><thead><tr><th>Visit</th>{{range .Matrix.Cols}}<th>{{vendor .}}</th>{{end}}</tr></thead>
+      <tbody>{{range .Matrix.Rows}}<tr><td>{{.Journey}}</td>{{range .Cells}}<td{{if .Errors}} class="redw"{{end}}>{{.Says}}</td>{{end}}</tr>{{end}}</tbody></table></div></details>{{end}}
+    {{with .Register}}<details class="rf"><summary>Change per check since scan #{{$.ComparedTo}}</summary><div class="scroll" tabindex="0" role="region" aria-label="Change per check"><table class="seen-t"><thead><tr><th>Check</th><th>#{{$.ComparedTo}}</th><th>#{{$s.ID}}</th><th>Change</th></tr></thead>
+      <tbody>{{range .}}<tr><td>{{.Label}}</td><td>{{or .Base "–"}}</td><td>{{or .Cur "–"}}</td><td{{if eq .Class "bad"}} class="redw"{{end}}>{{.Evidence}}</td></tr>{{end}}</tbody></table></div></details>{{end}}{{end}}
+  </section>{{end}}
 
-    <section class="panel" id="problems">
-      <div class="panel-h"><h2>{{if eq .Tab "new"}}New problems{{else if eq .Tab "open"}}Still open{{else if eq .Tab "fixed"}}Fixed since the last scan{{else if eq .Tab "unsure"}}Cannot be compared{{else}}All problems{{end}}</h2>{{if gt (len .Tabs) 1}}<nav class="tabs" aria-label="Problems">{{range .Tabs}}<a href="?tab={{.Key}}#problems" class="{{if eq $.Tab .Key}}on{{end}}">{{.Label}} {{.Count}}</a>{{end}}</nav>{{end}}</div>
-      {{if and (eq .Tab "unsure") .Groups}}<p class="panel-b muted">Not seen this time, but this scan did not look at the same thing. That is no proof of a repair: keep these tickets open.</p>{{end}}
-      {{if .Groups}}
-      <div class="toolbar">
-        <label class="search">{{template "icon" "search"}}<input id="finding-search" type="search" placeholder="Search problems…" aria-label="Search problems"></label>
-        <label class="chip"><input type="checkbox" data-sev="error" checked><span class="sq e"></span>Errors</label>
-        <label class="chip"><input type="checkbox" data-sev="warning" checked><span class="sq w"></span>Warnings</label>
-        <span class="end"><button class="btn-text" type="button" id="expand-all">Expand all</button><button class="btn-text" type="button" id="collapse-all">Collapse</button></span>
-      </div>
-      <div class="probs-list{{if eq .Tab "fixed"}} fixed{{end}}" data-findings>
-        {{range .Groups}}
-        <details class="fcard {{.Severity}}" id="rule-{{.Rule}}" data-rule="{{.Rule}}">
-          <summary>
-            <span class="dot" aria-hidden="true"></span>
-            <span class="prob-t">{{.Label}}<small>{{if eq .Severity "error"}}Error{{else}}Warning{{end}}{{if $.Can.analyst}}, {{.Rule}}{{end}}</small></span>
-            <span class="pv">{{.Vendors}}</span>
-            <span class="pn" data-n>{{len .Findings}}</span>
-            <span class="chev" aria-hidden="true"></span>
-          </summary>
-          <div class="pbody">
-            <ul>{{$sev := .Severity}}{{range .Findings}}<li data-sev="{{.Severity}}"><span>{{if ne .Severity $sev}}Warning: {{end}}{{.Message}}</span>{{template "where" .}}</li>{{end}}</ul>
-            {{with .Hint}}<div class="howto"><b>How to fix</b><p>{{.}}</p></div>{{end}}
-            {{with .Ticket}}<div class="ticket-tools" hidden>
-              <button type="button" class="btn btn-sm">Copy issue</button>
-              <span role="status"></span>
-              <textarea readonly hidden aria-label="Issue text to copy" rows="10">{{.}}</textarea>
-            </div>{{end}}
-          </div>
-        </details>
-        {{end}}
-        <p class="muted" id="no-results" hidden>No problem matches the search.</p>
-      </div>
-      {{else}}
-      <div class="empty"><h3>{{.EmptyTitle}}</h3><p>{{.EmptyText}}</p></div>
-      {{end}}
-    </section>
+  {{with .LeftOut}}<section id="unchecked" aria-labelledby="why-title">
+    <h2 id="why-title">Why something was not checked</h2>
+    <p class="rlede gap-t">{{if $staff}}This is not a pass. Repair the step or the address, then run the scan again.{{else}}This is not a pass. Your team knows what to repair.{{end}}</p>
+    <ul class="reasons">{{range .}}<li>{{template "patch" (patchof "off")}}<div><b>{{.Step}}</b>{{range .Why}}<p>{{.}}</p>{{end}}{{if $staff}}{{with .Events}}<p class="quiet small">{{range $i, $e := .}}{{if $i}}, {{end}}<code>{{$e}}</code>{{end}}</p>{{end}}{{end}}</div></li>{{end}}</ul>
+  </section>{{end}}
 
-    {{if or .Matrix .Register}}
-    <details class="panel more">
-      <summary class="panel-h"><h2>More detail</h2><span class="meta">problems per journey and tool{{if .Register}}, change per check since #{{.ComparedTo}}{{end}}</span></summary>
-      {{with .Matrix}}
-      <div class="matrix"><div class="mx c{{len .Cols}}">
-        <div class="mh rl">Journey</div>{{range .Cols}}<div class="mh">{{vendor .}}</div>{{end}}
-        {{range .Rows}}<div class="rl">{{.Journey}}{{with .Note}}<small>{{.}}</small>{{end}}</div>
-          {{range .Cells}}<div class="cell{{if .Hot}} hot {{.Edges}}{{end}}" title="{{.Errors}} errors, {{.Warnings}} warnings"><span class="blk">{{range .Sq}}<i class="{{.}}"></i>{{end}}</span><span class="lbl{{if not .Errors}}{{if .Warnings}} w{{else}} g{{end}}{{end}}">{{if .Errors}}{{.Errors}} err{{if .Warnings}}, {{.Warnings}} w{{end}}{{else if .Warnings}}{{.Warnings}} warn{{else}}pass{{end}}</span></div>{{end}}
-        {{end}}
-      </div></div>
-      {{end}}
-      {{with .Register}}
-      <div class="table-wrap"><table class="reg">
-        <thead><tr><th>Check</th><th class="r">#{{$.ComparedTo}}</th><th class="r">#{{$s.ID}}</th><th>Change</th></tr></thead>
-        <tbody>{{range .}}<tr>
-          <td><span class="rl">{{.Label}}</span><small class="{{if eq .Severity "error"}}t-red{{else}}t-amber{{end}}">{{.Rule}}</small></td>
-          <td class="r n faint">{{if .Base}}{{.Base}}{{else}}—{{end}}</td>
-          <td class="r n">{{if .Cur}}{{.Cur}}{{else}}—{{end}}</td>
-          <td class="ev {{.Class}}">{{.Evidence}}</td>
-        </tr>{{end}}</tbody>
-      </table></div>
-      {{end}}
-    </details>
-    {{end}}
-  {{end}}
-  </div>
-
-  <aside class="stack">
-    {{with .JourneyErrors}}
-    <section class="panel">
-      <div class="panel-h"><h2>Journeys</h2></div>
-      <ul class="list">{{range .}}<li class="row"><span>{{.Name}}</span><span class="mono small {{if .Errors}}t-red{{else if .Warnings}}t-amber{{else}}t-green{{end}}">{{if .Errors}}{{.Errors}} {{plural .Errors "error" "errors"}}{{else if .Warnings}}{{.Warnings}} {{plural .Warnings "warning" "warnings"}}{{else}}clean{{end}}</span></li>{{end}}</ul>
-    </section>
-    {{end}}
-    {{with .ServerEvents}}
-    <section class="panel">
-      <div class="panel-h"><h2>Server-side events</h2><span class="meta">{{.Total}} received</span></div>
-      <div class="panel-b">
-        {{if .Total}}<p class="mono small">{{.PerAPI}}</p><p class="help">Paired with the pixel hits of the same journey step</p>
-        {{else}}<p class="mono small bad-t">the backend sent nothing during this scan</p><p class="help">Check that staging uses the ingest URL from the project settings</p>{{end}}
-        {{if .Unknown}}<ul class="seen">{{range .Unknown}}<li class="mono small bad-t">{{.}}, unknown endpoint</li>{{end}}</ul>{{end}}
-      </div>
-    </section>
-    {{end}}
-    <section class="panel">
-      <div class="panel-h"><h2>Other scans</h2><span class="meta"><a href="/projects/{{$p.ID}}#history">all</a></span></div>
-      <ul class="list">{{range .Runs}}<li><a class="item{{if .Current}} on{{end}}" href="/scans/{{.ID}}"{{if .Current}} aria-current="page"{{end}}>
-        <span><span class="t num">#{{.ID}}</span> <span class="muted">{{trigger .Scan}}</span><div class="s">{{clock (ptr .QueuedAt)}}{{if .Done}}, {{.Errors}} {{plural .Errors "error" "errors"}}{{end}}</div></span>
-        <span class="tag {{.TagClass}}">{{.Tag}}</span></a></li>{{end}}</ul>
-    </section>
-    <section class="panel">
-      <div class="panel-h"><h2>Details</h2></div>
-      <dl class="kv">
-        <div><dt>Site</dt><dd>{{if $p.BaseURL}}{{host $p.BaseURL}}{{else}}from journeys.yaml{{end}}</dd></div>
-        <div><dt>Devices</dt><dd>{{if $p.Devices}}{{join $p.Devices ", "}}{{else}}from journeys.yaml{{end}}</dd></div>
-        {{if .Can.analyst}}{{with $s.PlanVersion}}<div><dt>Compared with</dt><dd>{{if $.VersionURL}}<a href="{{$.VersionURL}}"><u>version {{.}}</u></a>{{if $.VersionApproved}}, approved{{else}}, not approved{{end}}{{else}}version {{.}}, no longer kept{{end}}</dd></div>{{end}}{{end}}
-        {{if .HitsByVendor}}<div><dt>Hits</dt><dd>{{.HitsByVendor}}</dd></div>{{end}}
-        {{if and .Files .Can.analyst}}<div><dt>Files</dt><dd>{{range $i, $f := .Files}}{{if $i}}, {{end}}<a href="/scans/{{$s.ID}}/files/{{$f}}" target="_blank" rel="noopener">{{$f}}</a>{{end}}</dd></div>{{end}}
-      </dl>
-    </section>
-    {{if .HasReport}}<p class="help">The <a href="/scans/{{$s.ID}}/files/report.html" target="_blank" rel="noopener">full report</a> has the timeline, every request and a screenshot per step.</p>{{end}}
-  </aside>
+  <section id="about-scan" aria-labelledby="about-title">
+    <h2 id="about-title">About this scan</h2>
+    <dl class="spec">
+      {{if $told}}<div><dt>Not checked</dt><dd><ul>{{with .NotChecked}}<li>{{.}}</li>{{end}}<li>What your tools counted: this scan sees what the browser sent.</li></ul></dd></div>{{end}}
+      {{with .Others}}<div><dt>Other scans</dt><dd><ul>{{range .}}<li><a href="/scans/{{.ID}}"><b>Scan #{{.ID}}</b></a> <span class="quiet">{{startedby .}}, {{moment $zone (ptr .QueuedAt)}}</span> <span{{if eq .Status "failed"}} class="redw"{{end}}>{{resultof . $staff}}</span></li>{{end}}</ul></dd></div>{{end}}
+      <div><dt>Site and devices</dt><dd>{{if $p.BaseURL}}{{host $p.BaseURL}}{{else if $staff}}From journeys.yaml{{else}}{{$p.Name}}{{end}}{{with .Devices}}: {{.}}{{end}}</dd></div>
+      {{if $staff}}{{with $s.PlanVersion}}<div><dt>Compared with</dt><dd>{{if $.VersionURL}}<a href="{{$.VersionURL}}">Version {{.}}</a> of the plan, {{if $.VersionApproved}}approved{{else}}not approved yet{{end}}{{else}}Version {{.}} of the plan, no longer kept{{end}}{{if and $.Diff (not (or $.Kinds $.Mended $.Unsure $.Diff.New))}}. Nothing is different from <a href="/scans/{{$.ComparedTo}}">scan #{{$.ComparedTo}}</a>{{end}}</dd></div>{{end}}
+      {{with .HitsByVendor}}<div><dt>Hits</dt><dd>{{.}}</dd></div>{{end}}
+      {{if $told}}<div><dt>Server events</dt><dd>{{with .ServerEvents}}{{if .Total}}{{.Total}} received: {{.PerAPI}}. They were paired with the hits of the same step.{{else}}<b class="redw">The backend sent nothing during this scan.</b> Check that staging uses the address from the project settings.{{end}}{{with .Unknown}}<ul>{{range .}}<li class="redw">{{.}}, unknown endpoint</li>{{end}}</ul>{{end}}{{else}}None expected by the plan{{end}}</dd></div>{{end}}
+      {{if .Files}}<div><dt>Files</dt><dd><p class="trow">{{range .Files}}<a href="{{$at}}/files/{{.}}" target="_blank" rel="noopener">{{.}}</a> {{end}}</p>{{if .HasReport}}<p class="quiet small">The full report has the timeline, every request and a screenshot per step.</p>{{end}}</dd></div>{{end}}{{end}}
+    </dl>
+  </section>
 </div>
 </div>
 {{template "bottom" .}}{{end}}
+
+{{define "visits"}}<ol class="visits">{{range .}}<li class="{{if eq .Class "now"}}is-now{{else if eq .Class "wait"}}wt{{else}}v-{{.Class}}{{end}}">{{if eq .Class "now"}}<span class="pt early" aria-hidden="true"><i class="y" style="--at:0"></i><i class="c" style="--at:1"></i></span>{{else}}{{template "patch" (partpatch .Class)}}{{end}}<div><b>{{.Name}}</b>{{with .Note}}<small>{{.}}</small>{{end}}</div><span>{{.State}}</span></li>{{end}}</ol>{{end}}

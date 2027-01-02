@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestAgencyBoundaries(t *testing.T) {
+func TestTodayBoundaries(t *testing.T) {
 	e := newTwo(t)
 	if r, _ := e.as(e.tokens["south owner"], "POST", "/api/projects", strings.Replace(projectJSON, "Demo shop", "New shop", 1)); r.StatusCode != 201 {
 		t.Fatal(r.StatusCode)
@@ -17,11 +17,11 @@ func TestAgencyBoundaries(t *testing.T) {
 	for _, role := range []string{"south owner", "south analyst", "south viewer", "north owner"} {
 		r, body := e.ask(role, "GET", "/", nil)
 		show := role == "south analyst" || role == "south owner"
-		if r.StatusCode != 200 || strings.Contains(body, "Agency dashboard") != show {
+		if r.StatusCode != 200 || strings.Contains(body, `id="shops"`) != show || role == "north owner" && strings.Contains(body, "SOUTH") {
 			t.Error(role, r.StatusCode)
 		}
 		if show {
-			mustContain(t, body, "Across 2 shops", "Compare recent scans", "/scans/1", "No comparable pair")
+			mustContain(t, body, `data-status="blocked"`, "/scans/1", "Never checked", "New shop")
 		}
 	}
 }

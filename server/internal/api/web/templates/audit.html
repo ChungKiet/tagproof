@@ -1,4 +1,14 @@
 {{define "report-css"}}<link rel="stylesheet" href="/static/report.css">{{end}}
+{{define "daily-css"}}{{template "report-css"}}<link rel="stylesheet" href="/static/daily.css">{{end}}
+
+{{/* The answer of a page. Its two inks come into register when it opens. */}}
+{{define "sayink"}}<span class="say-ink" data-say="{{.}}">{{.}}</span>{{end}}
+
+{{define "howto"}}<ul class="guide" aria-label="How to read the squares">
+      <li><span class="ptw">{{template "patch" (patchof "ok")}}</span><span><b>Solid</b> Every tool was told, once.</span></li>
+      <li><span class="ptw">{{template "patch" (patchof "early")}}</span><span><b>Colour</b> Too early, twice, or not every tool.</span></li>
+      <li><span class="ptw">{{template "patch" (patchof "none")}}</span><span><b>Empty frame</b> It happened, and nobody was told.</span></li>
+      <li><span class="ptw">{{template "patch" (patchof "off")}}</span><span><b>Dashed</b> We did not look there, so we don't know.</span></li></ul>{{end}}
 
 {{define "seen"}}{{if .}}<div class="scroll"><table class="seen-t"><thead><tr><th>Step</th><th>Device</th><th>Cookies</th><th>Page</th><th>Time</th></tr></thead>
               <tbody>{{range .}}<tr><td>{{with .N}}{{.}}. {{end}}{{.Step}}<small>{{.Visit}}</small></td><td>{{.Device}}</td><td>{{.Consent}}</td><td class="mono">{{pagepath .URL}}</td><td class="mono">{{at .At}}</td></tr>{{end}}</tbody></table></div>{{end}}{{end}}
@@ -30,11 +40,7 @@
       </div>{{end}}
       <div class="roller" aria-hidden="true"><i class="y"></i><i class="c"></i></div>
     </div>
-    {{if .Sheet}}<ul class="guide" aria-label="How to read the squares">
-      <li><span class="ptw">{{template "patch" (patchof "ok")}}</span><span><b>Solid</b> Every tool was told, once.</span></li>
-      <li><span class="ptw">{{template "patch" (patchof "early")}}</span><span><b>Colour</b> Too early, twice, or not every tool.</span></li>
-      <li><span class="ptw">{{template "patch" (patchof "none")}}</span><span><b>Empty frame</b> It happened, and nobody was told.</span></li>
-      <li><span class="ptw">{{template "patch" (patchof "off")}}</span><span><b>Dashed</b> We did not look there, so we don't know.</span></li></ul>{{end}}
+    {{if .Sheet}}{{template "howto"}}{{end}}
   </div>
 </section>{{end}}
 
@@ -125,6 +131,11 @@ Test each click once on each device. Verify server tracking before adding tags. 
   {{with $a.RequestNote}}<blockquote>{{.}}</blockquote>{{end}}
   {{if $a.Asked}}<p class="quiet">They say that they own or look after the site. That is not checked. Start the checks, or remove the request.</p>{{end}}
   <form method="post" action="/audits/{{$a.ID}}/request/drop"><button class="textbtn" type="submit">Remove the request and the address</button></form>{{end}}
+
+{{define "alertto"}}<label class="label" for="alert-to">{{if .MailReady}}Email address{{else}}Webhook link{{end}}</label>
+  <input id="alert-to" name="alert_to" type="text"{{if .MailReady}} inputmode="email"{{end}} autocapitalize="off" autocorrect="off" spellcheck="false" value="{{.AlertTo}}" placeholder="{{if .MailReady}}you@example.com{{else}}https://hooks.slack.com/services/…{{end}}"{{if .AlertError}} aria-invalid="true"{{end}}>
+  {{with .AlertError}}<p class="help t-red" role="alert">{{.}}</p>{{end}}
+  <p class="help" style="margin-bottom:14px">{{if .MailReady}}Or a webhook link from Slack or Teams.{{else}}From Slack or Teams. Email is not set up on this server.{{end}}</p>{{end}}
 
 {{define "daily"}}{{$a := .Audit}}{{if .Project}}<p>This site is checked by the project <a href="/projects/{{.Project.ID}}">{{.Project.Name}}</a>.</p>{{if $a.RequestEmail}}{{template "askedby" .}}{{end}}
   {{else}}<div class="cols"><div>{{if $a.RequestEmail}}{{template "askedby" .}}{{end}}

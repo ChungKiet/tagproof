@@ -23,15 +23,15 @@
       <a class="stop{{if eq .Stop "problems"}} on{{end}}" href="/problems"{{if eq .Stop "problems"}} aria-current="page"{{end}}>Problems</a>
       <a class="stop{{if eq .Stop "team"}} on{{end}}" href="/team"{{if eq .Stop "team"}} aria-current="page"{{end}}>Team</a>
       <a class="stop stop-go{{if eq .Stop "new"}} on{{end}}" href="/start"{{if eq .Stop "new"}} aria-current="page"{{end}}>New check</a>
-      <a class="stop small-only{{if eq .Stop "about"}} on{{end}}" href="/about"{{if eq .Stop "about"}} aria-current="page"{{end}}>About</a>
     </nav>
-    <div class="rail-foot">
+    <div class="rail-foot" id="workspace-menu" popover>
       {{with .Workspace}}<span class="rail-ws">{{.Name}}</span>{{end}}
       {{with .User}}<a {{if eq $.Stop "account"}}aria-current="page" {{end}}href="/account" title="Your account: {{.Called}}">Account</a>{{end}}
       <a {{if eq .Stop "about"}}aria-current="page" {{end}}href="/about">About</a>
-      {{template "themetoggle" .}}
       {{if or .Auth .User}}<form method="post" action="/logout"><button class="signout" type="submit">Sign out</button></form>{{end}}
     </div>
+    {{template "themetoggle" .}}
+    <button class="rail-menu" type="button" popovertarget="workspace-menu">Menu</button>
   </header>
   <main class="main" id="main" tabindex="-1">
 {{with .Workspaces}}<form class="wsbar" method="post" action="/workspace"><label for="ws-id">Workspace</label><select id="ws-id" name="id">{{range .}}<option value="{{.ID}}"{{if and $.Workspace (eq .ID $.Workspace.ID)}} selected{{end}}>{{.Name}}</option>{{end}}</select><button class="btn btn-sm" type="submit">Switch</button></form>{{end}}
@@ -42,11 +42,6 @@
 </div>
 {{with .Flash}}<div class="toast" role="status">{{.}}</div>{{end}}
 </body></html>{{end}}
-
-{{define "alertto"}}<label class="label" for="alert-to">{{if .MailReady}}Email address{{else}}Webhook link{{end}}</label>
-  <input id="alert-to" name="alert_to" type="text"{{if .MailReady}} inputmode="email"{{end}} autocapitalize="off" autocorrect="off" spellcheck="false" value="{{.AlertTo}}" placeholder="{{if .MailReady}}you@example.com{{else}}https://hooks.slack.com/services/…{{end}}"{{if .AlertError}} aria-invalid="true"{{end}}>
-  {{with .AlertError}}<p class="help t-red" role="alert">{{.}}</p>{{end}}
-  <p class="help" style="margin-bottom:14px">{{if .MailReady}}Or a webhook link from Slack or Teams.{{else}}From Slack or Teams. Email is not set up on this server.{{end}}</p>{{end}}
 
 {{define "gatepill"}}<span class="gate-pill gate-{{.Class}}">{{.Label}}</span>{{end}}
 
@@ -71,9 +66,7 @@
 
 {{define "sheettools"}}<div><div class="key">{{range .Tools}}<span><i class="{{.Key}}"></i>{{.Name}}</span>{{end}}</div>{{if gt (len .Tools) 1}}<div class="seg" role="group" aria-label="How the picture is shown" data-apart-switch hidden><button type="button" aria-pressed="true" data-to="no">All together</button><button type="button" aria-pressed="false" data-to="yes">One by one</button></div>{{end}}</div>{{end}}
 
-{{define "proof"}}<section class="table {{.Tone}}"><div class="table-h"><h2 class="h2">{{.Title}}</h2>{{template "sheettools" .Sheet}}{{with .Note}}<p class="s">{{.}}</p>{{end}}</div><div class="sheet">{{template "sheet" .Sheet}}{{template "guide"}}</div></section>{{end}}
-
-{{define "sheetruns"}}{{if .Runs}}<div class="runs-h"><h2>The last {{len .Runs}} checks</h2><button class="btn btn-sm" type="button" data-play hidden>Play them in order</button></div>
+{{define "sheetruns"}}{{if gt (len .Runs) 1}}<div class="runs-h"><h2>The last {{len .Runs}} checks</h2><button class="btn btn-sm" type="button" data-play hidden>Play them in order</button></div>
 <div class="runs" role="region" aria-label="The last checks, oldest first" tabindex="0">{{range .Runs}}<a class="run" href="/scans/{{.ID}}" data-run="run-{{.ID}}"{{if .Last}} aria-current="true"{{end}}>{{$w := .Sheet.Worst}}<span class="dep">{{if eq .Trigger "deploy"}}{{or .TriggerRef "deploy"}}{{end}}</span><span class="pt {{$w.Class}}{{if $w.Bad}} bad{{end}}" aria-hidden="true">{{range $w.Inks}}<i class="{{.Key}}{{with .State}} {{.}}{{end}}"></i>{{end}}</span><b>{{clock .FinishedAt}}</b><span>{{if .Errors}}{{.Errors}} wrong{{else if eq .Status "incomplete"}}partly checked{{else}}passed{{end}}</span></a>{{end}}</div>
 {{range .Runs}}<template id="run-{{.ID}}">{{template "sheet" .Sheet}}</template>{{end}}{{end}}{{end}}
 
@@ -81,10 +74,6 @@
 <div class="sheet"><div data-sheet-at>{{template "sheet" .}}</div>{{template "guide"}}</div>{{template "sheetruns" $}}</section>{{end}}{{end}}
 
 {{define "mini"}}{{$m := .}}<div class="mini-t{{if not .Bad}} fine{{end}}"><div><table class="mini"><thead><tr>{{range .Cols}}<th scope="col">{{.Name}}</th>{{end}}</tr></thead>{{range .Rows}}<tbody><tr><th scope="rowgroup" colspan="{{len $m.Cols}}">{{.Name}}</th></tr><tr>{{range .Cells}}<td><span class="ptw">{{template "patch" .}}{{if .Bad}}{{template "ring"}}{{end}}</span><span class="sr-only">{{.Word}}</span></td>{{end}}</tr></tbody>{{end}}</table></div></div>{{end}}
-
-{{define "strip"}}{{if .}}<span class="strip" role="img" aria-label="Latest scans, oldest first: {{range $i, $x := .}}{{if $i}}, {{end}}{{$x.Title}}{{end}}">{{range .}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</span>{{end}}{{end}}
-
-{{define "squares"}}<span class="sqs" aria-hidden="true">{{range .Cells}}<i class="{{.}}"></i>{{end}}{{if .More}}<b>+{{.More}}</b>{{end}}</span>{{end}}
 
 {{define "deadband"}}<svg class="db" viewBox="0 0 {{.W}} {{.H}}" role="img" aria-label="Per scan: hits captured above the line, problems below it">
   <text class="db-k" x="0" y="{{.UpLabelY}}">Captured</text><text class="db-s" x="0" y="{{add .UpLabelY 15}}">▪ = {{unit .HitUnit "hit" "hits"}}</text>

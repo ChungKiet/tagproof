@@ -56,8 +56,8 @@ func TestScheduleForm(t *testing.T) {
 		return body
 	}
 	for _, c := range []struct{ kind, at, day, spec, next, label string }{
-		{"daily", "07:30", "", "30 7 * * *", " 07:30", "daily 07:30"},
-		{"weekdays", "23:05", "", "5 23 * * 1-5", " 23:05", "weekdays 23:05"},
+		{"daily", "07:30", "", "30 7 * * *", " 07:30", "Daily 07:30"},
+		{"weekdays", "23:05", "", "5 23 * * 1-5", " 23:05", "Weekdays 23:05"},
 		{"weekly", "06:00", "0", "0 6 * * 0", "Sun 06:00", "Sundays 06:00"},
 		{"weekly", "00:00", "3", "0 0 * * 3", "Wed 00:00", "Wednesdays 00:00"},
 	} {
@@ -68,7 +68,7 @@ func TestScheduleForm(t *testing.T) {
 		}
 		// The page says it in words, in that zone, and the form shows the same choice again.
 		_, page := e.page("/projects/" + id)
-		mustContain(t, page, c.label, "America/New_York", got.NextRunAt.In(must(time.LoadLocation("America/New_York"))).Format("Mon 2 Jan, 15:04"), "<dt>Then</dt>")
+		mustContain(t, page, c.label, "America/New_York", got.NextRunAt.In(must(time.LoadLocation("America/New_York"))).Format("Mon 2 Jan, 15:04"), "</b>, then ")
 		_, form := e.page("/projects/" + id + "/settings")
 		mustContain(t, form, fmt.Sprintf(`name="preset" value="%s" checked`, c.kind), `value="`+c.at+`"`, `value="America/New_York"`)
 	}
@@ -149,7 +149,7 @@ func TestPause(t *testing.T) {
 		t.Fatal(e.raw)
 	}
 	_, page := e.page("/projects/" + id)
-	mustContain(t, page, "Scan #1 starts", "10 minutes after the deploy of v1, v2", `action="/scans/1/now"`, `action="/scans/1/cancel"`, "No scans yet")
+	mustContain(t, page, "Scan #1 starts", "10 minutes after the deploy of v1, v2", `action="/scans/1/now"`, `action="/scans/1/cancel"`, "No scan yet")
 	if strings.Contains(page, "disabled") {
 		t.Error("a scan that waits blocks the button")
 	}
@@ -168,7 +168,7 @@ func TestPause(t *testing.T) {
 	_, page = e.page("/projects/" + id)
 	mustContain(t, page, "Automatic checks are paused", "Resume", "cancelled")
 	_, page = e.page("/")
-	mustContain(t, page, ">paused</span>")
+	mustContain(t, page, "<b>Paused</b>")
 	_, page = e.page("/scans/1")
 	mustContain(t, page, "This scan was cancelled", "paused before it started")
 	// The deploy goes on: no error, and it says why there is no scan.
@@ -218,7 +218,7 @@ func TestCancelScan(t *testing.T) {
 	}
 	// The state of the project is the one of the last scan that ran.
 	_, page = e.page("/")
-	mustContain(t, page, `<tr data-status="blocked"`, `<td><a href="/scans/1">`)
+	mustContain(t, page, `<tr data-status="blocked"`, `<a href="/scans/1" title="Scan #1, blocked">`)
 	if resp, _ := e.do("POST", "/api/scans/2/cancel", "", true); resp.StatusCode != http.StatusConflict {
 		t.Fatal(resp.StatusCode)
 	}

@@ -1,72 +1,109 @@
-{{define "projects"}}{{template "top" .}}
-<header class="head">
-  <div>
-    <h1>{{if not .Rows}}{{if .Latest}}Your latest check{{else if .Can.analyst}}Check your first shop{{else}}No shop is here yet{{end}}{{else if .Urgent}}{{if .Can.analyst}}{{len .Todos}} {{plural (len .Todos) "thing needs" "things need"}} you today{{else if eq (len .Rows) 1}}Your shop needs a look{{else}}{{.Urgent}} of your {{len .Rows}} shops {{plural .Urgent "needs" "need"}} a look{{end}}{{else if .Gaps}}Nothing new found, but not everything was checked{{else if .Blocked}}Nothing new broke{{else}}{{if eq (len .Rows) 1}}Your shop{{else}}Every shop{{end}} passed its last check{{end}}</h1>
-    <div class="sub">{{if .LastScan}}<span>Last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>Next one {{clock .NextRun}}</span>{{else if .Rows}}<span>No scan is planned</span>{{end}}{{if not .Rows}}<span>{{if .Can.analyst}}Type its address. You get a list of what to fix, with proof.{{else}}Your team adds the shops. Reports of single checks are open to you.{{end}}</span>{{end}}</div>
+{{define "projects"}}{{template "top" .}}{{if .Can.analyst}}{{template "today" .}}{{else}}{{template "yourshops" .}}{{end}}{{template "bottom" .}}{{end}}
+
+{{define "today"}}{{template "daily-css"}}<div class="rep">
+{{if .Rows}}{{with .Trouble}}<div class="srv inks" role="alert"><div class="rin"><p><b>This server needs you.</b> {{.}} Until then, checks may be missing.</p><a class="btn" href="/server">See what to do</a></div></div>{{end}}{{end}}
+<header class="rhead rin inks">
+  <div class="head-row today-h">
+    <div>{{$say := "Check your first shop"}}{{if not .Rows}}{{if .Latest}}{{$say = "Your latest check"}}{{end}}{{else if .Urgent}}{{$say = printf "%d %s you today" (len .Todos) (plural (len .Todos) "thing needs" "things need")}}{{else if .Gaps}}{{$say = "Nothing new found"}}{{else}}{{$say = "Nothing new broke"}}{{end}}
+      <h1>{{template "sayink" $say}}</h1>
+      {{if .Rows}}<p class="rlede">{{with .LastScan}}Last scan {{clock .}}. {{end}}{{with .NextRun}}Next one {{clock .}}.{{else}}No scan is planned.{{end}}{{if not .Urgent}}{{if .Gaps}}{{with .Unchecked}} {{.}} {{plural . "shop has" "shops have"}} no clear result.{{else}} Not everything was checked.{{end}}{{else if not .Blocked}} {{if eq (len .Rows) 1}}The shop passed its last check.{{else}}All {{len .Rows}} shops passed their last check.{{end}}{{end}}{{end}}</p>
+      {{else}}{{with .Latest}}<p class="rlede">{{host .URL}}. {{if .Active}}It is in progress. You can leave this page and come back to the same run.{{else if not .Done}}It was interrupted. Open it to see what stopped it and how to try again.{{else if .Errors}}{{.Errors}} {{plural .Errors "thing" "things"}} to fix before you check again.{{else if .Warnings}}Nothing is broken, but {{.Warnings}} {{plural .Warnings "point needs" "points need"}} a closer look.{{else}}Nothing to fix was found. The report says what it covered.{{end}}</p>{{else}}<p class="rlede">Type its address. You get a list of what to fix, with proof.</p>{{end}}{{end}}
+    </div>
+    {{if .Rows}}<form class="quickf" method="post" action="/audits"><input type="hidden" name="from" value="start">
+      <label for="quick-url">Check any website</label>
+      <div class="pairrow"><input id="quick-url" name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required><button class="btn btn-go" type="submit">Check it</button></div>
+    </form>{{else}}{{with .Latest}}<div class="actions"><a class="btn btn-go" href="/audits/{{.ID}}">{{if .Active}}Follow progress{{else}}Open latest check{{end}}</a></div>{{end}}{{end}}
   </div>
-  <div class="head-side">
-    {{if .Rows}}{{if .Can.analyst}}<form class="quick" method="post" action="/audits"><input type="hidden" name="from" value="start"><label for="quick-url">Check any website</label><div><input id="quick-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required><button class="btn btn-ink" type="submit">Check it</button></div></form>{{end}}{{end}}
+</header>
+{{if not .Rows}}
+<section class="table grey desk" aria-label="{{if .Latest}}Another check{{else}}The first check{{end}}">
+  <div class="rin"><div class="sheet blank">
+    <form method="post" action="/audits" id="audit">
+      <label for="audit-url">{{if .Latest}}Address of another shop{{else}}Address of the shop{{end}}</label>
+      <div class="pairrow"><input id="audit-url" name="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required><button class="btn btn-go" type="submit">Start the audit</button></div>
+      <p class="small quiet blank-p">A computer and a phone, in 1 to 3 minutes. It stops before the purchase and orders nothing.{{with .Allowance}} {{.}}{{end}}</p>
+    </form>
+    <ol class="waits" aria-hidden="true">{{range $j, $x := waiting}}<li style="--j:{{$j}}">{{template "patch" $x.Patch}}<span>{{$x.Name}}</span></li>{{end}}</ol>
+  </div></div>
+</section>
+<section class="rin three-ways" aria-label="Other ways to start">
+  <a href="/demo/report?from=start"><b>Read a sample report</b><span>What was found in a demo shop, the proof and how to fix it.</span></a>
+  <a href="/start"><b>Choose a check</b><span>Compare orders, test a release or check every day.</span></a>
+  <a href="/projects/new"><b>Set up a project yourself</b><span>Your own visits and events, from a template or YAML.</span></a>
+</section>
+{{else}}
+{{with .Todos}}<section class="rin asks" aria-label="Needs you">
+  <ol class="todo-l">{{range $i, $x := .}}<li class="todo-r" data-todo="{{.Key}}" data-rank="{{.Rank}}" data-done="{{.Done}}">
+    {{if .N}}<b class="count" aria-hidden="true">{{.N}}</b>{{else}}<span class="ptw" style="--i:{{$i}}">{{template "patch" .Patch}}{{if .Patch.Bad}}{{template "ring"}}{{end}}</span>{{end}}
+    <div><h3>{{.Title}}</h3><p><b{{if eq .Level "new"}} class="redw"{{end}}>{{.Kind}}.</b> {{.Why}}.</p></div>
+    <a class="btn" href="{{.Href}}">{{.Do}}<span class="sr-only">: {{.Title}}</span></a>
+  </li>{{end}}</ol>
+  {{with $.MoreTodos}}<p><a href="#shops">{{.}} more in the list below</a></p>{{end}}
+</section>{{end}}
+<section class="table grey desk" id="shops" aria-labelledby="shops-title">
+  <div class="rin">
+    <div class="desk-h">
+      <h2 id="shops-title">All shops</h2>
+      {{if gt (len .Rows) 1}}<label class="find" data-shop-find hidden><span class="sr-only">Search shops</span><input type="search" placeholder="Shop or website"></label>{{end}}
+      <a class="btn" href="/projects/new">New project</a>
+    </div>
+    {{if gt (len .Rows) 1}}<div class="switch pick" role="group" aria-label="Which shops" data-shop-pick hidden>
+      <button type="button" data-show="" aria-pressed="true">All <b>{{len .Rows}}</b></button>
+      <button type="button" data-show="needs" aria-pressed="false">Needs you <b>{{.Needs}}</b></button>
+      <button type="button" data-show="passed" aria-pressed="false">Passed <b>{{.Passing}}</b></button>
+      <button type="button" data-show="blocked" aria-pressed="false">Blocked <b>{{.Blocked}}</b></button>
+      <button type="button" data-show="unclear" aria-pressed="false">No clear result <b>{{.Unchecked}}</b></button>
+    </div><output class="sr-only" aria-live="polite" data-shop-count></output>{{end}}
+    <table class="walls">
+      <thead><tr><th scope="col">Shop</th>{{range .WallSteps}}<th scope="col">{{.}}</th>{{end}}<th scope="col">Last checks</th><th scope="col">Result</th></tr></thead>
+      <tbody>{{range .Rows}}
+        <tr data-status="{{.Shown}}" data-shop="{{.ID}}" data-rank="{{.Need.Rank}}"{{if .Need.Level}} data-needs{{end}}{{if .Silent}} data-silent{{end}}{{if .Told}} data-told{{end}}{{if .PausedAt}} data-paused{{end}}{{if .JustIn}} class="just-in"{{end}}>
+          <th scope="row"><a href="/projects/{{.ID}}">{{.Name}}</a><small>{{if .BaseURL}}{{host .BaseURL}}{{else}}{{.Journeys}} {{plural .Journeys "journey" "journeys"}}{{end}}</small></th>
+          {{range .Wall}}<td class="twos" data-step="{{.Step}}"><span>{{range .Cells}}<span class="pt {{.Class}}{{if .Bad}} bad{{end}}" title="{{.Word}}">{{range .Inks}}<i class="{{.Key}}{{with .State}} {{.}}{{end}}"></i>{{end}}</span>{{end}}</span><span class="sr-only">{{range $i, $c := .Cells}}{{if $i}}; {{end}}{{.Word}}{{end}}</span></td>{{end}}
+          <td class="lately">{{with .RecentBars}}<span class="last8">{{range .}}<a href="/scans/{{.ID}}" title="{{.Title}}"><span class="pt {{.Square}}"></span><span class="sr-only">{{.Title}}</span></a>{{end}}</span>{{end}}<span>{{with .Latest}}{{capital (ago (ptr .QueuedAt))}}{{else}}Never checked{{end}}{{with .Course}}. {{.}}{{end}}</span><small>{{if .PausedAt}}<b>Paused</b>{{else}}{{capital (scheduleFor .Schedule)}}{{end}}</small></td>
+          <td class="result"><b{{if eq .Shown "blocked"}} class="redw"{{end}}>{{if eq .Shown "passed"}}Passed{{else}}{{.Gate.Label}}{{end}}</b>{{with .Need}}{{if .Why}}<small><a href="{{.Href}}"{{if eq .Level "new"}} class="redw"{{end}}>{{.Why}}</a></small>{{end}}{{end}}</td>
+        </tr>{{end}}
+      </tbody>
+    </table>
+    <p class="no-shop" hidden>No shop matches. <button class="textbtn" type="button">Show all</button></p>
+    <p class="small quiet under">In each pair the first square is the first device of the shop, the second the other one. A dash: the plan does not ask for it, or no case was found. Last checks: up to eight, oldest first.</p>
+    {{template "howto"}}
+  </div>
+</section>
+<section class="rin changed" aria-labelledby="changed-title">
+  <h2 id="changed-title">What changed</h2>
+  <p class="quiet">{{.Week.Scans}} {{plural .Week.Scans "scan" "scans"}} in 7 days, {{with .Week.Deploys}}{{.}}{{else}}none{{end}} after a deploy. {{if .OpenErrors}}{{.OpenErrors}} {{plural .OpenErrors "error is" "errors are"}} open.{{else if .LastScan}}No error is open.{{end}}{{with .TopRule}} Seen most: {{.Label}}, in {{.Projects}} {{plural .Projects "project" "projects"}}.{{end}}</p>
+  {{with .Activity}}<ul class="logs">{{range .}}<li><span class="mono">{{clock .At}}</span><span><a href="/projects/{{.ProjectID}}">{{.Project}}</a>, <a href="/scans/{{.ScanID}}">{{.Head}}</a></span><span{{if eq .Kind "hot"}} class="redw"{{end}}>{{.Tail}}{{with .Delta}}, {{.}}{{end}}</span></li>{{end}}</ul>{{end}}
+</section>
+{{end}}
+</div>{{end}}
+
+{{define "yourshops"}}<header class="head">
+  <div>
+    <h1>{{if not .Rows}}{{if .Latest}}Your latest check{{else}}No shop is here yet{{end}}{{else if .Urgent}}{{if eq (len .Rows) 1}}Your shop needs a look{{else}}{{.Urgent}} of your {{len .Rows}} shops {{plural .Urgent "needs" "need"}} a look{{end}}{{else if .Gaps}}Nothing new found, but not everything was checked{{else if .Blocked}}Nothing new broke{{else}}{{if eq (len .Rows) 1}}Your shop{{else}}Every shop{{end}} passed its last check{{end}}</h1>
+    <div class="sub">{{if .LastScan}}<span>Last scan {{clock .LastScan}}</span>{{end}}{{if .NextRun}}<span>Next one {{clock .NextRun}}</span>{{else if .Rows}}<span>No scan is planned</span>{{end}}{{if not .Rows}}<span>Your team adds the shops. Reports of single checks are open to you.</span>{{end}}</div>
   </div>
 </header>
 
 <div class="content{{if not .Rows}} first-project{{end}}">
-{{if .Rows}}{{with .Trouble}}<div class="banner banner-amber"><p><b>This server needs you.</b> {{.}} Until then, checks may be missing.</p><a class="btn btn-sm" href="/server">See what to do</a></div>{{end}}{{end}}
 {{if not .Rows}}
-  {{template "nextcheck" .}}{{if not .Can.analyst}}{{if .Latest}}<p><a class="btn" href="/audits">All reports</a></p>{{end}}{{else}}
-  <div class="first-audit">
-    {{template "auditbox" .}}
-  </div>
-  <h2 class="option-title">Other ways to start</h2>
-  <div class="audit-options">
-    <a href="/demo/report"><b>Read a sample report</b><span>What was found in a demo shop, the proof and how to fix it.</span></a>
-    <a href="/start"><b>Choose a check</b><span>Compare orders, test a release or check every day.</span></a>
-    <a href="/projects/new"><b>Set up a project yourself</b><span>Your own visits and events, from a template or YAML.</span></a>
-  </div>{{end}}
+  {{with .Latest}}<p><b>{{host .URL}}</b>, {{ago (ptr .QueuedAt)}}. {{if .Active}}The check is running. You can leave this page and come back to it.{{else if not .Done}}The check could not finish. Your team sees why.{{else if .Errors}}{{.Errors}} {{plural .Errors "problem" "problems"}} to fix.{{else if .Warnings}}Nothing is proven wrong. {{.Warnings}} {{plural .Warnings "point needs" "points need"}} a closer look.{{else}}No problem was found in what it checked.{{end}}</p>
+  <p><a class="btn btn-ink" href="/audits/{{.ID}}">{{if .Active}}Follow progress{{else}}Open latest check{{end}}</a> <a class="btn" href="/audits">All reports</a></p>
+  {{else}}<p>A sample report shows what you will read here.</p><p><a class="btn btn-ink" href="/demo/report?from=start#tracking-health">Explore sample audit</a></p>{{end}}
 {{else}}
-{{if and .Can.analyst (gt (len .Rows) 1)}}{{template "agency-summary" .}}{{end}}
-{{if .Can.analyst}}{{with .Todos}}<section aria-labelledby="todo-h" style="margin-bottom:56px">
-  <h2 class="sr-h" id="todo-h">Needs you</h2>
-  <ol class="todos">{{range .}}<li class="todo-{{.Level}}">{{if .N}}<b class="todo-n" aria-hidden="true">{{.N}}</b>{{else}}<span class="ptw">{{template "patch" .Patch}}{{if .Patch.Bad}}{{template "ring"}}{{end}}</span>{{end}}<div><h3>{{.Title}}</h3><p><b class="todo-k">{{.Kind}}.</b> {{.Why}}.</p></div><a class="btn" href="{{.Href}}">{{.Do}}<span class="sr-only">: {{.Title}}</span></a></li>{{end}}</ol>
-  {{with $.MoreTodos}}<p class="muted" style="margin-top:14px"><a href="#project-list"><u>{{.}} more in the list below</u></a></p>{{end}}
-</section>{{end}}{{end}}
-{{if not .Can.analyst}}<section id="project-list" aria-label="Your shops"><ul class="shops">
+<section id="project-list" aria-label="Your shops"><ul class="shops">
   {{range .Rows}}<li class="shop"><div>
       <p class="host">{{.Name}}{{if .BaseURL}} <span class="shop-u">{{host .BaseURL}}</span>{{end}}</p>
-      <h2>{{if not .Sheet}}No result yet{{else if .Wrong}}{{$w := index .Wrong 0}}{{index $w.Plainly 0}}{{else if eq .Gate.Class "passing"}}Everything we check works{{else}}Nothing wrong was seen, but not everything was checked{{end}}</h2>
+      <h2>{{if not .Sheet}}No result yet{{else if .Wrong}}{{$w := index .Wrong 0}}{{index $w.Plainly 0}}{{else if eq .Gate.Class "passing"}}Everything we check works{{else if eq .Gate.Class "blocked"}}The last check found something wrong{{else}}Nothing wrong was seen, but not everything was checked{{end}}</h2>
       {{if .Wrong}}{{$w := index .Wrong 0}}<p>{{index $w.Plainly 1}}{{if gt (len .Wrong) 1}} {{len (slice .Wrong 1)}} more {{plural (len (slice .Wrong 1)) "thing is" "things are"}} wrong.{{end}}</p>{{end}}
       {{with .Need}}{{if .Why}}<p class="need need-{{.Level}}"><a href="{{.Href}}"><u>{{.Why}}</u></a></p>{{end}}{{end}}
       <p class="muted">{{with .Latest}}Checked {{ago (ptr .QueuedAt)}}{{else}}No scans yet{{end}}{{if .PausedAt}}, <span class="tag tag-amber">paused</span>{{end}}</p>
       <a class="btn{{if .Wrong}} btn-ink{{end}}" href="/projects/{{.ID}}">{{if .Wrong}}See what is wrong{{else}}Open the shop{{end}}<span class="sr-only">: {{.Name}}</span></a></div>
     {{with .Sheet}}{{template "mini" .}}{{end}}</li>
   {{end}}</ul>{{template "guide"}}</section>
-{{else}}</div>
-<section class="table tint project-list" id="project-list">
-      <div class="table-h"><h2 class="h2">All shops</h2><div>
-      <div class="project-filters" hidden>
-        <label class="issue-search">{{template "icon" "search"}}<input type="search" aria-label="Search shops" placeholder="Shop or website"></label>
-        <div class="seg" role="group" aria-label="Which shops"><button type="button" aria-pressed="true" data-need="">All</button><button type="button" aria-pressed="false" data-need="yes">Needs you</button></div>
-        <output class="sr-only" aria-live="polite"></output>
-      </div><a class="btn btn-sm" href="/projects/new">New project</a></div></div>
-      <div class="wall-box table-wrap" role="region" aria-label="All shops and what their last check showed" tabindex="0"><table class="wall">
-        <thead><tr><th scope="col">Shop</th>{{range .WallSteps}}<th scope="col">{{.}}</th>{{end}}<th scope="col">Last check</th><th scope="col">Result</th></tr></thead>
-        <tbody>
-        {{range .Rows}}<tr data-status="{{.Gate.Class}}"{{if .Need.Level}} data-needs="yes"{{end}}>
-          <th scope="row"><span class="name"><a href="/projects/{{.ID}}">{{.Name}}</a></span><small>{{if .BaseURL}}{{host .BaseURL}}{{else}}{{.Journeys}} {{plural .Journeys "journey" "journeys"}}{{end}}</small></th>
-          {{range .Wall}}<td><span class="pair">{{range .Cells}}<span class="pt {{.Class}}{{if .Bad}} bad{{end}}" title="{{.Word}}">{{range .Inks}}<i class="{{.Key}}{{with .State}} {{.}}{{end}}"></i>{{end}}</span><span class="sr-only">{{.Word}}. </span>{{end}}</span></td>{{end}}
-          <td>{{with .Latest}}<a href="/scans/{{.ID}}">{{ago (ptr .QueuedAt)}}</a>{{else}}never{{end}}<small>{{if .PausedAt}}<span class="tag tag-amber">paused</span>{{else}}{{scheduleFor .Schedule}}{{end}}</small></td>
-          <td>{{template "gatepill" .Gate}}{{with .Need}}{{if .Why}}<div class="need need-{{.Level}}"><a href="{{.Href}}">{{.Why}}</a></div>{{end}}{{end}}</td>
-        </tr>{{end}}
-        </tbody>
-      </table></div>
-      <p class="s none-left" hidden>No shop matches. <button class="btn-text clear-issues" type="button">Show all</button></p>
-      <p class="s" style="margin-top:22px">In each pair the first square is the first device of the shop, the second the other one. A dash: the plan does not ask for it, or no case was found.</p>
-      {{template "guide"}}
-</section>
-<div class="content">
+
+{{template "tally" .}}
 {{end}}
-<p class="tally">{{.Passing}} of {{len .Rows}} {{plural (len .Rows) "project" "projects"}} passed the last scan{{if .OpenErrors}}, {{.OpenErrors}} {{plural .OpenErrors "error is" "errors are"}} open{{end}}. {{.Week.Scans}} {{plural .Week.Scans "scan" "scans"}} in 7 days{{with .Week.Deploys}}, {{.}} after a deploy{{end}}.{{with .TopRule}} Seen most: {{.Label}}, in {{.Projects}} {{plural .Projects "project" "projects"}}.{{end}}</p>
-{{if .Can.analyst}}{{if .Activity}}<section class="panel"><div class="panel-h"><h2>What changed</h2></div>
-  <ul class="list log">{{range .Activity}}<li class="{{.Kind}}"><span class="w">{{clock .At}}</span><span><a href="/projects/{{.ProjectID}}">{{.Project}}</a>, <a href="/scans/{{.ScanID}}">{{.Head}}</a></span><span class="k">{{.Tail}}{{with .Delta}}, {{.}}{{end}}</span></li>{{end}}</ul></section>{{end}}{{end}}
-{{end}}
-</div>
-{{template "bottom" .}}{{end}}
+</div>{{end}}
+
+{{define "tally"}}<p class="tally">{{.Passing}} of {{len .Rows}} {{plural (len .Rows) "project" "projects"}} passed the last scan{{if .OpenErrors}}, {{.OpenErrors}} {{plural .OpenErrors "error is" "errors are"}} open{{end}}. {{.Week.Scans}} {{plural .Week.Scans "scan" "scans"}} in 7 days{{with .Week.Deploys}}, {{.}} after a deploy{{end}}.{{with .TopRule}} Seen most: {{.Label}}, in {{.Projects}} {{plural .Projects "project" "projects"}}.{{end}}</p>{{end}}

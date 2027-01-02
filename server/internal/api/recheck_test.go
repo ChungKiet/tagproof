@@ -102,7 +102,7 @@ func TestScanAfterEdit(t *testing.T) {
 			t.Fatal(err)
 		}
 		scans, _ := e.st.ListScans(t.Context(), 1, 1)
-		_, page := e.page("/scans/" + jsonOf(scans[0].ID) + "?tab=unsure")
+		_, page := e.page("/scans/" + jsonOf(scans[0].ID))
 		return page
 	}
 	run(testutil.Report(is))
@@ -111,7 +111,7 @@ func TestScanAfterEdit(t *testing.T) {
 	if err := e.st.UpdateProject(t.Context(), p); err != nil {
 		t.Fatal(err)
 	}
-	if page := run(testutil.Report()); strings.Contains(page, "cannot be compared") || !strings.Contains(page, "<b>1</b> fixed") {
+	if page := run(testutil.Report()); !strings.Contains(page, "<b>0</b> cannot be compared") || !strings.Contains(page, "<b>1</b> fixed") {
 		t.Error("same settings: the finding is fixed")
 	}
 	run(testutil.Report(is))

@@ -481,3 +481,9 @@
   .rep .sheet { padding-inline: 14px; }
   .rep .pr.tall thead th { padding-inline: 0; font-size: 15px; letter-spacing: -.02em; overflow-wrap: normal; }
 }
+@media screen and (min-width: 761px) and (max-width: 900px) {
+  /* a tablet has no room for seven squares beside each other and their words */
+  .rep .pr.wide { display: none; }
+  .rep .pr.tall { display: table; --s: 64px; }
+  .rep [data-apart=yes] .pr.tall .rn { transform: none; }
+}

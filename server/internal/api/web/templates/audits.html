@@ -1,68 +1,53 @@
-{{define "glance"}}{{$h := health .}}<span class="glance"><b>{{if $h.Scored}}{{$h.Points}}<span class="sr-only"> of 100</span>{{else}}–<span class="sr-only">no score</span>{{end}}</b><span aria-hidden="true">{{range arearows .}}<span title="{{.Name}}: {{.Label}}">{{areamark .Class}}</span>{{end}}</span><span class="sr-only">{{range arearows .}}{{.Name}}: {{.Label}}. {{end}}</span></span>{{end}}
+{{define "tiny"}}{{$m := .}}<table class="tiny"><thead class="sr-only"><tr><td></td>{{range .Cols}}<th scope="col">{{.Name}}</th>{{end}}</tr></thead>
+  <tbody>{{range $i, $r := .Rows}}<tr><th scope="row" class="sr-only">{{.Name}}</th>{{range $j, $p := .Cells}}<td><span class="ptw" style="--i:{{$j}};--j:{{$j}}">{{template "patch" .}}{{if .Bad}}{{template "ring"}}{{end}}</span><span class="sr-only">{{.Word}}</span></td>{{end}}</tr>{{end}}</tbody></table>{{end}}
 
-{{define "auditbox"}}
-<section class="panel auditbox" id="audit">
-  <form method="post" action="/audits">
-    <label class="ab-t" for="audit-url">Check a website</label>
-    <p class="muted">Check consent and tracking on desktop and mobile in 1&ndash;3 minutes. The audit stops before purchase and cannot verify GA4 reports.</p>
-    <div class="ab-row">
-      <input id="audit-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="audit-err"{{end}}>
-      <button class="btn btn-go" type="submit">Start the audit</button>
-    </div>
-    {{with .Error}}<p class="help t-red" id="audit-err" role="alert">{{.}}</p>{{else}}{{with .Allowance}}<p class="help">{{.}}</p>{{end}}{{end}}
-    {{template "productpick" .}}
-    {{if not .Held}}<details class="lead-option"><summary>Optional test enquiry</summary><label class="check" style="margin-top:12px"><input type="checkbox" name="test_lead" value="1"><span>Also send <b>one test enquiry</b> through the contact form, to see how it is counted. It really arrives, as "TagProof Test", so tick this only for your own site or with the owner's permission.</span></label></details>{{end}}
-  </form>
-</section>
-{{end}}
+{{define "printcard"}}{{$a := .A}}{{$staff := .Staff}}<li class="prnt{{if not $a.Done}} undone{{end}}" style="--n:{{.N}}">
+  <p class="p-site"><a href="/audits/{{$a.ID}}">{{host $a.URL}}</a><small>{{if $a.Active}}Now{{else}}{{ago (ptr $a.QueuedAt)}}{{end}}</small></p>
+  {{with $a.Sheet}}{{template "tiny" .}}{{else}}<p class="p-note">{{$a.Note}}</p>{{end}}
+  <p class="p-say{{if $a.Hot}} redw{{end}}">{{$a.Say}}</p>
+  {{if $a.Done}}{{$h := health $a.Areas}}<div class="p-score">{{if $h.Scored}}<strong>{{$h.Points}}<span class="sr-only"> of 100</span></strong>{{hundredrows $h.Points}}{{else}}<strong>–<span class="sr-only">no score</span></strong><span class="quiet small">No score: {{if $h.Untracked}}no tool was seen{{else}}too little was checked{{end}}</span>{{end}}</div>
+  <ul class="marks">{{range arearows $a.Areas}}<li title="{{.Name}}: {{.Label}}">{{areamark .Class}}<span class="sr-only">{{.Name}}: {{.Label}}</span></li>{{end}}</ul>{{end}}
+  {{if or $staff $a.Public}}<p class="p-tags">{{if $a.Asked}}<span><b>A visitor wants daily checks</b></span>{{else if $a.Public}}<span>Asked for by a visitor</span>{{else if $a.ApprovedBy}}<span><b class="ok-tag">Approved by {{$a.ApprovedBy}}</b></span>{{else if $a.Done}}<span>Not approved yet</span>{{else}}<span>Started by your team</span>{{end}}
+    {{if and $staff $a.Done}}{{if and $a.ShareToken ($a.ShareEnded now)}}<span>The link ended{{with $a.ShareUntil}} on {{day .}}{{end}}</span>{{else if $a.ShareToken}}<span><a href="/r/{{$a.ShareToken}}/" target="_blank" rel="noopener">Link</a> works{{with $a.ShareUntil}} until {{day .}}{{end}}</span>{{else}}<span>Not shared</span>{{end}}{{end}}</p>{{end}}</li>{{end}}
 
-{{define "audits"}}{{template "top" .}}
-<header class="head">
-  <div>
-    <h1>Reports</h1>
-    <div class="sub"><span>{{if .Can.analyst}}One-time checks of any site, yours or a client's{{else}}Open a report to read it or to keep a copy{{end}}</span></div>
-  </div>
-</header>
-<div class="content">
-{{if .Can.analyst}}{{template "auditbox" .}}{{end}}
-<div class="cols-2">
-  <div class="stack">
-    <section class="panel">
-      <div class="panel-h"><h2>Results</h2></div>
-      {{if .Audits}}
-      <div class="table-wrap"><table class="t reports">
-        <thead><tr><th>Result</th><th>Site</th><th>Tracking health</th><th>When</th>{{if $.Can.analyst}}<th>Link</th>{{end}}</tr></thead>
-        <tbody>{{range .Audits}}<tr>
-          <td>{{template "gatepill" (auditgate .)}}</td>
-          <td class="pcell"><div class="name"><a href="/audits/{{.ID}}">{{host .URL}}</a></div>{{if .Asked}}<div class="s"><span class="tag tag-amber">wants daily checks</span></div>{{else if .Public}}<div class="s">asked for by a visitor</div>{{end}}</td>
-          <td>{{if .Done}}{{template "glance" .Areas}}{{else}}<span class="muted">–</span>{{end}}</td>
-          <td class="mono muted">{{ago (ptr .QueuedAt)}}</td>
-          {{if $.Can.analyst}}<td class="muted">{{if and .ShareToken (.ShareEnded now)}}link ended{{else if and .ShareToken .Done}}<a href="/r/{{.ShareToken}}/" target="_blank" rel="noopener"><u>shared report</u></a>{{else}}–{{end}}</td>{{end}}
-        </tr>{{end}}</tbody>
-      </table></div>
-      {{else}}<div class="empty"><h3>No audits yet</h3><p>{{if .Can.analyst}}Type an address above to get the first report.{{else}}Your team has not run one yet. <a href="/demo/report"><u>Read a sample report</u></a>.{{end}}</p></div>{{end}}
-    </section>
-  </div>
-  <aside class="stack">
-    {{if .Can.owner}}<section class="panel">
-      <div class="panel-h"><h2>Your name on reports</h2></div>
-      <form class="fields" method="post" action="/audits/branding" enctype="multipart/form-data">
-        <div><label class="label" for="brand-name">Name</label><input id="brand-name" type="text" name="brand_name" maxlength="80" value="{{.BrandName}}" placeholder="Your company"></div>
-        <div>
-          <label class="label" for="brand-logo">Logo</label>
-          {{if .BrandLogo}}<div class="logo-now"><img src="/brand/logo" alt="Current logo"><label class="check"><input type="checkbox" name="remove_logo" value="1">Remove</label></div>{{end}}
-          <input id="brand-logo" type="file" name="brand_logo" accept="image/png,image/jpeg,image/webp">
-          <p class="help">PNG, JPEG or WebP, up to 1 MB. Used in audits started from now on.</p>
-        </div>
+{{define "audits"}}{{template "top" .}}{{template "daily-css"}}{{$staff := .Can.analyst}}
+<div class="rep pg-reports">
+<header class="rhead rin inks"><div class="head-row ask-row">
+  <div><h1 class="say-l">{{template "sayink" .Say.Say}}</h1><p class="rlede">{{.Say.More}}</p>
+    {{if not .Cards}}<div class="actions"><a class="btn" href="/demo/report">Read a sample report</a></div>{{end}}</div>
+  {{if $staff}}<div><form class="ask" id="audit" method="post" action="/audits">
+    <label for="audit-url">Check a website</label>
+    <div class="pairrow"><input id="audit-url" type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="shop.example.com" required value="{{.URL}}"{{if .Error}} aria-invalid="true" aria-describedby="audit-err"{{end}}><button class="btn btn-go" type="submit">Start the audit</button></div>
+    {{with .Error}}<p class="bad-p" id="audit-err" role="alert">{{.}}</p>{{end}}
+    <p class="small quiet under-p">1 to 3 minutes. It stops before the purchase and cannot verify GA4 reports.{{if not .Error}}{{with .Allowance}} {{.}}{{end}}{{end}}</p>
+    <details class="rf"{{if or .Product .ProductError}} open{{end}}><summary>{{if .Held}}Choose the product{{else}}Product and test enquiry{{end}}</summary><div>
+      {{template "productfield" .}}
+      {{if not .Held}}<label class="check"><input type="checkbox" name="test_lead" value="1"><span>Also send <b>one test enquiry</b> through the contact form, to see how it is counted. It really arrives, as “TagProof Test”, so tick this only for your own site or with the owner's permission.</span></label>{{end}}</div></details>
+  </form></div>{{end}}
+</div></header>
+
+<section class="table desk prints-at" aria-label="Reports"><div class="rin">
+  {{if .Cards}}<ul class="prints">{{range $i, $a := .Cards}}{{template "printcard" (dict "A" $a "N" $i "Staff" $staff)}}{{end}}</ul>
+  <p class="small under">Upper row: the computer. Lower row: the phone. From left to right: before the cookie answer, after a refusal, any page, product page, add to cart, checkout, purchase. A site without a cookie question or a shop has fewer. The six marks: cookie consent, shop events, leads, every page, data quality, personal data.</p>
+  {{template "howto"}}
+  {{else}}<div class="sheet lone"><table class="pr wide ghost" aria-hidden="true"><tbody><tr>{{range $j, $c := waiting}}<td><span class="ptw" style="--j:{{$j}}">{{template "patch" .Patch}}</span></td>{{end}}<td><span class="ptw" style="--j:6">{{template "patch" (patchof "off")}}</span></td></tr></tbody></table>
+    <p class="quiet">Seven steps of a visit, seven squares. They print when the first check is done.</p></div>{{end}}
+</div></section>
+
+{{if or .Can.owner (and .PublicAudit $staff)}}<div class="rbody rin inks"><section aria-labelledby="clients-title">
+  <h2 id="clients-title">For your clients</h2>
+  <dl class="spec">
+    {{if .Can.owner}}<div id="brand"><dt>Your name on reports</dt><dd>
+      <div class="letterhead" aria-hidden="true">{{if .BrandLogo}}<img src="/brand/logo" alt="" data-plate-logo>{{else}}<span class="plate-l" data-plate>{{or (initials .BrandName) "YC"}}</span>{{end}}<b data-plate-name data-none="Your company">{{or .BrandName "Your company"}}</b><span>Tracking audit, {{now.Format "2 January 2006"}}</span></div>
+      <form class="brand-form" method="post" action="/audits/branding" enctype="multipart/form-data">
+        <div><label for="brand-name">Name</label><input id="brand-name" type="text" name="brand_name" maxlength="80" value="{{.BrandName}}" placeholder="Your company"></div>
+        <div><label for="brand-logo">Logo</label><input id="brand-logo" type="file" name="brand_logo" accept="image/png,image/jpeg,image/webp"></div>
         <div><button class="btn" type="submit">Save</button></div>
+        {{if .BrandLogo}}<label class="check wide"><input type="checkbox" name="remove_logo" value="1"><span>Remove the logo</span></label>{{end}}
       </form>
-    </section>{{end}}
-    {{if and .PublicAudit .Can.analyst}}<section class="panel">
-      <div class="panel-h"><h2>Public audit page</h2></div>
-      <div class="panel-b"><p>Visitors can start an audit at <a href="/audit"><u>{{.PublicURL}}/audit</u></a>. {{if .FreeAudit}}Only approved websites are accepted. Free reports expire 24 hours after submission.{{else}}Their audits are listed here and deleted after 30 days. Under their report they can ask you for daily checks.{{end}}</p></div>
-    </section>{{end}}
-  </aside>
-</div>
+      <p class="small quiet">PNG, JPEG or WebP, up to 1 MB. Used in audits started from now on.</p></dd></div>{{end}}
+    {{if and .PublicAudit $staff}}<div><dt>Public audit page</dt><dd><p>Visitors can start an audit at <a href="/audit">{{.PublicURL}}/audit</a>. {{if .FreeAudit}}Only approved websites are accepted. Free reports expire 24 hours after submission.{{else}}Their audits are listed here and deleted after 30 days. Under their report they can ask you for daily checks.{{end}}</p></dd></div>{{end}}
+  </dl></section></div>{{end}}
 </div>
 {{template "bottom" .}}{{end}}
 

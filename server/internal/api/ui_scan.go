@@ -78,27 +78,28 @@ func sevRank(s string) int {
 
 // ---------- problem matrix: journeys × tools ----------
 
-type mxCell struct {
-	Errors, Warnings int
-	Hot              bool
-	Edges            string
-	Sq               []string // mxSlots squares: e, w, then n (rest of a problem cell) or g (clean)
-}
+type mxCell struct{ Errors, Warnings int }
 
-const mxSlots = 24
+// Says is the cell in words.
+func (c mxCell) Says() string {
+	var out []string
+	if c.Errors > 0 {
+		out = append(out, fmt.Sprintf("%d %s", c.Errors, plural(c.Errors, "error", "errors")))
+	}
+	if c.Warnings > 0 {
+		out = append(out, fmt.Sprintf("%d %s", c.Warnings, plural(c.Warnings, "warning", "warnings")))
+	}
+	return cmp.Or(strings.Join(out, ", "), "clean")
+}
 
 type mxRow struct {
 	Journey string
-	Note    string
 	Cells   []mxCell
 }
 
 type problemMatrix struct {
-	Cols                      []string
-	Rows                      []mxRow
-	Journeys, Vendors, Errors int
-	Warnings                  int
-	Unit                      int // findings per square
+	Cols []string
+	Rows []mxRow
 }
 
 func buildMatrix(journeys, planDest []string, fs []diff.Finding) *problemMatrix {
@@ -135,13 +136,11 @@ func buildMatrix(journeys, planDest []string, fs []diff.Finding) *problemMatrix 
 	for _, j := range journeys {
 		addRow(j)
 	}
-	devs := map[string]map[string]bool{}
 	for _, f := range fs {
-		ri := addRow(f.Journey)
-		if devs[f.Journey] == nil {
-			devs[f.Journey] = map[string]bool{}
+		if f.Journey == "(all)" {
+			continue
 		}
-		devs[f.Journey][f.Device] = true
+		ri := addRow(f.Journey)
 		for _, k := range vendorsOf(f) {
 			ci := slices.Index(cols, k)
 			if ci < 0 {
@@ -153,86 +152,6 @@ func buildMatrix(journeys, planDest []string, fs []diff.Finding) *problemMatrix 
 				m.Rows[ri].Cells[ci].Warnings++
 			}
 		}
-		if f.Severity == "error" {
-			m.Errors++
-		} else {
-			m.Warnings++
-		}
-	}
-	hotCols := map[int]bool{}
-	for ri := range m.Rows {
-		row := &m.Rows[ri]
-		if len(devs[row.Journey]) > 0 {
-			ds := make([]string, 0, len(devs[row.Journey]))
-			for d := range devs[row.Journey] {
-				ds = append(ds, d)
-			}
-			slices.Sort(ds)
-			row.Note = strings.Join(ds, ", ")
-		}
-		hot := false
-		for ci := range row.Cells {
-			if row.Cells[ci].Errors > 0 {
-				row.Cells[ci].Hot, hot, hotCols[ci] = true, true, true
-			}
-		}
-		if hot {
-			m.Journeys++
-		}
-	}
-	m.Vendors = len(hotCols)
-	// Every cell is a block of squares; the busiest cell fills its block.
-	busiest := 1
-	for _, row := range m.Rows {
-		for _, c := range row.Cells {
-			busiest = max(busiest, c.Errors+c.Warnings)
-		}
-	}
-	m.Unit = ceilDiv(busiest, mxSlots)
-	for ri := range m.Rows {
-		for ci := range m.Rows[ri].Cells {
-			c := &m.Rows[ri].Cells[ci]
-			e, w := ceilDiv(c.Errors, m.Unit), ceilDiv(c.Warnings, m.Unit)
-			rest := "g"
-			if e+w > 0 {
-				rest = "n"
-			}
-			c.Sq = make([]string, mxSlots)
-			for k := range c.Sq {
-				switch {
-				case k < e:
-					c.Sq[k] = "e"
-				case k < e+w:
-					c.Sq[k] = "w"
-				default:
-					c.Sq[k] = rest
-				}
-			}
-		}
-	}
-	isHot := func(ri, ci int) bool {
-		return ri >= 0 && ri < len(m.Rows) && ci >= 0 && ci < len(cols) && m.Rows[ri].Cells[ci].Hot
-	}
-	for ri := range m.Rows {
-		for ci := range m.Rows[ri].Cells {
-			if !isHot(ri, ci) {
-				continue
-			}
-			var e []string
-			if !isHot(ri, ci-1) {
-				e = append(e, "edge-l")
-			}
-			if !isHot(ri, ci+1) {
-				e = append(e, "edge-r")
-			}
-			if !isHot(ri-1, ci) {
-				e = append(e, "edge-t")
-			}
-			if !isHot(ri+1, ci) {
-				e = append(e, "edge-b")
-			}
-			m.Rows[ri].Cells[ci].Edges = strings.Join(e, " ")
-		}
 	}
 	return m
 }
@@ -242,9 +161,10 @@ func buildMatrix(journeys, planDest []string, fs []diff.Finding) *problemMatrix 
 type gateCheck struct {
 	Label            string
 	Errors, Warnings int
-	Class, Value     string
-	Sq               squares
+	Class, Find      string // Find: the rule of its first problem
 }
+
+const serverCheck = "Server events deduplicate"
 
 var gateChecks = []struct {
 	Label string
@@ -256,7 +176,7 @@ var gateChecks = []struct {
 	{"Tools agree with each other", []string{"cross_tool_mismatch", "inconsistent"}},
 	{"No duplicate conversions", []string{"duplicate_event", "duplicate_transaction", "missing_event_id"}},
 	{"No personal data sent", []string{"pii_leak", "server_unhashed_pii"}},
-	{"Server events deduplicate", []string{"server_event_missing", "server_dedup_missing_id", "server_dedup_id_mismatch",
+	{serverCheck, []string{"server_event_missing", "server_dedup_missing_id", "server_dedup_id_mismatch",
 		"server_event_name_mismatch", "server_double_count", "server_identity_mismatch", "server_value_mismatch",
 		"server_bad_timestamp", "server_missing_required", "server_match_keys"}},
 	{"Only planned events", []string{"unexpected_event", "unplanned_event", "hit_outside_gtm"}},
@@ -268,6 +188,7 @@ func buildGate(fs []diff.Finding) []gateCheck {
 	for i, c := range gateChecks {
 		out[i].Label = c.Label
 	}
+	left := map[*gateCheck]bool{}
 	for _, f := range fs {
 		gc := &other
 		for i, c := range gateChecks {
@@ -276,60 +197,36 @@ func buildGate(fs []diff.Finding) []gateCheck {
 				break
 			}
 		}
-		if f.Severity == "error" {
+		switch {
+		case notLooked(f.Rule):
+			left[gc] = true
+		case f.Severity == "error":
 			gc.Errors++
-		} else {
+		default:
 			gc.Warnings++
 		}
-	}
-	if other.Errors+other.Warnings > 0 {
-		out = append(out, other)
+		if gc.Find == "" || f.Severity == "error" && !notLooked(f.Rule) {
+			gc.Find = f.Rule
+		}
 	}
 	for i := range out {
 		c := &out[i]
-		c.Sq = squaresFor(c.Errors, c.Warnings, 30)
 		switch {
 		case c.Errors > 0:
-			c.Class, c.Value = "bad", fmt.Sprintf("%d ✗", c.Errors)
+			c.Class = "bad"
+		case left[c]:
+			c.Class = "none"
 		case c.Warnings > 0:
-			c.Class, c.Value = "warn", fmt.Sprintf("%d ⚠", c.Warnings)
+			c.Class = "warn"
 		default:
-			c.Class, c.Value = "ok", "✓"
+			c.Class = "ok"
 		}
+	}
+	if other.Errors+other.Warnings > 0 {
+		other.Class = map[bool]string{true: "bad", false: "warn"}[other.Errors > 0]
+		out = append(out, other)
 	}
 	return out
-}
-
-// gateScore is the ring on top of the gate: how many checks pass.
-type gateScore struct {
-	Pass, Total int
-	Dash        string // stroke-dasharray for the ring
-	Class       string
-}
-
-const ringC = 2 * 3.14159265 * 30 // circumference of the r=30 ring
-
-func scoreOf(cs []gateCheck) gateScore {
-	g := gateScore{Total: len(cs)}
-	bad := false
-	for _, c := range cs {
-		switch c.Class {
-		case "ok":
-			g.Pass++
-		case "bad":
-			bad = true
-		}
-	}
-	if g.Total > 0 {
-		g.Dash = fmt.Sprintf("%.1f %.1f", ringC*float64(g.Pass)/float64(g.Total), ringC)
-	}
-	g.Class = "ok"
-	if bad {
-		g.Class = "bad"
-	} else if g.Pass < g.Total {
-		g.Class = "warn"
-	}
-	return g
 }
 
 // ---------- register: each rule, baseline count against this scan ----------
@@ -398,17 +295,6 @@ func buildRegister(r *diff.Result) []regRow {
 
 // ---------- page ----------
 
-type tab struct {
-	Key, Label string
-	Count      int
-}
-
-type runItem struct {
-	store.Scan
-	Tag, TagClass string
-	Current       bool
-}
-
 func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id, ok := pathID(r)
@@ -448,41 +334,12 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Runs list and change log come from the project's history.
 	scans, _ := s.Store.ListScans(ctx, p.ID, 12)
-	var base int64
-	if det.ComparedTo != nil {
-		base = *det.ComparedTo
-	}
-	var runs []runItem
-	seen := false
-	for _, x := range scans[:min(len(scans), 7)] {
-		runs = append(runs, runFor(x, id, base))
-		seen = seen || x.ID == id
-	}
-	if !seen {
-		runs = append(runs, runFor(*sc, id, base))
-	}
+	d["Others"] = otherScans(scans, id)
 	if sc.PlanVersion == p.Version {
 		d["VersionURL"], d["VersionApproved"] = fmt.Sprintf("/projects/%d/baseline", p.ID), p.ApprovedAt != nil
 	} else if v, err := s.Store.VersionNumber(ctx, p.ID, sc.PlanVersion); err == nil {
 		d["VersionURL"], d["VersionApproved"] = fmt.Sprintf("/projects/%d/versions/%d", p.ID, v.ID), v.ApprovedAt != nil
-	}
-	d["Runs"], d["Log"] = runs, changeLog(scans, p.Name, p.ID, 6)
-	if can(ctx, analyst) {
-		d["DeployURL"] = s.PublicURL + "/hooks/deploy/" + p.DeployToken
-	}
-
-	// Hits per completed scan, and per tool for this one.
-	var hits []int
-	for i := len(scans) - 1; i >= 0; i-- {
-		if scans[i].Done() {
-			hits = append(hits, scans[i].Hits)
-		}
-	}
-	if len(hits) > 1 {
-		d["HitsSpark"] = sparkPoints(hits, 280, 44)
-		d["HitsLast"] = lastPoint(hits, 280, 44)
 	}
 	if vols, err := s.Store.EventVolumes(ctx, p.ID, 30); err == nil {
 		per := map[string]int{}
@@ -500,91 +357,86 @@ func (s *Server) uiScan(w http.ResponseWriter, r *http.Request) {
 		d["HitsByVendor"] = strings.Join(parts, ", ")
 	}
 
+	var devices []string
+	for _, x := range p.Devices {
+		devices = append(devices, deviceRow(x))
+	}
+	d["Devices"] = listOf(devices)
+	client := !can(ctx, analyst)
+	journeys := journeyNames(p.Journeys)
 	if !sc.Done() {
+		d["Say"] = sayOfScan(sc, p, 0, nil, nil)
+		if client {
+			d["Say"] = clientSayOfScan(sc, p, nil, nil, nil, 0, nil)
+		}
+		if waits(sc) {
+			d["Minutes"], d["PerMinute"] = minutes(p, sc), perMinute(p)
+		}
 		s.render(w, "scan", d)
 		return
 	}
 
 	var rep *report.Report
+	var m *sheet
 	if sc.ReportDir != "" {
-		if rep, err = report.Load(filepath.Join(sc.ReportDir, "report.json")); err == nil {
-			if rep.Server != nil {
-				d["ServerEvents"] = serverPanel(rep)
-			}
-			d["Reasons"] = reasonsOf(rep)
-			if m := scanSheet(rep); m != nil {
-				m.Fresh = fresh(sc.FinishedAt)
-				d["Sheet"] = m
-			}
-			if !boughtIn(rep) {
-				d["NotChecked"] = "Purchases: this scan recorded none."
-			}
+		if rep, err = report.Load(filepath.Join(sc.ReportDir, "report.json")); err != nil {
+			rep = nil
 		}
 	}
+	if rep != nil {
+		if rep.Server != nil {
+			d["ServerEvents"] = serverPanel(rep)
+		}
+		if m = scanSheet(rep); m != nil {
+			m.Fresh = fresh(sc.FinishedAt)
+			m.link(det.Findings)
+		}
+		if !boughtIn(rep) {
+			d["NotChecked"] = "Purchases: this scan recorded none."
+		}
+	}
+	wrong := slices.DeleteFunc(slices.Clone(det.Findings), func(f diff.Finding) bool { return notLooked(f.Rule) })
+	d["LeftOut"], d["Cases"] = leftOuts(rep, det.Findings), len(wrong)
+	d["Matrix"] = buildMatrix(journeys, planVendors(p.Plan), wrong)
+	d["Marks"] = releaseMarks(det.Findings, sc.Hits, rep != nil && rep.Server != nil)
 
-	d["Undone"] = undone(det.Findings)
-	journeys := journeyNames(p.Journeys)
-	d["Matrix"] = buildMatrix(journeys, planVendors(p.Plan), det.Findings)
-	checks := buildGate(det.Findings)
-	d["GateChecks"], d["Score"] = checks, scoreOf(checks)
-
-	tabKey := r.URL.Query().Get("tab")
-	var shown []diff.Finding
+	recent := map[string]bool{}
+	var mended []mendedRow
 	if det.Diff != nil {
 		d["Diff"], d["ComparedTo"] = det.Diff, *det.ComparedTo
 		d["Register"] = buildRegister(det.Diff)
-		tabs := []tab{{"new", "New", len(det.Diff.New)}, {"open", "Still open", len(det.Diff.Persisting)}, {"fixed", "Fixed", len(det.Diff.Resolved)}}
-		if n := len(det.Diff.Unverified); n > 0 {
-			tabs = append(tabs, tab{"unsure", "Cannot be compared", n})
+		for _, f := range det.Diff.New {
+			recent[f.Fingerprint] = true
 		}
-		d["Tabs"] = append(tabs, tab{"all", "All", len(det.Findings)})
-		if tabKey == "" {
-			tabKey = "all"
-			if len(det.Diff.New) > 0 {
-				tabKey = "new"
-			}
+		if old, err := s.Store.GetScan(ctx, *det.ComparedTo); err == nil {
+			m.mendScan(sheetOfScan(old), det.Diff)
 		}
-		switch tabKey {
-		case "new":
-			shown = det.Diff.New
-		case "open":
-			shown = det.Diff.Persisting
-		case "fixed":
-			shown = det.Diff.Resolved
-		case "unsure":
-			shown = det.Diff.Unverified
-		default:
-			tabKey, shown = "all", det.Findings
-		}
-	} else {
-		tabKey, shown = "all", det.Findings
-		d["Tabs"] = []tab{{"all", "All", len(det.Findings)}}
+		mended = mendedRows(det.Diff, m)
+		d["Mended"], d["Unsure"] = mended, groupFindings(det.Diff.Unverified)
 	}
-	groups := groupFindings(shown)
-	if rep != nil && tabKey != "fixed" && tabKey != "unsure" {
-		for i := range groups {
+	d["Sheet"] = m
+	if len(devices) == 0 && m != nil {
+		for _, r := range m.Rows {
+			devices = append(devices, r.Name)
+		}
+		d["Devices"] = listOf(devices)
+	}
+	groups := groupFindings(wrong)
+	var first []findingGroup
+	for i := range groups {
+		if rep != nil {
 			groups[i].Ticket = scanTicket(groups[i], p, sc, rep)
 		}
-	}
-	d["Tab"], d["Groups"] = tabKey, groups
-	all := groupFindings(det.Findings)
-	var first []findingGroup
-	for _, g := range all {
-		if g.Severity == "error" && len(first) < 3 {
-			first = append(first, g)
+		if groups[i].Severity == "error" {
+			first = append(first, groups[i])
 		}
 	}
-	d["FixFirst"], d["Kinds"] = first, len(all)
-	d["Next"] = scanNext(sc, first, det.Findings)
-	d["JourneyErrors"] = journeyErrors(journeys, det.Findings)
-	empty := map[string][2]string{
-		"new":    {"Nothing new", "No problem appeared since the previous scan."},
-		"open":   {"Nothing carried over", "No problem from the previous scan is still open."},
-		"fixed":  {"Nothing fixed", "No problem from the previous scan disappeared."},
-		"unsure": {"Nothing left open", "Everything from the previous scan was looked at again."},
-		"all":    {"Clean scan", "Every journey sent what the tracking plan expects."},
-	}[tabKey]
-	d["EmptyTitle"], d["EmptyText"] = empty[0], empty[1]
+	kinds := scanKinds(groups, m, max(len(journeys), 1), recent)
+	d["Kinds"], d["Next"] = kinds, scanNext(sc, first, det.Findings)
+	d["Say"] = sayOfScan(sc, p, len(first), m, det.Findings)
+	if client {
+		d["Say"] = clientSayOfScan(sc, p, kinds, det.Diff, mended, len(journeys), m)
+	}
 	s.render(w, "scan", d)
 }
 
@@ -605,7 +457,7 @@ func scanNext(sc *store.Scan, first []findingGroup, fs []diff.Finding) string {
 	steps := slices.ContainsFunc(fs, func(f diff.Finding) bool { return f.Rule == diff.StepFailed })
 	switch {
 	case len(first) > 0 && first[0].Rule != diff.StepFailed:
-		return fmt.Sprintf("Repair \"%s\" first, then run the scan again. What is repaired is listed under Fixed.", first[0].Label)
+		return fmt.Sprintf("Repair “%s” first, then run the scan again. What is repaired is listed here as fixed.", first[0].Label)
 	case steps:
 		return "See below which step could not run. Repair the visit in the project settings, or the page, then run the scan again."
 	case sc.Status == store.StatusIncomplete:
@@ -614,46 +466,6 @@ func scanNext(sc *store.Scan, first []findingGroup, fs []diff.Finding) string {
 		return "Nothing blocks the release. Read the warnings when you have time."
 	}
 	return "Nothing to repair."
-}
-
-func runFor(x store.Scan, current, base int64) runItem {
-	it := runItem{Scan: x, Current: x.ID == current}
-	switch {
-	case x.ID == current:
-		it.Tag, it.TagClass = "viewing", "tag-ink"
-	case x.ID == base:
-		it.Tag, it.TagClass = "baseline", ""
-	case x.Status == store.StatusPassed:
-		it.Tag, it.TagClass = "passed", "tag-green"
-	case x.Status == store.StatusFailed:
-		it.Tag, it.TagClass = "blocked", "tag-red"
-	case x.Status == store.StatusIncomplete:
-		it.Tag, it.TagClass = "incomplete", "tag-amber"
-	case x.Status == store.StatusError:
-		it.Tag, it.TagClass = "error", "tag-amber"
-	default:
-		it.Tag = x.Status
-	}
-	return it
-}
-
-func lastPoint(vals []int, w, h int) [2]float64 {
-	top := max(slices.Max(vals), 1)
-	return [2]float64{float64(w), float64(h-2) - float64(vals[len(vals)-1])*float64(h-4)/float64(top)}
-}
-
-// reason says why a required event was not checked on a device.
-type reason struct{ Event, Text string }
-
-func reasonsOf(rep *report.Report) (out []reason) {
-	for _, c := range rep.Coverage {
-		for _, d := range c.Devices {
-			if d.Status != "sent" && d.Status != "missing" && d.Reason != "" {
-				out = append(out, reason{c.PlanEvent, d.Device + ": " + d.Reason})
-			}
-		}
-	}
-	return out
 }
 
 // serverEventsView is the "Server-side events" panel of a scan.
@@ -682,38 +494,4 @@ func serverPanel(rep *report.Report) serverEventsView {
 		v.Unknown = append(v.Unknown, u.Method+" "+u.URL)
 	}
 	return v
-}
-
-// journeyCount is one row of the "Journeys" card: errors and warnings per journey.
-type journeyCount struct {
-	Name             string
-	Errors, Warnings int
-}
-
-func journeyErrors(names []string, fs []diff.Finding) []journeyCount {
-	idx := map[string]int{}
-	var out []journeyCount
-	at := func(n string) *journeyCount {
-		i, ok := idx[n]
-		if !ok {
-			i = len(out)
-			idx[n] = i
-			out = append(out, journeyCount{Name: n})
-		}
-		return &out[i]
-	}
-	for _, n := range names {
-		at(n)
-	}
-	for _, f := range fs {
-		if f.Journey == "" {
-			continue
-		}
-		if f.Severity == "error" {
-			at(f.Journey).Errors++
-		} else {
-			at(f.Journey).Warnings++
-		}
-	}
-	return out
 }

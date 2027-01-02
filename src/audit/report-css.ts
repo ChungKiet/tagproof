@@ -351,7 +351,13 @@ export const PAGE_CSS = `${SIZES}
     body { font-size: 14px; } .bar .pdfs, .routes, .sample { display: none; } .in { max-width: none; padding-inline: 0; }
     .cover { padding-block: 24px; } .cover h1 { font-size: 44px; } .cover .sheet { padding: 24px; } .pr.wide { --s: 48px; display: table; } .pr.tall { display: none; } .pr th { font-size: 12px; } .pr tbody th { font-size: 12px; } .pr :is(small, .wd) { font-size: 11.5px; } .pr :is(.cut, .out) { padding-left: 12px; }
     .parts { grid-template-columns: repeat(3, minmax(0, 1fr)); } .point > summary { grid-template-columns: 50px minmax(0, 1fr) auto; } .point .n { font-size: 40px; } .point .inside { margin-left: 50px; } tr, .visit li { break-inside: avoid; } h2, h3 { break-after: avoid; }
-  }`;
+  }
+@media screen and (min-width: 761px) and (max-width: 900px) {
+  /* a tablet has no room for seven squares beside each other and their words */
+  .pr.wide { display: none; }
+  .pr.tall { display: table; --s: 64px; }
+  [data-apart=yes] .pr.tall .rn { transform: none; }
+}`;
 
 /** Paper. One em is 10.5 pt; \`--k\` makes a sheet smaller that would not hold its text. */
 export const PAPER_CSS = `${SIZES}

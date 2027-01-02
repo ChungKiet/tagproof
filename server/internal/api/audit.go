@@ -731,7 +731,8 @@ func (s *Server) auditsPage(w http.ResponseWriter, r *http.Request, code int, ty
 	for i := range as {
 		readOnly(r.Context(), &as[i])
 	}
-	d["Audits"] = as
+	staff := can(r.Context(), analyst)
+	d["Cards"], d["Say"] = printCards(as), sayOfReports(as, staff, len(as) == 100)
 	typed.into(d)
 	for _, a := range as {
 		if a.Active() {

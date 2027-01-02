@@ -47,25 +47,39 @@
         pt.className = to.className;
         const ring = then[i].querySelector('.ring');
         el.querySelector('.ring')?.remove();
-        if (ring) el.append(ring);
+        if (ring) { ring.classList.add('drawn'); el.append(ring); }
         const word = el.parentElement.querySelector('.wd'), said = then[i].parentElement.querySelector('.wd');
         word.className = said.className; word.textContent = said.textContent;
       });
       const sheet = board.querySelector('[data-sheet]');
       sheet.classList.remove('print');
       sheet.classList.add('turned');
+      board.classList.add('replayed');
     };
     const name = document.querySelector('[data-run-name]');
+    const strip = runs[0].closest('ol, .runs');
+    const toRun = (run) => { // moves only the row, never the page
+      const a = run.getBoundingClientRect(), b = strip.getBoundingClientRect();
+      if (a.left < b.left || a.right > b.right) strip.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
+    };
+    // While they are played, the sheet of the check before is taken off the pile.
+    const lift = () => {
+      const paper = board.closest('.pile .sheet');
+      if (!paper || calm.matches) return;
+      const old = paper.cloneNode(true);
+      old.className = 'sheet leaving'; old.setAttribute('aria-hidden', 'true');
+      paper.append(old);
+      old.animate([{ transform: 'none' }, { transform: 'translate(-104%, -3%) rotate(-5deg)' }], { duration: 380, easing: 'cubic-bezier(.5, 0, .1, 1)' }).finished.finally(() => old.remove());
+    };
     const show = (run) => {
       const tpl = document.getElementById(run.dataset.run);
       if (!tpl) return;
       turn(tpl.content.firstElementChild.cloneNode(true));
       runs.forEach((x) => { if (x === run) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
-      const words = [run.querySelector('b'), run.querySelector('b + span'), run.querySelector('.dep')].map((x) => x.textContent.trim()).filter(Boolean);
-      name.textContent = 'The check of ' + words.join(', ') + '. ';
+      const words = [run.querySelector('b'), run.querySelector('b + span'), run.querySelector('.dep')].map((x) => x?.textContent.trim()).filter(Boolean);
+      name.textContent = (run.dataset.name ?? 'The check of ' + words.join(', ') + '.') + ' ';
       name.append(Object.assign(document.createElement('a'), { href: run.href, className: 'open-run', textContent: 'Open it' }));
-      const strip = run.parentElement; // moves only the row, never the page
-      if (run.offsetLeft < strip.scrollLeft || run.offsetLeft + run.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = run.offsetLeft - 20;
+      toRun(run);
     };
     let timer = 0;
     const play = document.querySelector('[data-play]');
@@ -79,12 +93,11 @@
       play.addEventListener('click', () => {
         if (timer) { stop(); return; }
         play.textContent = 'Stop';
-        const step = (i) => { show(runs[i]); timer = i + 1 < runs.length ? setTimeout(step, 1400, i + 1) : setTimeout(stop, 600); };
+        const step = (i) => { lift(); show(runs[i]); timer = i + 1 < runs.length ? setTimeout(step, calm.matches ? 1400 : 760, i + 1) : setTimeout(stop, 600); };
         step(0);
       });
     }
-    const strip = runs[0].parentElement;
-    strip.scrollLeft = strip.scrollWidth;
+    toRun(runs.find((x) => x.hasAttribute('aria-current')) ?? runs.at(-1));
   }
 
   // A square leads to its finding and flies there, and the open finding is marked on the sheet. So do the parts of the score.
@@ -112,7 +125,7 @@
     findings.forEach((f, i) => {
       f.addEventListener('toggle', mark);
       // Side by side there is always one open: a click on the open one does not close it.
-      f.querySelector('summary').addEventListener('click', (e) => { if (f.open && matchMedia('(min-width: 761px)').matches) e.preventDefault(); });
+      f.querySelector('summary').addEventListener('click', (e) => { if (f.open && !f.closest('.flat') && matchMedia('(min-width: 761px)').matches) e.preventDefault(); });
       const next = f.querySelector('[data-next]');
       if (findings.length < 2) next?.remove();
       next?.addEventListener('click', () => open(findings[(i + 1) % findings.length]));
@@ -321,28 +334,51 @@
     }
   }));
 
-  const projects = document.querySelector('.project-filters');
-  if (projects) {
-    const rows = $$('.project-list tbody tr');
-    const query = projects.querySelector('input');
-    const seg = $$('.seg button', projects);
-    const none = document.querySelector('.none-left');
-    let need = '';
+  // The list of shops: a group of them, and a search by name or website.
+  const groups = document.querySelector('[data-shop-pick]');
+  if (groups) {
+    const rows = $$('tr[data-shop]'), buttons = $$('button', groups), none = document.querySelector('.no-shop');
+    const find = document.querySelector('[data-shop-find]'), query = find.querySelector('input');
     const apply = () => {
-      const q = query.value.trim().toLowerCase();
-      let count = 0;
-      for (const row of rows) {
-        row.hidden = (need && !row.dataset.needs) || !row.cells[0].textContent.toLowerCase().includes(q);
-        if (!row.hidden) count++;
-      }
-      projects.querySelector('output').textContent = count + ' of ' + rows.length + ' shops shown';
-      none.hidden = count > 0;
+      const show = buttons.find((b) => b.getAttribute('aria-pressed') === 'true').dataset.show, q = query.value.trim().toLowerCase();
+      rows.forEach((row) => { row.hidden = (show === 'needs' ? !('needs' in row.dataset) : show && row.dataset.status !== show) || !row.cells[0].textContent.toLowerCase().includes(q); });
+      const n = rows.filter((row) => !row.hidden).length;
+      document.querySelector('[data-shop-count]').textContent = `${n} of ${rows.length} shops shown`;
+      none.hidden = n > 0;
     };
-    const pick = (b) => { need = b.dataset.need; seg.forEach((x) => x.setAttribute('aria-pressed', String(x === b))); apply(); };
-    seg.forEach((b) => b.addEventListener('click', () => pick(b)));
+    choose(groups, apply);
     query.addEventListener('input', apply);
-    none.querySelector('button').addEventListener('click', () => { query.value = ''; pick(seg[0]); query.focus(); });
-    projects.hidden = false;
+    none.querySelector('button').addEventListener('click', () => { query.value = ''; buttons[0].click(); query.focus(); });
+    find.hidden = false;
+  }
+
+  // What was done since the last look: an entry that is no longer on the list is named once, and only when the list itself
+  // does not hide it behind something more pressing.
+  const shops = $$('tr[data-shop]');
+  if (shops.length) {
+    const now = $$('[data-todo]').map(({ dataset: d, children }) => ({ key: d.todo, rank: Number(d.rank), done: d.done, name: children[1].querySelector('h3').textContent, own: !/-\d+$/.test(d.todo) }));
+    let before = [];
+    try { before = JSON.parse(sessionStorage.getItem('todos')) ?? []; sessionStorage.setItem('todos', JSON.stringify(now)); } catch { /* no storage, nothing to compare */ }
+    const gone = (x) => {
+      if (now.some((y) => y.key === x.key)) return false;
+      if (x.own) return true;
+      const [kind, id] = x.key.split('-'), row = shops.find((r) => r.dataset.shop === id);
+      if (!row || 'paused' in row.dataset) return false;
+      return kind === 'alerts' ? !('silent' in row.dataset) && 'told' in row.dataset : Number(row.dataset.rank) < (x.done.startsWith('has no') ? 1 : x.rank);
+    };
+    const was = before.find(gone);
+    if (was) {
+      const p = document.createElement('p');
+      p.className = 'just'; p.setAttribute('role', 'status');
+      p.innerHTML = '<span class="ptw"><span class="pt ok" aria-hidden="true"><i class="y"></i><i class="c" style="--at:1"></i></span></span><span><b>Done.</b> </span>';
+      p.lastChild.append(was.own ? was.done + '.' : `${was.name} ${was.done}.`);
+      let list = document.querySelector('.asks');
+      if (!list) {
+        list = Object.assign(document.createElement('section'), { className: 'rin asks' });
+        document.querySelector('#shops').before(list);
+      }
+      list.prepend(p);
+    }
   }
 
   // A link to a closed part of the page opens it.
@@ -378,37 +414,89 @@
     });
   }
 
-  // Findings: severity chips + text search; counts per card.
-  const list = document.querySelector('[data-findings]');
-  if (list) {
-    const search = document.querySelector('#finding-search');
-    const chips = $$('input[data-sev]');
-    const empty = document.querySelector('#no-results');
-    const cards = $$('.fcard', list);
+  // The problems of a scan: a search, errors and warnings, and all of them open at once.
+  const sift = document.querySelector('[data-sift]');
+  if (sift) {
+    const list = document.querySelector('.issues');
+    const words = sift.querySelector('[data-sift-text]');
+    const kinds = $$('[data-sift-sev]', sift);
+    const all = sift.querySelector('[data-open-all]');
+    const nothing = document.querySelector('.nothing');
+    let before; // the card that was open when the search began
     const apply = () => {
-      const q = (search?.value || '').trim().toLowerCase();
-      const sevs = new Set(chips.filter((c) => c.checked).map((c) => c.dataset.sev));
-      let shown = 0;
-      cards.forEach((card) => {
-        const head = card.querySelector('summary').textContent.toLowerCase();
+      const q = words.value.trim().toLowerCase();
+      const on = new Set(kinds.filter((c) => c.checked).map((c) => c.dataset.siftSev));
+      before ??= findings.find((f) => f.open);
+      findings.forEach((card) => {
+        const head = (card.querySelector('summary').textContent + card.querySelector('.at').textContent).toLowerCase();
         let n = 0;
-        $$('li', card).forEach((li) => {
-          const ok = sevs.has(li.dataset.sev) && (!q || head.includes(q) || li.textContent.toLowerCase().includes(q));
-          li.classList.toggle('no-match', !ok);
-          if (ok) n++;
+        $$('[data-case]', card).forEach((li) => {
+          li.hidden = !on.has(li.dataset.case) || !!q && !head.includes(q) && !li.textContent.toLowerCase().includes(q);
+          if (!li.hidden) n++;
         });
-        card.classList.toggle('no-match', n === 0);
-        const label = card.querySelector('[data-n]');
-        if (label) label.textContent = String(n);
-        if (q && n) card.open = true;
-        shown += n;
+        $$('.cases ul', card).forEach((ul) => { const none = !ul.querySelector('li:not([hidden])'); ul.hidden = none; if (ul.previousElementSibling?.matches('.step-at')) ul.previousElementSibling.hidden = none; });
+        $$('.cases .rf', card).forEach((d) => { d.hidden = !d.querySelector('li:not([hidden])'); if (q && !d.hidden) d.open = true; });
+        card.hidden = !n;
+        card.querySelector('[data-n]').textContent = n;
       });
-      if (empty) empty.hidden = shown > 0;
+      const left = findings.filter((f) => !f.hidden);
+      nothing.hidden = left.length > 0;
+      if (!list.classList.contains('flat') && !left.some((f) => f.open) && left.length) left[0].open = true;
+      if (!q && kinds.every((c) => c.checked)) { if (before && !list.classList.contains('flat')) before.open = true; before = undefined; }
     };
-    search?.addEventListener('input', apply);
-    chips.forEach((c) => c.addEventListener('change', apply));
-    document.querySelector('#expand-all')?.addEventListener('click', () => cards.forEach((c) => { c.open = true; }));
-    document.querySelector('#collapse-all')?.addEventListener('click', () => cards.forEach((c) => { c.open = false; }));
+    words.addEventListener('input', apply);
+    kinds.forEach((c) => c.addEventListener('change', apply));
+    if (findings.length < 2) all.remove();
+    all.addEventListener('click', () => {
+      const flat = list.classList.toggle('flat');
+      all.textContent = flat ? 'One at a time' : 'Open all';
+      all.setAttribute('aria-pressed', flat);
+      const first = findings.find((f) => !f.hidden);
+      findings.forEach((f) => { if (flat) { f.removeAttribute('name'); f.open = true; } else { f.open = f === first; } });
+      if (!flat) findings.forEach((f) => { f.name = 'issue'; });
+    });
+    sift.hidden = false;
+  }
+
+  // New check: a link to one of the four, such as /start#daily, chooses it.
+  const four = document.querySelector('[data-checks]');
+  if (four) {
+    const pick = () => { const one = document.getElementById('check-' + location.hash.slice(1)); if (one && four.contains(one)) one.checked = true; };
+    addEventListener('hashchange', pick);
+    four.addEventListener('change', (e) => { if (e.target.name === 'check') history.replaceState(null, '', '#' + e.target.value); });
+    pick();
+  }
+
+  // On a small screen the bar scrolls: show where you are.
+  const stops = document.querySelector('#workspace-links'), here = stops?.querySelector('.on');
+  if (here && stops.scrollWidth > stops.clientWidth) stops.scrollLeft = here.offsetLeft - (stops.clientWidth - here.offsetWidth) / 2;
+
+  // The head of a report as it will look: the name while it is typed, and the logo that was chosen.
+  const head = document.querySelector('.letterhead');
+  if (head) {
+    const name = document.querySelector('#brand-name');
+    const logo = document.querySelector('#brand-logo');
+    const plate = head.querySelector('[data-plate]');
+    const shown = head.querySelector('[data-plate-name]');
+    name.addEventListener('input', () => {
+      const v = name.value.trim();
+      shown.textContent = v || shown.dataset.none;
+      if (!plate) return;
+      plate.textContent = shown.textContent.split(/\s+/).slice(0, 2).map((w) => [...w][0] ?? '').join('').toUpperCase();
+      plate.hidden = !!head.querySelector('img');
+    });
+    logo.addEventListener('change', () => {
+      const file = logo.files[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => {
+        let img = head.querySelector('img');
+        if (!img) { img = new Image(); img.alt = ''; head.prepend(img); }
+        img.src = r.result;
+        if (plate) plate.hidden = true;
+      };
+      r.readAsDataURL(file);
+    });
   }
 
   // Delete confirmation: enable the button once the project name is typed.

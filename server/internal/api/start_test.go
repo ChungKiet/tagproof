@@ -11,7 +11,7 @@ func TestStartOffersFourChecks(t *testing.T) {
 	_, body := e.page("/start")
 	mustContain(t, body, `action="/audits"`, `href="/projects/new"`, "stops at the checkout and never orders", "permission to place test orders",
 		"Two files for the same dates", "there is none yet", "There is no finished audit")
-	if n := strings.Count(body, "<dt>Not checked</dt>"); n != 4 {
+	if n := strings.Count(body, "<dt>It cannot see</dt>"); n != 4 {
 		t.Fatalf("%d of 4 checks say what they leave out", n)
 	}
 

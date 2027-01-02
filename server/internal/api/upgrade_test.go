@@ -86,7 +86,7 @@ func TestPlanUpgrade(t *testing.T) {
 
 	// The proposal: on the project, then line by line. Looking and cancelling write nothing.
 	_, body = e.page("/projects/1")
-	mustContain(t, body, "A newer tracking plan is available", "GA4 page_view: checked at 3 more steps", "Your existing settings will be preserved.", "Review changes", "Upgrade plan")
+	mustContain(t, body, "ready.</b>", "GA4 page_view: checked at 3 more steps", "Your existing settings will be preserved.", "Review the new checks")
 	_, body = e.page("/projects/1/upgrade")
 	mustContain(t, body, "# new check", "# new event", "GA4 purchase: still checked", "client@example.com", "Cancel")
 	if len(e.sc.Upgrades) != 1 || !strings.Contains(e.sc.Upgrades[0].Plan, "agreed with the client") || filepath.Base(e.sc.Upgrades[0].From) != "2" || filepath.Base(e.sc.Upgrades[0].Base) != "1" {
@@ -128,10 +128,10 @@ func TestPlanUpgrade(t *testing.T) {
 		t.Fatalf("history: %d scans before, now %+v", len(scans), now)
 	}
 	_, body = e.page("/projects/1")
-	if strings.Contains(body, "A newer tracking plan is available") {
+	if strings.Contains(body, "Review the new checks") {
 		t.Fatal("still offered after it was applied")
 	}
-	mustContain(t, body, "/projects/1/baseline", "version 4")
+	mustContain(t, body, "/projects/1/baseline", "Version 4")
 	_, body = e.page("/projects/1/baseline") // the monitor's plan, two edits, the upgrade
 	mustContain(t, body, "Version 4", "/projects/1/versions/3", "new checks were added", "the settings were changed")
 
@@ -149,7 +149,7 @@ func TestPlanUpgrade(t *testing.T) {
 		t.Fatal("not the files there were")
 	}
 	sameSetup(t, "restore", before, back)
-	if _, body = e.page("/projects/1"); strings.Contains(body, "A newer tracking plan is available") {
+	if _, body = e.page("/projects/1"); strings.Contains(body, "Review the new checks") {
 		t.Fatal("the upgrade that was undone is offered again")
 	}
 	if vs, _ := e.st.PlanVersions(ctx, 1, 10); len(vs) != 4 || vs[0].Plan != up.Plan || vs[0].Reason != "restore" {

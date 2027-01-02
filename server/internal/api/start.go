@@ -53,3 +53,38 @@ func (s *Server) startPage(w http.ResponseWriter, r *http.Request, code int, typ
 	typed.into(d)
 	s.renderCode(w, code, "start", d)
 }
+
+// checkKind is what one of the four checks looks at, as a row of a sheet.
+type checkKind struct {
+	Kind string
+	Cols []checkStep
+}
+
+type checkStep struct {
+	sheetCol
+	Patch patch
+	Word  string
+}
+
+func looksAt(kind string) checkKind {
+	k := checkKind{Kind: kind}
+	ok := patch{Class: "ok", Inks: []inkMark{{Key: "y"}, {Key: "c", At: 1}}}
+	last := map[string]string{"website": "never ordered", "release": "with a test order, if the owner permits", "orders": "every real order, by its number", "daily": "never ordered"}[kind]
+	for i, c := range []sheetCol{{"Before the cookie answer", "must stay empty", ""}, {"After a refusal", "must stay empty", ""}, {"Any page", "", "cut"}, {"Product page", "", ""}, {"Add to cart", "", ""}, {"Checkout", "", ""}, {"Purchase", "", "out"}} {
+		s := checkStep{sheetCol: c, Patch: ok}
+		if i < 2 {
+			s.Patch = patch{Class: "clear"}
+		}
+		switch {
+		case i == 6:
+			s.Word = last
+			if kind == "website" || kind == "daily" {
+				s.Patch = patch{Class: "off"}
+			}
+		case kind == "orders":
+			s.Patch, s.Word = patch{Class: "off"}, "not looked at"
+		}
+		k.Cols = append(k.Cols, s)
+	}
+	return k
+}

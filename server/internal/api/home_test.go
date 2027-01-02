@@ -19,7 +19,7 @@ func TestHomeByRole(t *testing.T) {
 	// Who runs the checks: their own work, then what broke. What can wait is counted, not shown beside it.
 	_, body := e.ask("south analyst", "GET", "/", nil)
 	mustContain(t, body, "2 things need you today", "Given to you", "1 problem is yours", `href="/problems?who=me"`, "See what broke", "1 more in the list below", `<tr data-status="blocked"`, `action="/audits"`)
-	todos := regexp.MustCompile(`(?s)<ol class="todos.*?</ol>`).FindString(body)
+	todos := regexp.MustCompile(`(?s)<ol class="todo-l.*?</ol>`).FindString(body)
 	if strings.Contains(todos, "Quiet shop") || strings.Index(todos, "Given to you") > strings.Index(todos, "SOUTH shop") {
 		t.Errorf("what needs the analyst: %s", todos)
 	}
@@ -33,7 +33,7 @@ func TestHomeByRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, north := e.ask("north analyst", "GET", "/", nil)
-	mustContain(t, north, "Nothing new found, but not everything was checked")
+	mustContain(t, north, "Nothing new found", "1 shop has no clear result.")
 
 	// Who may only look: the shops in words, no table of codes and nothing to start.
 	_, body = e.ask("south viewer", "GET", "/", nil)

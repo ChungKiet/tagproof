@@ -1,32 +1,3 @@
-{{define "upgradepanel"}}{{$p := .Project}}{{$u := .Upgrade}}
-{{if eq $u.Status "ready"}}
-<section class="panel upg">
-  <div class="panel-h"><h2>A newer tracking plan is available</h2><span class="tag tag-green">{{len $u.Added}} new</span></div>
-  <div class="panel-b">
-    <p>New checks available:</p>
-    <ul class="upg-add">{{range $u.Added}}<li>{{.}}</li>{{end}}</ul>
-    <p class="muted">Your existing settings will be preserved.</p>
-    <div class="upg-act"><a class="btn btn-go" href="/projects/{{$p.ID}}/upgrade">Review changes</a><a class="btn" href="/projects/{{$p.ID}}/upgrade#apply">Upgrade plan</a></div>
-  </div>
-</section>
-{{else if eq $u.Status "checking"}}
-<div class="banner"><p><b>Looking for new checks.</b> The site is audited again. Your plan does not change.</p><a class="btn btn-sm" href="/projects/{{$p.ID}}/upgrade">Progress</a></div>
-{{else if eq $u.Status "failed"}}
-<div class="banner banner-amber"><p><b>No proposal for a newer plan.</b> {{$u.Message}} Your plan is unchanged.</p><a class="btn btn-sm" href="/projects/{{$p.ID}}/upgrade">Details</a></div>
-{{else if eq $u.Status "current"}}
-<div class="banner banner-green"><p><b>Your plan is up to date.</b> It has every check of the new audit.</p>
-  <form method="post" action="/projects/{{$p.ID}}/upgrade/drop"><button class="btn btn-sm" type="submit">OK</button></form></div>
-{{else if .OldPlan}}
-<section class="panel upg">
-  <div class="panel-h"><h2>This tracking plan is from an older version</h2></div>
-  <div class="panel-b">
-    <p>It may miss lost page views: no step of the journeys expects one. Audit the site again to get the missing checks as a proposal.</p>
-    <p class="muted">Nothing changes until you have seen the changes and agreed.</p>
-    <form class="upg-act" method="post" action="/projects/{{$p.ID}}/upgrade"><button class="btn btn-go" type="submit">Look for new checks</button></form>
-  </div>
-</section>
-{{end}}{{end}}
-
 {{define "diffs"}}{{range .}}
 <section class="panel">
   <div class="panel-h"><h2>{{.Name}}</h2><span class="meta">{{if or .Added .Removed}}+{{.Added}} −{{.Removed}}{{else}}no change{{end}}</span></div>

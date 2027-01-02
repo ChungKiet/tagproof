@@ -23,7 +23,7 @@ func TestProductOfTheAudit(t *testing.T) {
 	} {
 		for _, from := range []string{"", "start"} {
 			resp, body := e.form("/audits", url.Values{"url": {c.url}, "product": {c.product}, "from": {from}}, "same-origin")
-			title := map[string]string{"": "<h1>Reports</h1>", "start": "What do you want to know?</h1>"}[from]
+			title := map[string]string{"": `class="rep pg-reports"`, "start": `data-say="What do you want to know?"`}[from]
 			if resp.StatusCode != 400 || !strings.Contains(body, c.says) || !strings.Contains(body, title) || !strings.Contains(body, `value="`+c.url+`"`) || !strings.Contains(body, `value="`+c.keeps) {
 				t.Errorf("%+v from %q: %d", c, from, resp.StatusCode)
 			}
