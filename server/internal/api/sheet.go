@@ -634,6 +634,8 @@ func examplePatch(class string) patch {
 	switch class {
 	case "ok", "early", "now":
 		p.Inks = []inkMark{{Key: "y"}, {Key: "c", At: 1}, {Key: "m", At: 2}}
+	case "want":
+		p.Inks = []inkMark{{Key: "y"}}
 	}
 	return p
 }

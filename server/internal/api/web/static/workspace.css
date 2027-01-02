@@ -1,8 +1,4 @@
-.source-step,.alert-center{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-block:16px;border-block-start:1px solid var(--hair)}
-.alert-center nav{display:flex;flex-wrap:wrap;gap:6px}
-.alert-center nav a{padding:10px 12px;border:1px solid var(--ink)}
-.alert-center a[aria-current]{background:var(--ink);color:var(--paper)}
-.alert-center h2{font-size:24px;margin:0 0 6px}
+.source-step{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-block:16px;border-block-start:1px solid var(--hair)}
 .source-step .form-actions{margin:0}
 .source-step:first-of-type{margin-top:14px}
 /* Getting started and audit evidence */

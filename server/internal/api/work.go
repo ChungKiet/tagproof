@@ -87,7 +87,7 @@ func (s *Server) past(r *http.Request, project, audit int64) []store.Activity {
 	if !can(r.Context(), analyst) {
 		return nil
 	}
-	list, err := s.Store.History(r.Context(), accessOf(r).Workspace.ID, project, audit, 12)
+	list, err := s.Store.History(r.Context(), accessOf(r).Workspace.ID, project, audit, 40)
 	if err != nil {
 		s.Log.Warn("history", "err", err)
 	}
@@ -104,70 +104,137 @@ func onProject(box func(store.Subject, string, string, string) *workBox, rows []
 	return rows
 }
 
-type shopProblems struct {
+// shopCauses are the cards of one shop on the page of all shops.
+type shopCauses struct {
 	Project *store.Project
-	Rows    []problemRow
+	Causes  []*cause
 }
 
-func (x shopProblems) Groups() []problemGroup { return groupProblems(x.Rows) }
+func (x shopCauses) Places() int { return places(x.Causes) }
 
-// uiAllProblems lists what is open in all projects of the workspace: everything, mine, or what nobody looks after.
+// Shown says whether the filter leaves something of the shop.
+func (x shopCauses) Shown() bool {
+	return slices.ContainsFunc(x.Causes, func(c *cause) bool { return !c.Hidden })
+}
+
+// newsOf is how long a repair stays at the top of the page of all shops.
+const newsOf = 24 * time.Hour
+
+// uiAllProblems lists what is open in all projects of the workspace, and who looks after it.
 func (s *Server) uiAllProblems(w http.ResponseWriter, r *http.Request) {
-	who := r.URL.Query().Get("who")
-	if who != "me" && who != "nobody" || !can(r.Context(), analyst) {
-		who = ""
-	}
-	open, err1 := s.Store.OpenEverywhere(r.Context(), maxIncidents)
-	projects, err2 := s.Store.ListProjects(r.Context())
-	box, err3 := s.boxes(r, 0, 0, cmp.Or(who, "all"))
-	if err := errors.Join(err1, err2, err3); err != nil {
+	ctx := r.Context()
+	open, err1 := s.Store.OpenEverywhere(ctx, maxIncidents)
+	fixed, err2 := s.Store.FixedEverywhere(ctx, time.Now().Add(-newsOf), maxIncidents)
+	projects, err3 := s.Store.ListProjects(ctx)
+	view, err4 := s.causeView(r, 0)
+	if err := errors.Join(err1, err2, err3, err4); err != nil {
 		s.broken(w, "problems", err)
 		return
 	}
-	var me int64
-	if u := accessOf(r).User; u != nil {
-		me = u.ID
-	}
-	byProject := map[int64][]store.Incident{}
+	byProject, goneIn := map[int64][]store.Incident{}, map[int64][]store.Incident{}
 	for _, x := range open {
 		byProject[x.ProjectID] = append(byProject[x.ProjectID], x)
 	}
-	var shops []shopProblems
-	count := map[string]int{}
-	team := false
+	for _, x := range fixed {
+		goneIn[x.ProjectID] = append(goneIn[x.ProjectID], x)
+	}
+	var shops []shopCauses
+	var all, gone []*cause
+	unseen := [2]int{} // what could not be checked: places, shops
 	for i := range projects {
 		p := &projects[i]
-		rows := onProject(box, problemRows(byProject[p.ID]))
-		rows = slices.DeleteFunc(rows, func(x problemRow) bool {
-			mine, nobodys := false, false
-			if x.Work != nil {
-				to := x.Work.To()
-				mine, nobodys, team = me != 0 && to == me, to == 0, team || len(x.Work.Members) > 0
+		wrong, unchecked := notChecked(problemRows(byProject[p.ID]))
+		if n := len(unchecked); n > 0 {
+			unseen[0], unseen[1] = unseen[0]+n, unseen[1]+1
+		}
+		if len(wrong) == 0 && len(goneIn[p.ID]) == 0 {
+			continue
+		}
+		scans, err := s.Store.ListScans(ctx, p.ID, 20)
+		if err != nil {
+			s.broken(w, "problems", err)
+			return
+		}
+		devices := devicesOf(scans)
+		if len(wrong) > 0 {
+			shops = append(shops, shopCauses{p, view.causes(p, devices, wrong, "open")})
+		}
+		// A repair is news until the next scan has something newer to say.
+		if last := results(scans); len(last) > 0 {
+			for _, c := range view.causes(p, devices, problemRows(goneIn[p.ID]), "gone") {
+				if c.Rows[0].EndScan == last[len(last)-1].ID {
+					gone = append(gone, c)
+				}
 			}
-			count[""]++
-			if mine {
-				count["me"]++
-			}
-			if nobodys {
-				count["nobody"]++
-			}
-			return who == "me" && !mine || who == "nobody" && !nobodys
-		})
-		if len(rows) > 0 {
-			shops = append(shops, shopProblems{p, rows})
 		}
 	}
-	slices.SortStableFunc(shops, func(a, b shopProblems) int { return a.Rows[0].FirstAt.Compare(b.Rows[0].FirstAt) })
-	focus := r.URL.Query().Get("focus")
-	if focus != "errors" && focus != "repeat" {
-		focus = ""
+	slices.SortStableFunc(shops, func(a, b shopCauses) int {
+		return a.Causes[0].Oldest().FirstAt.Compare(b.Causes[0].Oldest().FirstAt)
+	})
+	for _, x := range shops {
+		all = append(all, x.Causes...)
 	}
-	alerts := alertOverview(shops, focus)
-	shops = alerts.Shops
-	d := s.page(r, "Open problems", "problems")
-	d["Alerts"], d["Focus"] = alerts, focus
-	d["Shops"], d["Who"], d["Count"], d["Team"], d["Me"], d["Full"] = shops, who, count, team, me, len(open) == maxIncidents
+	f := s.siftOf(r, view)
+	f.apply(all)
+	openFirst(all)
+	staff := can(ctx, analyst)
+	if slices.ContainsFunc(all, func(c *cause) bool {
+		return slices.ContainsFunc(gone, func(g *cause) bool {
+			return slices.ContainsFunc(c.Rows, func(x problemRow) bool { return !x.FirstAt.Before(*g.Rows[0].EndAt) })
+		})
+	}) {
+		gone = nil // something new is wrong since: that is the news
+	}
+	d := s.page(r, "Problems", "problems")
+	d["Say"] = sayOfAll(len(shops), all, gone, unseen, staff)
+	d["Shops"], d["Causes"], d["NGone"] = shops, all, places(gone)
+	d["Sift"], d["Members"], d["Full"] = f, view.members, len(open) == maxIncidents
+	many := len(shops) > 1
+	if len(view.members) > 0 {
+		d["Lanes"] = view.lanes(all, many)
+	} else {
+		d["Seen"] = seenRows(all, many, staff)
+	}
+	d["Rows"], d["Everywhere"], d["GoneHeaps"] = len(all)+len(shops), true, goneHeaps(gone, many, staff)
+	d["Key"], d["Guide"] = toolKey(append(slices.Clone(all), gone...)), guideOf(len(gone) > 0, all)
 	s.render(w, "allproblems", d)
+}
+
+// sayOfAll is the first line of the page of all shops.
+func sayOfAll(shops int, open, gone []*cause, unseen [2]int, staff bool) shopSay {
+	tail := ""
+	if unseen[0] > 0 {
+		tail = fmt.Sprintf(" Besides, %d required %s not checked in %d %s.", unseen[0], plural(unseen[0], "event was", "events were"), unseen[1], plural(unseen[1], "shop", "shops"))
+	}
+	if len(open) == 0 && len(gone) == 0 {
+		return shopSay{"No problem is open", "A shop that was never checked says so in your list of shops." + tail}
+	}
+	n := places(open)
+	in := fmt.Sprintf("In %d %s", shops, plural(shops, "shop", "shops"))
+	if k := places(gone); k > 0 {
+		by, them := "Later scans did the same visits again", plural(k, "it", "them")
+		if scan := gone[0].Rows[0].EndScan; !slices.ContainsFunc(gone, func(c *cause) bool { return c.Rows[0].EndScan != scan }) {
+			by = fmt.Sprintf("Scan #%d did the same visits again", scan)
+		}
+		if !staff {
+			say := fmt.Sprintf("%d %s repaired", len(gone), plural(len(gone), "thing is", "things are"))
+			if len(open) == 0 {
+				return shopSay{say, by + ". Nothing else is wrong." + tail}
+			}
+			return shopSay{things(len(open), "still "), by + ". " + say + "." + tail}
+		}
+		left := "No other problem is open."
+		if len(open) == 1 {
+			left = fmt.Sprintf("%d %s left, %swith one cause.", n, plural(n, "is", "are"), plural(n, "", "all "))
+		} else if len(open) > 1 {
+			left = fmt.Sprintf("%d are left, with %d causes.", n, len(open))
+		}
+		return shopSay{fmt.Sprintf("%d %s gone", k, plural(k, "problem is", "problems are")), fmt.Sprintf("%s and no longer saw %s. %s%s", by, them, left, tail)}
+	}
+	if !staff {
+		return shopSay{things(len(open), ""), in + ". Your team sees the same list and how to repair it." + tail}
+	}
+	return shopSay{causesSay(len(open), n), in + ", open longest first. One repair can close every problem of a cause." + tail}
 }
 
 // ---------- what the forms and the API do ----------
@@ -196,10 +263,13 @@ func (s *Server) subject(r *http.Request) (sub store.Subject, what string, err e
 	return store.Subject{Project: id, Topic: x.Fingerprint}, "the problem “" + problemLabel(*x) + "”", nil
 }
 
-func (s *Server) assign(r *http.Request, sub store.Subject, what string, user int64) error {
+// assign gives the subjects to somebody, or to nobody when user is 0. what names them in the history and in the message.
+func (s *Server) assign(r *http.Request, subs []store.Subject, what string, user int64) error {
 	a := accessOf(r)
-	if err := s.Store.Assign(r.Context(), a.Workspace.ID, sub, user, a.who()); err != nil {
-		return err
+	for _, sub := range subs {
+		if err := s.Store.Assign(r.Context(), a.Workspace.ID, sub, user, a.who()); err != nil {
+			return err
+		}
 	}
 	if user == 0 {
 		did(r, "took "+what+" from whoever looked after it")
@@ -215,9 +285,9 @@ func (s *Server) assign(r *http.Request, sub store.Subject, what string, user in
 	}
 	did(r, "gave "+what+" to "+u.Called())
 	if s.MailReady && s.given.allow(strconv.FormatInt(user, 10), time.Now(), 20) {
-		link := fmt.Sprintf("%s/audits/%d", s.PublicURL, sub.Audit)
-		if sub.Project != 0 {
-			link = fmt.Sprintf("%s/projects/%d/problems", s.PublicURL, sub.Project)
+		link := fmt.Sprintf("%s/audits/%d", s.PublicURL, subs[0].Audit)
+		if subs[0].Project != 0 {
+			link = fmt.Sprintf("%s/projects/%d/problems", s.PublicURL, subs[0].Project)
 		}
 		if err := s.mail(r.Context(), u.Email, &alert.Letter{Title: fmt.Sprintf("%s asks you to look after %s", a.who(), what),
 			Lines: []string{"Workspace: " + a.Workspace.Name}, Button: "Open it in TagProof", URL: link, Foot: "You get this because you are a member of this workspace."}); err != nil {
@@ -274,7 +344,7 @@ func workCode(err error) int {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, store.ErrNoWorker), errors.Is(err, errNoNote), errors.Is(err, errBigNote):
+	case errors.Is(err, store.ErrNoWorker), errors.Is(err, errNoNote), errors.Is(err, errBigNote), errors.Is(err, errNoPlace):
 		return http.StatusBadRequest
 	case errors.Is(err, store.ErrManyNotes):
 		return http.StatusConflict
@@ -312,17 +382,93 @@ func (s *Server) uiWork(done string, do func(r *http.Request, sub store.Subject,
 		}
 		to := fmt.Sprintf("/audits/%d?done=%s#team-work", sub.Audit, done)
 		if sub.Project != 0 {
-			to = fmt.Sprintf("/projects/%d/problems?done=%s#p%s", sub.Project, done, r.PathValue("problem"))
-			if back := r.PostFormValue("back"); back == "all" || back == "me" || back == "nobody" {
-				to = fmt.Sprintf("/problems?who=%s&done=%s#p%s", back, done, r.PathValue("problem"))
-			}
+			to = backTo(r, sub.Project, done, r.PathValue("problem"))
 		}
 		http.Redirect(w, r, to, http.StatusSeeOther)
 	}
 }
 
+// backTo is the page a form on a problem was on.
+func backTo(r *http.Request, project int64, done, problem string) string {
+	if r.PostFormValue("back") == "all" {
+		return fmt.Sprintf("/problems?done=%s#p%s", done, problem)
+	}
+	return fmt.Sprintf("/projects/%d/problems?done=%s#p%s", project, done, problem)
+}
+
+// maxGiven is how many problems one form can be about.
+const maxGiven = maxIncidents
+
+var errNoPlace = errors.New("Tick at least one place first.")
+
+// uiWorkMany answers the form of a card: it is about every problem that is ticked.
+func (s *Server) uiWorkMany(done string, do func(r *http.Request, subs []store.Subject, what string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.form(w, r) {
+			return
+		}
+		project, ok := pathID(r)
+		ids := r.PostForm["problem"]
+		if !ok || len(ids) > maxGiven {
+			http.NotFound(w, r)
+			return
+		}
+		err := errNoPlace
+		var subs []store.Subject
+		label, same := "", true
+		for i, id := range ids {
+			n, bad := strconv.ParseInt(id, 10, 64)
+			if bad != nil {
+				http.NotFound(w, r)
+				return
+			}
+			var x *store.Incident
+			if x, err = s.Store.GetIncident(r.Context(), project, n); err != nil {
+				break
+			}
+			if sub := (store.Subject{Project: project, Topic: x.Fingerprint}); !slices.Contains(subs, sub) {
+				subs = append(subs, sub)
+			}
+			same = same && (i == 0 || label == problemLabel(*x))
+			label = problemLabel(*x)
+		}
+		if err == nil {
+			what := fmt.Sprintf("%d problems", len(ids))
+			if same {
+				if what = "the problem “" + label + "”"; len(ids) > 1 {
+					what += fmt.Sprintf(", %d places", len(ids))
+				}
+			}
+			err = do(r, subs, what)
+		}
+		if err != nil {
+			switch code := workCode(err); code {
+			case http.StatusInternalServerError:
+				s.broken(w, "task", err)
+			case http.StatusNotFound:
+				http.NotFound(w, r)
+			default:
+				s.problemsPage(w, r, code, err)
+			}
+			return
+		}
+		http.Redirect(w, r, backTo(r, project, done, ids[0]), http.StatusSeeOther)
+	}
+}
+
+func (s *Server) formGive(r *http.Request, subs []store.Subject, what string) error {
+	return s.assign(r, subs, what, formID(r, "user"))
+}
+
+// formNoteMany writes one note, on the first place that is ticked: it is read on the card, next to what the scan said there.
+func (s *Server) formNoteMany(r *http.Request, subs []store.Subject, what string) error {
+	name, _, _ := strings.Cut(what, ", ")
+	_, err := s.addNote(r, subs[0], name, r.PostFormValue("text"))
+	return err
+}
+
 func (s *Server) formAssign(r *http.Request, sub store.Subject, what string) error {
-	return s.assign(r, sub, what, formID(r, "user"))
+	return s.assign(r, []store.Subject{sub}, what, formID(r, "user"))
 }
 
 func (s *Server) formNote(r *http.Request, sub store.Subject, what string) error {
@@ -383,7 +529,7 @@ func (s *Server) jsonAssign(r *http.Request, sub store.Subject, what string) err
 		}
 		in.UserID = u.ID
 	}
-	return s.assign(r, sub, what, in.UserID)
+	return s.assign(r, []store.Subject{sub}, what, in.UserID)
 }
 
 func (s *Server) jsonNote(r *http.Request, sub store.Subject, what string) error {

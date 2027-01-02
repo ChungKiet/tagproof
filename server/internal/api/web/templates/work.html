@@ -12,33 +12,29 @@
   <form method="post" action="/audits/{{$a.ID}}/approve" style="margin-bottom:14px"><input type="hidden" name="on" value="0"><button class="btn-text" type="submit">Take the approval back</button></form>
   {{else}}<form method="post" action="/audits/{{$a.ID}}/approve" style="margin-bottom:14px"><input type="hidden" name="on" value="1"><p style="margin-bottom:10px">Nobody has approved this report yet. Your client will read the same words as you.</p><button class="btn" type="submit">I read it, it can go out</button></form>{{end}}{{end}}
 
-{{define "allproblems"}}{{template "top" .}}
-<header class="head">
-  <div>
-    <div class="crumbs"><a href="/">Projects</a> / open problems</div>
-    <h1>Open problems</h1>
-    <div class="sub"><span>In all projects, open longest first</span></div>
-  </div>
-</header>
-{{if .Team}}<nav class="tabsbar" aria-label="Whose problems">
-  <a href="/problems"{{if not .Who}} class="on" aria-current="page"{{end}}>All <span class="c">{{index .Count ""}}</span></a>
-  {{if .Me}}<a href="/problems?who=me"{{if eq .Who "me"}} class="on" aria-current="page"{{end}}>Mine <span class="c">{{index .Count "me"}}</span></a>{{end}}
-  <a href="/problems?who=nobody"{{if eq .Who "nobody"}} class="on" aria-current="page"{{end}}>Nobody's <span class="c">{{index .Count "nobody"}}</span></a>
-</nav>{{end}}
-<div class="content"><div class="stack">
-  {{with .Alerts}}
-  <section class="alert-center" aria-label="Alert center">
-    <div><h2>Alert center</h2><p class="muted">{{.Affected}} projects with open problems · Recurring problems can also be errors.</p></div>
-    <nav aria-label="Filter open problems">
-      <a href="/problems?who={{$.Who}}"{{if not $.Focus}} aria-current="page"{{end}}><b>{{.All}}</b> All</a>
-      <a href="/problems?who={{$.Who}}&amp;focus=errors"{{if eq $.Focus "errors"}} aria-current="page"{{end}}><b>{{.Errors}}</b> Errors</a>
-      <a href="/problems?who={{$.Who}}&amp;focus=repeat"{{if eq $.Focus "repeat"}} aria-current="page"{{end}}><b>{{.Repeat}}</b> Recurring</a>
-    </nav>
+{{define "heapsquares"}}<span class="squares">{{if .Loop}}{{template "loop"}}{{end}}{{range .Places}}<span class="ptw" data-p="{{.ID}}" style="--i:{{.I}}">{{template "patch" .Patch}}</span>{{end}}{{with .More}}<span class="more-n">and {{.}} more</span>{{end}}</span>{{end}}
+
+{{define "allproblems"}}{{template "top" .}}{{template "problems-css"}}
+{{$staff := .Can.analyst}}{{$d := .}}
+<div class="rep pg-problems">
+<header class="rhead rin"><h1 class="say-l">{{template "sayink" .Say.Say}}</h1><p class="rlede">{{.Say.More}}</p>
+  {{if .Full}}<p class="rlede gap-t"><b>There are more.</b> This page shows the 500 that are open longest.</p>{{end}}</header>
+{{if or .Causes .GoneHeaps}}<section class="table desk grey" id="board" aria-labelledby="board-title"><div class="rin">
+  <div class="desk-h"><h2 id="board-title">{{if .Lanes}}Who looks after what{{else}}How often it was seen{{end}}</h2>{{with .Key}}<div class="key">{{range .}}<span><i class="{{.Key}}"></i>{{.Name}}</span>{{end}}</div>{{end}}</div>
+  <div class="sheet"><ul class="lanes-by">
+      {{with .GoneHeaps}}<li class="gone-lane"><h3>{{if $staff}}Gone{{else}}Repaired{{end}} <b>{{$d.NGone}}</b></h3><div class="heaps">{{range .}}<span class="heap">{{template "heapsquares" .}}<span class="heap-n">{{.Label}}{{with .Shop}} <span class="quiet">{{.}}</span>{{end}}</span></span>{{end}}</div></li>{{end}}
+      {{range .Lanes}}<li data-lane="{{.To}}"><h3>{{.Name}}{{if .You}}, you{{end}} <b>{{.N}}</b></h3><div class="heaps">{{range .Heaps}}<a class="heap" href="#{{.ID}}" data-card="{{.ID}}">{{template "heapsquares" .}}<span class="heap-n">{{.Label}}{{with .Shop}} <span class="quiet">{{.}}</span>{{end}}</span></a>{{else}}<p class="quiet vacant">{{.Empty}}</p>{{end}}</div></li>{{end}}
+      {{range .Seen}}<li><h3><a href="#{{.ID}}" data-card="{{.ID}}">{{.Title $staff}}</a></h3><div class="heaps"><span class="heap">{{template "heapsquares" .Heap}}<span class="heap-n">Seen at {{len .Places}} {{plural (len .Places) "place" "places"}}{{with .Heap.Shop}} <span class="quiet">{{.}}</span>{{end}}</span></span></div></li>{{end}}
+  </ul></div>
+  {{template "guidelist" .Guide}}
+</div></section>{{end}}
+<div class="rbody rin">
+  {{if .Causes}}<section id="list" aria-labelledby="list-title">
+    <h2 id="list-title">{{if $staff}}What to do, in order{{else}}What is wrong{{end}}</h2>
+    {{if $staff}}{{template "pick" .Sift}}{{end}}
+    <div class="issues" style="--rows:{{.Rows}}">{{range .Shops}}<h3{{if not .Shown}} hidden{{end}}><a href="/projects/{{.Project.ID}}/problems">{{.Project.Name}}</a> <span>{{.Places}} open</span></h3>{{range .Causes}}{{template "cause" (dict "C" . "D" $d)}}{{end}}{{end}}</div>
   </section>
-  {{end}}
-  {{if .Full}}<div class="banner banner-amber"><p>There are more. This page shows the 500 that are open longest.</p></div>{{end}}
-  {{range .Shops}}<section class="panel"><div class="panel-h"><h2><a href="/projects/{{.Project.ID}}/problems">{{.Project.Name}}</a></h2><span class="meta">{{len .Rows}} shown · {{.ErrorCount}} errors · {{.RecurringCount}} recurring</span></div>
-    {{template "problemgroups" .Groups}}</section>
-  {{else}}<section class="panel"><div class="panel-b muted">{{if .Focus}}No open problems match this filter.{{else if eq .Who "me"}}Nothing is waiting for you.{{else if eq .Who "nobody"}}Somebody looks after every open problem.{{else}}No problem is open. A project that was never checked says so in the list of projects.{{end}}</div></section>{{end}}
-</div></div>
+  {{else}}<p><a class="btn" href="/">Open your list of shops</a></p>{{end}}
+</div>
+</div>
 {{template "bottom" .}}{{end}}

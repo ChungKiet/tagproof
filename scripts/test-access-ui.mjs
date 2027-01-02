@@ -202,8 +202,8 @@ try {
   await send('/team/tokens', { name: 'GitHub Actions', role: 'analyst' }, owner);
   // Somebody looks after a problem and an audit, and wrote down what they found.
   const [first] = (await api('/api/projects/1/incidents')).open;
-  for (const at of [`/projects/1/problems/${first.id}`, '/audits/1']) {
-    for (const [what, fields] of [['assign', { user: '1' }], ['notes', { text: 'The theme was updated on Monday.\nAsk the shop which app writes to the cart.' }]]) {
+  for (const [at, about] of [['/projects/1/problems', { problem: first.id }], ['/audits/1', {}]]) {
+    for (const [what, fields] of [['assign', { ...about, user: '1' }], ['notes', { ...about, text: 'The theme was updated on Monday.\nAsk the shop which app writes to the cart.' }]]) {
       const r = await send(`${at}/${what}`, fields, owner);
       if (r.status !== 303) throw new Error(`${at}/${what}: ${r.status}`);
     }

@@ -1,53 +1,104 @@
-{{define "problemrow"}}<li class="pb"{{if .Work}} id="p{{.ID}}"{{end}}><b>{{.Label}}</b>{{if gt .Times 1}} <span class="tag tag-amber">comes and goes</span>{{end}}{{if eq .State "fixed"}} <span class="tag tag-green">fixed</span>{{else if eq .State "closed"}} <span class="tag">closed</span>{{end}}
-  <p>{{.Message}}</p>
-  <p class="help">{{with .Journey}}{{if ne . "(all)"}}{{.}}, {{end}}{{end}}{{with .Device}}{{if ne . "(all)"}}{{.}}, {{end}}{{end}}{{with .StepText}}{{.}}, {{end}}since <a href="/scans/{{.FirstScan}}"><u>scan #{{.FirstScan}}</u></a>, {{clock (ptr .FirstAt)}}, seen in {{.Seen}} {{plural .Seen "scan" "scans"}}{{if eq .State "open"}}{{if ne .LastScan .FirstScan}}, last in <a href="/scans/{{.LastScan}}"><u>#{{.LastScan}}</u></a>{{end}}{{else}}, gone in <a href="/scans/{{.EndScan}}"><u>scan #{{.EndScan}}</u></a>, {{clock .EndAt}}{{end}}</p>
-  {{if and (eq .State "open") (gt .Clean 0)}}<p class="help">Not seen in the last {{.Clean}} of {{.Needed}} clean scans it takes, because it came back before.</p>{{end}}
-  {{with .Note}}<p class="help">{{capital .}}.</p>{{end}}{{with .Work}}{{template "work" .}}{{end}}</li>{{end}}
+{{define "problems-css"}}{{template "daily-css"}}<link rel="stylesheet" href="/static/problems.css">{{end}}
 
-{{define "problemgroups"}}{{range $i, $g := .}}{{if eq (len $g.Rows) 1}}<ul class="list pg-one">{{range $g.Rows}}{{template "problemrow" .}}{{end}}{{with $g.Hint}}<li class="howto"><b>How to fix</b><p>{{.}}</p></li>{{end}}</ul>
-  {{else}}<details class="pg"{{if not $i}} open{{end}}><summary><b>{{$g.Label}}</b><span class="pg-t">{{join $g.Tools ", "}}</span><span class="pg-n">{{len $g.Rows}}<span class="sr-only"> problems</span></span></summary>{{with $g.Hint}}<div class="howto"><b>How to fix</b><p>{{.}}</p></div>{{end}}<ul class="list">{{range $g.Rows}}{{template "problemrow" .}}{{end}}</ul></details>{{end}}{{end}}{{end}}
+{{define "loop"}}<svg class="loop" viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true"><path d="M46 7C150 1 300 2 368 12C402 22 400 74 372 88C300 99 110 99 30 90C-2 82 0 26 24 14C60 3 130 3 190 6"/></svg>{{end}}
 
-{{define "problems"}}{{template "top" .}}
-{{$p := .Project}}
-<header class="head">
-  <div>
-    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / problems</div>
-    <h1>Problems</h1>
-    <div class="sub"><span>{{if .Wrong}}{{len .Wrong}} open{{else}}nothing open{{end}}</span>{{with .Latest}}<span>Last scan {{ago (ptr .QueuedAt)}}</span>{{else}}<span>Not scanned yet</span>{{end}}</div>
+{{define "guidelist"}}<ul class="guide" aria-label="How to read the squares">{{range .}}
+      <li><span class="ptw">{{template "patch" .Patch}}</span><span><b>{{.Name}}</b> {{.Says}}</span></li>{{end}}</ul>{{end}}
+
+{{/* What the scan said, and the places where it saw it. */}}
+{{define "sameplain"}}<ul class="same">{{range .}}<li><p>{{.Message}}</p><div class="chips">{{range .Places}}<span class="chip">{{.Short}}</span>{{end}}</div></li>{{end}}</ul>{{end}}
+
+{{/* The same with a box for each place: what is ticked is given away, or gets the note. */}}
+{{define "sameboxes"}}<ul class="same">{{range .Words}}<li{{if .Hidden}} hidden{{end}}><p>{{.Message}}</p>{{with .Seen}}<p class="quiet small">{{.}}</p>{{end}}
+              <div class="chips">{{range .Places}}<label class="chip" id="p{{.ID}}" data-who="{{.To}}"{{if .Hidden}} hidden{{end}}><input type="checkbox" name="problem" value="{{.ID}}"{{if .Hidden}} disabled{{else}} checked{{end}}><span>{{.Short}}<span class="chip-who">{{.Who}}</span></span></label>{{end}}</div>
+              {{range .Notes}}<div class="kept"><p><b>{{.Who}}</b>, {{clock (ptr .At)}}: <span class="note-text">{{.Text}}</span></p>{{if .Drop}}<button class="textbtn" type="submit" name="note" value="{{.ID}}" formaction="{{.Drop}}">Delete<span class="sr-only"> the note of {{.Who}}</span></button>{{end}}</div>{{end}}</li>{{end}}</ul>{{end}}
+
+{{define "sincewhen"}}{{$old := .C.Oldest}}{{$last := .C.Latest}}Since <a href="/scans/{{$old.FirstScan}}">scan #{{$old.FirstScan}}</a>, {{moment .C.Project.Timezone (ptr $old.FirstAt)}}, seen in {{.C.SeenIn}} {{plural .C.SeenIn "scan" "scans"}}{{if ne $last.LastScan $old.FirstScan}}, last in <a href="/scans/{{$last.LastScan}}">#{{$last.LastScan}}</a>{{end}}.{{end}}
+
+{{/* A cause: what is wrong, how to repair it, who does that, and where it is. C is the cause, D the page. */}}
+{{define "cause"}}{{$c := .C}}{{$d := .D}}{{$staff := $d.Can.analyst}}{{$n := len $c.Places}}{{$at := printf "/projects/%d/problems" $c.Project.ID}}<details class="rcard" name="cause" id="{{$c.ID}}"{{if $c.Error}} data-error{{end}}{{if $c.Repeat}} data-recurring{{end}}{{if $c.Open}} open{{end}}{{if $c.Hidden}} hidden{{end}}><summary><span>{{$c.Title $staff}} <span class="n-of" data-n-of>{{if $c.N}}{{$c.N}}{{else}}{{$n}}{{end}}</span>{{if eq $c.Kind "gone"}}<span class="by">{{$c.Where}}</span>{{else if and $d.Members (eq $c.Kind "open")}}<span class="by">{{$c.By}}</span>{{end}}</span></summary>
+  <article class="issue inks">
+    <p class="at">{{if $staff}}{{with $c.Tools}}{{.}}. {{end}}{{end}}{{$c.Where}}</p>
+    <h4 class="big">{{$c.Title $staff}}</h4>
+    {{if eq $c.Kind "gone"}}{{with index $c.Rows 0}}<p class="fate">{{if eq .State "fixed"}}Fixed{{else}}Closed{{end}} in <a href="/scans/{{.EndScan}}">scan #{{.EndScan}}</a>, {{atday $c.Project.Timezone .EndAt}}. {{if eq .State "fixed"}}Open since <a href="/scans/{{$c.Oldest.FirstScan}}">scan #{{$c.Oldest.FirstScan}}</a>, seen in {{$c.SeenIn}} {{plural $c.SeenIn "scan" "scans"}}.{{else}}The settings of the shop were changed in between, so this is no proof of a repair.{{end}}</p>{{end}}{{end}}
+    {{with $c.Pair}}<div class="duo"><figure><span class="ptw now">{{template "patch" .Now}}{{template "ring"}}</span><figcaption>Now</figcaption></figure>
+      <figure><span class="ptw tobe"><span class="pt {{.Then.Class}}{{if eq .Now.Class "twice"}} again{{end}}" aria-hidden="true">{{$twice := eq .Now.Class "twice"}}{{range .Then.Inks}}<i class="{{.Key}}" style="--at:{{.At}}"></i>{{end}}{{range .Now.Inks}}{{if eq .State (or (and $twice "dbl") "")}}<i class="{{.Key}} was" style="--at:{{.At}}"></i>{{end}}{{end}}</span></span><figcaption>After the repair</figcaption></figure>
+      <p>{{$c.Turn}}</p></div>{{end}}
+    {{if not $staff}}{{with index $c.Plain 1}}<div class="one-col"><div><h5>What it means</h5><p>{{.}}</p></div></div>{{end}}{{else if ne $c.Kind "gone"}}{{with $c.Hint}}<div class="one-col"><div><h5>How to fix</h5><p>{{.}}</p></div></div>{{end}}{{end}}
+    {{if and $staff (eq $c.Kind "open")}}<form method="post" action="{{$at}}/{{if $d.Members}}assign{{else}}notes{{end}}" data-give>{{if $d.Everywhere}}<input type="hidden" name="back" value="all">{{end}}
+      {{if $d.Members}}<h5>Who looks after it</h5>
+      <div class="give"><label class="sr-only" for="to-{{$c.ID}}">Give it to</label><select id="to-{{$c.ID}}" name="user"><option value="0">Nobody</option>{{range $d.Members}}<option value="{{.ID}}"{{if eq .ID $c.Give}} selected{{end}}>{{.Called}}{{if eq .ID $c.Me}} (you){{end}}</option>{{end}}</select><button class="btn{{if $d.Everywhere}} btn-go{{end}}" type="submit"><span>Give <span data-ticked>{{if eq $n 1}}this place{{else if eq $c.N $n}}all {{$n}} places{{else}}what is ticked{{end}}</span></span></button></div>{{end}}
+      {{if $c.Long}}<details class="rf"{{if not $d.Can.owner}} open{{end}}><summary>Where it happens <span>{{len $c.Words}} things seen, {{$n}} places</span></summary>{{else}}<h5>{{if eq $n 1}}Where{{else}}One cause, {{$n}} places{{end}}</h5>{{end}}
+        <p class="quiet small">{{template "sincewhen" .}}{{if gt $n 1}} {{if $d.Members}}Untick what belongs to somebody else.{{else}}A note is kept with the first place that is ticked.{{end}}{{end}}</p>
+        {{template "sameboxes" $c}}
+      {{if $c.Long}}</details>{{end}}
+      <details class="rf"><summary>Add a private note</summary><label class="sr-only" for="note-{{$c.ID}}">Private note</label><textarea id="note-{{$c.ID}}" name="text" rows="3" maxlength="2000"></textarea><div class="give"><button class="btn" type="submit" formaction="{{$at}}/notes" data-note>Add the note</button><span class="quiet small">For your team. No report, link or viewer shows it.</span></div></details>
+    </form>
+    {{else if $staff}}<div class="seen-at"><h5>Where</h5>{{template "sameplain" $c.Words}}</div>
+    {{else}}<details class="rf"><summary>What the browser sent, in technical words</summary>{{template "sameplain" $c.Words}}</details>{{end}}
+  </article></details>{{end}}
+
+{{/* Which problems are shown. Without a script it is a form and three links. */}}
+{{define "pick"}}{{$f := .}}<form class="sift" method="get" action="{{.Path}}#list" data-pick data-me="{{.Me}}">
+      {{if .Team}}<div class="switch" role="group" aria-label="Whose problems"><a href="{{.To ""}}" data-whose=""{{if not .Whose}} aria-current="true"{{end}}>All <span>{{.All}}</span></a>{{if .Me}}<a href="{{.To "me"}}" data-whose="me"{{if eq .Whose "me"}} aria-current="true"{{end}}>Mine <span>{{.Mine}}</span></a>{{end}}<a href="{{.To "nobody"}}" data-whose="nobody"{{if eq .Whose "nobody"}} aria-current="true"{{end}}>Nobody's <span>{{.Nobody}}</span></a></div>{{end}}
+      <input type="hidden" name="who" value="{{.Whose}}">
+      <label class="check"><input type="checkbox" name="focus" value="errors"{{if .Errors}} checked{{end}}><span>Only errors <span class="quiet">{{.NErrors}}</span></span></label>
+      <label class="check"><input type="checkbox" name="focus" value="repeat"{{if .Repeat}} checked{{end}}><span>Only recurring <span class="quiet">{{.NRepeat}}</span></span></label>
+      <noscript><button class="btn" type="submit">Show these</button></noscript>
+    </form>
+    <p class="nothing" role="status"{{if .Shown}} hidden{{end}}>No open problem matches this filter. <a href="{{.Path}}#list" data-pick-all>Show all</a></p>{{end}}
+
+{{define "lifeline"}}{{$c := .C}}{{$d := .D}}{{$one := eq (len $d.Results) 1}}<li class="life{{if $c.Life.Just}} just-fixed{{end}}"><a href="#{{$c.ID}}" data-card="{{$c.ID}}"><b>{{$c.Title $d.Can.analyst}}</b> <span>{{$c.Where}}, {{len $c.Places}} {{plural (len $c.Places) "place" "places"}}</span></a>
+          <span class="strip">{{range $i, $x := $c.Life.Cells}}<span class="ptw{{if and $c.Life.Just (eq (len (slice $c.Life.Cells $i)) 1)}} last{{end}}" style="--i:{{$i}}">{{with $x.Patch}}{{template "patch" .}}<span class="sr-only">Scan #{{(index $d.Results $i).ID}}: {{$x.Says}}. </span>{{end}}</span>{{end}}{{if $one}}<span class="ptw" style="--i:1">{{template "patch" (squareof "off")}}<span class="sr-only">Next: nobody knows yet. </span></span>{{end}}</span>
+          <p>{{$c.Says $one}}{{if and $d.Members (eq $c.Kind "open")}} <b>{{$c.By}}</b>{{end}}</p></li>{{end}}
+
+{{define "problems"}}{{template "top" .}}{{template "problems-css"}}
+{{$p := .Project}}{{$staff := .Can.analyst}}{{$d := .}}{{$at := printf "/projects/%d" $p.ID}}{{$any := or .Open .Unchecked .Gone}}
+<div class="rep pg-problems">
+<header class="rhead rin">
+  <nav class="crumb" aria-label="Where you are"><a href="/">{{if $staff}}Today{{else}}Your shops{{end}}</a> / <a href="{{$at}}">{{$p.Name}}</a> / problems</nav>
+  <h1 class="say-l">{{template "sayink" .Say.Say}}</h1>
+  <div class="head-row inks">
+    <div class="grow"><p class="rlede">{{.Say.More}}</p></div>
+    {{if $staff}}<div class="actions"><form method="post" action="{{$at}}/scan"><button class="btn btn-go" type="submit"{{if .Busy}} disabled title="A scan is already queued or running"{{end}}>{{if .Results}}Check again{{else}}Run the first scan{{end}}</button></form><a class="textlink" href="/problems">In all shops</a></div>{{end}}
   </div>
-  <div class="head-side"><div class="actions"><a class="btn" href="/problems">All projects</a><form method="post" action="/projects/{{$p.ID}}/scan"><button class="btn btn-ink" type="submit">{{template "icon" "play"}}Check again</button></form></div></div>
 </header>
+</div>
 {{template "ptabs" .}}
-<div class="content">
-{{with .Error}}<div class="banner banner-amber" role="alert"><p>{{.}}</p></div>{{end}}
-<div class="cols-2">
-  <div class="stack">
-    <section class="panel" id="open">
-      <div class="panel-h"><h2>Open</h2><span class="meta">{{len .Wrong}}</span></div>
-      {{if .Wrong}}{{template "problemgroups" .Groups}}
-      {{else}}<div class="panel-b muted">{{if .Latest}}No problem is open.{{else}}Run a first scan to see what is wrong.{{end}}</div>{{end}}
-    </section>
-    {{if .Unchecked}}<section class="panel" id="unchecked">
-      <div class="panel-h"><h2>Not checked</h2><span class="meta">{{len .Unchecked}}</span></div>
-      <ul class="list">{{range .Unchecked}}{{template "problemrow" .}}{{end}}</ul>
-    </section>{{end}}
-    {{if .Ended}}<section class="panel" id="ended">
-      <div class="panel-h"><h2>Gone</h2><span class="meta">the last {{len .Ended}}</span></div>
-      <ul class="list">{{range .Ended}}{{template "problemrow" .}}{{end}}</ul>
-    </section>{{end}}
+<div class="rep pg-problems">
+{{with .Error}}<div class="rin"><p class="bad-p" role="alert">{{.}}</p></div>{{end}}
+{{if and $any .Results}}<section class="table desk grey" aria-labelledby="lives-title"><div class="rin">
+  <div class="desk-h"><h2 id="lives-title">Scan by scan</h2></div>
+  <div class="sheet">{{$one := eq (len .Results) 1}}
+      <ol class="lives" style="--n:{{if $one}}2{{else}}{{len .Results}}{{end}}">
+        <li class="life scans{{if gt (len .Results) 6}} many{{end}}"><span></span><span class="strip">{{range .Results}}<span>{{if $one}}Scan #{{.ID}}{{else}}{{.ID}}{{end}}</span>{{end}}{{if $one}}<span>Next</span>{{end}}</span></li>
+        {{if and .Open (or .Unchecked .Gone)}}<li class="life-h">Open</li>{{end}}{{range .Open}}{{template "lifeline" (dict "C" . "D" $d)}}{{end}}
+        {{with .Unchecked}}<li class="life-h">Not checked</li>{{range .}}{{template "lifeline" (dict "C" . "D" $d)}}{{end}}{{end}}
+        {{with .Gone}}<li class="life-h">Gone</li>{{range .}}{{template "lifeline" (dict "C" . "D" $d)}}{{end}}{{end}}
+      </ol>
   </div>
-  <aside class="stack">
-    <section class="panel">
-      <div class="panel-h"><h2>How this list works</h2></div>
-      <div class="panel-b">
-        <p>One problem is told once, when it opens. Seeing it again in the next scans is no new message.</p>
-        <p style="margin-top:10px"><b>Fixed</b> means that a later scan with the same settings did the same visit to the end and no longer saw it.</p>
-        <p style="margin-top:10px"><b>Closed</b> means that it is gone, but the website, devices or files of the project were changed in between.</p>
-        <p style="margin-top:10px">A problem that comes back within a week needs three clean scans in a row.</p>
-      </div>
-    </section>
-    {{template "past" .}}
-  </aside>
+  <ul class="guide" aria-label="How to read the squares">
+      <li><span class="ptw">{{template "patch" (patchof "early")}}</span><span><b>Colour or frame</b> This scan saw the problem. You are told once, when it opens.</span></li>
+      <li><span class="ptw">{{template "patch" (patchof "ok")}}</span><span><b>Solid</b> Fixed: the same visit, with the same settings, was done to the end without it.</span></li>
+      <li><span class="ptw">{{template "patch" (squareof "shut")}}</span><span><b>Crossed</b> Closed: it is gone, but the website, devices or settings were changed in between.</span></li>
+      <li><span class="ptw">{{template "patch" (squareof "off")}}</span><span><b>Dashed</b> This scan did not get there, so it says nothing.</span></li></ul>
+</div></section>{{end}}
+<div class="rbody rin">
+  {{if $any}}<section id="list" aria-labelledby="list-title">
+    <h2 id="list-title">{{if not (or .Open .Unchecked)}}What was repaired{{else if $staff}}What to do, in order{{else}}What is wrong{{end}}</h2>
+    {{if and $staff .Open}}{{template "pick" .Sift}}{{end}}
+    <div class="issues" style="--rows:{{.Rows}}">
+      {{with .Open}}<h3{{if not $d.Sift.Shown}} hidden{{end}}>Open <span>{{index $d.Places 0}}</span></h3>{{range .}}{{template "cause" (dict "C" . "D" $d)}}{{end}}{{end}}
+      {{with .Unchecked}}<h3>Not checked <span>{{index $d.Places 1}}</span></h3>{{range .}}{{template "cause" (dict "C" . "D" $d)}}{{end}}{{end}}
+      {{with .Gone}}<h3>Gone <span>{{index $d.Places 2}}</span></h3>{{range .}}{{template "cause" (dict "C" . "D" $d)}}{{end}}{{end}}
+    </div>
+  </section>{{end}}
+  {{if and $staff (or $any .Results)}}<section aria-label="More about this list">
+    <div class="folds">
+      <details class="rf"><summary>When you get a message <span>once per problem</span></summary><div class="one-col"><p>One problem is told once, when it opens. Seeing it again in the next scans is no new message.</p><p>A problem that comes back within a week needs three clean scans in a row before it is called fixed.</p></div></details>
+      {{if .Past}}<details class="rf" id="past"><summary>What was done <span>who did what in this shop</span></summary><ul class="did">{{range .Past}}<li><span class="quiet">{{moment $p.Timezone (ptr .At)}}</span><span><b>{{.Who}}</b> {{.What}}{{if gt .N 1}}, {{.N}} times{{end}}</span></li>{{end}}</ul></details>{{end}}
+    </div>
+  </section>{{end}}
 </div>
 </div>
 {{template "bottom" .}}{{end}}

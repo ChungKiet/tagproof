@@ -29,7 +29,7 @@ func TestProblemsPage(t *testing.T) {
 		}
 	}
 	_, page = e.page("/projects/" + id + "/problems")
-	mustContain(t, page, "1 open", "Email in &lt;b&gt;GA4&lt;/b&gt;", "steps 2, 4", `since <a href="/scans/1">`, "seen in 2 scans", "<h2>Not checked</h2>", "<h2>Gone</h2>", `gone in <a href="/scans/2">`, ">fixed</span>")
+	mustContain(t, page, "1 problem is gone", "Email in &lt;b&gt;GA4&lt;/b&gt;", "steps 2, 4", `Since <a href="/scans/1">`, "seen in 2 scans", "<h3>Open <span>1</span>", "<h3>Not checked <span>1</span>", "<h3>Gone <span>1</span>", `Fixed in <a href="/scans/2">scan #2</a>`, "Fixed in scan #2, today.")
 	if _, page = e.page("/projects/" + id); !strings.Contains(page, `Problems<span class="c">1</span>`) {
 		t.Error("the tab does not count them")
 	}

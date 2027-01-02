@@ -30,7 +30,7 @@ func TestMessagesPage(t *testing.T) {
 	mustContain(t, page, "on its way", "waiting to be sent", "Demo shop: 1 new tracking error in scan #1")
 	testutil.Deliver(t, e.st, n)
 	_, page = e.page(base + "/messages")
-	mustContain(t, page, "not delivered yet, try 2 of 6 in 1 min", "Last answer: webhook answered 404 &lt;b&gt;")
+	mustContain(t, page, "not delivered yet, try 2 of 6 in 1 min", "Its exact answer", "Webhook answered 404 &lt;b&gt;", "this link does not exist any more", "Try 2 of 6 starts")
 	if strings.Contains(page, "Send again") {
 		t.Error("it is still tried by itself")
 	}
@@ -65,7 +65,7 @@ func TestMessagesPage(t *testing.T) {
 	n.Err = nil
 	testutil.Deliver(t, e.st, n)
 	_, page = e.page(base + "/messages")
-	mustContain(t, page, "accepted by hooks.example.com just now")
+	mustContain(t, page, "accepted by the webhook just now", "The last message was accepted", "To hooks.example.com")
 	if _, page = e.page(base); strings.Contains(page, "do not reach") {
 		t.Error("the warning stays")
 	}

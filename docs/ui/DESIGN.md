@@ -2,7 +2,7 @@
 
 A colour print is made of a few inks laid over each other. If one is missing, comes twice or lands beside the others, everybody sees it. TagProof looks for the same thing: every tool of a shop should be told about every step, once. So **every tool is an ink, and every step is a square that is printed with them.** All tools told once: the square is black. Anything else shows colour, and the eye goes there.
 
-Where it comes from: [research.md](research.md). Styles: `server/internal/api/web/static/app.css` (tokens, tables, forms, charts), `sheet.css` (the squares), `workspace.css` (the parts below), `report.css` (the page of a report, everything under `.rep`), `daily.css` (what the pages of every day add to it: Today, a shop, a scan, the reports, a new check), `motion.css` (movement). Reports that leave the service (audit, one page, scan, crawl, container) share `src/look.ts` and `src/sheet.ts`, an audit adds `src/audit/report-css.ts` (`PAGE_CSS` for the page, `PAPER_CSS` for the two PDFs); the reconciliation report has the same look in `server/internal/reconreport/template.go`.
+Where it comes from: [research.md](research.md). Styles: `server/internal/api/web/static/app.css` (tokens, tables, forms, charts), `sheet.css` (the squares), `workspace.css` (the parts below), `report.css` (the page of a report, everything under `.rep`), `daily.css` (what the pages of every day add to it: Today, a shop, a scan, the reports, a new check), `problems.css` (problems, what is checked, alerts), `motion.css` (movement). Reports that leave the service (audit, one page, scan, crawl, container) share `src/look.ts` and `src/sheet.ts`, an audit adds `src/audit/report-css.ts` (`PAGE_CSS` for the page, `PAPER_CSS` for the two PDFs); the reconciliation report has the same look in `server/internal/reconreport/template.go`.
 
 The squares are worked out twice, in Go (`internal/api/sheet.go`) for the pages and in TypeScript (`src/sheet.ts`) for the files. `sheet_test.go` and `test/unit/sheet.test.ts` expect the same sheet of the same report, and a test compares the two copies of `sheet.css`. Change both.
 
@@ -28,6 +28,9 @@ The squares are worked out twice, in Go (`internal/api/sheet.go`) for the pages 
 | Analyst, on a report | The verdict, "Check again", the sheet with the score, the steps from a finding to a repair, what changed since the earlier audit |
 | Owner, on a report | The verdict, "Share report", the sheet with the score, the steps from the report to a result: approve, give, share, keep |
 | Who gets a report | The verdict, the sheet with the score, who needs which part, then the points in order. Each point says what and why; the repair and the proof open below it. The PDF has the verdict and the sheet on its cover, one page to read in a minute, the points, and the evidence for the person who repairs at the end |
+| Analyst, on the problems | How many causes, then who looks after what: a lane for each person, a square for each place. Below it the causes in order, with "Give all 3 places" in the one that is open |
+| Viewer, on the problems | What is wrong in plain words and how often it was seen. No names, no notes, nothing to fill in |
+| Analyst, on what is checked | Whether somebody signed the list, the list as a sheet, what changed since the last signature, the signature |
 | Who follows a wrong link | A page that says so and leads back. Programs still get a line of text |
 | Viewer, on a scan | What was wrong in plain words, what was repaired, when it is checked again. No way to start anything |
 | On a phone | The same, the navigation in a row that scrolls, the rest behind "Menu", the steps running down |
@@ -44,6 +47,8 @@ The squares are worked out twice, in Go (`internal/api/sheet.go`) for the pages 
 | One ink printed again beside the black | that tool was told twice |
 | Dashed | nobody looked there, so nothing is known |
 | A dash | the plan does not ask for it, or no case was found |
+| One ink inside a frame | that tool was told, and one value is wrong; on the list of what is checked: that tool has to be told here |
+| Crossed | closed without a proof: the settings were changed in between |
 
 A square leads to its finding. "One by one" pulls the inks of all squares apart into a strip for each tool. The sheet says what the browser **sent**, never what a tool counted.
 
@@ -88,6 +93,11 @@ No round corners, no shadows, no gradients, no pills. Buttons have a 2 px edge; 
 - **A printed card** (`.prints`): a report in the list is its own small sheet, its score in a hundred dots, and whether it was approved and shared.
 - **A new check**: four questions, and for the one that is chosen the seven squares it looks at. What it cannot see is dashed there, before anybody starts it.
 - **Letterhead** (`.letterhead`): how the name and the logo will stand on a report, while they are typed.
+- **Who looks after what** (`.lanes-by`): a lane for each person and one for nobody. A cause is a heap of squares with the pen around it, and leads to its card.
+- **A cause** (`.rcard`, one open at a time): the square now and after the repair, how to fix it, who does it, and the places as boxes to tick. Everything that one repair can end is one card. Without a script it is a plain form.
+- **Scan by scan** (`.lives`): a row for each cause and a square for each scan, from the first time it was seen to the repair.
+- **The list to sign** (`.proof`): a row for each tool, a square for each step, with the names of the events in them. Signed, it carries a stamp; when anything in it changes, the stamp is gone.
+- **The way of a message** (`.route`): TagProof, their server, the inbox. The letter stands where it got to. The last station is never reached, because nobody can see from here whether a message was read.
 - **Orders** (`.od`): a square for each order, black when the shop and the tool agree. Above 400 orders one square stands for several, and the page says for how many.
 - **State** (`.gate-pill`): a mark and its word.
 - **Folded section** (`details.fold`, `.more`): what is set up once or read rarely.
@@ -106,6 +116,9 @@ All of it is inside `prefers-reduced-motion: no-preference`; without it the end 
 - On the sheet of a second audit, the inks that were wrong leave the squares that were repaired.
 - On Today what is done shrinks to one line, and the list closes up behind it.
 - A scan that blocks a release brings its band down once; a shop's checks play in order when asked to.
+- A problem that is given to somebody: its squares slide from one lane to the other, and a square flies from a heap to its card.
+- A square turns solid in the last scan of a problem that was just repaired, and the stamp comes down on a list that was just signed.
+- A letter goes as far as it got, once. Who is taken off the list folds away.
 - From page to page the bar stays, and the black mark goes to where you are now.
 
 Every movement starts from a state and ends in the plain page, so a browser that plays none of it shows the same page. Pages, lists and numbers do not arrive, rise or count up. Paper does not move: a PDF is the end state.

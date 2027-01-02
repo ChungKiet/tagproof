@@ -1,6 +1,6 @@
 {{define "ptabs"}}{{$p := .Project}}{{$t := .Tab}}<nav class="tabsbar" aria-label="Project sections">
   <a{{if not $t}} class="on" aria-current="page"{{end}} href="/projects/{{$p.ID}}">Overview</a>
-  <a href="{{if $t}}/projects/{{$p.ID}}{{end}}#history">Scans{{if not $t}}<span class="c">{{len .Scans}}</span>{{end}}</a>
+  <a href="{{if $t}}/projects/{{$p.ID}}{{end}}#history">Scans{{if $t}}{{with .ScanCount}}<span class="c">{{.}}</span>{{end}}{{else}}<span class="c">{{len .Scans}}</span>{{end}}</a>
   <a{{if eq $t "problems"}} class="on" aria-current="page"{{end}} href="/projects/{{$p.ID}}/problems">Problems{{with .OpenProblems}}<span class="c">{{.}}</span>{{end}}</a>
   <a{{if eq $t "baseline"}} class="on" aria-current="page"{{end}} href="/projects/{{$p.ID}}/baseline">What is checked</a>
   <a{{if eq $t "recon"}} class="on" aria-current="page"{{end}} href="/projects/{{$p.ID}}/recon">Real data</a>
@@ -29,53 +29,74 @@
 {{with $b.Other}}<section class="panel"><div class="panel-h"><h2>Other rules</h2></div><div class="panel-b stack-s">{{range .}}<p>{{.}}</p>{{end}}</div></section>{{end}}
 <details class="panel more"><summary class="panel-h"><h2>The visits, step by step</h2><span class="meta">{{len $b.Visits}} {{plural (len $b.Visits) "visit" "visits"}}</span></summary><div class="panel-b stack">{{range $b.Visits}}<div><p class="label">{{.Name}} <span class="muted">· {{join .Devices ", "}}{{if .Order}}, places one order when a person asks for it{{end}}</span></p><ol class="plan-visit">{{range .Steps}}<li>{{.Name}}{{range .Expects}} <code>{{.}}</code>{{end}}</li>{{end}}</ol></div>{{end}}</div></details>{{end}}
 
-{{define "baseline"}}{{template "top" .}}<link rel="stylesheet" href="/static/plan.css">
-{{$p := .Project}}
-<header class="head">
-  <div>
-    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / what is checked</div>
-    <h1>What is checked</h1>
-    <div class="sub"><span>Version {{$p.Version}}, in use since {{clock (ptr .Since)}}</span><span>Every scan is compared with this list</span></div>
-  </div>
+{{define "toolname"}}<span class="tool"><i class="{{.Key}}"></i>{{.Name}}</span>{{end}}
+
+{{define "proofcell"}}{{$c := .C}}<span class="cell"><span class="ptw" style="--i:{{$c.Turn}};--j:{{$c.At}}">{{template "patch" $c.Patch}}</span>{{if $c.Event}}<em class="wd q evn">{{if .Staff}}<span><b>{{breakable $c.Event}}</b>{{with $c.With}} with {{.}}{{end}}{{with $c.New}} <b class="new">{{.}}</b>{{end}}</span>{{else}}{{$c.Plain}}{{end}}{{with $c.Word}}<span>, {{.}}</span>{{end}}</em>{{else}}<em class="wd q{{if $c.Quiet}} said{{end}}">{{if and .Staff $c.New}}<b class="new">{{$c.New}}.</b> {{end}}{{$c.Word}}</em>{{end}}</span>{{end}}
+
+{{define "baseline"}}{{template "top" .}}{{template "problems-css"}}
+{{$p := .Project}}{{$staff := .Can.analyst}}{{$d := .}}{{$m := .Proof}}{{$at := printf "/projects/%d" $p.ID}}
+<div class="rep pg-base">
+<header class="rhead rin">
+  <nav class="crumb" aria-label="Where you are"><a href="/">{{if $staff}}Today{{else}}Your shops{{end}}</a> / <a href="{{$at}}">{{$p.Name}}</a> / what is checked</nav>
+  <h1 class="say-l">{{template "sayink" .Say.Say}}</h1><p class="rlede">{{.Say.More}}</p>
 </header>
+</div>
 {{template "ptabs" .}}
-<div class="content">
-{{with .Error}}<div class="banner banner-amber" role="alert"><p>{{.}}</p></div>{{end}}
-<div class="cols-2">
-  <div class="stack">
-  {{if .Compared}}<section class="panel">
-    <div class="panel-h"><h2>Changed since version {{.Approved.Version}}</h2><span class="meta">approved {{day .Approved.ApprovedAt}}{{with .Approved.ApprovedBy}} by {{.}}{{end}}</span></div>
-    {{template "changelist" .Changes}}
-    <p class="panel-b bl-more"><a href="/projects/{{$p.ID}}/versions/{{.Approved.ID}}"><u>Compare line by line, or go back to version {{.Approved.Version}}</u></a></p>
-  </section>{{end}}
-  {{if .B}}{{template "baselinelist" .B}}{{else}}<section class="panel"><div class="empty"><h3>This list cannot be shown</h3><p>{{.Why}}</p><a class="btn" href="/projects/{{$p.ID}}/settings#journeys">Open the files</a></div></section>{{end}}
-  </div>
-  <aside class="stack">
-    <section class="panel" id="approve">
-      <div class="panel-h"><h2>Approval</h2>{{template "approvedtag" $p}}</div>
-      <div class="panel-b">
-      {{if $p.ApprovedAt}}<p>Version {{$p.Version}} was approved on {{day $p.ApprovedAt}}{{with $p.ApprovedBy}} by <b>{{.}}</b>{{end}}.</p>
-        <p class="muted" style="margin-top:8px">When anything in the list changes, it becomes a new version that needs a new approval.</p>
-      {{else if .B}}<p>Nobody has said yet that this list is right. Scans use it already.</p>
-        <form method="post" action="/projects/{{$p.ID}}/baseline/approve" style="margin-top:14px">
-          <input type="hidden" name="reviewed" value="{{.Reviewed}}">
-          <label class="label" for="by">Approved by <span class="opt">(optional)</span></label>
-          <input id="by" type="text" name="by" maxlength="80" value="{{.By}}" autocomplete="off" placeholder="Name or role">
-          <label class="check" style="margin-top:14px;align-items:flex-start"><input type="checkbox" name="approved" value="1"><span>I have read this list. It says what this site has to send.</span></label>
-          <button class="btn btn-go" type="submit" style="margin-top:14px">Approve version {{$p.Version}}</button>
-        </form>
-      {{else}}<p>There is nothing to approve until the list can be shown.</p>{{end}}
-        <p class="help"><a href="/projects/{{$p.ID}}/settings#journeys"><u>Change what is checked</u></a></p>
+<div class="rep pg-base">
+{{with .Error}}<div class="rin"><p class="bad-p" role="alert">{{.}}</p></div>{{end}}
+{{if .B}}<section class="table desk grey proof" id="approve" aria-labelledby="proof-title"><div class="rin">
+  <div class="desk-h"><h2 id="proof-title">What each tool has to be told</h2></div>
+  <div class="sheet">
+    {{if not $m.Rows}}<p class="quiet">No event is on this list yet.</p>{{else}}<div class="sheet-in{{if $m.Down}} down{{end}}">
+      <table class="pr wide"><thead><tr><td></td>{{range $m.Cols}}<th scope="col"{{with .Class}} class="{{.}}"{{end}}>{{.Name}}{{with .Note}}<small>{{.}}</small>{{end}}</th>{{end}}</tr></thead>
+        <tbody>{{range $m.Rows}}<tr><th scope="row">{{template "toolname" .Tool}}</th>{{range $j, $c := .Cells}}<td{{with (index $m.Cols $j).Class}} class="{{.}}"{{end}}>{{template "proofcell" (dict "C" $c "Staff" $staff)}}</td>{{end}}</tr>{{end}}</tbody></table>
+      <table class="pr tall"><thead><tr><td></td>{{range $m.Rows}}<th scope="col">{{template "toolname" .Tool}}</th>{{end}}</tr></thead>
+        <tbody>{{range $m.Steps}}<tr><th scope="row">{{.Col.Name}}{{with .Col.Note}}<small>{{.}}</small>{{end}}</th>{{range .Cells}}<td>{{template "proofcell" (dict "C" . "Staff" $staff)}}</td>{{end}}</tr>{{end}}</tbody></table>
+    </div>{{end}}
+    {{if $p.ApprovedAt}}<p class="seal">Approved{{with $p.ApprovedBy}} by {{.}}{{end}}<small>Version {{$p.Version}}, {{longday $p.Timezone $p.ApprovedAt}}</small></p>
+    <p class="signed"><b>Version {{$p.Version}} was approved on {{longday $p.Timezone $p.ApprovedAt}}{{with $p.ApprovedBy}} by {{.}}{{end}}.</b>{{if $staff}} When anything in the list changes, this stamp goes and a new one is needed.{{end}}</p>
+    {{else if not $staff}}<p class="unsigned">Your team has not approved this list yet. The checks use it already.</p>
+    {{else}}<form class="sign inks" method="post" action="{{$at}}/baseline/approve"><input type="hidden" name="reviewed" value="{{.Reviewed}}">
+      {{if .Compared}}<div><h3>What changed since version {{.Approved.Version}}</h3>{{template "basediff" .Changes}}<p class="gap-t"><a href="{{$at}}/versions/{{.Approved.ID}}">Compare line by line, or go back to version {{.Approved.Version}}</a></p></div>
+      {{else}}<div><h3>Nobody has said yet that this list is right.</h3><p>Scans use it already. Your signature says: this is what the site has to send.</p></div>{{end}}
+      <div>
+        <label for="by">Approved by <span class="quiet">(optional)</span></label>
+        <input id="by" type="text" name="by" maxlength="80" value="{{.By}}" placeholder="Name or role" autocomplete="off">
+        <label class="check"><input type="checkbox" name="approved" value="1" required><span>I have read this list. It says what this site has to send.</span></label>
+        <button class="btn btn-go" type="submit">Approve version {{$p.Version}}</button>
       </div>
-    </section>
-    <section class="panel" id="versions">
-      <div class="panel-h"><h2>Versions</h2></div>
-      <ul class="list bl-versions">
-        <li class="item"><span class="t"><b>Version {{$p.Version}}</b><small>in use since {{clock (ptr .Since)}}</small></span>{{template "approvedtag" $p}}</li>
-        {{range .Versions}}<li class="item"><span class="t"><a href="/projects/{{$p.ID}}/versions/{{.ID}}"><u>Version {{.Version}}</u></a><small>until {{clock (ptr .ReplacedAt)}}, then {{if eq .Reason "restore"}}an earlier version came back{{else if eq .Reason "upgrade"}}new checks were added{{else}}the settings were changed{{end}}</small></span>{{if .ApprovedAt}}{{template "approvedtag" .}}{{end}}</li>{{end}}
-      </ul>
-    </section>
-  </aside>
+    </form>{{end}}
+  </div>
+  <ul class="guide three" aria-label="How to read the squares">
+    <li><span class="ptw">{{template "patch" (patchof "want")}}</span><span><b>A frame with its ink</b> This tool has to be told here, once.</span></li>
+    <li><span class="ptw">{{template "patch" (squareof "clear")}}</span><span><b>Empty corners</b> Nothing may be sent here.</span></li>
+    <li><span class="ptw">{{template "patch" (squareof "off")}}</span><span><b>Dashed</b> Asked for, but no visit gets here, so nothing is reported when it is missing.</span></li></ul>
+</div></section>{{end}}
+<div class="rbody rin">
+  {{if not .B}}<section><h2>Why</h2>{{if $staff}}<p class="why">{{.Why}}</p><p class="inks"><a class="btn btn-go" href="{{$at}}/settings#journeys">Open the files</a></p>{{else}}<p class="why">Something in the setup has to be repaired by your team first.</p>{{end}}</section>{{end}}
+  {{with .B}}{{$b := .}}<section aria-labelledby="also"><h2 id="also">The same for every square</h2>
+    <dl class="spec">
+      <div><dt>Website</dt><dd>{{host .Site}}</dd></div>
+      <div><dt>Checked on</dt><dd>{{$d.CheckedOn}}</dd></div>
+      <div><dt>Cookies</dt><dd>{{range .Cookies}}<p>{{sentence .}}</p>{{end}}</dd></div>
+      {{with .Other}}<div><dt>Anything else</dt><dd>{{range .}}<p>{{sentence .}}</p>{{end}}</dd></div>{{end}}
+    </dl></section>{{end}}
+  <section aria-label="Details">
+    <div class="folds">
+      {{with .B}}{{if and $staff .Requirements}}<details class="rf" id="rules"><summary>Every event, with its exact rules <span>{{len .Requirements}} {{plural (len .Requirements) "event" "events"}}</span></summary>
+        <div><table class="rules"><thead><tr><th scope="col">Event</th><th scope="col">With</th></tr></thead><tbody>{{range .Requirements}}
+          <tr><th scope="row">{{.Name}}{{if ne .Label .Name}}<small>{{.Label}}</small>{{end}}<small>to {{if .To}}{{.To}}{{else}}any {{.Tool}} id{{end}}</small></th><td>{{if .Must}}{{range $i, $x := .Must}}{{if $i}}<br>{{end}}{{$x}}{{end}}{{else}}<span class="quiet">nothing more is asked</span>{{end}}{{range .Gaps}}<small>{{.}}</small>{{end}}{{if .Optional}}<small>No visit expects it: when it is missing, nothing is reported</small>{{end}}{{if not $d.Alike}}{{with .On}}<small>Checked on {{join . ", "}}{{end}}{{with .When}}, {{join . ", "}}{{end}}</small>{{end}}</td></tr>{{end}}
+        </tbody></table></div></details>{{end}}{{end}}
+      {{with .Walks}}<details class="rf"><summary>The visits, step by step <span>{{len .}} {{plural (len .) "visit" "visits"}}</span></summary><div class="inner">{{range .}}
+        <details class="rf"><summary>{{.Name}} <span>{{.How}}</span></summary><ol class="wlk">{{range .Steps}}<li><b>{{.Name}}</b>{{with .Expects}}<span class="quiet">{{if $staff}}{{.}}{{end}}</span>{{end}}{{if not $staff}}{{with .Plain}}<span class="quiet">{{.}}</span>{{end}}{{end}}</li>{{end}}</ol></details>{{end}}
+      </div></details>{{end}}
+      {{$first := index .Versions 0}}<details class="rf" id="versions"><summary>Versions <span>{{$p.Version}}, {{if $p.ApprovedAt}}approved{{else if eq (len .Versions) 1}}not approved{{else}}the last one is not approved{{end}}</span></summary>
+        <ul class="vers">{{range .Versions}}<li><b>{{if and .Href $staff}}<a href="{{.Href}}">Version {{.N}}</a>{{else}}Version {{.N}}{{end}}</b> <span>{{.Approved}}</span><span class="quiet">{{.Use}}</span></li>{{end}}</ul></details>
+    </div>
+    {{if $staff}}<p class="under"><a class="textlink" href="{{$at}}/settings#journeys">Change what is checked</a></p>{{end}}
+  </section>
 </div>
 </div>
 {{template "bottom" .}}{{end}}
+
+{{define "basediff"}}{{if .}}<ul class="diff">{{range .}}<li><b>{{.Title}}</b> {{if eq .Class "add"}}added{{else if eq .Class "del"}}removed{{else}}changed{{end}}{{range .Gone}}<del><span class="sr-only">Before: </span>{{.}}</del>{{end}}{{range .Added}}<ins><span class="sr-only">Now: </span>{{.}}</ins>{{end}}</li>{{end}}</ul>{{else}}<p>Nothing on the sheet is different. Details of the steps may be, such as a selector, a wait or a comment.</p>{{end}}{{end}}

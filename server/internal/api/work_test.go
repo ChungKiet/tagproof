@@ -19,50 +19,57 @@ func TestAProblemGoesToSomebody(t *testing.T) {
 	e := newTwo(t)
 	ctx := t.Context()
 	id := func(who string) string { return fmt.Sprint(e.users[who].ID) }
-	const at = "/projects/1/problems/1"
+	const at = "/projects/1/problems"
 
 	for _, x := range []struct { // in this order: the last one keeps it
 		who  string
 		want int
 	}{{"south viewer", 400}, {"north analyst", 400}, {"south owner", 303}, {"south analyst", 303}} {
-		if resp, _ := e.ask("south owner", "POST", at+"/assign", url.Values{"user": {id(x.who)}}); resp.StatusCode != x.want {
+		if resp, _ := e.ask("south owner", "POST", at+"/assign", url.Values{"problem": {"1"}, "user": {id(x.who)}}); resp.StatusCode != x.want {
 			t.Errorf("given to the %s: %d instead of %d", x.who, resp.StatusCode, x.want)
 		}
 	}
-	if resp, _ := e.ask("south owner", "POST", "/projects/1/problems/99/assign", url.Values{"user": {id("south owner")}}); resp.StatusCode != 404 {
+	if resp, _ := e.ask("south owner", "POST", at+"/assign", url.Values{"problem": {"1", "99"}, "user": {id("south owner")}}); resp.StatusCode != 404 {
 		t.Errorf("a problem that does not exist: %d", resp.StatusCode)
 	}
+	if resp, body := e.ask("south owner", "POST", at+"/assign", url.Values{"user": {id("south owner")}}); resp.StatusCode != 400 || !strings.Contains(body, "Tick at least one place first.") {
+		t.Errorf("no place was ticked: %d", resp.StatusCode)
+	}
 	for text, want := range map[string]int{" \r\n ": 400, strings.Repeat("ü", 2001): 400, "Checked the <b>theme</b>.\r\nNext: the app": 303} {
-		if resp, _ := e.ask("south analyst", "POST", at+"/notes", url.Values{"text": {text}}); resp.StatusCode != want {
+		if resp, _ := e.ask("south analyst", "POST", at+"/notes", url.Values{"problem": {"1"}, "text": {text}}); resp.StatusCode != want {
 			t.Errorf("note %.20q: %d instead of %d", text, resp.StatusCode, want)
 		}
 	}
 	_, body := e.ask("south analyst", "GET", "/projects/1/problems", nil)
-	mustContain(t, body, "With analyst@south.example, 2 private notes", "Checked the &lt;b&gt;theme&lt;/b&gt;.\nNext: the app", "(you)", "gave the problem", "wrote a private note on the problem")
+	mustContain(t, body, `data-who="`+id("south analyst")+`"`, `<span class="chip-who">analyst@south.example</span>`, "SOUTH private remark", "Checked the &lt;b&gt;theme&lt;/b&gt;.\nNext: the app", "(you)", "gave the problem", "wrote a private note on the problem")
 
 	// Mine and nobody's.
 	lists := func(who, tab string) bool {
 		_, body := e.ask(who, "GET", "/problems?who="+tab, nil)
-		return strings.Contains(body, `id="p1"`)
+		label := regexp.MustCompile(`<label class="chip" id="p1"[^>]*>`).FindString(body)
+		if label == "" {
+			t.Fatal("the problem is not on the page")
+		}
+		return !strings.Contains(label, " hidden")
 	}
 	if !lists("south analyst", "") || !lists("south analyst", "me") || lists("south owner", "me") || lists("south owner", "nobody") {
 		t.Error("the lists of who looks after what are wrong")
 	}
-	resp, _ := e.ask("south owner", "POST", at+"/assign", url.Values{"user": {"0"}, "back": {"nobody"}})
-	if to := resp.Header.Get("Location"); to != "/problems?who=nobody&done=task#p1" {
+	resp, _ := e.ask("south owner", "POST", at+"/assign", url.Values{"problem": {"1"}, "user": {"0"}, "back": {"all"}})
+	if to := resp.Header.Get("Location"); to != "/problems?done=task#p1" {
 		t.Errorf("goes back to %s", to)
 	}
 	if lists("south analyst", "me") || !lists("south owner", "nobody") {
 		t.Error("taken away, and still in the list")
 	}
-	resp, _ = e.ask("south owner", "POST", at+"/assign", url.Values{"user": {"0"}, "back": {"//evil.example"}})
+	resp, _ = e.ask("south owner", "POST", at+"/assign", url.Values{"problem": {"1"}, "user": {"0"}, "back": {"//evil.example"}})
 	if to := resp.Header.Get("Location"); !strings.HasPrefix(to, "/projects/1/problems?") {
 		t.Errorf("goes back to %s", to)
 	}
 
 	// A note goes away with whoever wrote it, or an owner. Note 1 is of the token of the owner.
 	drop := func(who, note string) int {
-		resp, _ := e.ask(who, "POST", at+"/notes/drop", url.Values{"note": {note}})
+		resp, _ := e.ask(who, "POST", at+"/1/notes/drop", url.Values{"note": {note}})
 		return resp.StatusCode
 	}
 	if drop("south analyst", "1") != 404 || drop("south analyst", "3") != 303 || drop("south owner", "1") != 303 || drop("south owner", "2") != 404 {
@@ -90,6 +97,41 @@ func TestAProblemGoesToSomebody(t *testing.T) {
 	}
 	if _, body := e.ask("south owner", "GET", "/audits/1", nil); !strings.Contains(body, "SOUTH private remark") {
 		t.Error("the note is gone with the member")
+	}
+}
+
+// One form gives every place that is ticked, and the history has one line for it.
+func TestManyPlacesAtOnce(t *testing.T) {
+	e := newTwo(t, func(s *api.Server) { s.MailReady = true })
+	e.sc.Results = []*report.Report{testutil.Report(testutil.Issue("a", "missing_event", "error"), testutil.Issue("b", "missing_event", "error"), testutil.Issue("c", "missing_event", "error"))}
+	e.as(e.tokens["south owner"], "POST", "/api/projects/1/scans", "")
+	if ok, err := e.w.RunNext(t.Context()); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	open, err := e.st.Incidents(t.Context(), 1, true, 10)
+	if err != nil || len(open) != 3 {
+		t.Fatal(open, err)
+	}
+	u, before := e.users["south analyst"].ID, len(e.mail.Events)
+	if resp, _ := e.ask("south owner", "POST", "/projects/1/problems/assign", url.Values{"problem": {fmt.Sprint(open[0].ID), fmt.Sprint(open[2].ID)}, "user": {fmt.Sprint(u)}}); resp.StatusCode != 303 {
+		t.Fatal(resp.StatusCode)
+	}
+	work, err := e.st.WorkOf(t.Context(), 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, x := range open {
+		w := work[store.Subject{Project: 1, Topic: x.Fingerprint}]
+		if has := w != nil && w.Task != nil && w.Task.UserID == u; has != (i != 1) {
+			t.Errorf("place %d: given %v", i+1, has)
+		}
+	}
+	if n := len(e.mail.Events) - before; n != 1 {
+		t.Errorf("%d messages for one form", n)
+	}
+	_, body := e.ask("south owner", "GET", "/projects/1/problems", nil)
+	if mustContain(t, body, ", 2 places to "); strings.Count(body, "gave the problem") != 2 { // one is of the test setup
+		t.Errorf("%d lines in the history", strings.Count(body, "gave the problem"))
 	}
 }
 
@@ -203,7 +245,7 @@ func TestSomebodyIsToldAboutTheirTask(t *testing.T) {
 	before := len(e.mail.Events)
 	give := func(to string) {
 		t.Helper()
-		if resp, _ := e.ask("south owner", "POST", "/projects/1/problems/1/assign", url.Values{"user": {fmt.Sprint(e.users[to].ID)}}); resp.StatusCode != 303 {
+		if resp, _ := e.ask("south owner", "POST", "/projects/1/problems/assign", url.Values{"problem": {"1"}, "user": {fmt.Sprint(e.users[to].ID)}}); resp.StatusCode != 303 {
 			t.Fatal(resp.StatusCode)
 		}
 	}

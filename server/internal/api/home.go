@@ -158,7 +158,7 @@ func (s *Server) mine(r *http.Request) (n int) {
 	}
 	byProject := map[int64][]store.Incident{}
 	for _, x := range open {
-		if given[store.Subject{Project: x.ProjectID, Topic: x.Fingerprint}] {
+		if x.Rule != diff.NotChecked && given[store.Subject{Project: x.ProjectID, Topic: x.Fingerprint}] {
 			byProject[x.ProjectID] = append(byProject[x.ProjectID], x)
 		}
 	}

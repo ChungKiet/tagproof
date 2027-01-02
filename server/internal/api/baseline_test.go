@@ -122,7 +122,7 @@ func TestBaselineChangesAndRollback(t *testing.T) {
 
 	// The changes in words, against what was approved last.
 	_, body := e.page("/projects/1/baseline")
-	mustContain(t, body, "Changed since version 1", "by Anna", "https://new.example", "https://shop.example", "TIKTOK CompletePayment", "META Purchase", "checked on iphone", "checked on desktop-chrome", ">removed<", ">added<", ">changed<")
+	mustContain(t, body, "What changed since version 1", "approved by Anna, ", "https://new.example", "https://shop.example", "TIKTOK CompletePayment", "META Purchase", "checked on iphone", "checked on desktop-chrome", "</b> removed", "</b> added", "</b> changed")
 
 	// The version: in words, line by line, and in full.
 	_, body = e.page("/projects/1/versions/1")
@@ -167,7 +167,10 @@ func TestBaselineThatCannotBeShown(t *testing.T) {
 	e, get, save := baselineEnv(t)
 	save(url.Values{"plan": {basePlan + "# undescribable\n"}})
 	_, body := e.page("/projects/1/baseline")
-	mustContain(t, body, "This list cannot be shown", "the test says no", "nothing to approve")
+	mustContain(t, body, "cannot be shown", "the test says no")
+	if strings.Contains(body, "/baseline/approve") {
+		t.Error("asks to approve what nobody can read")
+	}
 	resp, v := e.do("GET", "/api/projects/1/baseline", "", true)
 	if resp.StatusCode != 409 || v["error"] == nil {
 		t.Fatal(resp.StatusCode, v)

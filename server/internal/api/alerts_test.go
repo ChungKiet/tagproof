@@ -265,7 +265,7 @@ func TestRecipientsComeAndGo(t *testing.T) {
 	mustContain(t, body, "not sent: no longer a recipient of this project")
 	e.form(base+"/alerts/remove", url.Values{"to": {"ann@x.com"}}, "same-origin")
 	_, body = e.page(base + "/messages")
-	mustContain(t, body, "nobody is told", "Nobody. A problem is only visible")
+	mustContain(t, body, "Nobody is told", "A problem is only visible on these pages until you add somebody.")
 	if resp, _ := e.form(base+"/alerts/test", nil, "same-origin"); resp.StatusCode != 409 {
 		t.Fatal(resp.StatusCode)
 	}

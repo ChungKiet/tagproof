@@ -176,6 +176,12 @@ func (s *Store) OpenEverywhere(ctx context.Context, limit int) ([]Incident, erro
 	return scanIncidents(s.read.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE state='open'`+ofScope(ctx, "project_id")+` ORDER BY first_at, project_id, id LIMIT ?`, limit))
 }
 
+// FixedEverywhere lists what was repaired in the projects of the workspace since a moment and has not come back.
+func (s *Store) FixedEverywhere(ctx context.Context, since time.Time, limit int) ([]Incident, error) {
+	return scanIncidents(s.read.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE state='fixed' AND end_at>=?`+ofScope(ctx, "project_id")+`
+		AND NOT EXISTS (SELECT 1 FROM incidents o WHERE o.project_id=incidents.project_id AND o.key=incidents.key AND o.state='open') ORDER BY end_at DESC, id LIMIT ?`, unix(since), limit))
+}
+
 // GetIncident finds a problem of a project.
 func (s *Store) GetIncident(ctx context.Context, project, id int64) (*Incident, error) {
 	list, err := scanIncidents(s.read.QueryContext(ctx, `SELECT `+incidentCols+` FROM incidents WHERE project_id=? AND id=?`+ofScope(ctx, "project_id"), project, id))

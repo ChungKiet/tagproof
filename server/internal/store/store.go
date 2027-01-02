@@ -852,6 +852,12 @@ func (s *Store) ScansBetween(ctx context.Context, projectID int64, from, to time
 	return out, rows.Err()
 }
 
+// CountScans says how many scans a project has.
+func (s *Store) CountScans(ctx context.Context, projectID int64) (n int, err error) {
+	err = s.read.QueryRowContext(ctx, `SELECT count(*) FROM scans WHERE project_id=?`, projectID).Scan(&n)
+	return n, err
+}
+
 // LatestScan returns the newest scan of a project, or ErrNotFound.
 func (s *Store) LatestScan(ctx context.Context, projectID int64) (*Scan, error) {
 	return scanScan(s.read.QueryRowContext(ctx, `SELECT `+scanCols+` FROM scans WHERE project_id=? ORDER BY id DESC LIMIT 1`, projectID))

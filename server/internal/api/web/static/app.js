@@ -102,12 +102,13 @@
 
   // A square leads to its finding and flies there, and the open finding is marked on the sheet. So do the parts of the score.
   const findings = $$('.issues .rcard');
+  let openCard; // for what comes later on the page
   if (findings.length) {
     const mark = () => $$('[data-find]').forEach((a) => { a.classList.toggle('hit', !!document.getElementById(a.dataset.find)?.open); });
     const open = (card, square) => {
       const from = square?.getBoundingClientRect();
       card.open = true;
-      document.querySelector('#findings').scrollIntoView();
+      (document.querySelector('#findings') ?? card.closest('.issues')).scrollIntoView();
       const line = card.querySelector('summary');
       if (!matchMedia('(min-width: 761px)').matches) line.scrollIntoView();
       line.focus({ preventScroll: true });
@@ -138,6 +139,7 @@
       history.replaceState(null, '', a.hash); // the address still names the finding
     }));
     mark();
+    openCard = open;
   }
 
   // The list of files closes when somebody looks elsewhere.
@@ -458,6 +460,102 @@
     sift.hidden = false;
   }
 
+  // The problems of a shop, or of all shops: a cause is opened from the board, sifted, and given to somebody.
+  const pick = document.querySelector('[data-pick]');
+  const forms = $$('form[data-give]');
+  const chips = (root) => $$('label.chip', root);
+  const count = (form) => {
+    const all = chips(form), on = all.filter((c) => !c.hidden && c.control.checked).length;
+    const words = form.querySelector('[data-ticked]');
+    if (words) words.textContent = all.length === 1 && on ? 'this place' : on === all.length ? `all ${on} places` : `${on} ${on === 1 ? 'place' : 'places'}`;
+    $$('[type=submit]:not([name])', form).forEach((b) => { b.disabled = !on; });
+  };
+  let everything = () => {};
+  if (pick) {
+    const whose = $$('[data-whose]', pick), boxes = $$('[name=focus]', pick), nothing = document.querySelector('.nothing');
+    const sieve = (say = true) => {
+      const who = whose.find((a) => a.ariaCurrent)?.dataset.whose ?? '';
+      const person = who === 'me' ? pick.dataset.me : who && '0';
+      const [errors, repeat] = boxes.map((b) => b.checked);
+      const cards = forms.map((f) => f.closest('.rcard'));
+      cards.forEach((card, i) => {
+        const all = chips(forms[i]);
+        all.forEach((c) => { c.hidden = !!person && c.dataset.who !== person; c.control.disabled = c.hidden; if (!c.hidden && c.wasHidden) c.control.checked = true; c.wasHidden = c.hidden; });
+        $$('.same > li', forms[i]).forEach((li) => { li.hidden = chips(li).every((c) => c.hidden); });
+        const n = all.filter((c) => !c.hidden).length;
+        card.hidden = !n || errors && !('error' in card.dataset) || repeat && !('recurring' in card.dataset);
+        card.querySelector('[data-n-of]').textContent = n || all.length;
+        count(forms[i]);
+      });
+      // A shop, or the group of what is open, goes with the last of its causes.
+      new Set(cards.map((c) => { let h = c; while (h && h.tagName !== 'H3') h = h.previousElementSibling; return h; })).forEach((h) => {
+        let some = false;
+        for (let c = h.nextElementSibling; c && c.tagName !== 'H3'; c = c.nextElementSibling) some ||= !c.hidden;
+        h.hidden = !some;
+      });
+      const left = cards.filter((c) => !c.hidden);
+      nothing.hidden = left.length > 0;
+      if (left.length && !findings.some((f) => f.open && !f.hidden)) left[0].open = true;
+      if (!say) return;
+      pick.elements.who.value = who;
+      const q = new URLSearchParams([...new FormData(pick)].filter(([, v]) => v)).toString();
+      history.replaceState(null, '', location.pathname + (q && '?' + q));
+    };
+    const choose = (a) => { whose.forEach((x) => { x.ariaCurrent = x === a ? 'true' : null; }); };
+    whose.forEach((a) => a.addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); choose(a); sieve(); }));
+    boxes.forEach((b) => b.addEventListener('change', () => sieve()));
+    everything = () => { if (whose.length) choose(whose[0]); boxes.forEach((b) => { b.checked = false; }); sieve(); };
+    document.querySelector('[data-pick-all]').addEventListener('click', (e) => { e.preventDefault(); everything(); pick.querySelector('a, input:not([type=hidden])').focus(); });
+    chips(document).forEach((c) => { c.wasHidden = c.hidden; });
+    sieve(false); // the boxes may be ticked from before when somebody comes back
+  }
+  const lanes = document.querySelector('.lanes-by');
+  forms.forEach((form) => {
+    form.addEventListener('change', (e) => { if (e.target.name === 'problem') count(form); });
+    form.addEventListener('submit', (e) => {
+      const note = form.elements.text;
+      if (e.submitter?.matches('[data-note]') && !note.value.trim()) { e.preventDefault(); note.focus(); return; }
+      // Where the squares are now: after the answer of the server they move from here.
+      if (!lanes || e.submitter !== form.querySelector('.give [type=submit]')) return;
+      const at = lanes.getBoundingClientRect(), from = {};
+      chips(form).filter((c) => c.control.checked && !c.hidden).forEach((c) => {
+        const r = lanes.querySelector(`[data-p="${c.control.value}"]`)?.getBoundingClientRect();
+        if (r) from[c.control.value] = [r.left - at.left, r.top - at.top];
+      });
+      try { sessionStorage.setItem('given', JSON.stringify(from)); } catch { /* no storage: they are simply there */ }
+    });
+  });
+  $$('a[data-card]').forEach((a) => a.addEventListener('click', (e) => {
+    const card = document.getElementById(a.dataset.card);
+    if (!card || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (card.hidden) everything();
+    openCard(card, [...$$('.ptw:has(.pt)', a), ...$$('.ptw:has(.pt)', a.parentElement)][0]);
+  }));
+  let given = null;
+  try { given = JSON.parse(sessionStorage.getItem('given')); sessionStorage.removeItem('given'); } catch { /* nothing was given */ }
+  if (lanes && given && new URLSearchParams(location.search).get('done') === 'task') {
+    const at = lanes.getBoundingClientRect(), slide = 'cubic-bezier(.5, 0, .1, 1)';
+    const moved = $$('[data-p]', lanes).filter((x) => given[x.dataset.p]);
+    lanes.classList.add('moved'); // they are printed already
+    if (!calm.matches) {
+      moved.forEach((x, i) => {
+        const r = x.getBoundingClientRect(), [left, top] = given[x.dataset.p];
+        x.animate([{ transform: `translate(${left - (r.left - at.left)}px, ${top - (r.top - at.top)}px)` }, { transform: 'none' }], { duration: 560, delay: 320 + Math.min(i, 24) * 45, easing: slide, fill: 'backwards' });
+      });
+      new Set(moved.map((x) => x.closest('.heap'))).forEach((h) => h.querySelector('.loop')?.animate([{ clipPath: 'inset(-6px 100% -6px -6px)' }, { clipPath: 'inset(-6px)' }], { duration: 400, delay: 800 + Math.min(moved.length, 24) * 45, easing: slide, fill: 'backwards' }));
+    }
+    // To the board and not to the card: the squares are on their way. The browser goes to the card once more when all is loaded.
+    const up = () => document.querySelector('#board').scrollIntoView();
+    up(); addEventListener('load', () => requestAnimationFrame(up), { once: true });
+  }
+  // Who is taken off the list folds away first.
+  $$('form[data-take-off]').forEach((form) => form.addEventListener('submit', (e) => {
+    const way = form.closest('.route');
+    if (calm.matches || way.classList.contains('off-list')) return;
+    e.preventDefault(); way.classList.add('off-list'); setTimeout(() => form.submit(), 340);
+  }));
+
   // New check: a link to one of the four, such as /start#daily, chooses it.
   const four = document.querySelector('[data-checks]');
   if (four) {
@@ -470,6 +568,8 @@
   // On a small screen the bar scrolls: show where you are.
   const stops = document.querySelector('#workspace-links'), here = stops?.querySelector('.on');
   if (here && stops.scrollWidth > stops.clientWidth) stops.scrollLeft = here.offsetLeft - (stops.clientWidth - here.offsetWidth) / 2;
+  const sections = document.querySelector('.tabsbar'), at = sections?.querySelector('.on');
+  if (at && sections.scrollWidth > sections.clientWidth) sections.scrollLeft += at.getBoundingClientRect().left - sections.getBoundingClientRect().left - (sections.clientWidth - at.offsetWidth) / 2;
 
   // The head of a report as it will look: the name while it is typed, and the logo that was chosen.
   const head = document.querySelector('.letterhead');

@@ -57,19 +57,3 @@ func TestGuideWaitingForSync(t *testing.T) {
 		t.Fatal("invented prior data", empty)
 	}
 }
-
-func TestAlertFocus(t *testing.T) {
-	var a, b, c problemRow
-	a.Times, a.Severity = 2, "error"
-	b.Times, b.Severity = 3, "warning"
-	c.Times, c.Severity = 1, "error"
-	shops := []shopProblems{{Rows: []problemRow{a, b}}, {Rows: []problemRow{c}}}
-	x := alertOverview(shops, "repeat")
-	if x.Affected != 2 || x.All != 3 || x.Errors != 2 || x.Repeat != 2 || len(x.Shops) != 1 || x.Shops[0].ErrorCount() != 1 || x.Shops[0].RecurringCount() != 2 {
-		t.Fatal(x)
-	}
-	y := alertOverview(shops, "errors")
-	if len(y.Shops) != 2 || len(y.Shops[0].Rows) != 1 {
-		t.Fatal(y)
-	}
-}

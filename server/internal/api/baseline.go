@@ -220,16 +220,28 @@ func (s *Server) baselinePage(w http.ResponseWriter, r *http.Request, code int, 
 	if len(vs) > 0 {
 		since = vs[0].ReplacedAt
 	}
-	d["Project"], d["B"], d["Why"], d["Versions"], d["Since"] = p, b, why, vs, since
+	staff := can(ctx, analyst)
+	d["Project"], d["B"], d["Why"], d["Versions"] = p, b, why, versionRows(p, vs)
 	d["Reviewed"], d["By"], d["Error"], d["Tab"] = checksDigest(p), by, actErr, "baseline"
+	var approved *store.PlanVersion
+	var was *scanner.Baseline
+	var changes []baselineChange
 	if p.ApprovedAt == nil && b != nil {
 		if v, err := s.Store.LastApproved(ctx, p.ID); err == nil {
-			d["Approved"] = v
-			if was, _ := s.explained(ctx, v.At(p)); was != nil {
-				d["Changes"], d["Compared"] = baselineChanges(was, b), true
+			if was, _ = s.explained(ctx, v.At(p)); was != nil {
+				approved, changes = v, baselineChanges(was, b)
+				d["Approved"], d["Changes"], d["Compared"] = v, changes, true
 			}
 		}
 	}
+	var m *proof
+	if b != nil {
+		m = proofOf(b, was)
+		d["CheckedOn"], d["Alike"] = checkedOn(b, staff)
+		d["Walks"] = walks(b)
+	}
+	d["Proof"], d["Say"] = m, sayOfBaseline(p, b, m, since, approved, len(changes), staff)
+	s.tabCounts(r, p, d)
 	s.renderCode(w, code, "baseline", d)
 }
 

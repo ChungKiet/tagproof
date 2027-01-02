@@ -1,54 +1,53 @@
-{{define "msgstate"}}{{if .Trouble}}<span class="tag tag-red">not delivered</span>{{else if eq .State "sent"}}<span class="tag tag-green">accepted</span>{{else if eq .State "dropped"}}<span class="tag">not sent</span>{{else}}<span class="tag tag-amber">on its way</span>{{end}}{{end}}
+{{define "letterbox"}}<span class="ltr{{if eq . "trying"}} hollow{{end}}">{{if eq . "refused"}}{{template "ring"}}{{end}}</span>{{end}}
 
-{{define "messages"}}{{template "top" .}}
-{{$p := .Project}}
-<header class="head">
-  <div>
-    <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{$p.ID}}">{{$p.Name}}</a> / alerts</div>
-    <h1>Alerts</h1>
-    <div class="sub"><span>{{if alertsto $p}}A message when something breaks, and when it works again{{else}}nobody is told{{end}}</span></div>
-  </div>
+{{define "addreader"}}{{$p := .Project}}<form class="adder inks" method="post" action="/projects/{{$p.ID}}/alerts">
+        <label for="alert-to">{{if .MailReady}}Add an email address or a webhook link{{else if $p.WebhookURL}}Use another webhook link{{else}}Add a webhook link{{end}}</label>
+        <div class="give"><input id="alert-to" name="alert_to" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" value="{{.AlertTo}}" placeholder="{{if .MailReady}}you@example.com{{else}}https://hooks.slack.com/services/…{{end}}" aria-describedby="alert-help{{if .AlertError}} alert-err{{end}}"{{if .AlertError}} aria-invalid="true"{{end}}><button class="btn btn-go" type="submit">Save and send a test</button></div>
+        {{with .AlertError}}<p class="bad-p" id="alert-err" role="alert">{{.}}</p>{{end}}
+        <p class="quiet small" id="alert-help">{{if .MailReady}}Up to five addresses and one webhook (Slack, Teams or your own){{else}}Slack, Teams or your own. For email, this server needs an outgoing mail server{{end}}.{{if $p.WebhookURL}} Another webhook takes the place of {{host $p.WebhookURL}}.{{else if not .Routes}} A message is written when a problem opens, when it is fixed, and when a scan cannot run.{{end}}</p>
+      </form>{{end}}
+
+{{define "messages"}}{{template "top" .}}{{template "problems-css"}}
+{{$p := .Project}}{{$at := printf "/projects/%d" $p.ID}}{{$zone := $p.Timezone}}
+<div class="rep pg-alerts">
+<header class="rhead rin" data-live>
+  <nav class="crumb" aria-label="Where you are"><a href="/">Today</a> / <a href="{{$at}}">{{$p.Name}}</a> / alerts</nav>
+  <h1 class="say-l">{{template "sayink" .Say.Say}}</h1><p class="rlede">{{.Say.More}}</p>
 </header>
+</div>
 {{template "ptabs" .}}
-<div class="content">
-<div class="cols-2">
-  <div class="stack">
-    <section class="panel" id="who">
-      <div class="panel-h"><h2>Who is told</h2></div>
-      <div data-live>{{if .Recipients}}<ul class="list">{{range .Recipients}}<li class="pb"><b>{{.To}}</b> {{if .Stopped}}<span class="tag tag-amber">stopped</span>{{else}}{{with .Last}}{{template "msgstate" .}}{{end}}{{end}}
-        <p class="help">{{if .Stopped}}The owner of this address ended the messages. Only they can start them again, with the link in one of the emails.{{else}}{{with .Last}}Last message {{.Says}}{{if .Trouble}}. {{capital .Error}}{{end}}{{else}}No message yet{{end}}{{end}}</p>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">{{if not .Stopped}}<form method="post" action="/projects/{{$p.ID}}/alerts/test"><input type="hidden" name="to" value="{{.Name}}"><button class="btn btn-sm" type="submit">Send a test<span class="sr-only"> to {{.To}}</span></button></form>{{end}}
-        <form method="post" action="/projects/{{$p.ID}}/alerts/remove"><input type="hidden" name="to" value="{{.Name}}"><button class="btn btn-sm" type="submit">Take off<span class="sr-only"> {{.To}}</span></button></form></div></li>{{end}}</ul>
-      {{else}}<div class="panel-b muted">Nobody. A problem is only visible on these pages.</div>{{end}}</div>
-      <form class="panel-b" method="post" action="/projects/{{$p.ID}}/alerts" style="border-top:1px solid var(--line)">
-        <label class="label" for="alert-to">{{if .MailReady}}Add an email address or a webhook link{{else}}{{if $p.WebhookURL}}Use another webhook link{{else}}Add a webhook link{{end}}{{end}}</label>
-        <input id="alert-to" name="alert_to" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" value="{{.AlertTo}}" placeholder="{{if .MailReady}}you@example.com{{else}}https://hooks.slack.com/services/…{{end}}" aria-describedby="alert-help{{if .AlertError}} alert-err{{end}}"{{if .AlertError}} aria-invalid="true"{{end}}>
-        {{with .AlertError}}<p class="help t-red" id="alert-err" role="alert">{{.}}</p>{{end}}
-        <p class="help" id="alert-help">{{if .MailReady}}Up to five addresses and one webhook (Slack, Teams or your own){{else}}Slack, Teams or your own. For email, this server needs an outgoing mail server{{end}}.{{if $p.WebhookURL}} Another webhook takes the place of {{host $p.WebhookURL}}.{{end}}</p>
-        <button class="btn btn-go" type="submit" style="margin-top:12px">Save and send a test</button>
-      </form>
-    </section>
-    <section class="panel" id="messages">
-      <div class="panel-h"><h2>Messages</h2><span class="meta">{{if eq (len .Messages) .Max}}the last {{.Max}}{{end}}</span></div>
-      <div data-live>{{if .Messages}}<ul class="list">{{range .Messages}}<li class="pb"><b>{{.To}}</b> {{template "msgstate" .}}
-        <p>{{.Title}}</p>
-        <p class="help">Written {{clock (ptr .CreatedAt)}}, {{.Says}}</p>
-        {{if .Trouble}}<p class="help">Last answer: {{.Error}}</p>{{end}}
-        {{if and .Current (eq .State "failed")}}<form method="post" action="/projects/{{$p.ID}}/messages/{{.ID}}/resend" style="margin-top:10px"><button class="btn btn-sm" type="submit">Send again<span class="sr-only"> to {{.To}}</span></button></form>{{end}}</li>{{end}}</ul>
-      {{else}}<div class="panel-b muted">No message yet. One is written when a problem opens, when it is fixed, and when a scan cannot run.</div>{{end}}</div>
-    </section>
+<div class="rep pg-alerts">
+{{if .Routes}}<section class="table desk grey post" id="who" aria-labelledby="who-title"><div class="rin">
+  <div class="desk-h"><h2 id="who-title">Who is told</h2></div>
+  <div class="sheet">
+    <ul class="routes" data-live>{{range .Routes}}<li class="route {{.Class}}">
+        <div class="to"><h3>{{.To}}</h3><p>{{.Word}}</p></div>
+        <ol class="way" style="--at:{{.At}}">
+          <li><span class="stp-at"></span><b>TagProof</b> <span>{{.Wrote}}</span></li>
+          <li><span class="stp-at"></span><b>{{if .Web}}Their webhook{{else}}The mail server{{end}}</b> <span>{{.Far}}</span></li>
+          <li><span class="stp-at"></span><b>{{if .Web}}The channel{{else}}The inbox{{end}}</b> <span>we cannot see this</span></li>
+          <li class="trip" aria-hidden="true"><span class="ride"><span class="ltr{{if eq .Class "idle"}} hollow{{end}}">{{if eq .Class "refused"}}{{template "ring"}}{{end}}</span></span></li>
+        </ol>
+        <div class="why-to"><p>{{.Says}}</p>{{with .Exact}}<details class="rf"><summary>Its exact answer</summary><p class="mono">{{.}}</p></details>{{end}}</div>
+        <div class="actions">{{if not .Stopped}}<form method="post" action="{{$at}}/alerts/test"><input type="hidden" name="to" value="{{.Name}}"><button class="btn" type="submit">Send a test<span class="sr-only"> to {{.To}}</span></button></form>{{end}}
+          <form method="post" action="{{$at}}/alerts/remove" data-take-off><input type="hidden" name="to" value="{{.Name}}"><button class="textbtn" type="submit">Take off<span class="sr-only"> {{.To}}</span></button></form></div>
+      </li>{{end}}</ul>
+    {{template "addreader" .}}
   </div>
-  <aside class="stack">
-    <section class="panel">
-      <div class="panel-h"><h2>What the states mean</h2></div>
-      <div class="panel-b">
-        <p><b>On its way</b> means that nobody has it yet.</p>
-        <p style="margin-top:10px"><b>Accepted</b> means that the mail server or the webhook took the message. Look there to be sure: a mail can still end in the spam folder.</p>
-        <p style="margin-top:10px"><b>Not delivered</b> means that it was refused or that nobody answered. An alert is tried six times within nine hours, then it waits here for you. A test is tried once.</p>
-        <p style="margin-top:10px">Each recipient gets their own message, so one wrong address stops nobody else's.</p>
-      </div>
-    </section>
-  </aside>
+  <ul class="guide" aria-label="What the states mean">
+    <li><span class="ltr"></span><span><b>Accepted</b> Their server took it. That does not say that anybody read it.</span></li>
+    <li><span class="ltr">{{template "ring"}}</span><span><b>Not delivered</b> It was refused, or nobody answered.</span></li>
+    <li><span class="ltr hollow"></span><span><b>On its way</b> Nobody has it yet. An alert is tried six times within nine hours, a test once.</span></li>
+    <li><span class="ltr both"></span><span><b>One each</b> Everybody gets their own message, so one wrong address stops nobody else's.</span></li></ul>
+</div></section>{{end}}
+<div class="rbody rin">
+  {{if not .Routes}}<section id="who" aria-label="Add the first reader">{{template "addreader" .}}</section>{{end}}
+  <section id="messages" aria-labelledby="letters">
+    <h2 id="letters">Messages</h2>
+    <p class="under quiet">{{if .Messages}}One is written when a problem opens, when it is fixed, and when a scan cannot run.{{if eq (len .Messages) .Max}} These are the last {{.Max}}.{{end}}{{else}}No message yet.{{end}}</p>
+    <div data-live>{{if .Messages}}<ul class="letters">{{range .Messages}}<li class="letter">{{template "letterbox" .Square}}<div><b>{{.Title}}</b><p class="quiet">To {{.To}}, written {{moment $zone (ptr .CreatedAt)}}, {{.Says}}</p>{{if .Trouble}}<details class="rf"><summary>Its exact answer</summary><p class="mono">{{capital .Error}}</p></details>{{end}}</div>
+      {{if and .Current (eq .State "failed")}}<form method="post" action="{{$at}}/messages/{{.ID}}/resend"><button class="btn" type="submit">Send again<span class="sr-only"> to {{.To}}</span></button></form>{{end}}</li>{{end}}</ul>{{end}}</div>
+  </section>
 </div>
 </div>
 {{template "bottom" .}}{{end}}
