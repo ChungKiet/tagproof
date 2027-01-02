@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { compare } from '../../src/audit/compare.js';
 import type { AuditReport } from '../../src/audit/types.js';
 import { renderAuditHtml } from '../../src/audit/report.js';
-import { auditSheet, repairHtml, sheetHtml, type Sheet } from '../../src/sheet.js';
+import { auditSheet, repair, sheetHtml, type Sheet } from '../../src/sheet.js';
 import { SHEET_CSS } from '../../src/sheet-css.js';
 
 const demo = (): AuditReport => JSON.parse(readFileSync(new URL('../../server/internal/api/web/example-audit.json', import.meta.url), 'utf8'));
@@ -40,9 +41,19 @@ On a phone: off | off | off | off | off`);
     const r = demo(), html = renderAuditHtml(r), m = auditSheet(r)!;
     for (const [, id] of html.matchAll(/<a href="#(finding-\d+)">/g)) expect(html).toContain(`id="${id}"`);
     expect(html).toMatch(/<a href="#finding-1"><span class="ptw"/);
-    expect(repairHtml(m, 'consent-before')).toContain('has to be empty');
-    expect(repairHtml(m, 'nothing-like-it')).toBe('');
+    expect(repair(m, 'consent-before')!.goal).toContain('has to be empty');
+    expect(repair(m, 'nothing-like-it')).toBeNull();
     expect(sheetHtml(m, esc)).not.toContain('<a ');
+  });
+
+  it('marks what was repaired since the audit before, on the device where it was wrong', () => {
+    const old = demo(), now = demo();
+    now.findings = now.findings.filter((f) => !f.id.startsWith('shop-missing'));
+    for (const c of now.matrix) if (c.count === 0) c.count = 1;
+    now.compared = compare(old, now);
+    const m = auditSheet(now)!;
+    expect(m.rows.map((r) => r.cells.map((p) => !!p.fixed))).toEqual([Array(7).fill(false), [false, false, false, false, true, false, false]]);
+    expect(renderAuditHtml(now)).toContain('fixed, every tool was told');
   });
 
   it('has the look of the service', () => {

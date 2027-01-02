@@ -93,7 +93,7 @@ func TestNotFoundPage(t *testing.T) {
 func TestClientSeesNoEmptyBoxes(t *testing.T) {
 	e := newTwo(t)
 	for at, boxes := range map[string][]string{
-		"/audits/1":         {"Send the report", "Say what must be tracked", "Check it every day"},
+		"/audits/1":         {"Give it to somebody", "What must be tracked", "Keep it that way", "Approve the report"},
 		"/scans/1":          {"Compared with", "block this release"},
 		"/projects/1/recon": {"no alerts", "Alerts to"},
 	} {

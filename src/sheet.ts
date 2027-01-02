@@ -7,7 +7,7 @@ import type { AuditFinding, AuditReport, VisitSummary } from './audit/types.js';
 import { VENDOR_NAME, VENDOR_SHORT } from './vendors.js';
 
 export interface Ink { key: string; state: '' | 'miss' | 'dbl' }
-export interface Patch { cls: string; inks: Ink[]; word: string; /** Proven: it gets the red ring. */ bad: boolean; /** The finding that proves it. */ find?: string }
+export interface Patch { cls: string; inks: Ink[]; word: string; /** Proven: it gets the red ring. */ bad: boolean; /** The finding that proves it. */ find?: string; /** Wrong in the audit before this one, right now. */ fixed?: boolean }
 export interface Sheet { cols: { name: string; note: string; cls: string }[]; rows: { name: string; cells: Patch[] }[]; tools: { key: string; name: string }[] }
 
 const STAGES = [['page', 'Any page'], ['product', 'Product page'], ['add_to_cart', 'Add to cart'], ['checkout', 'Checkout']] as const;
@@ -16,6 +16,7 @@ const inkOf = (vendor: string, i: number) => ({ ga4: 'y', meta: 'c', tiktok: 'm'
 const short = (vendor: string) => (VENDOR_SHORT as Record<string, string>)[vendor] ?? vendor;
 const and = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.length > 3 ? `${xs.slice(0, 2).join(', ')} and ${xs.length - 2} more` : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 const plain = (cls: string, word: string): Patch => ({ cls, inks: [], word, bad: false });
+const quiet = [['Before the cookie answer', 'too early'], ['After a refusal', 'told anyway']] as const;
 const proves = (f: AuditFinding) => f.severity === 'error' && f.certainty !== 'check';
 
 function told(vendors: string[], state: (v: string) => 'told' | 'miss' | 'dbl' | 'none'): Patch {
@@ -51,7 +52,6 @@ export function auditSheet(r: AuditReport): Sheet | null {
   };
   const banner = r.banner.found && r.visits.some((v) => v.steps[0]?.role);
   const stages = r.isShop ? STAGES : STAGES.slice(0, 1);
-  const quiet = [['Before the cookie answer', 'too early'], ['After a refusal', 'told anyway']] as const;
   const cols = [...(banner ? quiet.map(([name]) => ({ name, note: 'must stay empty', cls: '' })) : []), ...stages.map(([, name], i) => ({ name, note: '', cls: banner && !i ? 'cut' : '' })), ...(r.isShop ? [{ name: 'Purchase', note: '', cls: 'out' }] : [])];
 
   const silent = (d: string, at: number): Patch => {
@@ -76,40 +76,80 @@ export function auditSheet(r: AuditReport): Sheet | null {
     return proof ? { ...p, find: proof.id, bad: proves(proof), word: p.cls === 'twice' && proof.id === 'crawl-duplicate_page_view' ? `${p.word}, on other pages` : p.word } : p;
   };
   const name = (d: string) => (['computer', 'phone', 'tablet'].includes(d) ? `On a ${d}` : d.replace(/^./, (x) => x.toUpperCase()).replace(/-/g, ' '));
-  return {
+  return mended(r, {
     cols,
     rows: devices.map((d) => ({ name: name(d), cells: [...(banner ? [silent(d, 0), silent(d, 1)] : []), ...stages.map(([s]) => step(d, s)), ...(r.isShop ? [plain('off', 'not checked')] : [])] })),
     tools: vendors.map((v, i) => ({ key: inkOf(v, i), name: (VENDOR_NAME as Record<string, string>)[v] ?? v })),
-  };
+  }, name);
+}
+
+/** The step that a finding is about. Only these have a square that can turn from wrong to right. */
+function stepOf(id: string): string | undefined {
+  if (id === 'consent-before') return quiet[0][0];
+  if (/^(consent|cookies)-after-reject$/.test(id)) return quiet[1][0];
+  const at = /^(?:shop-missing|duplicate)-(?:ga4|meta|tiktok)-(page|product|add_to_cart|checkout)(?:-|$)/.exec(id)?.[1];
+  return STAGES.find(([key]) => key === at)?.[1];
+}
+
+/** Marks the squares whose proven problem is gone: on that device the audit did the same step again. */
+function mended(r: AuditReport, m: Sheet, name: (device: string) => string): Sheet {
+  for (const f of r.compared?.fixed ?? []) {
+    const j = m.cols.findIndex((c) => c.name === stepOf(f.id));
+    if (j < 0 || f.severity !== 'error') continue;
+    for (const o of f.verification?.observations ?? []) {
+      const p = m.rows.find((x) => x.name === name(o.device))?.cells[j];
+      if (p && !p.find && (p.cls === 'ok' || p.cls === 'clear')) p.fixed = true;
+    }
+  }
+  return m;
 }
 
 const RING = '<svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><path pathLength="1" d="M34 14 C64 1 110 13 114 55 C117 97 81 117 49 113 C16 108 3 80 7 50 C10 27 31 11 71 9"/></svg>';
-const patchHtml = (p: Patch, i = 0) => `<span class="ptw" style="--i:${i}"><span class="pt ${p.cls}" aria-hidden="true">${p.inks.map((k) => `<i class="${k.key}${k.state ? ` ${k.state}` : ''}"></i>`).join('')}</span>${p.bad ? RING : ''}</span>`;
+/** `i` and `j`: the place in the order in which the squares are printed. */
+export const patchHtml = (p: Patch, i = 0, j = 0) => `<span class="ptw${p.fixed ? ' mended' : ''}" style="--i:${i};--j:${j}"><span class="pt ${p.cls}" aria-hidden="true">${p.inks.map((k) => `<i class="${k.key}${k.state ? ` ${k.state}` : ''}"></i>`).join('')}</span>${p.bad || p.fixed ? RING : ''}</span>`;
 export const keyHtml = (m: Sheet, esc: (v: unknown) => string) => `<div class="key">${m.tools.map((t) => `<span><i class="${t.key}"></i>${esc(t.name)}</span>`).join('')}</div>`;
 
 /** `link`: where the finding of a square is on the page. */
-export function sheetHtml(m: Sheet, esc: (v: unknown) => string, link: (find: string) => string | undefined = () => undefined): string {
-  const cell = (p: Patch, i: number) => {
-    const said = p.cls === 'ok' || (p.cls === 'clear' && !p.bad), to = p.find && link(p.find);
-    const body = `${patchHtml(p, i)}<em class="wd${p.bad ? '' : ' q'}${said ? ' said' : ''}">${esc(p.word)}</em>`;
-    return to ? `<a href="${esc(to)}">${body}</a>` : body;
+export function sheetHtml(m: Sheet, esc: (v: unknown) => string, link: (find: string) => string | undefined = () => undefined, only?: 'wide' | 'tall'): string {
+  const cell = (p: Patch, i: number, j: number) => {
+    const said = !p.fixed && (p.cls === 'ok' || (p.cls === 'clear' && !p.bad)), to = p.find && link(p.find);
+    const body = `${patchHtml(p, i + j, j)}<em class="wd${p.bad ? '' : ' q'}${said ? ' said' : ''}">${p.fixed ? 'fixed, ' : ''}${esc(p.word)}</em>`;
+    return to ? `<a href="${esc(to)}">${body}</a>` : `<span class="cell">${body}</span>`;
   };
   const cls = (c: string) => (c ? ` class="${c}"` : ''), note = (n: string) => (n ? `<small>${esc(n)}</small>` : '');
-  return `<table class="pr wide"><thead><tr><td></td>${m.cols.map((c) => `<th scope="col"${cls(c.cls)}>${esc(c.name)}${note(c.note)}</th>`).join('')}</tr></thead><tbody>${m.rows.map((r, i) => `<tr><th scope="row">${esc(r.name)}</th>${r.cells.map((p, j) => `<td${cls(m.cols[j]!.cls)}>${cell(p, i + j)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-<table class="pr tall"><thead><tr><td></td>${m.rows.map((r) => `<th scope="col">${esc(r.name)}</th>`).join('')}</tr></thead><tbody>${m.cols.map((c, j) => `<tr><th scope="row">${esc(c.name)}${note(c.note)}</th>${m.rows.map((r, i) => `<td>${cell(r.cells[j]!, i + j)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const wide = () => `<table class="pr wide"><thead><tr><td></td>${m.cols.map((c) => `<th scope="col"${cls(c.cls)}>${esc(c.name)}${note(c.note)}</th>`).join('')}</tr></thead><tbody>${m.rows.map((r, i) => `<tr><th scope="row">${esc(r.name)}</th>${r.cells.map((p, j) => `<td${cls(m.cols[j]!.cls)}>${cell(p, i, j)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const tall = () => `<table class="pr tall"><thead><tr><td></td>${m.rows.map((r) => `<th scope="col">${esc(r.name)}</th>`).join('')}</tr></thead><tbody>${m.cols.map((c, j) => `<tr><th scope="row">${esc(c.name)}${note(c.note)}</th>${m.rows.map((r, i) => `<td>${cell(r.cells[j]!, i, j)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  return only === 'wide' ? wide() : only === 'tall' ? tall() : `${wide()}\n${tall()}`;
 }
 
-const example = (cls: string, inks = 0): Patch => ({ ...plain(cls, ''), inks: ['y', 'c', 'm'].slice(0, inks).map((key) => ({ key, state: '' as const })) });
-export const GUIDE = `<ul class="guide">${([[example('ok', 3), 'Solid. Every tool was told, once.'], [example('early', 3), 'Colour. Something was told too early, twice, or not to every tool.'], [example('none'), 'Empty frame. It happened, and nobody was told.'], [example('off'), "Dashed. We did not look there, so we don't know."]] as const).map(([p, text]) => `<li>${patchHtml(p)}<span>${text}</span></li>`).join('')}</ul>`;
+/** A square that stands for an answer, not for a place on the sheet. */
+export const example = (cls: string, inks = 0): string => patchHtml({ ...plain(cls, ''), inks: ['y', 'c', 'm'].slice(0, inks).map((key) => ({ key, state: '' as const })) });
+export const GUIDE = `<ul class="guide" aria-label="How to read the squares">${([[example('ok', 3), 'Solid', 'Every tool was told, once.'], [example('early', 3), 'Colour', 'Too early, twice, or not every tool.'], [example('none'), 'Empty frame', 'It happened, and nobody was told.'], [example('off'), 'Dashed', "We did not look there, so we don't know."]] as const).map(([p, name, text]) => `<li>${p}<span><b>${name}</b> ${text}</span></li>`).join('')}</ul>`;
 
-/** The square of a finding as it is and as it has to become. */
-export function repairHtml(m: Sheet | null, find: string): string {
+/** The square of a finding as it is, as it has to become, and that in words. */
+export function repair(m: Sheet | null, find: string): { pair: string; goal: string } | null {
   for (const r of m?.rows ?? []) {
     const at = r.cells.findIndex((p) => p.find === find);
     if (at < 0) continue;
     const now = r.cells[at]!, empty = !!m!.cols[at]!.note;
-    const then: Patch = empty ? plain('clear', '') : { ...plain('ok', ''), inks: now.inks.map((k) => ({ key: k.key, state: '' as const })) };
-    return `<div class="then"><figure>${patchHtml(now)}<figcaption>Now</figcaption></figure><figure>${patchHtml(then)}<figcaption>After the repair</figcaption></figure><p>${empty ? 'The square has to be empty: nothing is sent until the visitor agrees.' : 'The square has to turn solid: every tool is told, once.'}</p></div>`;
+    // The inks that have to go are still there for who sees them leave; without motion they are not seen.
+    const then = `<span class="ptw then"><span class="pt ${empty ? 'clear' : 'ok'}" aria-hidden="true">${[...new Set(now.inks.map((k) => k.key))].map((k) => `<i class="${k}${empty ? ' was' : ''}"></i>`).join('')}</span></span>`;
+    return { goal: empty ? 'The square has to be empty: nothing is sent until the visitor agrees.' : 'The square has to turn solid: every tool is told, once.',
+      pair: `<div class="pair"><figure>${patchHtml(now, r.cells.indexOf(now))}<figcaption>Now</figcaption></figure><figure>${then}<figcaption>After the repair</figcaption></figure></div>` };
   }
-  return '';
+  return null;
+}
+
+/** What needs no work, from the squares that are right. */
+export function fine(m: Sheet | null): string[] {
+  const out: string[] = [], low = (s: string) => s.replace(/^./, (c) => c.toLowerCase());
+  for (const [cls, text] of [['ok', 'Every tool was told once'], ['clear', 'Nothing was sent']] as const) {
+    const places = new Map<string, string[]>(); // where it was right → the steps
+    m?.cols.forEach((c, j) => {
+      const on = m.rows.filter((r) => r.cells[j]!.cls === cls && !r.cells[j]!.bad && !r.cells[j]!.find).map((r) => low(r.name));
+      if (on.length) places.set(on.join(' and '), [...(places.get(on.join(' and ')) ?? []), cls === 'clear' ? low(c.name) : `“${c.name}”`]);
+    });
+    for (const [where, steps] of places) out.push(`${text} ${cls === 'ok' ? 'at ' : ''}${steps.length > 1 ? `${steps.slice(0, -1).join(', ')} and ${steps.at(-1)}` : steps[0]}, ${where}.`);
+  }
+  return out;
 }

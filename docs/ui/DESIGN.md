@@ -2,7 +2,7 @@
 
 A colour print is made of a few inks laid over each other. If one is missing, comes twice or lands beside the others, everybody sees it. TagProof looks for the same thing: every tool of a shop should be told about every step, once. So **every tool is an ink, and every step is a square that is printed with them.** All tools told once: the square is black. Anything else shows colour, and the eye goes there.
 
-Where it comes from: [research.md](research.md). Styles: `server/internal/api/web/static/app.css` (tokens, tables, forms, charts), `sheet.css` (the squares), `workspace.css` (the parts below), `motion.css` (movement). Reports that leave the service (audit, one page, scan, crawl, container) share `src/look.ts` and `src/sheet.ts`; the reconciliation report has the same look in `server/internal/reconreport/template.go`.
+Where it comes from: [research.md](research.md). Styles: `server/internal/api/web/static/app.css` (tokens, tables, forms, charts), `sheet.css` (the squares), `workspace.css` (the parts below), `report.css` (the page of a report, everything under `.rep`), `motion.css` (movement). Reports that leave the service (audit, one page, scan, crawl, container) share `src/look.ts` and `src/sheet.ts`, an audit adds `src/audit/report-css.ts` (`PAGE_CSS` for the page, `PAPER_CSS` for the two PDFs); the reconciliation report has the same look in `server/internal/reconreport/template.go`.
 
 The squares are worked out twice, in Go (`internal/api/sheet.go`) for the pages and in TypeScript (`src/sheet.ts`) for the files. `sheet_test.go` and `test/unit/sheet.test.ts` expect the same sheet of the same report, and a test compares the two copies of `sheet.css`. Change both.
 
@@ -24,10 +24,10 @@ The squares are worked out twice, in Go (`internal/api/sheet.go`) for the pages 
 | Viewer (a client) | Their shops in plain words. A shop's page says what is wrong, what that means for them and since when, with the way to the report. No rule names, no files, no messages of the machine, no empty panel for something they may not do |
 | Analyst, owner | One field to check a site, then "Needs you": what broke, what stopped, alerts that are lost or go to nobody, what was given to them, each with one link. Then all projects. "See it as your client" on a project shows the page a viewer gets |
 | Whoever runs the server | Trouble with the server stands above everything else |
-| Viewer, on a report | The verdict, one button for the page to keep, the score, how to use the report, the findings |
-| Analyst, on a report | The verdict, "Check again", the score, what changed since the earlier audit, the steps from a finding to a repair |
-| Owner, on a report | The verdict, "Share report", the score, the steps from the report to a result: approve, give, share, keep |
-| Who gets a report | The verdict with the score, the first three things to do, who needs which part. The PDF has all of this on its first page, the findings after it, and the evidence for the person who repairs at the end |
+| Viewer, on a report | The verdict, one button for the page to keep, the sheet with the score, how to use the report, the findings |
+| Analyst, on a report | The verdict, "Check again", the sheet with the score, the steps from a finding to a repair, what changed since the earlier audit |
+| Owner, on a report | The verdict, "Share report", the sheet with the score, the steps from the report to a result: approve, give, share, keep |
+| Who gets a report | The verdict, the sheet with the score, who needs which part, then the points in order. Each point says what and why; the repair and the proof open below it. The PDF has the verdict and the sheet on its cover, one page to read in a minute, the points, and the evidence for the person who repairs at the end |
 | Who follows a wrong link | A page that says so and leads back. Programs still get a line of text |
 | On a phone | The same, the navigation in a row that scrolls, the steps running down |
 
@@ -75,10 +75,10 @@ No round corners, no shadows, no gradients, no pills. Buttons have a 2 px edge; 
 - **Head** (`.head`): the answer (`h1`, `.say`), at most three facts, the actions.
 - **Sheet** (`.table`, `.sheet`, `.pr`): the squares on a white sheet with trim marks, the key of the inks above and what the squares mean below. Below 760 px the steps run down.
 - **The last checks** (`.runs`): up to eleven, oldest first. Choosing one puts it on the sheet; "Play them in order" goes through them.
-- **Findings** (`.issues.pick`): Fix, Improve, Look at it yourself. On a wide screen the list stays on the left and one finding is open on the right, with the square now and after the repair.
-- **Score** (`.sb`, in a report `.score`): a hundred dots, one for each point, and a mark with its word for every part of the check. Where no tool runs there is no score, and no part is called right because of it.
-- **Steps** (`.steps`): what this reader does next. What is done is read from the work, never ticked by hand.
-- **Since the earlier audit** (`.cmp-4`): how many were fixed, are left, are new or cannot be compared. Long lists are folded.
+- **Findings** (in `.rep`): Fix, Improve, Look at it yourself. On a wide screen the list stays on the left and one finding is open on the right, with the square now and after the repair. In a report for a client each one is a `details.point`, because that page has no script.
+- **Score** (`.health`): the number, a hundred dots, one for each point, and a mark with its word for every part of the check. It stands on the same paper as the squares. Where no tool runs there is no score, and no part is called right because of it.
+- **Steps** (in `.rep`): what this reader does next, four across, the next one open. What is done is read from the work, never ticked by hand.
+- **Since the earlier audit**: how many were fixed, are left, are new or cannot be compared, in one line above the findings. A square that was repaired since then shows its old inks leaving (`.mended`).
 - **To do** (`.todos`): the square, what, why, one button.
 - **All shops** (`.wall`): a row for each shop, a pair of squares for each step.
 - **Orders** (`.od`): a square for each order, black when the shop and the tool agree. Above 400 orders one square stands for several, and the page says for how many.
@@ -94,11 +94,12 @@ All of it is inside `prefers-reduced-motion: no-preference`; without it the end 
 - On the sign-in page an ink is laid down with each field that is filled in.
 - The inks of the squares come apart and together with "One by one" and "All together".
 - A ring is drawn when its square comes on the sheet.
-- The dots of a score are printed from the bottom up, and each part of the check gets its mark after them. So does a step that is done.
-- Another finding turns in from the side of the list it was chosen in.
+- On a report the inks are laid down film by film, then the pen goes round what is wrong, then the dots of the score are printed up to the number.
+- In a finding the square of today goes over into the square after the repair.
+- On the sheet of a second audit, the inks that were wrong leave the squares that were repaired.
 - From page to page the bar stays, and the black mark goes to where you are now.
 
-Pages, lists and numbers do not arrive, rise or count up.
+Every movement starts from a state and ends in the plain page, so a browser that plays none of it shows the same page. Pages, lists and numbers do not arrive, rise or count up. Paper does not move: a PDF is the end state.
 
 ## Making an account
 

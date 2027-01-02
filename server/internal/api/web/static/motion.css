@@ -22,13 +22,7 @@
   details:is(.fold, .pg, .more, .ev, .coverage, .goal-scope)::details-content { height: 0; overflow: clip; transition: height .2s ease-out, content-visibility .2s allow-discrete; }
   details:is(.fold, .pg, .more, .ev, .coverage, .goal-scope)[open]::details-content { height: auto; }
 
-  /* the score is printed dot by dot, and every part gets its stamp, as does a step that is done */
-  .ink .ht .on { animation: dot .55s calc(var(--i)*70ms + .1s) cubic-bezier(.2,.9,.2,1) backwards; } .ink .sb-a .mk { animation: stamp .4s calc(var(--i)*80ms + .3s) cubic-bezier(.2,.9,.2,1) backwards; }
-  .steps .mk { animation: stamp .4s calc(var(--i)*90ms + .2s) cubic-bezier(.2,.9,.2,1) backwards; } .hold :is(.ht .on, .mk) { animation-play-state: paused; }
-  @keyframes dot { from { stroke-width: 0; } } @keyframes stamp { from { opacity: 0; transform: scale(1.7); } }
   .btn { transition: transform .12s ease-out; } .btn:active { transform: translateY(2px); }
-  .fcard[open] > .issue { animation: turn .25s ease-out; } @keyframes turn { from { opacity: .2; transform: translateX(10px); } }
-  details:is(.th-how, .th-past, .th-clues)::details-content { height: 0; overflow: clip; transition: height .2s ease-out, content-visibility .2s allow-discrete; } details:is(.th-how, .th-past, .th-clues)[open]::details-content { height: auto; }
   /* from page to page the bar stays where it is, and the black mark goes to the new place */
   @view-transition { navigation: auto; } .rail { view-transition-name: rail; } .stops .stop.on { view-transition-name: here; } ::view-transition-group(*) { animation-duration: .18s; }
 }

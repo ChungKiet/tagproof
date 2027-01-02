@@ -55,7 +55,7 @@ func TestCheckAgain(t *testing.T) {
 	}
 	e.report(2, `,"compared":{"at":"2026-12-25T10:00:00.000Z","fixed":[{"id":"a","title":"Was wrong","severity":"error"}],"open":[],"fresh":[],"unsure":[{"id":"b","title":"Who knows","severity":"error","why":"the step was not reached"}],"notes":["A note."]}`)
 	_, page := e.page("/audits/2")
-	mustContain(t, page, `id="compared"`, `href="/audits/1"><u>audit #1`, "Was wrong", "Who knows", "The step was not reached.", "Keep the ticket open", "A note.")
+	mustContain(t, page, `id="compared"`, `href="/audits/1">audit #1`, "Was wrong", "Who knows", "The step was not reached.", "Keep the ticket open", "A note.")
 
 	// The earlier report is deleted while the next one waits: an audit all the same, and it says so.
 	e.form("/audits/2/recheck", nil, "same-origin")

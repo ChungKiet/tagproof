@@ -660,7 +660,7 @@ func gateOfAudit(a store.Audit) auditGate {
 	return auditGate{"passing", "No problem found"}
 }
 
-type auditAreaRow struct{ Name, Class, Label, Note string }
+type auditAreaRow struct{ Area, Name, Class, Label, Note, Find string } // Find: its first finding
 
 func auditAreaRows(as []store.AuditArea) []auditAreaRow {
 	var out []auditAreaRow
@@ -673,7 +673,7 @@ func auditAreaRows(as []store.AuditArea) []auditAreaRow {
 				a.Note = "No tool is there to learn of a call or a message"
 			}
 		}
-		row := auditAreaRow{Name: cmpOr(auditAreas[a.Area], a.Area), Note: a.Note}
+		row := auditAreaRow{Area: a.Area, Name: cmpOr(auditAreas[a.Area], a.Area), Note: a.Note}
 		switch a.Status {
 		case "pass":
 			row.Class, row.Label = "ok", "OK"
@@ -689,6 +689,16 @@ func auditAreaRows(as []store.AuditArea) []auditAreaRow {
 		out = append(out, row)
 	}
 	return out
+}
+
+// leadTo points every part to its first finding.
+func leadTo(rows []auditAreaRow, fs []scanner.AuditFinding) []auditAreaRow {
+	for i := range rows {
+		if j := slices.IndexFunc(fs, func(f scanner.AuditFinding) bool { return f.Area == rows[i].Area }); j >= 0 {
+			rows[i].Find = fs[j].ID
+		}
+	}
+	return rows
 }
 
 // auditStart is what somebody typed to start an audit, and what is wrong with it.
@@ -796,12 +806,10 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	readOnly(r.Context(), a)
 	v := s.auditView(a)
 	d := s.page(r, "Audit of "+host(a.URL), "audits")
-	d["Audit"], d["Gate"], d["Areas"], d["Error"] = v, gateOfAudit(*a), auditAreaRows(a.Areas), actErr
+	d["Audit"], d["Gate"], d["Areas"], d["Error"] = v, gateOfAudit(*a), leadTo(auditAreaRows(a.Areas), v.Findings), actErr
 	d["HasSummary"] = slices.Contains(v.Files, "summary.pdf")
 	d["Health"] = trackingHealth(a.Areas)
 	if a.Done() {
-		clues := investigate(v.report)
-		d["Investigate"], d["Causes"] = clues, causes(clues)
 		if past, err := s.Store.AuditHistory(r.Context(), a); err == nil {
 			if len(past) > 1 {
 				d["History"] = historyFor(past)
@@ -814,18 +822,34 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 	d["HasHTML"], d["HasPDF"] = slices.Contains(v.Files, "audit.html"), slices.Contains(v.Files, "audit.pdf")
 	d["HasLog"] = slices.Contains(v.Files, "audit.log")
 	d["Report"] = v.report
-	if v.Profile != nil {
+	if v.Profile == nil {
+		d["Ways"] = waysOf(nil, v.Leads)
+	} else {
 		d["Buttons"] = buttonGroups(v.Profile.Buttons)
+		d["Ways"] = waysOf(v.Profile.Buttons, v.Leads)
 		d["ReviewButtons"] = slices.ContainsFunc(v.Profile.Buttons, func(b scanner.ButtonCheck) bool { return b.Status != "seen" })
 	}
-	if m := auditSheet(v.report); m != nil {
-		m.Fresh, m.Linked = fresh(a.FinishedAt), true
-		d["Sheet"] = m
-	}
+	m := auditSheet(v.report)
 	if a.RecheckOf != 0 {
 		if b, err := s.Store.GetAudit(r.Context(), a.RecheckOf); err == nil {
 			d["Earlier"] = b
+			if v.Compared != nil && b.ReportDir != "" {
+				if old, err := scanner.LoadAudit(filepath.Join(b.ReportDir, "audit.json")); err == nil {
+					m.mend(auditSheet(old), v.Compared.Fixed)
+				}
+			}
 		}
+	}
+	if m != nil {
+		m.Linked = true
+		d["Sheet"] = m
+	}
+	if a.Done() {
+		var fresh []scanner.ComparedFinding
+		if v.Compared != nil {
+			fresh = v.Compared.Fresh
+		}
+		d["Issues"] = issueGroups(v.Findings, m, clues(investigate(v.report)), fresh)
 	}
 	if id := cmp.Or(a.ForProject, a.ProjectID); id != 0 {
 		if p, err := s.Store.GetProject(r.Context(), id); err == nil {
@@ -845,7 +869,13 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, code int, act
 		if err != nil {
 			s.Log.Warn("later audit", "audit", a.ID, "err", err)
 		}
-		d["Steps"] = auditSteps(a, can(r.Context(), owner), work, v.CanFollow, p != nil, again, v.ShareURL != "")
+		steps := auditSteps(a, can(r.Context(), owner), work, v.CanFollow, p != nil, again, v.ShareURL != "")
+		if a.Asked() && p == nil { // somebody waits for an answer
+			for i := range steps {
+				steps[i].Open = steps[i].Key == "daily"
+			}
+		}
+		d["Steps"], d["CanWatch"] = steps, v.CanFollow || p != nil
 	}
 	if v.Compared != nil {
 		d["Compared"] = comparedGroups(v.Compared)
@@ -1266,7 +1296,7 @@ func (s *Server) sharedAudit(w http.ResponseWriter, r *http.Request) {
 
 // TagProof generates the HTML and escapes site text. The brand precedes the
 // header. All images after it are visit screenshots, including in old reports.
-var reportImage = regexp.MustCompile(`(?i)<img\b[^>]*>`)
+var reportImage = regexp.MustCompile(`(?is)<figure class="shot">.*?</figure>|<img\b[^>]*>`)
 
 func (s *Server) sharedReport(w http.ResponseWriter, r *http.Request, a *store.Audit) {
 	page, err := os.ReadFile(filepath.Join(a.ReportDir, "audit.html"))
@@ -1286,7 +1316,7 @@ func (s *Server) sharedReport(w http.ResponseWriter, r *http.Request, a *store.A
 		again += "&amp;product=" + url.QueryEscape(shareable(a.Product))
 	}
 	if a.FinishedAt != nil && a.QueuedAt.After(*a.FinishedAt) {
-		page = bytes.Replace(page, []byte("</header>"), fmt.Appendf(nil, `</header><p style="margin:-12px 0 20px">This site was checked %d minutes ago; this is that report. Changed something since? <a href="%s">Check it again now</a>.</p>`,
+		page = bytes.Replace(page, []byte("</header>"), fmt.Appendf(nil, `</header><p style="max-width:1296px;margin:0 auto;padding:18px 24px 0">This site was checked %d minutes ago; this is that report. Changed something since? <a href="%s">Check it again now</a>.</p>`,
 			max(1, int(time.Since(*a.FinishedAt).Minutes())), again), 1)
 	}
 	daily := ""

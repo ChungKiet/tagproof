@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { pagesIn, printOnePage, renderOnePage } from '../../src/audit/one-page.js';
 import { renderAuditHtml } from '../../src/audit/report.js';
 import type { AuditFinding, AuditReport } from '../../src/audit/types.js';
+import { printPaper, renderPaper } from '../../src/audit/paper.js';
 import { writeAudit } from '../../src/audit/write.js';
 
 const sample = async () => JSON.parse(await readFile('server/internal/api/web/example-audit.json', 'utf8')) as AuditReport;
@@ -24,7 +25,31 @@ describe('the report on one page', () => {
       for (const r of [await sample(), long, none]) expect(pagesIn(await printOnePage(page, renderOnePage(r, { name: 'Acme <Agency>' })))).toBe(1);
       await page.setContent(renderOnePage(await sample()));
       const text = await page.innerText('body');
-      for (const t of ['6 problems to fix', 'Do next', 'Most important first', 'And 7 more', 'Not checked', 'Purchases']) expect(text).toContain(t);
+      for (const t of ['6 problems to fix', 'Do next', 'Fix first', '9 more points', 'Not checked', 'Purchases']) expect(text).toContain(t);
+    } finally { await browser.close(); }
+  }, 60_000);
+
+  it('in full has every point, its proof and its page number, and cuts nothing off', async () => {
+    const long = await sample(), w = 'Unusuallylongwordwithoutanybreak'.repeat(6);
+    long.findings = long.findings.map((f, i) => (i % 4 ? f : { ...f, what: `${w} `.repeat(9), evidence: Array(60).fill(`line of ${w}`) }));
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      for (const r of [await sample(), long, { ...(await sample()), findings: [] }]) {
+        const pages = pagesIn(await printPaper(page, renderPaper(r)));
+        expect(await page.locator('.a4').count()).toBe(r === long ? await page.locator('.a4').count() : pages);
+        expect(await page.locator('.p-point').count()).toBe(r.findings.length);
+        expect(await page.locator('.proof').count()).toBe(r.findings.length);
+        const cut = await page.evaluate(() => [...document.querySelectorAll('.leaf')].filter((l) => l.scrollHeight > l.clientHeight + 1 && !l.parentElement!.matches('.long')).length);
+        expect(cut).toBe(0);
+        const last = await page.locator('.a4').last().innerText();
+        expect(last).toContain(`${await page.locator('.a4').count()} / ${await page.locator('.a4').count()}`);
+        // What the second page says about the others is true.
+        for (const part of ['todo', 'proof', 'checked']) for (const said of await page.locator(`[data-pages="${part}"]`).allInnerTexts()) {
+          const at = Number(/\d+/.exec(said)![0]);
+          expect(await page.locator('.a4').nth(at - 1).locator(`[data-part="${part}"]`).count(), `${part}: ${said}`).toBeGreaterThan(0);
+        }
+      }
     } finally { await browser.close(); }
   }, 60_000);
 

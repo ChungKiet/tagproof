@@ -65,7 +65,7 @@ func trackingHealth(areas []store.AuditArea) healthScore {
 // Scored says whether there is a number. Where no tool runs, the parts that are in order say nothing about tracking.
 func (h healthScore) Scored() bool { return h.Checked > 0 && !h.Untracked }
 
-// halftone draws a score as a hundred dots, one for each point, from the bottom up. Also in src/audit/score.ts.
+// halftone draws a score of the past as a hundred dots, one for each point, from the bottom up.
 func halftone(points int) template.HTML {
 	row := func(b *strings.Builder, n, y int) {
 		for x := range n {
@@ -82,6 +82,23 @@ func halftone(points int) template.HTML {
 		}
 	}
 	return template.HTML(`<svg class="ht" viewBox="0 0 100 100" aria-hidden="true"><path class="off" d="` + off.String() + `"/>` + on.String() + `</svg>`)
+}
+
+// dots draws the score of this report as a hundred dots: in one long row, and in four rows for a phone. Also in src/audit/score.ts.
+func dots(points int) template.HTML {
+	var rest, got strings.Builder
+	for y := range 4 {
+		fmt.Fprintf(&rest, "M5 %dH246", y*10+5)
+		if n := min(25, points-y*25); n > 0 {
+			fmt.Fprintf(&got, "M5 %dH%d", y*10+5, n*10-4)
+		}
+	}
+	long := ""
+	if points > 0 {
+		long = fmt.Sprintf("M5 6H%d", points*10-4)
+	}
+	return template.HTML(`<svg class="dots long" viewBox="0 0 1000 12" aria-hidden="true"><path class="rest" d="M5 6H996"/><path class="got" d="` + long +
+		`"/></svg><svg class="dots block" viewBox="0 0 250 40" aria-hidden="true"><path class="rest" d="` + rest.String() + `"/><path class="got" d="` + got.String() + `"/></svg>`)
 }
 
 var areaMarks = map[string]string{
@@ -108,8 +125,6 @@ type scoreBar struct {
 	auditPoint
 	Comparable bool
 }
-
-func (b scoreBar) Top() int { return 100 - b.Score.Points }
 
 type auditHistory struct {
 	Bars               []scoreBar
@@ -165,9 +180,9 @@ func historyFor(list []store.Audit) auditHistory {
 	return t
 }
 
-// A device contrast is evidence for a place to investigate, never a proven cause.
+// A device contrast is evidence for a place to look at first, never a proven cause.
 type investigation struct {
-	Title, Proof, Check string
+	ID, Proof, Check    string
 	Stage, Device, Tool string
 	Missing             bool
 }
@@ -233,12 +248,17 @@ func investigate(rep *scanner.AuditReport) []investigation {
 				if which == "" {
 					continue
 				}
-				check := "Compare the " + which + " template and trigger with the other device. Repeat the same action on the same product with the same cookie choice."
-				if repeat {
-					check = "Inspect the " + which + " event timeline for two senders, such as a theme script and a tag manager. Repeat one action and check each destination ID."
+				n, other, check := phone, "computer", ""
+				if which == "computer" {
+					n, other = computer, "phone"
+				}
+				if missing {
+					check = "The " + other + " gets one event and the " + which + " none. Compare the template and the trigger of the two, with the same product and cookie choice."
+				} else {
+					check = fmt.Sprintf("The %s sends %d events for one action and the %s one. Look for two senders, such as a theme script and a tag manager. Repeat one action and check each destination ID.", which, n, other)
 				}
 				result = append(result, investigation{
-					Title: tool + " · " + event, Proof: fmt.Sprintf("Phone %d · Computer %d", phone, computer),
+					ID: f.ID, Proof: fmt.Sprintf("Phone %d · Computer %d", phone, computer),
 					Check: check, Tool: tool, Stage: event, Device: which, Missing: missing,
 				})
 				break
@@ -248,38 +268,33 @@ func investigate(rep *scanner.AuditReport) []investigation {
 	return result
 }
 
-// Group only confirmed gaps on the same action and device. Several missing
-// destinations may share one trigger even when delivered by different tags.
-type causeHint struct{ Title, Evidence, Test, Next string }
-
-func causes(rows []investigation) []causeHint {
+// clues says for a finding where to look first. Several tools that miss the same action on the same device may share one
+// trigger, even when each has a tag of its own.
+func clues(rows []investigation) map[string]string {
 	type key struct{ stage, device string }
-	var order []key
-	groups := make(map[key][]string)
+	tools := map[key][]string{}
 	for _, r := range rows {
-		if !r.Missing {
-			continue
-		}
-		k := key{r.Stage, r.Device}
-		if _, ok := groups[k]; !ok {
-			order = append(order, k)
-		}
-		if !slices.Contains(groups[k], r.Tool) {
-			groups[k] = append(groups[k], r.Tool)
+		if k := (key{r.Stage, r.Device}); r.Missing && !slices.Contains(tools[k], r.Tool) {
+			tools[k] = append(tools[k], r.Tool)
 		}
 	}
-	var hints []causeHint
-	for _, k := range order {
-		names := groups[k]
-		if len(names) < 2 {
+	out := map[string]string{}
+	for _, r := range rows {
+		out[r.ID] = r.Check
+		names := tools[key{r.Stage, r.Device}]
+		if !r.Missing || len(names) < 2 {
 			continue
 		}
-		hints = append(hints, causeHint{
-			Title:    "Check the shared " + k.device + " trigger first",
-			Evidence: k.stage + " is missing for " + strings.Join(names, " and ") + " on the " + k.device + ". Each sent one event on the other device.",
-			Test:     "Perform the action once on each device with the same product and consent choice. Compare the data layer event in Tag Assistant.",
-			Next:     "If the event is absent, inspect the storefront handler. If it appears, inspect tag triggers and consent checks. Retest for one event per destination.",
-		})
+		both, other := "both", "computer"
+		if len(names) > 2 {
+			both = "all"
+		}
+		if r.Device == "computer" {
+			other = "phone"
+		}
+		out[r.ID] = listOf(names) + " " + both + " miss it on the " + r.Device + ", and each got one event on the " + other + ". They may share one trigger. " +
+			"Do the step once on each device with the same product and cookie choice, and compare the data layer event in Tag Assistant. " +
+			"No event there: look at the shop's own code. An event there: look at the tag triggers and consent checks."
 	}
-	return hints
+	return out
 }

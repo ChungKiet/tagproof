@@ -95,7 +95,7 @@ func TestAuditFromTheUI(t *testing.T) {
 
 	e.work()
 	_, body = e.page("/audits/1")
-	mustContain(t, body, "1 problem to fix", "Google Analytics runs before consent", "Cookie consent", "Check daily", "Create a share link", "Payment was not tested.", "1 problem to fix", "1 point needs a look", "Look in GA4 first", "From visitor to enquiry", "No tool was told", "&lt;b&gt;fix&lt;/b&gt;", "Shopify")
+	mustContain(t, body, "1 problem to fix", "Google Analytics runs before consent", "Cookie consent", "Check daily", "Create a share link", "Payment was not tested.", "1 problem to fix", "1 point needs a look", "Look in GA4 first", "From a click to an enquiry", "No tool was told", "&lt;b&gt;fix&lt;/b&gt;", "Shopify")
 	if strings.Contains(body, `http-equiv="refresh"`) {
 		t.Error("a finished audit must not refresh")
 	}
@@ -167,12 +167,12 @@ func TestSharedReportOmitsOldPictures(t *testing.T) {
 			t.Fatalf("no shared audit: %v", err)
 		}
 		file := filepath.Join(a.ReportDir, "audit.html")
-		page := `<html><div class="brand"><img src="data:image/png;base64,LOGO"></div><header></header><section class="visits"><img src="data:image/jpeg;base64,SECRET" alt="" loading="lazy">Visit one<img src="data:image/png;base64,SECRET"></section><footer></footer></html>`
+		page := `<html><div class="brand"><img src="data:image/png;base64,LOGO"></div><header></header><section class="visits"><img src="data:image/jpeg;base64,SECRET" alt="" loading="lazy">Visit one<img src="data:image/png;base64,SECRET"></section><figure class="shot"><img src="data:image/png;base64,SECRET"><figcaption>A caption without its picture</figcaption></figure><footer></footer></html>`
 		if err := os.WriteFile(file, []byte(page), 0600); err != nil {
 			t.Fatal(err)
 		}
 		resp, body := e.anon("GET", "/r/"+a.ShareToken+"/", nil)
-		if resp.StatusCode != 200 || strings.Contains(body, "SECRET") {
+		if resp.StatusCode != 200 || strings.Contains(body, "SECRET") || strings.Contains(body, "A caption") {
 			t.Fatal("shared page must omit screenshot bytes", resp.StatusCode)
 		}
 		mustContain(t, body, "LOGO", "Visit one")

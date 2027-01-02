@@ -11,7 +11,7 @@
       x.target.classList.remove('hold'); seen.unobserve(x.target);
       setTimeout(() => x.target.classList.remove('print'), 4000); // so that it is not printed again when it changes
     }), { rootMargin: '0px 0px -120px' });
-    $$('.print, .ink').forEach((el) => { el.classList.add('hold'); seen.observe(el); });
+    $$('.print').forEach((el) => { el.classList.add('hold'); seen.observe(el); });
   }
 
   // Two buttons of which one is pressed.
@@ -87,17 +87,51 @@
     strip.scrollLeft = strip.scrollWidth;
   }
 
-  // A square leads to its finding, and the open finding is marked on the sheet.
-  const findings = $$('.issues .fcard');
+  // A square leads to its finding and flies there, and the open finding is marked on the sheet. So do the parts of the score.
+  const findings = $$('.issues .rcard');
   if (findings.length) {
     const mark = () => $$('[data-find]').forEach((a) => { a.classList.toggle('hit', !!document.getElementById(a.dataset.find)?.open); });
-    findings.forEach((f) => {
+    const open = (card, square) => {
+      const from = square?.getBoundingClientRect();
+      card.open = true;
+      document.querySelector('#findings').scrollIntoView();
+      const line = card.querySelector('summary');
+      if (!matchMedia('(min-width: 761px)').matches) line.scrollIntoView();
+      line.focus({ preventScroll: true });
+      const to = card.querySelector('.duo .ptw')?.getBoundingClientRect();
+      if (!from || !to || calm.matches) return;
+      const copy = square.cloneNode(true);
+      copy.classList.add('flying');
+      copy.style.setProperty('--s', from.width + 'px');
+      card.closest('.rep').append(copy);
+      copy.animate([
+        { transform: `translate(${from.left}px, ${from.top}px)` },
+        { transform: `translate(${to.left}px, ${to.top}px) scale(${to.width / from.width})` },
+      ], { duration: 550, easing: 'cubic-bezier(.5, 0, .1, 1)' }).finished.finally(() => copy.remove());
+    };
+    findings.forEach((f, i) => {
       f.addEventListener('toggle', mark);
       // Side by side there is always one open: a click on the open one does not close it.
-      f.querySelector('summary').addEventListener('click', (e) => { if (f.open && matchMedia('(min-width: 960px)').matches) e.preventDefault(); });
+      f.querySelector('summary').addEventListener('click', (e) => { if (f.open && matchMedia('(min-width: 761px)').matches) e.preventDefault(); });
+      const next = f.querySelector('[data-next]');
+      if (findings.length < 2) next?.remove();
+      next?.addEventListener('click', () => open(findings[(i + 1) % findings.length]));
     });
-    $$('[data-find]').forEach((a) => a.addEventListener('click', () => { const f = document.getElementById(a.dataset.find); if (f) f.open = true; }));
+    $$('[data-find]').forEach((a) => a.addEventListener('click', (e) => {
+      const f = document.getElementById(a.dataset.find);
+      if (!f || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      open(f, a.querySelector('.ptw'));
+      history.replaceState(null, '', a.hash); // the address still names the finding
+    }));
     mark();
+  }
+
+  // The list of files closes when somebody looks elsewhere.
+  const papers = document.querySelector('.rfiles');
+  if (papers) {
+    document.addEventListener('click', (e) => { if (!papers.contains(e.target)) papers.open = false; });
+    papers.addEventListener('keydown', (e) => { if (e.key === 'Escape') { papers.open = false; papers.querySelector('summary').focus(); } });
   }
 
   // The page of a shop pulled apart into what each tool was told.
@@ -197,12 +231,12 @@
   }
 
   // A table that is wider than the screen can be scrolled with the keyboard too.
-  const scrollers = $$('.table-wrap, .matrix');
+  const scrollers = $$('.table-wrap, .matrix, .rep .scroll');
   const reach = () => scrollers.forEach((el) => {
     const wide = el.scrollWidth > el.clientWidth + 1;
     el.tabIndex = wide ? 0 : -1;
     el.setAttribute('role', wide ? 'region' : 'presentation');
-    el.setAttribute('aria-label', wide ? (el.closest('.panel')?.querySelector('h2')?.textContent.trim() || 'Table') + ', scrolls sideways' : '');
+    el.setAttribute('aria-label', wide ? (el.closest('.panel, .issue')?.querySelector('h2, h4')?.textContent.trim() || 'Table') + ', scrolls sideways' : '');
   });
   reach();
   window.addEventListener('resize', reach);
@@ -325,12 +359,11 @@
 
   // One finding as a text to hand over. The server wrote it; older reports have none.
   for (const copy of $$('.ticket-tools')) {
-    const card = copy.closest('.fcard');
     const status = copy.querySelector('[role=status]');
     const manual = copy.querySelector('textarea');
     const text = manual.value;
-    if (!text) continue;
     copy.hidden = false;
+    if (!text) { copy.querySelector('button').remove(); continue; }
     copy.querySelector('button').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(text);

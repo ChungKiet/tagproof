@@ -33,6 +33,7 @@ type patch struct {
 	Word  string // what the square says
 	Bad   bool   // proven: it gets the red ring
 	Find  string // the finding that proves it
+	Fixed bool   // it was wrong in the audit before this one
 }
 
 // Plain says that the picture speaks for itself, so the word is only read out.
@@ -606,7 +607,7 @@ func (m *sheet) Pair(id string) *fixPair {
 type cellView struct {
 	patch
 	Linked bool
-	I      int // its turn when the sheet is printed
+	I, J   int // its turn when the sheet is printed; its step, for the roller that passes over the steps
 }
 
 // proofView is a sheet on its table: yellow for the owner of a shop, grey on the pages where somebody works.
@@ -616,7 +617,7 @@ type proofView struct {
 }
 
 func cellOf(m *sheet, p patch, row, col int) cellView {
-	return cellView{p, m.Linked && p.Find != "", row + col}
+	return cellView{p, m.Linked && p.Find != "", row + col, col}
 }
 
 func partPatch(state string) patch {
@@ -635,8 +636,10 @@ func examplePatch(class string) patch {
 
 type issueView struct {
 	scanner.AuditFinding
-	Pair *fixPair
-	Open bool
+	Pair             *fixPair
+	Open, New        bool
+	Clue             string // where to look first
+	Before, Leak, To string // an address with personal data in it, and which part that is
 }
 
 type issueGroup struct {
@@ -650,7 +653,7 @@ type issueList struct {
 }
 
 // issueGroups puts the findings under what they ask for. The first one is open.
-func issueGroups(fs []scanner.AuditFinding, m *sheet) issueList {
+func issueGroups(fs []scanner.AuditFinding, m *sheet, clues map[string]string, fresh []scanner.ComparedFinding) issueList {
 	groups := []issueGroup{{Title: "Fix"}, {Title: "Improve"}, {Title: "Look at it yourself"}}
 	for _, f := range fs {
 		i := 1
@@ -659,7 +662,12 @@ func issueGroups(fs []scanner.AuditFinding, m *sheet) issueList {
 		} else if f.Severity == "error" {
 			i = 0
 		}
-		groups[i].List = append(groups[i].List, issueView{AuditFinding: f, Pair: m.Pair(f.ID)})
+		v := issueView{AuditFinding: f, Pair: m.Pair(f.ID), Clue: clues[f.ID]}
+		v.New = slices.ContainsFunc(fresh, func(c scanner.ComparedFinding) bool { return c.ID == f.ID })
+		if f.Area == "privacy" && len(f.Evidence) > 0 {
+			v.Before, v.Leak, v.To = leak(f.Evidence[0])
+		}
+		groups[i].List = append(groups[i].List, v)
 	}
 	out := issueList{}
 	for _, g := range groups {
@@ -673,4 +681,35 @@ func issueGroups(fs []scanner.AuditFinding, m *sheet) issueList {
 		out.Groups = append(out.Groups, g)
 	}
 	return out
+}
+
+var reLeak = regexp.MustCompile(`^(?:https?://[^/\s]+)?(/[^\s]*[?&])([^=&\s]+=[^&\s]*\*\*\*[^&\s]*)(\S*)$`)
+
+// leak finds the masked part of a page address, which is what the reader has to look at.
+func leak(address string) (before, part, after string) {
+	if m := reLeak.FindStringSubmatch(address); m != nil {
+		return m[1], m[2], m[3]
+	}
+	return "", "", ""
+}
+
+// mend marks the squares that were wrong in the audit before this one and are right now.
+func (m *sheet) mend(before *sheet, gone []scanner.ComparedFinding) {
+	if m == nil || before == nil {
+		return
+	}
+	for _, old := range before.Rows {
+		for i, p := range old.Cells {
+			if !p.Bad || !slices.ContainsFunc(gone, func(f scanner.ComparedFinding) bool { return f.ID == p.Find }) {
+				continue
+			}
+			for _, r := range m.Rows {
+				for j := range r.Cells {
+					if c := &r.Cells[j]; r.Name == old.Name && m.Cols[j].Name == before.Cols[i].Name && c.Plain() {
+						c.Fixed = true
+					}
+				}
+			}
+		}
+	}
 }

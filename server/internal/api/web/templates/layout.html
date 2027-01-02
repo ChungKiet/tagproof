@@ -54,7 +54,7 @@
 
 {{define "ring"}}<svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><path pathLength="1" d="M34 14 C64 1 110 13 114 55 C117 97 81 117 49 113 C16 108 3 80 7 50 C10 27 31 11 71 9"/></svg>{{end}}
 
-{{define "cell"}}{{if .Linked}}<a href="#f-{{.Find}}" data-find="f-{{.Find}}">{{end}}<span class="ptw" style="--i:{{.I}}">{{template "patch" .}}{{if .Bad}}{{template "ring"}}{{end}}</span><em class="wd{{if not .Bad}} q{{end}}{{if .Plain}} said{{end}}" style="--i:{{.I}}">{{.Word}}</em>{{if .Linked}}</a>{{end}}{{end}}
+{{define "cell"}}{{if .Linked}}<a href="#f-{{.Find}}" data-find="f-{{.Find}}">{{end}}<span class="ptw{{if .Fixed}} mended{{end}}" style="--i:{{.I}};--j:{{.J}}">{{template "patch" .}}{{if or .Bad .Fixed}}{{template "ring"}}{{end}}</span><em class="wd{{if not .Bad}} q{{end}}{{if and .Plain (not .Fixed)}} said{{end}}" style="--i:{{.I}}">{{if .Fixed}}fixed, {{end}}{{.Word}}</em>{{if .Linked}}</a>{{end}}{{end}}
 
 {{define "sheet"}}{{$m := .}}<div class="sheet-in{{if .Down}} down{{end}}{{if .Fresh}} print{{end}}" data-sheet style="--of:{{len .Tools}}">
   <table class="pr wide"><thead><tr><td></td>{{range .Cols}}<th scope="col"{{with .Class}} class="{{.}}"{{end}}>{{.Name}}{{with .Note}}<small>{{.}}</small>{{end}}</th>{{end}}</tr></thead>

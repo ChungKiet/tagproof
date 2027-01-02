@@ -89,7 +89,6 @@ code { font: 15px var(--mono); font-variant-ligatures: none; } .mono { font-vari
 .tag-red { color: var(--red); border-color: color-mix(in srgb, var(--red) 50%, transparent); }
 .tag-green { color: var(--green); border-color: color-mix(in srgb, var(--green) 50%, transparent); }
 .tag-amber { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 50%, transparent); }
-.tag-soft { letter-spacing: 0; text-transform: none; font: 15px/1 var(--mono); background: var(--sunken); }
 
 /* ---------- banner ---------- */
 .banner { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-radius: var(--r); border: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; position: relative; }
@@ -645,13 +644,8 @@ input[type=file]::file-selector-button { font: 500 15px var(--sans); height: 36p
 .coverage .areas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .coverage .areas li { grid-template-columns: 1fr; }
 .coverage .areas small { grid-column: 1; }
-.audit-tools, .ticket-tools { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; font-size: 15px; color: var(--ink-2); }
-.audit-tools { padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--sunken); }
-.audit-filters { display: flex; gap: 4px; flex-wrap: wrap; }
-.audit-filters button, .clear-issues { min-height: 36px; font: 500 15px var(--sans); color: var(--ink-2); cursor: pointer; border: 1px solid transparent; background: transparent; padding: 0 10px; }
-.audit-filters button:hover { border-color: var(--ink-2); }
-.audit-filters [aria-pressed=true] { background: var(--ink); color: var(--on-ink); }
-.audit-filters button:disabled { opacity: .6; cursor: default; }
+.ticket-tools { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; font-size: 15px; color: var(--ink-2); }
+.clear-issues { min-height: 36px; font: 500 15px var(--sans); color: var(--ink-2); cursor: pointer; border: 1px solid transparent; background: transparent; padding: 0 10px; }
 .clear-issues { text-decoration: underline; padding: 0; }
 .issue-search { display: flex; align-items: center; flex: 1 1 205px; min-width: 0; background: var(--panel); border: 2px solid var(--ink); padding: 0 10px; gap: 8px; }
 .issue-search svg { width: 16px; height: 16px; flex: none; }
@@ -660,27 +654,14 @@ input[type=file]::file-selector-button { font: 500 15px var(--sans); height: 36p
 .issue-search input[type=search]:focus { outline: none; }
 .ticket-tools { margin-top: 14px; }
 .ticket-tools textarea { width: 100%; font: 15px/1.5 var(--mono); }
-.audit-issues .fcard[open] > summary { }
-.audit-issues .look .dot { background: var(--ink-2); }
-.audit-issues .look .pn { color: var(--ink-2); }
-.audit-issues .ev summary { padding-block: 10px; cursor: pointer; }
-.audit-issues .howto { background: var(--panel); }
 @media (max-width: 600px) {
-  .audit-jump u { grid-column: 1; grid-row: auto; margin-top: 5px; }
   .verdict-card .panel-b { padding: 16px; }
 }
-.pub.wide:has(.audit-issues) main { padding-top: 28px; gap: 16px; }
-.pub.wide:has(.audit-issues) .lede { margin-top: -8px; font-size: 15px; }
 @media (max-width: 720px) {
   .coverage .areas { grid-template-columns: 1fr 1fr; }
   .coverage .areas li { padding: 12px; }
-  .audit-tools { padding: 10px 12px; gap: 8px; }
-  .audit-filters { display: grid; width: 100%; grid-template-columns: auto auto auto auto; gap: 0; }
-  .audit-filters button { font-size: 15px; min-height: 42px; padding: 0 3px; }
   .issue-search { flex-basis: 100%; }
   .issue-search input[type=search] { font-size: 16px; height: 42px; }
-  .audit-issues .fcard:has(.af) > summary { grid-template-columns: 8px minmax(0,1fr) auto 10px; padding: 14px 12px; gap: 8px; }
-  .audit-issues .pn { font-size: 15px; }
   .ticket-tools .btn { min-height: 42px; }
   .pub.wide .demo-nav { display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; }
   .pub.wide .demo-nav a { justify-content: center; padding: 10px 3px; font-size: 15px; text-align: center; }
@@ -752,7 +733,6 @@ input[type=file]::file-selector-button { font: 500 15px var(--sans); height: 36p
 .seen-t th, .seen-t td { padding: 8px 12px 8px 0; background: none; white-space: normal; vertical-align: top; }
 .seen-t small { display: block; color: var(--ink-3); }
 .seen-t .mono { font: 15px/1.45 var(--mono); overflow-wrap: anywhere; }
-.rule-id { font-size: 15px; margin-top: 8px; } .rule-id code { font: 15px var(--mono); overflow-wrap: anywhere; }
 .fcard li:has(.where br) { grid-template-columns: minmax(0, 1fr); }
 .fcard li:has(.where br) .where { text-align: left; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 720px) {

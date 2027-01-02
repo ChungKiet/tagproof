@@ -39,7 +39,7 @@ if (!process.argv.includes('--check')) {
   for (const name of ['before', 'after']) {
     const p = await browser.newPage({ viewport: { width: 1200, height: 900 }, colorScheme: 'light' });
     await p.goto(file(name));
-    await p.locator('.table').first().screenshot({ path: `${OUT}/mobile-cart-${name}.png` });
+    await p.locator('.sheet').first().screenshot({ path: `${OUT}/mobile-cart-${name}.png` });
     await p.close();
   }
 
@@ -94,14 +94,14 @@ if (!process.argv.includes('--check')) {
   await wait(5);
   await shop.close();
 
-  const sheet = async (name) => { await page.goto(file(name)); await page.evaluate(() => { document.documentElement.style.zoom = '0.72'; const t = document.querySelector('.table'); window.scrollTo(0, t.getBoundingClientRect().top + scrollY); }); };
+  const sheet = async (name) => { await page.goto(file(name)); await page.evaluate(() => { document.documentElement.style.zoom = '0.72'; const t = document.querySelector('.sheet'); window.scrollTo(0, t.getBoundingClientRect().top + scrollY); }); };
   await page.goto(file('before'));
   await say('TagProof visits the shop from its address alone: tagproof audit shop.example.com');
   await wait(4.5);
   await sheet('before');
   await say('A black square: every tool was told, once. The empty one with the ring: on the phone, nobody was.');
   await wait(7);
-  await page.evaluate(() => { document.documentElement.style.zoom = '0.9'; document.querySelector('#finding-1').scrollIntoView(); });
+  await page.evaluate(() => { document.documentElement.style.zoom = '0.9'; const p = document.querySelector('#finding-1'); p.closest('details').open = true; p.scrollIntoView(); });
   await say('Each problem says what it means and how to repair it.');
   await wait(6);
   await page.goto(shop.url.replace(/.*/, 'about:blank'));

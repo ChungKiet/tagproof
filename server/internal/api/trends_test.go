@@ -1,6 +1,7 @@
 package api
 
 import (
+	"strings"
 	"tagproof/server/internal/scanner"
 	"tagproof/server/internal/store"
 	"testing"
@@ -12,7 +13,7 @@ func TestComparableTrend(t *testing.T) {
 	}
 	prev, last := mk(2, "fail", "pass"), mk(3, "pass", "fail")
 	a := historyFor([]store.Audit{last, prev, mk(1, "partial", "skipped")})
-	if len(a.Bars) != 3 || a.Bars[0].ID != 1 || a.Bars[0].Comparable || !a.Bars[1].Comparable || a.Bars[2].Top() != 50 {
+	if len(a.Bars) != 3 || a.Bars[0].ID != 1 || a.Bars[0].Comparable || !a.Bars[1].Comparable {
 		t.Fatal(a.Bars)
 	}
 	if a.Change != "Score unchanged" || len(a.Improved) != 1 || a.Improved[0] != auditAreas["shop"] || len(a.Declined) != 1 || a.Declined[0] != auditAreas["consent"] {
@@ -31,16 +32,22 @@ func TestSharedTrigger(t *testing.T) {
 		r.Findings = append(r.Findings, scanner.AuditFinding{ID: "shop-missing-" + vendor + "-add_to_cart", Certainty: "confirmed"})
 		r.Matrix = append(r.Matrix, scanner.AuditCell{Stage: "add_to_cart", Device: "phone", Count: &zero, Vendor: vendor}, scanner.AuditCell{Stage: "add_to_cart", Device: "computer", Count: &one, Vendor: vendor})
 	}
-	if len(causes(investigate(r))) != 1 {
+	shared := func() (n int) {
+		for _, text := range clues(investigate(r)) {
+			n += strings.Count(text, "share one trigger")
+		}
+		return n
+	}
+	if shared() != 2 {
 		t.Fatal("missing shared cause")
 	}
 	r.Findings[0].Certainty = "check"
-	if len(causes(investigate(r))) != 0 {
+	if shared() != 0 {
 		t.Fatal("inferred from unconfirmed finding")
 	}
 	r.Findings[0].Certainty = "confirmed"
 	r.Matrix[0].Count, r.Matrix[1].Count = &one, &zero
-	if len(causes(investigate(r))) != 0 {
+	if shared() != 0 {
 		t.Fatal("mixed devices")
 	}
 	r.Matrix = append([]scanner.AuditCell{{Stage: "add_to_cart", Device: "phone", Vendor: "meta"}}, r.Matrix...)

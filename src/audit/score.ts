@@ -1,4 +1,4 @@
-/** The result at a glance: one number, drawn as a halftone of a hundred dots, and a mark for each part of the check. */
+/** The result at a glance: one number, drawn as a hundred dots, and a mark for each part of the check. */
 import { AREAS, type AreaResult, type AuditReport } from './types.js';
 import { esc, STATUS } from './report.js';
 
@@ -14,49 +14,38 @@ export function health(r: AuditReport): { points: number | null; checked: number
   return { points, checked: scored.length, total: r.areas.length };
 }
 
-/** One dot for each point, from the bottom up. A dot is a line without length and with a round end. */
-export function halftone(points: number): string {
-  const row = (n: number, y: number) => Array.from({ length: n }, (_, x) => `M${x * 10 + 5} ${95 - y * 10}h0`).join('');
-  const rows = Array.from({ length: 10 }, (_, y) => Math.max(0, Math.min(10, points - y * 10)));
-  return `<svg class="ht" viewBox="0 0 100 100" aria-hidden="true"><path class="off" d="${rows.map((_, y) => row(10, y)).join('')}"/>${rows.map((n, y) => (n ? `<path class="on" style="--i:${y}" d="${row(n, y)}"/>` : '')).join('')}</svg>`;
+/** One dot for each point: in one long row, and in four rows for a phone. Also in server/internal/api/insights.go. */
+export function dots(points: number): string {
+  const rows = [0, 1, 2, 3], line = (y: number, n: number) => (n > 0 ? `M5 ${y * 10 + 5}H${n * 10 - 4}` : '');
+  return `<svg class="dots long" viewBox="0 0 1000 12" aria-hidden="true"><path class="rest" d="M5 6H996"/><path class="got" d="${points > 0 ? `M5 6H${points * 10 - 4}` : ''}"/></svg>`
+    + `<svg class="dots block" viewBox="0 0 250 40" aria-hidden="true"><path class="rest" d="${rows.map((y) => line(y, 25)).join('')}"/><path class="got" d="${rows.map((y) => line(y, Math.min(25, points - y * 25))).join('')}"/></svg>`;
 }
 
 /** Filled: right. A frame that is not closed: could be better. A red frame: wrong. Dashes: not looked at. */
 export function mark(status: AreaResult['status']): string {
-  const at = status === 'partial' ? 'skipped' : status;
-  return `<svg class="mk mk-${at}" viewBox="0 0 28 28" aria-hidden="true">${{
-    pass: '<rect x="1" y="1" width="26" height="26" fill="currentColor"/><path class="in" d="m8 14.5 4.2 4.2L20.5 10"/>',
-    warning: '<path d="M2 9V2h7M19 2h7v7M26 19v7h-7M9 26H2v-7"/><path d="M14 8v8M14 19.5v.5"/>',
-    fail: '<path d="M2 2h24v24H2zM9.5 9.5l9 9M18.5 9.5l-9 9"/>',
-    skipped: '<path stroke-width="1.5" stroke-dasharray="4 3.3" d="M2 2h24v24H2z"/><path d="M10 14h8"/>',
-  }[at]}</svg>`;
+  const [cls, d] = {
+    pass: ['ok', '<rect x="1" y="1" width="26" height="26"/><path class="in-mk" d="m8 14.5 4.2 4.2L20.5 10"/>'],
+    warning: ['improve', '<path d="M2 9V2h7M19 2h7v7M26 19v7h-7M9 26H2v-7"/><path d="M14 8v8M14 19.5v.5"/>'],
+    fail: ['fix', '<path d="M2 2h24v24H2zM9.5 9.5l9 9M18.5 9.5l-9 9"/>'],
+    skipped: ['not', '<path stroke-width="1.5" stroke-dasharray="4 3.3" d="M2 2h24v24H2z"/><path d="M10 14h8"/>'],
+  }[status === 'partial' ? 'skipped' : status]!;
+  return `<svg class="mk ${cls}" viewBox="0 0 28 28" aria-hidden="true">${d}</svg>`;
 }
 
-/** `note` shortens what is said about a part, for a page that has to stay one page. */
-export function scoreboard(r: AuditReport, note: (s: string) => string = (s) => s): string {
-  const h = health(r);
-  return `<div class="score">
-    <div class="sc-n">${h.points === null ? '' : halftone(h.points)}<div><b>Tracking health</b>${h.points === null ? '<strong class="no">No score</strong>' : `<strong>${h.points}<small> / 100</small></strong>`}
-      <span>${h.points !== null ? `${h.checked} of ${h.total} parts scored` : untracked(r) ? 'There is no tool to check yet' : 'Too little could be checked'}</span></div></div>
-    <ul class="sc-a">${r.areas.map((a, i) => `<li class="${STATUS[a.status][1]}" style="--i:${i}">${mark(a.status)}<div><b>${esc(AREAS[a.area].name)}</b> <span class="tag ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span><small>${esc(note(a.note))}</small></div></li>`).join('')}</ul>
-  </div>`;
+/** What follows a comma starts small; a name such as GA4 stays as it is. */
+export const uncapital = (s: string) => s.replace(/^[A-Z](?=[a-z ])/, (c) => c.toLowerCase());
+
+/** `link`: where the first finding of a part is. `note` shortens what is said about a part, for a sheet of paper. */
+export function scoreboard(r: AuditReport, o: { link?: (area: string) => string | undefined; note?: (s: string) => string } = {}): string {
+  const h = health(r), { link = () => undefined, note = (s: string) => s } = o;
+  const part = (a: AreaResult) => {
+    const word = STATUS[a.status][0], cls = a.status === 'fail' ? 'fix-w' : a.status === 'skipped' || a.status === 'partial' ? '' : 'word', to = link(a.area);
+    // "Improve, 5 things to improve" says it twice.
+    const said = note(uncapital(a.note.replace(/^(\d+ things?) to improve$/, '$1')));
+    const body = `<b>${esc(AREAS[a.area].name)}</b> <span${cls ? ` class="${cls}"` : ''}>${word}</span>${said ? `, ${esc(said)}` : ''}`;
+    return `<li>${mark(a.status)}<div>${to ? `<a href="${esc(to)}">${body}</a>` : body}</div></li>`;
+  };
+  return `<div class="health"${h.points ? ` style="--p:${h.points}"` : ''}><div class="health-n">${h.points === null ? '<strong class="blank">No score</strong><div></div>' : `<strong>${h.points}<small> / 100</small></strong><div>${dots(h.points)}</div>`}
+    <p><b>Tracking health</b></p><p class="quiet">${h.points !== null ? `${h.checked} of ${h.total} parts were checked. Every dot is one point.` : untracked(r) ? 'There is no tool to check yet.' : 'Too little could be checked.'}</p></div>
+  <ul class="parts">${r.areas.map(part).join('')}</ul></div>`;
 }
-
-export const SCORE_CSS = `
-  .score { display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr); gap:24px 48px; align-items:center; break-inside:avoid; }
-  .sc-n { display:flex; gap:20px; align-items:center; } .sc-n b, .sc-n span { display:block; } .sc-n span { color:var(--muted); font-size:15px; }
-  .sc-n strong { display:block; font-size:54px; line-height:1; font-weight:900; letter-spacing:-.04em; margin:4px 0 6px; } .sc-n strong.no { font-size:32px; letter-spacing:-.02em; } .sc-n small { font-size:18px; font-weight:600; letter-spacing:0; color:var(--muted); }
-  .ht { width:112px; height:112px; flex:none; } .ht path { fill:none; stroke:currentColor; stroke-linecap:round; } .ht .on { stroke-width:8.6; } .ht .off { stroke-width:2.2; opacity:.45; }
-  .mk { width:28px; height:28px; flex:none; fill:none; stroke:currentColor; stroke-width:3; } .mk rect { stroke:none; } .mk .in { stroke:var(--bg); } .mk-fail { color:var(--bad); } .mk-skipped { color:var(--muted); }
-  .sc-a { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 24px; } .sc-a li { display:flex; gap:12px; padding:12px 0; border-top:1px solid var(--line); } .sc-a li > div { min-width:0; display:flex; flex-wrap:wrap; column-gap:7px; align-content:start; } .sc-a small { flex-basis:100%; font-size:15px; line-height:1.4; color:var(--muted); } .sc-a .tag { white-space:nowrap; }
-  @media screen and (max-width:900px) { .score { grid-template-columns:minmax(0,1fr); } .sc-a { grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); } }
-  /* On a phone the parts are a small table, so that the picture below is not a long way down. The notes are still read aloud. */
-  @media screen and (max-width:640px) { .score { gap:14px; } .sc-a { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px; } .sc-a li { gap:10px; padding:10px 0; } .sc-a li b, .sc-a li strong { flex-basis:100%; } .sc-a small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } }`;
-
-/** What moves, moves once: the dots are printed from the bottom up, the marks are stamped. Never on paper, never for who asked for less. */
-export const MOTION_CSS = `
-  @media screen and (prefers-reduced-motion:no-preference) {
-    .ht .on { animation:dot .55s calc(var(--i)*70ms + .15s) cubic-bezier(.2,.9,.2,1) backwards; } .sc-a .mk { animation:stamp .4s calc(var(--i)*80ms + .35s) cubic-bezier(.2,.9,.2,1) backwards; }
-    @keyframes dot { from { stroke-width:0; } } @keyframes stamp { from { opacity:0; transform:scale(1.7); } }
-    details::details-content { height:0; overflow:clip; transition:height .2s ease-out, content-visibility .2s allow-discrete; } details[open]::details-content { height:auto; } :root { interpolate-size:allow-keywords; }
-  }`;

@@ -165,11 +165,11 @@ On a phone: ok y | some y c-miss ! | na | ok y`)
 
 func TestIssueGroups(t *testing.T) {
 	fs := []scanner.AuditFinding{{ID: "a", Severity: "error"}, {ID: "b", Severity: "warning"}, {ID: "c", Severity: "error"}}
-	g := issueGroups(fs, nil)
-	if len(g.Groups) != 2 || g.Rows != 5 || g.Groups[0].Title != "Fix" || len(g.Groups[0].List) != 2 || !g.Groups[0].List[0].Open || g.Groups[1].List[0].Open {
+	g := issueGroups(fs, nil, map[string]string{"c": "here"}, []scanner.ComparedFinding{{ID: "b"}})
+	if len(g.Groups) != 2 || g.Rows != 5 || g.Groups[0].Title != "Fix" || len(g.Groups[0].List) != 2 || !g.Groups[0].List[0].Open || g.Groups[1].List[0].Open || g.Groups[0].List[1].Clue != "here" || !g.Groups[1].List[0].New || g.Groups[0].List[0].New {
 		t.Errorf("%+v", g)
 	}
-	if g = issueGroups(nil, nil); len(g.Groups) != 0 {
+	if g = issueGroups(nil, nil, nil, nil); len(g.Groups) != 0 {
 		t.Errorf("%+v", g)
 	}
 }
@@ -194,4 +194,44 @@ func TestOrderSquares(t *testing.T) {
 	if newOrderSquares(recon.Destination{Name: "ga4"}) != nil || newOrderSquares(recon.Destination{Orders: 5, Locked: "no ids"}) != nil {
 		t.Error("squares for orders that were not compared")
 	}
+}
+
+// The masked part of an address is what the reader has to see, wherever it stands.
+func TestLeak(t *testing.T) {
+	for in, want := range map[string][3]string{
+		"https://shop.example/newsletter?email=***&status=confirmed": {"/newsletter?", "email=***", "&status=confirmed"},
+		"https://shop.example/a?x=1&mail=a***@b.example":             {"/a?x=1&", "mail=a***@b.example", ""},
+		"https://shop.example/a?x=1":                                 {},
+		"GA4 sent it***":                                             {},
+	} {
+		if a, b, c := leak(in); [3]string{a, b, c} != want {
+			t.Errorf("%s: %q %q %q", in, a, b, c)
+		}
+	}
+}
+
+// A square is shown as repaired where it was wrong before, is right now and the finding is known to be gone.
+func TestMend(t *testing.T) {
+	mk := func(computer, phone patch) *sheet {
+		return &sheet{Cols: []sheetCol{{Name: "Checkout"}}, Rows: []sheetRow{{"On a computer", []patch{computer}}, {"On a phone", []patch{phone}}}}
+	}
+	bad, good := patch{Class: "none", Bad: true, Find: "a"}, patch{Class: "ok"}
+	gone := []scanner.ComparedFinding{{ID: "a"}}
+	for _, c := range []struct {
+		name        string
+		before, now *sheet
+		gone        []scanner.ComparedFinding
+		want        [2]bool
+	}{
+		{"repaired on the phone", mk(good, bad), mk(good, good), gone, [2]bool{false, true}},
+		{"not looked at again", mk(good, bad), mk(good, patch{Class: "off"}), gone, [2]bool{}},
+		{"still there", mk(good, bad), mk(good, good), nil, [2]bool{}},
+		{"no sheet before", nil, mk(good, good), gone, [2]bool{}},
+	} {
+		c.now.mend(c.before, c.gone)
+		if got := [2]bool{c.now.Rows[0].Cells[0].Fixed, c.now.Rows[1].Cells[0].Fixed}; got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+	(*sheet)(nil).mend(mk(good, bad), gone)
 }

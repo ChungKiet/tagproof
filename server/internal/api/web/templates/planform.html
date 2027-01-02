@@ -22,12 +22,6 @@
       </form>
     </section>{{end}}{{end}}
 
-{{define "plancard"}}{{if .Audit.Done}}<section class="panel">
-      <div class="panel-h"><h2>Say what must be tracked</h2></div>
-      <div class="panel-b"><p>An audit shows what the site sends. You decide what it has to send: choose the actions and the cookie rule, read the result and approve it. No files to write.</p>
-        <p style="margin-top:12px"><a class="btn" href="/audits/{{.Audit.ID}}/plan">Set requirements</a></p></div>
-    </section>{{end}}{{end}}
-
 {{define "planerr"}}{{range .}}<p class="help t-red" role="alert">{{.}}</p>{{end}}{{end}}
 
 {{define "planform"}}{{template "top" .}}<link rel="stylesheet" href="/static/plan.css">{{$f := .F}}{{$e := .Errs}}{{$a := .Audit}}

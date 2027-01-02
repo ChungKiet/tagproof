@@ -46,15 +46,19 @@ try {
     assert.doesNotMatch(await page.locator('body').innerText(), /Missing revenue:|Real orders/);
     await page.goto('/audit/example');
     await capture('example');
-    // The answer and the score are on the first screen, on a wide one the start of the picture too. On a phone the picture
-    // follows soon.
-    assert.ok(await page.locator('.sc-n').evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
-    assert.ok(await page.locator('.table-h').first().evaluate((el, wide) => el.getBoundingClientRect().bottom < innerHeight * (wide ? 1 : 1.5), width > 720));
+    // The answer and the start of the picture are on the first screen.
+    assert.ok(await page.locator('h1').evaluate(el => el.getBoundingClientRect().bottom < innerHeight * .6));
+    assert.ok(await page.locator('.told').evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
     assert.match(await page.locator('.pr:visible').innerText(), /not checked/);
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       colorScheme === 'dark' ? 'rgb(23, 23, 23)' : 'rgb(255, 255, 255)');
-    await page.click('.priority');
-    assert.equal(new URL(page.url()).hash, '#finding-1');
+    // A square leads to its point, which opens, without a script.
+    await page.locator('.pr:visible a[href="#finding-4"]').last().click();
+    assert.equal(new URL(page.url()).hash, '#finding-4');
+    await page.locator('.point:has(#finding-4)[open]').waitFor();
+    assert.ok(await page.locator('.point:has(#finding-4) h4').evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom < innerHeight; }), 'the point is off the screen');
+    await page.evaluate(() => document.querySelectorAll('details').forEach(el => { el.open = true; }));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, 'an open part is too wide');
     await page.goto('/demo/report');
     await capture('summary');
     // A square for every step on every device; on a phone the steps run down, and nothing leaves the screen.
@@ -67,19 +71,19 @@ try {
     await capture('apart');
     await page.getByRole('button', { name: 'All together' }).click();
     assert.equal(await page.locator('[data-apart=yes]').count(), 0);
-    const cards = page.locator('.issues > details');
+    const cards = page.locator('.rcard');
     assert.ok(await cards.count() > 1);
     // A square leads to its finding, and one finding is open at a time.
     await page.locator('.pr:visible [data-find]').last().click();
     await page.locator('#f-shop-missing-ga4-add_to_cart[open]').waitFor();
-    assert.equal(await page.locator('.issues > details[open]').count(), 1);
+    assert.equal(await page.locator('.rcard[open]').count(), 1);
     await capture('issues');
     const first = cards.first();
     await first.locator(':scope > summary').click();
-    await first.locator('.ev summary').focus();
+    await first.locator('.ev-r summary').focus();
     await page.keyboard.press('Enter');
-    await first.locator('.ev ul').waitFor();
-    const copy = first.locator('.ticket-tools button');
+    await first.locator('.ev-r ul').waitFor();
+    const copy = first.locator('.ticket-tools button.btn');
     await copy.click();
     const issue = await page.evaluate(() => window.copiedText);
     for (const part of ['Expected:', 'Actual:', 'Steps to repeat:', 'How to fix:', 'Close when:']) assert.ok(issue.includes(part), part);

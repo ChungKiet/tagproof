@@ -44,8 +44,8 @@ func TestButtonChecksByRole(t *testing.T) {
 			if resp.StatusCode != 200 {
 				t.Fatal(resp.StatusCode)
 			}
-			mustContain(t, body, "Likely site type: Software / SaaS", "Button tracking", "Click event seen", "No matching event", "<b>computer</b>", "<b>phone</b>", "<b>computer &#43; phone</b>")
-			if strings.Count(body, "<h3>See demo</h3>") != 1 {
+			mustContain(t, body, "Likely site type: Software / SaaS", "From a click to an enquiry", "Click event seen", "No matching event", "On the phone: ")
+			if strings.Count(body, `<th scope="row">See demo</th>`) != 1 {
 				t.Error("group buttons by device")
 			}
 			for text, want := range map[string]bool{"Copy developer checklist": role != "viewer", "Share report": role != "viewer", "Delete this audit": role == "owner", "Check again": role != "viewer", "Read-only report": true, "From a finding to a repair": role == "analyst", "From this report to a result": role == "owner", "How to use this report": role == "viewer", "Get the one-page summary": role == "viewer"} {

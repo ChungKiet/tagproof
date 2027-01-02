@@ -285,8 +285,9 @@ func capital(s string) string { return strings.ToUpper(s[:min(1, len(s))]) + s[m
 var funcs = template.FuncMap{
 	"cell":      cellOf,
 	"proof":     func(m *sheet, title, tone, note string) proofView { return proofView{m, title, tone, note} },
-	"issues":    issueGroups,
 	"patchof":   examplePatch,
+	"squareof":  func(class string) patch { return patch{Class: class} },
+	"lower":     strings.ToLower,
 	"partpatch": partPatch,
 	"hasPrefix": strings.HasPrefix,
 	"orderkey":  store.NewToken,
@@ -302,10 +303,17 @@ var funcs = template.FuncMap{
 	"seconds":   seconds,
 	"megabytes": megabytes,
 	"capital":   capital,
+	"uncapital": func(s string) string { // what follows a comma; a name such as GA4 stays as it is
+		if len(s) > 1 && s[0] >= 'A' && s[0] <= 'Z' && s[1] >= 'a' && s[1] <= 'z' {
+			return strings.ToLower(s[:1]) + s[1:]
+		}
+		return s
+	},
 	"sentence":  func(s string) string { return strings.TrimRight(capital(s), ". ") + "." },
 	"pagepath":  pagePath,
 	"auditgate": gateOfAudit,
 	"halftone":  halftone,
+	"dots":      dots,
 	"areamark":  areaMark,
 	"health":    trackingHealth,
 	"arearows":  auditAreaRows,
